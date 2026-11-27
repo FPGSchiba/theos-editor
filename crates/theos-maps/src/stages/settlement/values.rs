@@ -60,7 +60,9 @@ pub struct Entry {
     pub class: String,
     /// The parent road feature, when there is one.
     pub road: Option<String>,
-    /// The unit step pointing into the window, `[dx, dy]`.
+    /// The unit step pointing into the window from the edge the road crosses, `[dx, dy]` with x
+    /// east and y south: `[1, 0]` on the west edge, `[-1, 0]` on the east edge, `[0, 1]` on the
+    /// north edge and `[0, -1]` on the south edge.
     pub inward: [i32; 2],
 }
 
@@ -74,7 +76,7 @@ world_value!(Entries, "entries");
 
 /// A river of the parent map in the child's lattice. `width_m` and `discharge_m3s` hold one
 /// value per vertex of `line`; the stage that produces it asserts this.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct RiverLine {
     /// The centre line.
     pub line: Vec<Point>,

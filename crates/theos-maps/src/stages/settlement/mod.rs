@@ -2,4 +2,5 @@
 
 pub mod class;
 pub mod graph;
+pub mod local_terrain;
 pub mod values;

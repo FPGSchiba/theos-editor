@@ -25,6 +25,7 @@ pub fn register(registry: &mut Registry) {
     registry.add(Box::new(terrain::roads::Roads));
     registry.add(Box::new(terrain::sites::Sites));
     registry.add(Box::new(terrain::travel::Travel));
+    registry.add(Box::new(settlement::local_terrain::LocalTerrain));
 }
 
 #[cfg(test)]

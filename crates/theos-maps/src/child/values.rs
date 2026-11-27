@@ -56,6 +56,9 @@ pub struct ParentFeatureValue {
 pub struct ParentFeatures {
     /// The features in the parent file's order.
     pub features: Vec<ParentFeatureValue>,
+    /// How many `road` features the whole parent has, in the window or not: a stage that needs
+    /// roads can tell a parent without any from a window that holds none.
+    pub roads_in_parent: usize,
 }
 
 /// The class table entry a settlement map follows (L10).
@@ -91,13 +94,17 @@ pub(crate) fn parent_value(
         )))),
         PARENT_FEATURES => {
             let size = plan.frame.size_m();
-            let features = parent
-                .features()
+            let all = parent.features();
+            let roads_in_parent = all.iter().filter(|f| f.kind == "road").count();
+            let features = all
                 .iter()
                 .filter(|f| touches(&f.geometry, origin, size))
                 .map(|f| feature_value(parent, f, origin))
                 .collect();
-            Ok(Layer::Value(Box::new(ParentFeatures { features })))
+            Ok(Layer::Value(Box::new(ParentFeatures {
+                features,
+                roads_in_parent,
+            })))
         }
         _ => {
             let layer = name.strip_prefix(PARENT_PREFIX).unwrap_or(name);
