@@ -382,19 +382,25 @@ fn flood(water: &Grid<u8>) -> (usize, usize) {
 // Spec 5.6 and 5.7 rule 5: a river must not be crossable without a bridge.
 #[test]
 fn a_diagonal_river_narrower_than_a_cell_is_4_connected() {
-    let parent = Parent::with_road(vec![river(
-        "river-1",
-        &[[0.0, 0.0], [192.0, 192.0]],
-        &[1.5, 1.5],
-        &[1.0, 1.0],
-    )]);
-    let world = ran(&parent, "", 1);
-    let water = world.u8("water").unwrap();
-    let (marked, reached) = flood(water);
-    assert!(marked >= N, "the river marks its cells: {marked}");
-    assert_eq!(reached, marked, "no cell joins the river by a corner only");
-    assert_ne!(water.get(0, 0), 0);
-    assert_ne!(water.get(N - 1, N - 1), 0);
+    for (from, to, corners) in [
+        ([0.0, 0.0], [192.0, 192.0], [(0, 0), (N - 1, N - 1)]),
+        ([192.0, 0.0], [0.0, 192.0], [(0, N - 1), (N - 1, 0)]),
+    ] {
+        let parent = Parent::with_road(vec![river(
+            "river-1",
+            &[from, to],
+            &[1.5, 1.5],
+            &[1.0, 1.0],
+        )]);
+        let world = ran(&parent, "", 1);
+        let water = world.u8("water").unwrap();
+        let (marked, reached) = flood(water);
+        assert!(marked >= N, "the river marks its cells: {marked}");
+        assert_eq!(reached, marked, "no cell joins the river by a corner only");
+        for (r, c) in corners {
+            assert_ne!(water.get(r, c), 0);
+        }
+    }
 }
 
 #[test]
@@ -455,4 +461,52 @@ fn a_river_that_leaves_and_comes_back_is_two_pieces() {
         assert_eq!(piece.width_m.len(), piece.line.len());
         assert_eq!(piece.discharge_m3s.len(), piece.line.len());
     }
+}
+
+#[test]
+fn a_spur_through_an_edge_vertex_gives_its_enter_and_its_leave() {
+    // In at (0, 40), across the window, back to (0, 40) and out again.
+    let parent = Parent::new(vec![road(
+        "trail-1",
+        "trail",
+        &[
+            [-20.0, 30.0],
+            [0.0, 40.0],
+            [96.0, 40.0],
+            [0.0, 40.0],
+            [-20.0, 50.0],
+        ],
+    )]);
+    let world = ran(&parent, "", 1);
+    let entries = &entries(&world).entries;
+    assert_eq!(entries.len(), 2, "{entries:?}");
+    for e in entries {
+        assert_eq!((e.at.x, e.at.y), (0, 40 * 16));
+    }
+}
+
+#[test]
+fn a_road_that_leaves_and_comes_back_through_one_point_gives_no_entry() {
+    let parent = Parent::new(vec![
+        // Through a vertex on the edge.
+        road(
+            "trail-1",
+            "trail",
+            &[
+                [50.0, 40.0],
+                [0.0, 40.0],
+                [-20.0, 40.0],
+                [0.0, 40.0],
+                [50.0, 40.0],
+            ],
+        ),
+        // Through the edge itself, from a vertex inside.
+        road(
+            "track-1",
+            "track",
+            &[[10.0, 90.0], [-10.0, 90.0], [10.0, 90.0]],
+        ),
+    ]);
+    let world = ran(&parent, "", 1);
+    assert_eq!(entries(&world).entries.len(), 0);
 }

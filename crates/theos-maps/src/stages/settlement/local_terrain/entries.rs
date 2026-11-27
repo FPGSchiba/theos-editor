@@ -23,9 +23,8 @@ pub(super) fn entries(
         let Geometry::Line(line) = &road.geometry else {
             continue;
         };
-        // Each crossing with whether the road enters the window there.
-        let mut found: Vec<(Entry, bool)> = Vec::new();
-        for ends in line.windows(2) {
+        let mut found: Vec<Crossing> = Vec::new();
+        for (segment, ends) in line.windows(2).enumerate() {
             let a = [ends[0][0], ends[0][1]];
             let b = [ends[1][0], ends[1][1]];
             let Some((t0, t1)) = clip(a, b, size) else {
@@ -43,22 +42,51 @@ pub(super) fn entries(
                     road: Some(road.id.clone()),
                     inward: inward(m, size),
                 };
-                // A road that comes from outside to a vertex on the edge and goes back out
-                // only touches the window: its entering and its leaving are one point.
-                if !enters
-                    && found
-                        .last()
-                        .is_some_and(|(e, was)| *was && e.at == entry.at)
-                {
+                let crossing = Crossing {
+                    entry,
+                    enters,
+                    segment,
+                    t,
+                };
+                if found.last().is_some_and(|last| last.cancels(&crossing)) {
                     found.pop();
                 } else {
-                    found.push((entry, enters));
+                    found.push(crossing);
                 }
             }
         }
-        out.extend(found.into_iter().map(|(entry, _)| entry));
+        out.extend(found.into_iter().map(|c| c.entry));
     }
     Ok(out)
+}
+
+/// A crossing of the window's edge by a road, with where along the road it happens.
+struct Crossing {
+    entry: Entry,
+    /// Whether the road enters the window there.
+    enters: bool,
+    /// The segment of the road, and the parameter along it.
+    segment: usize,
+    t: f64,
+}
+
+impl Crossing {
+    /// Whether `next`, the crossing after `self`, undoes it, so that neither is an entry:
+    /// - a touch from outside: the road comes to a vertex on the edge (enters at the end of
+    ///   segment `i`) and goes straight back out (leaves at the start of segment `i + 1`);
+    /// - a spur: the road leaves at a point and comes back through the same point.
+    ///
+    /// A road that goes inside and returns to the same point later is a real enter and leave.
+    fn cancels(&self, next: &Crossing) -> bool {
+        if self.entry.at != next.entry.at {
+            return false;
+        }
+        if self.enters {
+            !next.enters && next.segment == self.segment + 1 && self.t >= 1.0 && next.t <= 0.0
+        } else {
+            next.enters
+        }
+    }
 }
 
 /// The unit step into the window from the edge nearest to `m`; west and east win a tie with
