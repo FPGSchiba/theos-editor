@@ -188,7 +188,7 @@ fn buckets_along(a: Point, b: Point, pad: i128) -> Vec<(i128, i128)> {
 }
 
 /// A uniform grid of buckets over the lattice, holding indices.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub(super) struct Index {
     buckets: BTreeMap<(i128, i128), Vec<usize>>,
 }
