@@ -1,11 +1,12 @@
 # 0.3.0 reference for CE-78.3 (spec 5.17), recorded by research/P29-settlements/settle_baseline.py
-# (git blob b1f6d87b5c29f5cf1f05b290a34ab25789e60859); Python 3.12.16, fastscapelib 0.3.0, numpy 2.5.4,
+# (git blob 27b1331977cc05f28a9576943c01b37513b2d332); Python 3.12.16, fastscapelib 0.3.0, numpy 2.5.4,
 # scipy 1.18.1, scikit-image 0.26.0, matplotlib 3.11.2, networkx 3.7, PyYAML 6.0.3, pillow 13.0.0,
 # contourpy 1.4.0, cycler 0.12.1, fonttools 4.69.1, imageio 2.38.2, kiwisolver 1.5.1, lazy-loader 0.6,
 # packaging 26.4, pyparsing 3.3.3, python-dateutil 4.0.0, tifffile 2026.11.26, tzdata 2026.6;
 # parent fixture-small seed 1, feature town-1, child seeds 1-8 set directly.
 # access_m = 12: market-town overrides the 8 m default because a 4 m grid cannot resolve 8 m
 # (footprint-to-street gaps reach 4*sqrt(5) = 8.94 m); the same value is used for both generators.
+# Footprints: a cell counts when its centre is inside the polygon or on its boundary; entries_connected is 1 when a window has no road entries (all 8 here).
 access_m = 12
 
 [ranges]

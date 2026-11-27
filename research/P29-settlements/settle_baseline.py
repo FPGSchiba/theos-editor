@@ -10,27 +10,50 @@ import argparse, hashlib, json, shutil, time
 from pathlib import Path
 import numpy as np
 from scipy import ndimage
-from skimage.draw import polygon as draw_polygon
 
 from theos_maps import core
 from theos_maps.details import SETTLEMENT_RECIPE, child_seed
 from theos_maps.run import run_one
 
 
+BOUNDARY_TIES = 0    # footprint cells whose centre lies exactly on a polygon edge (counted in)
+
+
 def rings_mask(shape, ring):
-    rr, cc = draw_polygon([q[0] for q in ring], [q[1] for q in ring], shape)
-    return rr, cc
-
-
-def wall_line(shape, wall):
+    """Footprint cells of a closed polygon `ring` ((row, col) vertices in cell units; the cell
+    (r, c) has its centre at (r, c)): a cell counts when its centre is inside the polygon OR
+    on its boundary. Inside is the even-odd crossing rule on the half-open edge convention;
+    on the boundary is exact collinearity (cross product == 0) within the edge's bounding box.
+    Cells whose centres lie on an edge are tallied in BOUNDARY_TIES."""
+    global BOUNDARY_TIES
     ny, nx = shape
-    line = np.zeros(shape, bool)
-    for (y1, x1), (y2, x2) in zip(wall, wall[1:]):
-        n_ = int(max(abs(y2 - y1), abs(x2 - x1))) + 1
-        ly = np.clip(np.linspace(y1, y2, n_).astype(int), 0, ny - 1)
-        lx = np.clip(np.linspace(x1, x2, n_).astype(int), 0, nx - 1)
-        line[ly, lx] = True
-    return line
+    pts = np.asarray(ring, float)
+    r0, r1 = max(0, int(np.floor(pts[:, 0].min()))), min(ny - 1, int(np.ceil(pts[:, 0].max())))
+    c0, c1 = max(0, int(np.floor(pts[:, 1].min()))), min(nx - 1, int(np.ceil(pts[:, 1].max())))
+    if r1 < r0 or c1 < c0:
+        return np.array([], int), np.array([], int)
+    py, px = np.meshgrid(np.arange(r0, r1 + 1, dtype=float), np.arange(c0, c1 + 1, dtype=float), indexing="ij")
+    inside = np.zeros(py.shape, bool)
+    edge = np.zeros(py.shape, bool)
+    for (y1, x1), (y2, x2) in zip(pts, np.roll(pts, -1, axis=0)):
+        cross = (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1)
+        edge |= ((cross == 0) & (py >= min(y1, y2)) & (py <= max(y1, y2))
+                 & (px >= min(x1, x2)) & (px <= max(x1, x2)))
+        if y1 != y2:
+            cr = ((y1 > py) != (y2 > py))
+            xi = x1 + (py - y1) * (x2 - x1) / (y2 - y1)
+            inside ^= cr & (xi > px)
+    BOUNDARY_TIES += int(edge.sum())
+    rr, cc = np.nonzero(inside | edge)
+    return rr + r0, cc + c0
+
+
+def nearest_street_cell(street_cells, y, x):
+    """The street cell nearest to cell (y, x): smallest squared Euclidean distance between cell
+    centres, ties to the smallest (row, col). `street_cells` is np.argwhere(mask), row-major, so
+    argmin's first minimum is that tie-break."""
+    d2 = (street_cells[:, 0] - y) ** 2 + (street_cells[:, 1] - x) ** 2
+    return tuple(street_cells[int(np.argmin(d2))])
 
 
 REQUIRED = ("market", "shrine", "inn", "smithy", "guardhouse", "granary")   # spec 5.13 ruling 18
@@ -48,8 +71,12 @@ def slope_of(z, cell):
 def extra_metrics(w):
     """The metrics of spec 5.13/5.17 on the map's own grid (footprint = cells whose centres lie
     inside the polygon)."""
+    global BOUNDARY_TIES
+    BOUNDARY_TIES = 0
     cell, shape = w["cell_m"], w["shape"]
     slope = slope_of(w["z"], cell)
+    # 0.3.0 has no water class raster on the child grid (its `water` layer is the parent's);
+    # river | lake is its water, so `water != 0` of the spec is river | lake here.
     water = w["river"] | w["lake"]
     sc = w["street_class"]
     street = sc > 0
@@ -58,21 +85,25 @@ def extra_metrics(w):
     occ = np.zeros(shape, np.int16)
     for b in w["buildings"]:
         rr, cc = rings_mask(shape, b["ring"])
-        n_fp += 1
+        n_fp += 1      # a footprint without cells still counts as a building ...
         if len(rr) == 0:
-            continue
+            continue   # ... and fails access (it adds to n_fp, not to acc)
         acc += bool(d_street[rr, cc].min() <= ACCESS_M)
         on_slope += bool(slope[rr, cc].mean() > MAX_SLOPE)
         on_water += bool(water[rr, cc].any())
         on_street += bool(street[rr, cc].any())
         occ[rr, cc] += 1
     lab, ncomp = ndimage.label(street, structure=np.ones((3, 3)))
-    # the centre's component: the street cell nearest to the centre cell
-    _, (iy, ix) = ndimage.distance_transform_edt(~street, return_indices=True)
-    cy, cx = w["centre"]
-    centre_lab = lab[iy[cy, cx], ix[cy, cx]] if ncomp else 0
+    # entries_connected: the centre and each entry map to their nearest street cell (squared
+    # distance between cell centres, ties to the smallest (row, col)); an entry is joined when that
+    # street cell has the centre's street cell's 8-connected label.
     entries = w["entries"]
-    joined = sum(1 for (ey, ex, _c) in entries if centre_lab and lab[ey, ex] == centre_lab)
+    if ncomp:
+        cells = np.argwhere(street)
+        centre_lab = lab[nearest_street_cell(cells, *w["centre"])]
+        joined = sum(1 for (ey, ex, _c) in entries if lab[nearest_street_cell(cells, ey, ex)] == centre_lab)
+    else:
+        joined = 0
     placed = {l["type"] for l in w["landmarks"]}
     out = {
         "buildings": n_fp,
@@ -85,6 +116,7 @@ def extra_metrics(w):
         "buildings_steep": int(on_slope),
         "landmarks_missing_required": sorted(set(REQUIRED) - placed),
         "entries": len(entries),
+        "footprint_boundary_ties": BOUNDARY_TIES,
         "wall": bool(w.get("wall")),
         "gates": len(w.get("gates") or []),
     }
