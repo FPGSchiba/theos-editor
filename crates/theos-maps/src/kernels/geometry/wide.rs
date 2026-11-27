@@ -14,8 +14,10 @@ pub(super) fn mul(a: u128, b: u128) -> (u128, u128) {
     (high, low)
 }
 
-/// A non-negative `i128` as `u128` (negative values, which callers exclude, give 0).
+/// A non-negative `i128` as `u128`. Callers exclude negative values (debug builds assert it);
+/// release builds map one to 0.
 pub(super) fn nonneg(x: i128) -> u128 {
+    debug_assert!(x >= 0, "nonneg called with {x}");
     u128::try_from(x).unwrap_or(0)
 }
 

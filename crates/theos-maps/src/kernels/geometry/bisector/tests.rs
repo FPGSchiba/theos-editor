@@ -50,3 +50,22 @@ fn out_of_range_inputs_give_none() {
     assert_eq!(bisector_cut(&square(), 1, 0), None);
     assert_eq!(bisector_cut(&square()[..2], 0, 10), None);
 }
+
+#[test]
+fn straightness_near_the_lattice_cap_is_exact() {
+    let cap = 1 << 30;
+    // 1 unit of bulge over 2^30 is straight.
+    let flat = [p(-cap, 0), p(0, -1), p(cap, 0), p(cap, cap), p(-cap, cap)];
+    assert_eq!(bisector_cut(&flat, 1, 1000), None);
+    // 10^7 units of bulge: (|cross| * 1000)^2 exceeds u128, so this takes the 256-bit path.
+    let bent = [
+        p(-cap, 0),
+        p(0, -10_000_000),
+        p(cap, 0),
+        p(cap, cap),
+        p(-cap, cap),
+    ];
+    let (start, end) = bisector_cut(&bent, 1, 1000).expect("a clear bend gets a cut");
+    assert_eq!(start, p(0, -10_000_000));
+    assert!(end.y > start.y, "the cut runs into the polygon");
+}

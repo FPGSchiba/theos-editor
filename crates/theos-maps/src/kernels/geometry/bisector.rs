@@ -20,6 +20,9 @@ const STRAIGHT_RATIO: i128 = 1000;
 /// straightness test is exact (`i128` and 256-bit products, no floats). The direction is the
 /// sum of the two unit edge directions; the lengths use `libm::sqrt` and the end point is
 /// snapped once, which is the only float use.
+///
+/// `ring` must be lattice-validated (`|c| <= 2^30`, see [`super::lattice::snap`]). The end point
+/// is not clamped: it may lie up to `reach` beyond that cap (and `i32` saturates beyond it).
 #[must_use]
 pub fn bisector_cut(ring: &[Point], i: usize, reach: i32) -> Option<(Point, Point)> {
     let n = ring.len();

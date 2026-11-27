@@ -68,6 +68,10 @@ fn cross(d: (i64, i64), a: Point, b: Point) -> i128 {
 /// The minimum-area oriented box of `ring`'s convex hull; the first hull edge wins a tie.
 ///
 /// A hull with fewer than three points gives a flat box of zero area.
+///
+/// `ring` must be lattice-validated (`|c| <= 2^30`, see [`super::lattice::snap`]): the overflow
+/// bounds in the module docs assume it. `twice_area` is floored, so decisions where a difference
+/// below one square unit matters must use `corners`, not that field.
 #[must_use]
 pub fn min_area_box(ring: &[Point]) -> OrientedBox {
     let hull = convex_hull(ring);

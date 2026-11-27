@@ -12,6 +12,9 @@ use super::predicates::orient;
 /// distinct points (zero, one, or the two extremes).
 ///
 /// Every decision is [`orient`], exact in `i128`.
+///
+/// The points must be lattice-validated (`|c| <= 2^30`, see [`super::lattice::snap`]); the
+/// overflow bounds of [`super::min_box`] assume it.
 #[must_use]
 pub fn convex_hull(points: &[Point]) -> Ring {
     let mut pts = points.to_vec();
