@@ -1,9 +1,9 @@
 //! Polygon booleans, offsets and slices on the lattice, by `i_overlay`.
 //!
 //! This is the only module that names `i_overlay` types. One function fixes the solver of the
-//! booleans ([`solver`]): precision high, no multithreading, so every platform and profile gives
+//! booleans (`solver`): precision high, no multithreading, so every platform and profile gives
 //! the same bytes (the P29 probe found the same hash for every strategy). [`offset`] and
-//! [`slice`] take no solver in `i_overlay` 9.2.0; they run on the library default (precision
+//! [`slice()`] take no solver in `i_overlay` 9.2.0; they run on the library default (precision
 //! high, no threads while its `allow_multithreading` feature stays off). Booleans fill by
 //! [`FillRule::NonZero`]; offsets use integer construction math and a miter join, and run per
 //! polygon: results of overlapping polygons are not merged (call [`union`] on them).
@@ -137,6 +137,9 @@ pub fn intersection(a: &[Polygon], b: &[Polygon]) -> Vec<Polygon> {
 /// and holes move alike, so holes shrink for a positive `by`. Corners are mitered. Each polygon
 /// is offset on its own; a polygon eaten by an inset gives nothing.
 ///
+/// The range check of `i_overlay` (`validate_outline`) is conservative: it pads by the miter
+/// reach, so it can refuse geometry whose actual points would fit.
+///
 /// # Errors
 /// [`OverlayError::OffsetOutOfRange`] when the offset would leave the engine's coordinate range.
 pub fn offset(polygons: &[Polygon], by: i32) -> Result<Vec<Polygon>, OverlayError> {
@@ -148,10 +151,13 @@ pub fn offset(polygons: &[Polygon], by: i32) -> Result<Vec<Polygon>, OverlayErro
         shape
             .validate_outline(&style)
             .map_err(|_| OverlayError::OffsetOutOfRange { polygon, by })?;
-        let result = shape
-            .outline(&style)
-            .map_err(|_| OverlayError::OffsetOutOfRange { polygon, by })?;
-        out.extend(result);
+        // `outline` is infallible once `validate_outline` passed (it returns `Ok` in 9.2.0), but
+        // its signature is a `Result`; an error would be the same range failure.
+        out.extend(
+            shape
+                .outline(&style)
+                .map_err(|_| OverlayError::OffsetOutOfRange { polygon, by })?,
+        );
     }
     Ok(from_shapes(&out))
 }

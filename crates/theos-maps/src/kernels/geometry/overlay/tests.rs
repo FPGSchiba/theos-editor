@@ -1,4 +1,3 @@
-use i_overlay::core::solver::{Precision, Strategy};
 use sha2::{Digest, Sha256};
 
 use super::*;
