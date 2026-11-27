@@ -149,6 +149,7 @@ impl TypedStage for LocalTerrain {
         let fine = relief::relief(
             frame.rows,
             frame.cols,
+            // Windows are square, so one side gives the band of both axes.
             size[0],
             &mut rng,
             params.relief_m,

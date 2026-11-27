@@ -23,30 +23,40 @@ pub(super) fn entries(
         let Geometry::Line(line) = &road.geometry else {
             continue;
         };
-        let mut last: Option<Point> = None;
+        // Each crossing with whether the road enters the window there.
+        let mut found: Vec<(Entry, bool)> = Vec::new();
         for ends in line.windows(2) {
             let a = [ends[0][0], ends[0][1]];
             let b = [ends[1][0], ends[1][1]];
             let Some((t0, t1)) = clip(a, b, size) else {
                 continue;
             };
-            let crossings = [(t0 > 0.0).then_some(t0), (t1 < 1.0).then_some(t1)];
-            for t in crossings.into_iter().flatten() {
+            let crossings = [
+                (t0 > 0.0).then_some((t0, true)),
+                (t1 < 1.0).then_some((t1, false)),
+            ];
+            for (t, enters) in crossings.into_iter().flatten() {
                 let m = at(a, b, t);
-                let point = Point::new(snap(m[0])?, snap(m[1])?);
-                // A road that only touches the edge at a vertex crosses it twice in one place.
-                if last == Some(point) {
-                    continue;
-                }
-                last = Some(point);
-                out.push(Entry {
-                    at: point,
+                let entry = Entry {
+                    at: Point::new(snap(m[0])?, snap(m[1])?),
                     class: road.ty.clone(),
                     road: Some(road.id.clone()),
                     inward: inward(m, size),
-                });
+                };
+                // A road that comes from outside to a vertex on the edge and goes back out
+                // only touches the window: its entering and its leaving are one point.
+                if !enters
+                    && found
+                        .last()
+                        .is_some_and(|(e, was)| *was && e.at == entry.at)
+                {
+                    found.pop();
+                } else {
+                    found.push((entry, enters));
+                }
             }
         }
+        out.extend(found.into_iter().map(|(entry, _)| entry));
     }
     Ok(out)
 }

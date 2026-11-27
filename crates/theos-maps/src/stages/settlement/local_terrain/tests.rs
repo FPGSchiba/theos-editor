@@ -352,3 +352,107 @@ fn the_stage_runs_only_in_child_runs_of_settlement_maps() {
     assert_eq!(Stage::runs(&LocalTerrain), Runs::Child);
     assert_eq!(Stage::kinds(&LocalTerrain), [MapKind::Settlement]);
 }
+
+/// The cells of `water` that are not dry and the ones among them that a 4-connected flood fill
+/// from the first one reaches.
+fn flood(water: &Grid<u8>) -> (usize, usize) {
+    let marked: Vec<(usize, usize)> = (0..N)
+        .flat_map(|r| (0..N).map(move |c| (r, c)))
+        .filter(|&(r, c)| water.get(r, c) != 0)
+        .collect();
+    let mut seen = Grid::filled(N, N, false);
+    let mut stack = vec![marked[0]];
+    seen.set(marked[0].0, marked[0].1, true);
+    let mut reached = 0;
+    while let Some((r, c)) = stack.pop() {
+        reached += 1;
+        for (dr, dc) in [(0_isize, 1_isize), (0, -1), (1, 0), (-1, 0)] {
+            let (Some(r2), Some(c2)) = (r.checked_add_signed(dr), c.checked_add_signed(dc)) else {
+                continue;
+            };
+            if r2 < N && c2 < N && water.get(r2, c2) != 0 && !seen.get(r2, c2) {
+                seen.set(r2, c2, true);
+                stack.push((r2, c2));
+            }
+        }
+    }
+    (marked.len(), reached)
+}
+
+// Spec 5.6 and 5.7 rule 5: a river must not be crossable without a bridge.
+#[test]
+fn a_diagonal_river_narrower_than_a_cell_is_4_connected() {
+    let parent = Parent::with_road(vec![river(
+        "river-1",
+        &[[0.0, 0.0], [192.0, 192.0]],
+        &[1.5, 1.5],
+        &[1.0, 1.0],
+    )]);
+    let world = ran(&parent, "", 1);
+    let water = world.u8("water").unwrap();
+    let (marked, reached) = flood(water);
+    assert!(marked >= N, "the river marks its cells: {marked}");
+    assert_eq!(reached, marked, "no cell joins the river by a corner only");
+    assert_ne!(water.get(0, 0), 0);
+    assert_ne!(water.get(N - 1, N - 1), 0);
+}
+
+#[test]
+fn a_road_touching_the_edge_from_outside_gives_no_entry() {
+    let parent = Parent::new(vec![
+        road(
+            "trail-1",
+            "trail",
+            &[[-20.0, 30.0], [0.0, 40.0], [-20.0, 50.0]],
+        ),
+        // Leaves through a vertex on the edge: one entry.
+        road(
+            "track-1",
+            "track",
+            &[[50.0, 50.0], [192.0, 60.0], [230.0, 60.0]],
+        ),
+    ]);
+    let world = ran(&parent, "", 1);
+    let entries = &entries(&world).entries;
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!(entries[0].road.as_deref(), Some("track-1"));
+    assert_eq!(entries[0].inward, [-1, 0]);
+}
+
+#[test]
+fn a_lake_touching_the_window_edge_is_filled_to_it() {
+    let mut parent = Parent::with_road(Vec::new());
+    for r in 0..20 {
+        for c in 0..20 {
+            parent.water.set(r, c, 3.0);
+        }
+    }
+    let world = ran(&parent, "", 1);
+    let water = world.u8("water").unwrap();
+    assert_eq!(water.get(0, 0), 3);
+    assert_eq!(water.get(10, 0), 3);
+    assert_eq!(water.get(0, 10), 3);
+    assert_eq!(water.get(10, 10), 3);
+    assert_eq!(water.get(40, 40), 0);
+}
+
+#[test]
+fn a_river_that_leaves_and_comes_back_is_two_pieces() {
+    let parent = Parent::with_road(vec![river(
+        "river-1",
+        &[[20.0, 40.0], [20.0, -30.0], [60.0, -30.0], [60.0, 40.0]],
+        &[6.0; 4],
+        &[1.0; 4],
+    )]);
+    let world = ran(&parent, "", 1);
+    let rivers = &world.value::<Rivers>("rivers").unwrap().rivers;
+    assert_eq!(rivers.len(), 2);
+    assert_eq!(rivers[0].line.len(), 2);
+    assert_eq!(rivers[1].line.len(), 2);
+    assert_eq!((rivers[0].line[1].x, rivers[0].line[1].y), (20 * 16, 0));
+    assert_eq!((rivers[1].line[0].x, rivers[1].line[0].y), (60 * 16, 0));
+    for piece in rivers {
+        assert_eq!(piece.width_m.len(), piece.line.len());
+        assert_eq!(piece.discharge_m3s.len(), piece.line.len());
+    }
+}

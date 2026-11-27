@@ -130,33 +130,51 @@ impl Cut {
 
 /// Draws `rivers` into `water`: every cell whose centre lies within half the width of the
 /// centre line gets the class of the river there (a river where the discharge exceeds
-/// `big_river_q`, a stream below), and the cell the line runs through is always marked, so a
-/// stream narrower than a cell still shows. A river wins over a stream where they meet.
+/// `big_river_q`, a stream below), and the cells the line runs through are always marked, so a
+/// stream narrower than a cell still shows. Where the line passes from a cell to one that
+/// touches it only at a corner, the cell beside them is marked too, so a river is 4-connected
+/// and cannot be crossed between two cells without a bridge. A river wins over a stream where
+/// they meet.
 pub(super) fn draw(rivers: &Rivers, big_river_q: f64, cell_m: f64, water: &mut Grid<u8>) {
     let step = cell_m / 4.0;
     for river in &rivers.rivers {
+        let mut previous: Option<(usize, usize)> = None;
         for (i, ends) in river.line.windows(2).enumerate() {
-            let (a, b) = (point_m(ends[0]), point_m(ends[1]));
-            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let (from, to) = (point_m(ends[0]), point_m(ends[1]));
+            let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
             let length = (dx * dx + dy * dy).sqrt();
-            let n = to_index((length / step).ceil(), usize::MAX).max(1);
-            for k in 0..=n {
-                let t = to_f64(k) / to_f64(n);
+            let steps = to_index((length / step).ceil(), usize::MAX).max(1);
+            for k in 0..=steps {
+                let t = to_f64(k) / to_f64(steps);
                 let lerp = |v: &[f64]| v[i] + (v[i + 1] - v[i]) * t;
                 let class = if lerp(&river.discharge_m3s) > big_river_q {
                     RIVER
                 } else {
                     STREAM
                 };
-                stamp(
-                    water,
-                    at(a, b, t),
-                    max(lerp(&river.width_m), 0.0) / 2.0,
-                    cell_m,
-                    class,
+                let pos = at(from, to, t);
+                let radius = max(lerp(&river.width_m), 0.0) / 2.0;
+                stamp(water, pos, radius, cell_m, class);
+                let own = (
+                    to_index(pos[1] / cell_m, water.rows()),
+                    to_index(pos[0] / cell_m, water.cols()),
                 );
+                if let Some(before) = previous
+                    && before.0 != own.0
+                    && before.1 != own.1
+                {
+                    mark(water, before.0, own.1, class);
+                }
+                previous = Some(own);
             }
         }
+    }
+}
+
+/// Raises the class of the cell `(r, c)` to at least `class`.
+fn mark(water: &mut Grid<u8>, r: usize, c: usize, class: u8) {
+    if water.get(r, c) < class {
+        water.set(r, c, class);
     }
 }
 
@@ -179,8 +197,8 @@ fn stamp(water: &mut Grid<u8>, p: [f64; 2], radius: f64, cell_m: f64, class: u8)
                 (to_f64(r) + 0.5) * cell_m - p[1],
             );
             let hit = dx * dx + dy * dy <= radius * radius || (inside && (r, c) == (own_r, own_c));
-            if hit && water.get(r, c) < class {
-                water.set(r, c, class);
+            if hit {
+                mark(water, r, c, class);
             }
         }
     }
