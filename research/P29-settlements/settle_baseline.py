@@ -15,7 +15,6 @@ from skimage.draw import polygon as draw_polygon
 from theos_maps import core
 from theos_maps.details import SETTLEMENT_RECIPE, child_seed
 from theos_maps.run import run_one
-from theos_maps.settlement import CLASS, LANDMARKS
 
 
 def rings_mask(shape, ring):
@@ -34,59 +33,67 @@ def wall_line(shape, wall):
     return line
 
 
+REQUIRED = ("market", "shrine", "inn", "smithy", "guardhouse", "granary")   # spec 5.13 ruling 18
+ACCESS_M = 12.0    # street_access_pct: a street cell within this distance (market-town override of the 8 m default; 4 m grid gaps reach 8.94 m)
+MAX_SLOPE = 0.3    # buildings_steep: footprint mean slope above this
+
+
+def slope_of(z, cell):
+    """P08's kernels::diff::slope: numpy gradient(z, cell) per axis (central differences inside,
+    one-sided at the edges), magnitude sqrt(gr^2 + gc^2)."""
+    gy, gx = np.gradient(z, cell)
+    return np.hypot(gy, gx)
+
+
 def extra_metrics(w):
+    """The metrics of spec 5.13/5.17 on the map's own grid (footprint = cells whose centres lie
+    inside the polygon)."""
     cell, shape = w["cell_m"], w["shape"]
-    cls = w["settlement_class"]
-    C = CLASS[cls]
-    gy, gx = np.gradient(w["z"], cell)
-    slope = np.hypot(gy, gx)
+    slope = slope_of(w["z"], cell)
     water = w["river"] | w["lake"]
     sc = w["street_class"]
-    d_street = ndimage.distance_transform_edt(sc == 0) * cell      # metres to nearest street cell
-    main_half = 2 if cell <= 3 else 1
-    street_w_m = (2 * main_half + 1) * cell                          # widest stamped street
-    plot_depth_m = C["size"][1] * 0.9                                 # deepest plot
-    thr = street_w_m + plot_depth_m
-    acc, gaps, on_slope, on_water, on_street, overlap = 0, [], 0, 0, 0, 0
+    street = sc > 0
+    d_street = ndimage.distance_transform_edt(~street) * cell   # metres to the nearest street cell
+    acc = on_slope = on_water = on_street = n_fp = 0
     occ = np.zeros(shape, np.int16)
     for b in w["buildings"]:
         rr, cc = rings_mask(shape, b["ring"])
+        n_fp += 1
         if len(rr) == 0:
             continue
-        cy, cx = rr.mean(), cc.mean()
-        dc = d_street[int(round(cy)), int(round(cx))]
-        acc += dc <= thr
-        gaps.append(float(d_street[rr, cc].min()))
-        on_slope += bool((slope[rr, cc] > 0.3).any())
+        acc += bool(d_street[rr, cc].min() <= ACCESS_M)
+        on_slope += bool(slope[rr, cc].mean() > MAX_SLOPE)
         on_water += bool(water[rr, cc].any())
-        on_street += bool((sc[rr, cc] > 0).any())
+        on_street += bool(street[rr, cc].any())
         occ[rr, cc] += 1
-    overlap_cells = int((occ > 1).sum())
-    lab, ncomp = ndimage.label(sc > 0, structure=np.ones((3, 3)))
+    lab, ncomp = ndimage.label(street, structure=np.ones((3, 3)))
+    # the centre's component: the street cell nearest to the centre cell
+    _, (iy, ix) = ndimage.distance_transform_edt(~street, return_indices=True)
+    cy, cx = w["centre"]
+    centre_lab = lab[iy[cy, cx], ix[cy, cx]] if ncomp else 0
+    entries = w["entries"]
+    joined = sum(1 for (ey, ex, _c) in entries if centre_lab and lab[ey, ex] == centre_lab)
+    placed = {l["type"] for l in w["landmarks"]}
     out = {
-        "street_access_threshold_m": round(thr, 1),
-        "street_access_share": round(acc / max(1, len(w["buildings"])), 4),
-        "building_street_gap_m": {"max": round(max(gaps), 1) if gaps else None,
-                                   "p95": round(float(np.percentile(gaps, 95)), 1) if gaps else None},
-        "buildings_on_slope_gt_0_3": int(on_slope),
+        "buildings": n_fp,
+        "street_access_pct": round(100.0 * acc / n_fp, 2) if n_fp else 0.0,
+        "street_components": int(ncomp),
+        "entries_connected": round(joined / len(entries), 4) if entries else 1.0,
         "buildings_on_water": int(on_water),
         "buildings_on_street": int(on_street),
-        "building_overlap_cells": overlap_cells,
-        "street_components": int(ncomp),
-        "landmarks_expected": LANDMARKS[cls],
-        "landmarks_missing": sorted(set(LANDMARKS[cls]) - {l["type"] for l in w["landmarks"]}),
+        "building_overlap_cells": int((occ > 1).sum()),
+        "buildings_steep": int(on_slope),
+        "landmarks_missing_required": sorted(set(REQUIRED) - placed),
+        "entries": len(entries),
         "wall": bool(w.get("wall")),
         "gates": len(w.get("gates") or []),
     }
-    if w.get("wall"):
-        line = wall_line(shape, w["wall"])
-        out["wall_lake_cells"] = int((line & w["lake"]).sum())
-        out["wall_lake_crossings"] = int(ndimage.label(line & w["lake"], structure=np.ones((3, 3)))[1])
-        out["wall_river_crossings"] = int(ndimage.label(line & w["river"], structure=np.ones((3, 3)))[1])
-        out["wall_length_m"] = round(float(sum(np.hypot(y2 - y1, x2 - x1) for (y1, x1), (y2, x2)
-                                               in zip(w["wall"], w["wall"][1:])) * cell), 1)
-    else:
-        out["wall_lake_cells"] = out["wall_lake_crossings"] = out["wall_river_crossings"] = 0
+    out["landmarks_missing_required_count"] = len(out["landmarks_missing_required"])
+    out["passes"] = (100 <= out["buildings"] <= 5000 and out["street_access_pct"] >= 100
+                     and out["street_components"] == 1 and out["entries_connected"] >= 1
+                     and not (out["buildings_on_water"] or out["buildings_on_street"]
+                              or out["building_overlap_cells"] or out["buildings_steep"]
+                              or out["landmarks_missing_required_count"]))
     return out
 
 
@@ -132,8 +139,10 @@ def main():
                "world_sha256": world_hash(w),
                "plan_png": str(png), "plan_png_sha256": hashlib.sha256(png.read_bytes()).hexdigest()}
         rows.append(row)
-        print(json.dumps({k: row[k] for k in ("seed", "run_s", "buildings", "houses", "gates", "street_access_share",
-                                                "buildings_on_slope_gt_0_3", "buildings_on_water")}))
+        print(json.dumps({k: row[k] for k in ("seed", "run_s", "buildings", "street_access_pct", "street_components",
+                                                "entries_connected", "buildings_on_water", "buildings_on_street",
+                                                "building_overlap_cells", "buildings_steep",
+                                                "landmarks_missing_required", "passes")}))
     meta = {"parent": str(parent), "parent_seed": man.get("seed"), "feature": a.feature,
             "class": feat["properties"]["type"], "name": feat["properties"].get("name"),
             "details_py_child_seed": child_seed(man.get("seed"), a.feature), "seeds": a.seeds, "runs": rows}
