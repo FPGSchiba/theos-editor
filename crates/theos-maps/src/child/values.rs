@@ -3,11 +3,9 @@
 //! that touch the window (`parent.features`), the chosen feature (`parent.feature`) and, for
 //! settlements, the class table entry (`class_frame`, L10).
 
-use std::any::Any;
-
 use serde::Serialize;
 use serde_json::{Map, Value};
-use theos_map_format::{FormatError, LayerData, LayerEntry};
+use theos_map_format::{LayerData, LayerEntry};
 
 use super::{ChildError, ParentContext, ParentFeature};
 use crate::error::RunError;
@@ -19,7 +17,7 @@ use crate::kernels::resample::{ChildGrid, Sampling, resample};
 use crate::progress::CancelToken;
 use crate::recipe::Plan;
 use crate::stages::settlement::class::ClassFrame;
-use crate::world::{Layer, ValueType, WorldValue};
+use crate::world::{Layer, world_value};
 
 /// The world name of [`ParentFeatureValue`].
 pub const PARENT_FEATURE: &str = "parent.feature";
@@ -67,29 +65,6 @@ pub struct ClassFrameValue {
     pub class: String,
     /// Its window, cell and built-up radius after the recipe's overrides.
     pub frame: ClassFrame,
-}
-
-/// Makes `$ty` a world value named `$name` whose JSON is its serialisation.
-macro_rules! world_value {
-    ($ty:ty, $name:literal) => {
-        impl WorldValue for $ty {
-            fn type_name(&self) -> &'static str {
-                Self::NAME
-            }
-            fn canonical_json(&self) -> Result<Value, FormatError> {
-                theos_map_format::json::to_checked_value(self)
-            }
-            fn as_any(&self) -> &dyn Any {
-                self
-            }
-            fn as_any_mut(&mut self) -> &mut dyn Any {
-                self
-            }
-        }
-        impl ValueType for $ty {
-            const NAME: &'static str = $name;
-        }
-    };
 }
 
 world_value!(ParentFeatureValue, "parent_feature");

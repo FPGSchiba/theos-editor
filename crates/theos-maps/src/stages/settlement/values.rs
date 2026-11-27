@@ -2,37 +2,9 @@
 //! the rivers, the centre and the zones. Each is hashed as canonical JSON; geometry is on the
 //! lattice.
 
-use std::any::Any;
-
-use serde::{Deserialize, Serialize};
-use serde_json::Value;
-use theos_map_format::FormatError;
-
 use crate::kernels::geometry::lattice::{Point, Polygon};
-use crate::world::{ValueType, WorldValue};
-
-/// Makes `$ty` a world value named `$name` whose JSON is its serialisation.
-macro_rules! world_value {
-    ($ty:ty, $name:literal) => {
-        impl WorldValue for $ty {
-            fn type_name(&self) -> &'static str {
-                Self::NAME
-            }
-            fn canonical_json(&self) -> Result<Value, FormatError> {
-                theos_map_format::json::to_checked_value(self)
-            }
-            fn as_any(&self) -> &dyn Any {
-                self
-            }
-            fn as_any_mut(&mut self) -> &mut dyn Any {
-                self
-            }
-        }
-        impl ValueType for $ty {
-            const NAME: &'static str = $name;
-        }
-    };
-}
+use crate::world::world_value;
+use serde::{Deserialize, Serialize};
 
 /// The class of a settlement, smallest first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +18,19 @@ pub enum SettlementClass {
     Town,
     /// A city.
     City,
+}
+
+impl SettlementClass {
+    /// The class name as the class table spells it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Hamlet => "hamlet",
+            Self::Village => "village",
+            Self::Town => "town",
+            Self::City => "city",
+        }
+    }
 }
 
 /// The settlement the map is about.
@@ -87,7 +72,8 @@ pub struct Entries {
 }
 world_value!(Entries, "entries");
 
-/// A river of the parent map in the child's lattice.
+/// A river of the parent map in the child's lattice. `width_m` and `discharge_m3s` hold one
+/// value per vertex of `line`; the stage that produces it asserts this.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RiverLine {
     /// The centre line.

@@ -29,3 +29,50 @@ pub trait ValueType: WorldValue + Sized {
     /// The type name; equals `type_name()` of every instance.
     const NAME: &'static str;
 }
+
+/// Makes `$ty` a world value named `$name` whose JSON is its serialisation through
+/// `to_checked_value`.
+macro_rules! world_value {
+    ($ty:ty, $name:literal) => {
+        impl $crate::world::WorldValue for $ty {
+            fn type_name(&self) -> &'static str {
+                <Self as $crate::world::ValueType>::NAME
+            }
+            fn canonical_json(&self) -> Result<serde_json::Value, theos_map_format::FormatError> {
+                theos_map_format::json::to_checked_value(self)
+            }
+            fn as_any(&self) -> &dyn std::any::Any {
+                self
+            }
+            fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+                self
+            }
+        }
+        impl $crate::world::ValueType for $ty {
+            const NAME: &'static str = $name;
+        }
+    };
+}
+pub(crate) use world_value;
+
+#[cfg(test)]
+mod tests {
+    use super::{ValueType, WorldValue};
+
+    #[derive(Debug, serde::Serialize)]
+    struct Probe {
+        n: i32,
+    }
+    world_value!(Probe, "probe");
+
+    #[test]
+    fn the_macro_names_and_serialises_a_value() {
+        let p = Probe { n: 3 };
+        assert_eq!(Probe::NAME, "probe");
+        assert_eq!(p.type_name(), "probe");
+        assert_eq!(
+            p.canonical_json().expect("json"),
+            serde_json::json!({"n": 3})
+        );
+    }
+}
