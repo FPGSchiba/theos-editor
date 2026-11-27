@@ -1,15 +1,18 @@
 //! Polygon booleans, offsets and slices on the lattice, by `i_overlay`.
 //!
-//! This is the only module that names `i_overlay` types. One function fixes the solver
-//! ([`solver`]): precision high, no multithreading, so every platform and profile gives the same
-//! bytes (the P29 probe found the same hash for every strategy). Booleans fill by
-//! [`FillRule::NonZero`]; offsets use integer construction math and a miter join.
+//! This is the only module that names `i_overlay` types. One function fixes the solver of the
+//! booleans ([`solver`]): precision high, no multithreading, so every platform and profile gives
+//! the same bytes (the P29 probe found the same hash for every strategy). [`offset`] and
+//! [`slice`] take no solver in `i_overlay` 9.2.0; they run on the library default (precision
+//! high, no threads while its `allow_multithreading` feature stays off). Booleans fill by
+//! [`FillRule::NonZero`]; offsets use integer construction math and a miter join, and run per
+//! polygon: results of overlapping polygons are not merged (call [`union`] on them).
 //!
 //! Inputs follow L17 (outer rings positive, holes negative, in (x east, y south)). Results are
 //! normalised: every ring starts at its smallest point, outer rings are positive and holes
 //! negative, holes are sorted, and polygons are sorted by the first point of their outer ring.
 //! Coordinates must stay within the lattice cap (`|c| <= 2^30`, see [`snap`]); offsets must keep
-//! results inside the engine's range, and an offset that cannot be built gives no polygons.
+//! results inside the engine's range, else [`offset`] fails with [`OverlayError`].
 //!
 //! [`snap`]: super::lattice::snap
 
@@ -26,13 +29,26 @@ use i_overlay::string::slice::IntSlice;
 
 use super::lattice::{Point, Polygon, Ring, twice_area};
 
+/// Errors of the overlay wrapper.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum OverlayError {
+    /// An offset would leave the engine's coordinate range.
+    #[error("offsetting polygon {polygon} by {by} units leaves the coordinate range")]
+    OffsetOutOfRange {
+        /// Index of the polygon in the input.
+        polygon: usize,
+        /// The offset in lattice units.
+        by: i32,
+    },
+}
+
 type Contour = Vec<IntPoint<i32>>;
 type Shape = Vec<Contour>;
 
 /// The miter clip angle in `i_overlay` angle units (the probe's value).
 const MITER_ANGLE_BITS: u32 = 1 << 28;
 
-/// The one solver every operation uses: automatic strategy, high precision, single-threaded.
+/// The one solver every boolean operation uses: automatic strategy, high precision, single-threaded.
 fn solver() -> Solver {
     Solver {
         strategy: Strategy::Auto,
@@ -118,20 +134,26 @@ pub fn intersection(a: &[Polygon], b: &[Polygon]) -> Vec<Polygon> {
 }
 
 /// The polygons moved outwards by `by` lattice units (inset when negative); outer rings
-/// and holes move alike, so holes shrink for a positive `by`. Corners are mitered.
-#[must_use]
-pub fn offset(polygons: &[Polygon], by: i32) -> Vec<Polygon> {
+/// and holes move alike, so holes shrink for a positive `by`. Corners are mitered. Each polygon
+/// is offset on its own; a polygon eaten by an inset gives nothing.
+///
+/// # Errors
+/// [`OverlayError::OffsetOutOfRange`] when the offset would leave the engine's coordinate range.
+pub fn offset(polygons: &[Polygon], by: i32) -> Result<Vec<Polygon>, OverlayError> {
     let style = IntOutlineStyle::new(by)
         .line_join(IntLineJoin::Miter(Angle::from_bits(MITER_ANGLE_BITS)))
         .math(MathMode::Integer);
-    let shapes = to_shapes(polygons);
     let mut out = Vec::new();
-    for shape in &shapes {
-        if let Ok(result) = shape.outline(&style) {
-            out.extend(result);
-        }
+    for (polygon, shape) in to_shapes(polygons).iter().enumerate() {
+        shape
+            .validate_outline(&style)
+            .map_err(|_| OverlayError::OffsetOutOfRange { polygon, by })?;
+        let result = shape
+            .outline(&style)
+            .map_err(|_| OverlayError::OffsetOutOfRange { polygon, by })?;
+        out.extend(result);
     }
-    from_shapes(&out)
+    Ok(from_shapes(&out))
 }
 
 /// The faces into which the open `paths` cut each of the `polygons`.

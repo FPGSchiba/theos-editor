@@ -1,3 +1,4 @@
+use i_overlay::core::solver::{Precision, Strategy};
 use sha2::{Digest, Sha256};
 
 use super::*;
@@ -61,13 +62,13 @@ fn intersection_of_two_squares_is_their_overlap() {
 
 #[test]
 fn an_inset_square_shrinks_by_the_offset() {
-    let got = offset(&[square(0, 0, 32)], -4);
+    let got = offset(&[square(0, 0, 32)], -4).expect("in range");
     assert_eq!(got, vec![square(4, 4, 24)]);
 }
 
 #[test]
 fn an_outset_square_with_a_miter_join_grows_by_the_offset() {
-    let got = offset(&[square(0, 0, 32)], 4);
+    let got = offset(&[square(0, 0, 32)], 4).expect("in range");
     assert_eq!(got, vec![square(-4, -4, 40)]);
 }
 
@@ -133,7 +134,7 @@ fn random_polygons(rng: &mut StageRng, n: usize) -> Vec<Polygon> {
 }
 
 fn hash_into(hasher: &mut Sha256, polygons: &[Polygon]) {
-    let json = serde_json::to_vec(polygons).unwrap_or_default();
+    let json = serde_json::to_vec(polygons).expect("polygons serialise");
     hasher.update((json.len() as u64).to_le_bytes());
     hasher.update(json);
 }
@@ -168,8 +169,11 @@ fn the_probe_polygons_hash_the_same() {
         holes: Vec::new(),
     };
     hash_into(&mut hasher, &intersection(&polys, &[block]));
-    hash_into(&mut hasher, &offset(&all, -48));
-    hash_into(&mut hasher, &offset(&diff, 16));
+    let inset = offset(&all, -48).expect("in range");
+    let outset = offset(&diff, 16).expect("in range");
+    assert!(!inset.is_empty() && !outset.is_empty());
+    hash_into(&mut hasher, &inset);
+    hash_into(&mut hasher, &outset);
     let streets = vec![
         vec![p(-10, 5000), p(16010, 5300)],
         vec![p(-10, 11000), p(16010, 10500)],
@@ -184,4 +188,60 @@ fn the_probe_polygons_hash_the_same() {
         hex(&hasher.finalize()),
         "aae13fcbc41ac641c414a14295a7b33a045b3f91f487402434845d90dd0622c2"
     );
+}
+
+#[test]
+fn the_solver_is_high_precision_and_single_threaded() {
+    let s = solver();
+    assert!(matches!(s.strategy, Strategy::Auto));
+    assert_eq!(s.precision, Precision::HIGH);
+    assert!(s.multithreading.is_none());
+}
+
+#[test]
+fn an_inset_larger_than_the_polygon_gives_nothing() {
+    assert_eq!(offset(&[square(0, 0, 32)], -40), Ok(Vec::new()));
+}
+
+#[test]
+fn an_offset_beyond_the_engine_range_is_an_error() {
+    let big = square(-(1 << 29), -(1 << 29), 1 << 30);
+    let got = offset(&[square(0, 0, 32), big], 1 << 27);
+    assert_eq!(
+        got,
+        Err(OverlayError::OffsetOutOfRange {
+            polygon: 1,
+            by: 1 << 27
+        })
+    );
+}
+
+fn framed() -> Polygon {
+    // 64 square with a 16 square hole in the middle, hole wound negative.
+    Polygon {
+        outer: square(0, 0, 64).outer,
+        holes: vec![vec![p(24, 24), p(24, 40), p(40, 40), p(40, 24)]],
+    }
+}
+
+#[test]
+fn offset_moves_a_hole_inwards_when_growing() {
+    let got = offset(&[framed()], 4).expect("in range");
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].outer, square(-4, -4, 72).outer);
+    assert_eq!(
+        got[0].holes,
+        vec![vec![p(28, 28), p(28, 36), p(36, 36), p(36, 28)]]
+    );
+    assert!(twice_area(&got[0].holes[0]) < 0);
+}
+
+#[test]
+fn slicing_a_polygon_with_a_hole_keeps_the_hole_in_its_face() {
+    // A line through the left part only: the face on the right keeps the hole.
+    let got = slice(&[framed()], &[vec![p(8, -8), p(8, 72)]]);
+    assert_eq!(got.len(), 2);
+    let with_hole: Vec<_> = got.iter().filter(|g| !g.holes.is_empty()).collect();
+    assert_eq!(with_hole.len(), 1);
+    assert_eq!(with_hole[0].holes.len(), 1);
 }

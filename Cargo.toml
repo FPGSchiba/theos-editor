@@ -49,7 +49,7 @@ git-conventional = "0.12"
 globset = "0.4"
 # Integer polygon booleans, offsets and slices for map geometry (P29 spec 4.3). No default
 # features: `allow_multithreading` (rayon) stays off, the solver runs single-threaded.
-i_overlay = { version = "9.2.0", default-features = false }
+i_overlay = { version = "=9.2.0", default-features = false }
 ignore = "0.4"
 libm = "0.2.16"
 png = { version = "0.18.1", default-features = false }
