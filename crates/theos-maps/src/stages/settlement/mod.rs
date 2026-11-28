@@ -4,7 +4,12 @@ pub mod class;
 mod clip;
 pub mod graph;
 pub mod local_terrain;
+pub mod main_streets;
 mod relief;
 mod river_draw;
+pub(crate) mod route;
+pub mod site_plan;
 pub mod site_terrain;
+#[cfg(test)]
+mod test_support;
 pub mod values;

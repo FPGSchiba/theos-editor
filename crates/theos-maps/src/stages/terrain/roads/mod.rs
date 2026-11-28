@@ -67,7 +67,7 @@ pub(crate) use self::cost::between;
 pub(crate) use self::cost::{StepCost, Terrain};
 pub(crate) use self::lay::Laid;
 pub use self::params::{MaxGrade, RoadsParams, WidthM};
-pub(crate) use self::route::Router;
+pub(crate) use self::route::{Router, bridge_key};
 use crate::features::{Feature, FeatureHandle, FeatureSet};
 use crate::grid::Grid;
 use crate::kernels::num::{max, to_f64, to_usize};
