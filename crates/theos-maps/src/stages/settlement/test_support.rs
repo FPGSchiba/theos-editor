@@ -3,12 +3,23 @@
 //! here is synthetic.
 
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{Point, snap};
+use crate::kernels::geometry::lattice::{Point, point_m, snap};
 use crate::progress::{CancelToken, Progress};
 use crate::stage::{Stage, StageContext, StageError};
 use crate::stages::settlement::clip::inward;
 use crate::stages::settlement::values::{Entries, Entry, SettlementClass, Site};
 use crate::world::{Layer, MapFrame, World};
+
+/// The lattice point at `(x, y)` m.
+pub(crate) fn lattice(x: f64, y: f64) -> Point {
+    Point::new(snap(x).unwrap(), snap(y).unwrap())
+}
+
+/// The distance between two lattice points, m.
+pub(crate) fn metres(a: Point, b: Point) -> f64 {
+    let (a, b) = (point_m(a), point_m(b));
+    libm::hypot(a[0] - b[0], a[1] - b[1])
+}
 
 /// A synthetic settlement window: flat ground unless changed, dry unless changed.
 pub(crate) struct Town {

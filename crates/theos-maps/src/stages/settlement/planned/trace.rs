@@ -124,9 +124,9 @@ pub enum Way {
 /// `centre`) for at most half of `max_len_m`, then the other way with what is left of
 /// `max_len_m` (more than half where the first way stopped early). Where the first way used its
 /// half without being stopped by `stop`, and the second stopped early, the first way goes on
-/// from its end with what is still left, so a line ends short of `max_len_m` only where both ways stopped. The result is one
-/// polyline from the second way's end through `seed` to the first way's end. Both ways ask
-/// `stop`, told which way asks. Just the seed where the field gives no direction there; empty
+/// from its end with what is still left, so a line ends short of `max_len_m` only where both
+/// ways stopped. The result is one polyline from the second way's end through `seed` to the
+/// first way's end. Both ways ask `stop`, told which way asks. Just the seed where the field gives no direction there; empty
 /// for a seed off the lattice.
 #[must_use]
 pub fn trace_both_ways(

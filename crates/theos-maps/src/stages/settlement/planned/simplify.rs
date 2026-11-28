@@ -2,12 +2,16 @@
 //! line keeps its end points and every vertex needed so that no dropped vertex lies farther
 //! than the tolerance from the kept polyline. Own code, as the comparisons are exact in `i128`
 //! (no crate in the tree simplifies integer polylines; `geo` was ruled out in §4.3).
+//!
+//! A simplified line keeps its end points and the vertices the stage pins (bridge ends, joins),
+//! but between them it may cut a corner by up to the tolerance, so at 0.5 m it may clip the
+//! edge of a wall or water cell that the traced vertices kept clear of.
 
 use std::cmp::Ordering;
 
 use crate::kernels::geometry::lattice::{Point, snap};
 
-use super::reach::{cmp_dist, dist2};
+use super::reach::{cmp_dist, segment_dist2_floor};
 
 /// `line` simplified by Douglas–Peucker at `tol_m` metres (snapped to the lattice): the end
 /// points stay; where several vertices lie equally far, the first is kept. Repeats in a row
@@ -53,5 +57,5 @@ pub fn douglas_peucker(line: &[Point], tol_m: f64) -> Vec<Point> {
 /// square units: the perpendicular case rounds down, which only orders vertices whose distances
 /// differ by less than a square unit; either choice keeps the tolerance).
 fn further(p: Point, q: Point, a: Point, b: Point) -> bool {
-    dist2(p, a, b) > dist2(q, a, b)
+    segment_dist2_floor(p, a, b) > segment_dist2_floor(q, a, b)
 }

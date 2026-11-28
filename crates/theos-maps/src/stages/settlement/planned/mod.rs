@@ -28,6 +28,8 @@ mod line;
 mod params;
 mod planner;
 mod reach;
+#[cfg(test)]
+mod rule_tests;
 mod seeds;
 mod separation;
 mod simplify;
@@ -35,6 +37,8 @@ mod stage;
 #[cfg(test)]
 mod stage_tests;
 mod stubs;
+#[cfg(test)]
+mod test_world;
 #[cfg(test)]
 mod tests;
 mod trace;

@@ -144,7 +144,7 @@ impl<'a> Planner<'a> {
         if self.ground.seed_ok(p) {
             queue.push(Seed {
                 tier,
-                centre_d2: seeds::dist2(p, self.centre),
+                centre_d2: seeds::points_dist2(p, self.centre),
                 clearance: seeds::clearance_units(self.ground.clearance_m(p)),
                 at: p,
             });
@@ -325,13 +325,24 @@ impl<'a> Planner<'a> {
 }
 
 /// `kept` split at its bridges: each land stretch simplified at `simplify_m`, each bridge the
-/// straight segment from its dry vertex to its landing. Pieces of fewer than two points are
-/// left out.
+/// straight segment from its dry vertex to its landing. A vertex an end of the line joins (a
+/// closing ring) is pinned: the stretch is simplified on either side of it, so the end meets
+/// the line exactly there. Pieces of fewer than two points are left out.
 fn pieces(kept: &Kept, simplify_m: f64) -> Vec<(Vec<Point>, bool)> {
+    let pts = &kept.points;
+    let n = pts.len();
+    let pinned = |i: usize| i > 0 && i + 1 < n && (pts[i] == pts[0] || pts[i] == pts[n - 1]);
     let mut out = Vec::new();
     let mut from = 0;
     let land = |a: usize, b: usize, out: &mut Vec<(Vec<Point>, bool)>| {
-        let piece = douglas_peucker(&kept.points[a..=b], simplify_m);
+        let mut piece: Vec<Point> = Vec::new();
+        let mut start = a;
+        for i in (a + 1..=b).filter(|&i| i == b || pinned(i)) {
+            let part = douglas_peucker(&pts[start..=i], simplify_m);
+            let skip = usize::from(!piece.is_empty());
+            piece.extend(part.into_iter().skip(skip));
+            start = i;
+        }
         if piece.len() >= 2 {
             out.push((piece, false));
         }

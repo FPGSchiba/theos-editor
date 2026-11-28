@@ -34,6 +34,9 @@ pub(super) struct FamilyIndex {
 impl FamilyIndex {
     /// An empty index for the separation `d_sep_m`.
     pub(super) fn new(d_sep_m: f64) -> Self {
+        // `validate` keeps d_sep finite and positive; a value that snaps to 0 units (below
+        // 1/32 m) would make the rule never bite, and the bucket stays at least one unit.
+        debug_assert!(d_sep_m > 0.0, "a separation of {d_sep_m} m");
         let d_sep = i64::from(snap(d_sep_m).unwrap_or(i32::MAX).max(0));
         Self {
             d_sep: i128::from(d_sep),

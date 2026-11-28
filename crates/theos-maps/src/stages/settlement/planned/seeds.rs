@@ -89,7 +89,7 @@ pub(super) fn along(line: &[Point], spacing_m: f64) -> Vec<([f64; 2], [f64; 2])>
 }
 
 /// The squared distance of two lattice points, square units.
-pub(super) fn dist2(a: Point, b: Point) -> i128 {
+pub(super) fn points_dist2(a: Point, b: Point) -> i128 {
     let dx = i128::from(a.x) - i128::from(b.x);
     let dy = i128::from(a.y) - i128::from(b.y);
     dx * dx + dy * dy

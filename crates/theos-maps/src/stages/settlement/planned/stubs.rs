@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::kernels::geometry::lattice::Point;
 use crate::stages::settlement::graph::{Edge, GraphError, Line, StreetGraph};
 
 use super::line::metres;
@@ -83,7 +84,7 @@ fn trimmed(
             .filter(|e| e.id == id && !gone.contains(&(e.id, e.part)))
             .collect();
         parts.sort_by_key(|e| e.part);
-        let mut run: Vec<crate::kernels::geometry::lattice::Point> = Vec::new();
+        let mut run: Vec<Point> = Vec::new();
         for e in parts {
             if run.last().is_some_and(|p| Some(p) != e.line.first()) {
                 out.push(Line {

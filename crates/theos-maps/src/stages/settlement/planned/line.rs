@@ -5,8 +5,9 @@
 //! 1. **Zone, wall, lake, disc**: a vertex outside the zone, a segment through a wall cell
 //!    outside a gate, a lake cell or the disc around a degenerate point is refused.
 //! 2. **River**: a segment into a river opens a crossing at the last dry vertex. The crossing
-//!    is refused once its wet length passes `bridge_max_m`; when it lands, the straight bridge
-//!    from the dry vertex to the landing must be at most `bridge_max_m` long and its middle at
+//!    is refused once its wet length reaches `bridge_max_m`; when it lands, the straight bridge
+//!    from the dry vertex to the landing must be shorter than `bridge_max_m`, pass no lake, no
+//!    wall cell outside a gate and no disc (it is laid straight), and have its middle at
 //!    least `bridge_spacing_m` from every bridge (the graph's, this stage's and this line's).
 //!    A crossing that is refused or still open when the line ends is cut back to its dry
 //!    vertex, so the line stops at the bank.
@@ -166,6 +167,10 @@ impl<'a> LineRules<'a> {
     /// The rule for the new segment `last`-`q` of `way` (see the module docs).
     pub(super) fn stop(&mut self, way: Way, last: Point, q: Point) -> Stop {
         let w = way_index(way);
+        if way == Way::Back && self.ways[0].join.is_some() {
+            // The way ahead closed the line on itself: there is no way back.
+            return Stop::Halt;
+        }
         let ground = self.ground;
         if !ground.in_zone(q) || !ground.wall_clear(last, q) {
             return self.halt(w);
@@ -183,14 +188,17 @@ impl<'a> LineRules<'a> {
             });
             c.wet_m += len;
             self.ways[w].crossing = Some(c);
-            if c.wet_m > self.limits.bridge_max {
+            if c.wet_m >= self.limits.bridge_max {
                 return self.halt(w);
             }
             if !ground.is_river(q) {
                 let dry = self.ways[w].points[c.entry].0;
                 let mid = middle(dry, q);
-                if metres(dry, q) > self.limits.bridge_max
-                    || ground.passed(dry, q).lake
+                let chord = ground.passed(dry, q);
+                if metres(dry, q) >= self.limits.bridge_max
+                    || chord.lake
+                    || chord.disc
+                    || !ground.wall_clear(dry, q)
                     || !self.spaced(mid)
                 {
                     return self.halt(w);

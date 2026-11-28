@@ -28,7 +28,7 @@ pub(super) fn cmp_dist(p: Point, a: Point, b: Point, radius: i128) -> Ordering {
 
 /// The squared distance of `p` from the segment `a`-`b`, square units, rounded down (for
 /// ordering only).
-pub(super) fn dist2(p: Point, a: Point, b: Point) -> i128 {
+pub(super) fn segment_dist2_floor(p: Point, a: Point, b: Point) -> i128 {
     let d = |u: i32, v: i32| i128::from(u) - i128::from(v);
     let (dx, dy) = (d(b.x, a.x), d(b.y, a.y));
     let (px, py) = (d(p.x, a.x), d(p.y, a.y));

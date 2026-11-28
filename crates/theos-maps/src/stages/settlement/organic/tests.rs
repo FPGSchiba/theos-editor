@@ -6,14 +6,14 @@ use std::collections::BTreeSet;
 use super::OrganicStreets;
 use super::candidates::{self, Spacing};
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{Point, Polygon, point_m, snap};
+use crate::kernels::geometry::lattice::{Point, Polygon, point_m};
 use crate::kernels::geometry::predicates::{Crossing, segments};
 use crate::rng::StageRng;
 use crate::stage::StageError;
 use crate::stages::settlement::graph::{StreetClass, StreetGraph};
 use crate::stages::settlement::main_streets::MainStreets;
 use crate::stages::settlement::site_plan::SitePlan;
-use crate::stages::settlement::test_support::{Town, run};
+use crate::stages::settlement::test_support::{Town, lattice, metres, run};
 use crate::stages::settlement::values::{Centre, Gate, GateKind, Wall};
 use crate::world::{Layer, MapFrame, World};
 
@@ -80,15 +80,6 @@ fn components_and_nodes(graph: &StreetGraph) -> (usize, usize) {
         }
     }
     (components, ids.len())
-}
-
-fn metres(a: Point, b: Point) -> f64 {
-    let (a, b) = (point_m(a), point_m(b));
-    libm::hypot(a[0] - b[0], a[1] - b[1])
-}
-
-fn lattice(x: f64, y: f64) -> Point {
-    Point::new(snap(x).unwrap(), snap(y).unwrap())
 }
 
 #[test]

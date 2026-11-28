@@ -3,7 +3,6 @@
 //! Everything here is synthetic.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
 
 use super::PlannedStreets;
 use super::basis::Basis;
@@ -16,28 +15,19 @@ use super::seeds::{SeedQueue, Tier};
 use super::separation::Family;
 use super::simplify::douglas_peucker;
 use super::stubs;
+use super::test_world::{self, components};
 use super::trace::{Stop, Way, trace_both_ways};
 use crate::grid::Grid;
 use crate::kernels::geometry::lattice::{Point, point_m, snap};
 use crate::stage::{Stage, StageError};
-use crate::stages::settlement::barrier::Barrier;
 use crate::stages::settlement::graph::{Edge, Line, StreetClass, StreetGraph};
 use crate::stages::settlement::main_streets::MainStreets;
 use crate::stages::settlement::site_plan::SitePlan;
-use crate::stages::settlement::test_support::{Town, run};
+use crate::stages::settlement::test_support::{Town, lattice, metres, run};
 use crate::stages::settlement::zone::ZoneArea;
 use crate::world::{MapFrame, World};
 
 const CELL: f64 = 4.0;
-
-fn lattice(x: f64, y: f64) -> Point {
-    Point::new(snap(x).unwrap(), snap(y).unwrap())
-}
-
-fn metres(a: Point, b: Point) -> f64 {
-    let (a, b) = (point_m(a), point_m(b));
-    libm::hypot(a[0] - b[0], a[1] - b[1])
-}
 
 /// A town of `n` x `n` cells with the main streets laid.
 fn planned(town: &Town) -> World {
@@ -62,28 +52,6 @@ fn ours(graph: &StreetGraph) -> impl Iterator<Item = &Edge> {
 
 fn middle(e: &Edge) -> [f64; 2] {
     super::line::middle(e.line[0], *e.line.last().unwrap())
-}
-
-fn find(parent: &mut BTreeMap<u32, u32>, mut i: u32) -> u32 {
-    while parent[&i] != i {
-        let up = parent[&parent[&i]];
-        parent.insert(i, up);
-        i = up;
-    }
-    i
-}
-
-/// The components of the graph's nodes, by node id.
-fn components(graph: &StreetGraph) -> BTreeMap<u32, u32> {
-    let mut parent: BTreeMap<u32, u32> = graph.nodes.iter().map(|n| (n.id, n.id)).collect();
-    for e in &graph.edges {
-        let (a, b) = (find(&mut parent, e.a), find(&mut parent, e.b));
-        if a != b {
-            parent.insert(a, b);
-        }
-    }
-    let ids: Vec<u32> = parent.keys().copied().collect();
-    ids.into_iter().map(|i| (i, find(&mut parent, i))).collect()
 }
 
 #[test]
@@ -189,33 +157,27 @@ fn no_seed_near_a_degenerate_point() {
     assert!(ground.seed_ok(lattice(300.0, 160.0)));
 }
 
-/// The field of `bases` on `world`'s terrain and graph.
+/// The field of `bases` on `world`'s water and graph (flat ground).
 fn flat_field(world: &World, bases: &[(Basis, f64, f64)]) -> TensorField {
-    let frame = *world.frame();
-    TensorField::build(
-        bases,
-        world.f64("height").unwrap(),
+    test_world::field(
+        world.frame(),
         world.u8("water").unwrap(),
         graph_of(world),
-        None,
-        &frame,
-        0.01,
+        bases,
     )
-    .unwrap()
 }
 
-/// The ground of the whole frame of `world`.
+/// The ground of the whole frame of `world`, without a wall.
 fn ground_of(world: &World, field: &TensorField, clear_m: f64) -> Ground {
-    let frame = *world.frame();
-    Ground::new(
-        &frame,
-        ZoneArea::everywhere(),
+    let zone = ZoneArea::everywhere();
+    test_world::ground(
+        world.frame(),
+        zone,
         world.u8("water").unwrap(),
-        Barrier::new(None, &frame),
+        None,
         field,
         clear_m,
     )
-    .unwrap()
 }
 
 #[test]
@@ -346,7 +308,8 @@ fn the_grid_hangs_off_the_main_streets() {
             let (a, b) = *mains
                 .iter()
                 .min_by(|p, q| {
-                    super::reach::dist2(mid, p.0, p.1).cmp(&super::reach::dist2(mid, q.0, q.1))
+                    super::reach::segment_dist2_floor(mid, p.0, p.1)
+                        .cmp(&super::reach::segment_dist2_floor(mid, q.0, q.1))
                 })
                 .unwrap();
             let u = [
