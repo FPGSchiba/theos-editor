@@ -57,6 +57,17 @@ fn find(parent: &mut [usize], i: usize) -> usize {
 
 /// `E − V + C`: the number of independent cycles of the graph.
 fn cycles(graph: &StreetGraph) -> usize {
+    let (components, nodes) = components_and_nodes(graph);
+    graph.edges.len() + components - nodes
+}
+
+/// The number of connected components of the graph's nodes.
+fn components(graph: &StreetGraph) -> usize {
+    components_and_nodes(graph).0
+}
+
+/// The number of connected components and the number of nodes.
+fn components_and_nodes(graph: &StreetGraph) -> (usize, usize) {
     let ids: Vec<u32> = graph.nodes.iter().map(|n| n.id).collect();
     let index = |id: u32| ids.iter().position(|&n| n == id).unwrap();
     let mut parent: Vec<usize> = (0..ids.len()).collect();
@@ -68,7 +79,7 @@ fn cycles(graph: &StreetGraph) -> usize {
             components -= 1;
         }
     }
-    graph.edges.len() + components - ids.len()
+    (components, ids.len())
 }
 
 fn metres(a: Point, b: Point) -> f64 {
@@ -169,8 +180,13 @@ fn the_class_switches_to_lane_after_street_km() {
     assert!(streets.last() < lanes.first(), "{streets:?} {lanes:?}");
     assert!(graph.length_m(StreetClass::Street) >= 200.0);
     // With no street length at all every new street is a lane.
-    let all_lanes = grown(planned(&town()), "street_km = 0.0\nattempts = 300").unwrap();
+    let all_lanes = grown(planned(&town()), "street_km = 0.0\nattempts = 600").unwrap();
+    assert!(organic(graph_of(&all_lanes)).count() > 10);
     assert!(organic(graph_of(&all_lanes)).all(|e| e.class == StreetClass::Lane));
+    // The lanes join the graph too: as many components as the main streets alone.
+    let base = components(graph_of(&planned(&town())));
+    assert_eq!(components(graph_of(&all_lanes)), base);
+    assert_eq!(components(graph), base);
     // Widths follow the class.
     assert!(organic(graph).all(|e| {
         let want = if e.class == StreetClass::Lane {
@@ -189,6 +205,10 @@ fn no_loops_with_loop_p_zero() {
     let tree = grown(planned(&town()), "loop_p = 0.0\nattempts = 600").unwrap();
     assert!(organic(graph_of(&tree)).count() > 10);
     assert_eq!(cycles(graph_of(&tree)), base);
+    // Every organic line joins the graph: no new component (a floating line would add one
+    // without changing E - V + C).
+    let joined = components(graph_of(&world));
+    assert_eq!(components(graph_of(&tree)), joined);
     let looped = grown(planned(&town()), "loop_p = 1.0\nattempts = 600").unwrap();
     assert!(cycles(graph_of(&looped)) > base);
 }

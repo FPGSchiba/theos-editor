@@ -207,7 +207,7 @@ impl Grow<'_, '_> {
         };
         let end = centre(&self.frame, cell)?;
         let reached = centre(&self.frame, last)?;
-        let Some(join) = connect::join(graph, reached, self.params.snap_m) else {
+        let Some(join) = connect::join(graph, &self.frame, reached, self.params.snap_m) else {
             return Ok(());
         };
         if !self.network.clear(reached, join) {

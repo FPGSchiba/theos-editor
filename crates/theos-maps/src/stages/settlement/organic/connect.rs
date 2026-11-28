@@ -140,8 +140,21 @@ pub(super) fn snap(graph: &StreetGraph, p: Point, snap_m: f64) -> Option<Point> 
     })
 }
 
-/// Where the end at `p` that reached a street joins it: the nearest node within `snap_m`, else
-/// the nearest point of a street, which noding joins; `None` for an empty graph.
-pub(super) fn join(graph: &StreetGraph, p: Point, snap_m: f64) -> Option<Point> {
-    node_within(graph, p, snap_m).or_else(|| graph.nearest(p).map(|(_, q)| q))
+/// How far, in cells, the nearest street may lie from the centre of a street cell: half the
+/// widest street plus a cell diagonal is far less; beyond it the graph and the street cells
+/// disagree.
+const JOIN_LIMIT_CELLS: f64 = 8.0;
+
+/// Where the end at `p`, the centre of a street cell of `frame`, joins its street: the nearest
+/// node within `snap_m`, else the nearest point of a street, which noding joins. `None` for an
+/// empty graph, or when that point lies more than [`JOIN_LIMIT_CELLS`] cells away (the street
+/// cells and the graph disagree; a debug build stops there).
+pub(super) fn join(graph: &StreetGraph, frame: &MapFrame, p: Point, snap_m: f64) -> Option<Point> {
+    let q = node_within(graph, p, snap_m).or_else(|| graph.nearest(p).map(|(_, q)| q))?;
+    let near = within_m(p, q, JOIN_LIMIT_CELLS * frame.cell_m);
+    debug_assert!(
+        near,
+        "the street cell at {p:?} has its street {q:?} too far away"
+    );
+    near.then_some(q)
 }

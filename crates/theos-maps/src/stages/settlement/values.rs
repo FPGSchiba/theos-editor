@@ -1,6 +1,6 @@
-//! The world values the settlement stages pass on (spec P29 §5.3–§5.6): the site, the entries,
-//! the rivers, the centre, the zones and the wall. Each is hashed as canonical JSON; geometry is on the
-//! lattice.
+//! The world values the settlement stages pass on (spec P29 §5.3–§5.8): the site, the entries,
+//! the rivers, the centre, the zones and the wall. Each is hashed as canonical JSON; geometry is
+//! on the lattice.
 
 use crate::kernels::geometry::lattice::{Point, Polygon, Ring};
 use crate::world::world_value;

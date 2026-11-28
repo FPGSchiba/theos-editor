@@ -6,6 +6,10 @@
 //! 4-connected and no 8- or 16-direction step can slip through it (a step's corner and knight
 //! cells are checked by `Router::route_to_nearest`). The cells whose centre lies within
 //! [`GATE_OPEN_CELLS`] cells of a street gate are open.
+//!
+//! The ring's vertices must lie inside the frame (the `wall` stage builds the ring inside its
+//! zone): a point outside is clamped to the edge cell, so a ring leaving the frame would block
+//! the edge cells instead of its true course.
 
 use crate::grid::Grid;
 use crate::kernels::geometry::lattice::{Point, point_m};
