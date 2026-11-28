@@ -517,7 +517,7 @@ fn no_block_meets_a_street_band_for_random_street_sets() {
 
 #[test]
 fn a_closed_loop_street_is_mitred_at_its_seam() {
-    // A triangle ring street of 8 m whose start corner is acute (about 35 degrees).
+    // A triangle ring street of 8 m whose start corner is oblique (about 66 degrees).
     let ring = [[50.0, 50.0], [150.0, 80.0], [60.0, 130.0], [50.0, 50.0]];
     let (graph, _) = streets(&[(8.0, &ring)]);
     let blocks = blocks_of(rect(0.0, 0.0, 200.0, 200.0), &graph, None, Vec::new(), 1.0);
@@ -532,4 +532,31 @@ fn a_closed_loop_street_is_mitred_at_its_seam() {
             .iter()
             .any(|b| !b.open && !b.polygon.holes.is_empty())
     );
+}
+
+#[test]
+fn only_a_simple_loop_is_closed() {
+    let (a, b, c) = (p(0.0, 0.0), p(10.0, 0.0), p(10.0, 10.0));
+    assert!(super::bands::is_loop(&[a, b, c, a]));
+    assert!(!super::bands::is_loop(&[a, b, c, b, a]));
+    assert!(!super::bands::is_loop(&[a, b, a]));
+    assert!(!super::bands::is_loop(&[a, b, a, b, a]));
+    assert!(!super::bands::is_loop(&[a, b, c]));
+    assert!(!super::bands::is_loop(&[]));
+}
+
+#[test]
+fn a_spur_that_doubles_back_keeps_both_tip_caps() {
+    // 8 m street A-B-C-B-A: its tips A (20, 50) and C (50, 80) keep their square caps.
+    let spur = [
+        [20.0, 50.0],
+        [50.0, 50.0],
+        [50.0, 80.0],
+        [50.0, 50.0],
+        [20.0, 50.0],
+    ];
+    let (graph, _) = streets(&[(8.0, &spur)]);
+    let blocks = blocks_of(rect(0.0, 0.0, 100.0, 100.0), &graph, None, Vec::new(), 1.0);
+    let caps = [rect(16.0, 46.0, 20.0, 54.0), rect(46.0, 80.0, 54.0, 84.0)];
+    assert_nothing(&overlay::intersection(&polygons_of(&blocks), &caps));
 }

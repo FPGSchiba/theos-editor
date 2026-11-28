@@ -6,7 +6,7 @@
 //! The wall band is stroked here from the wall's `ring` at `thickness_m`, closed; the wall value's
 //! `band` field is not used.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::BuildError;
 use super::facing::width_units;
@@ -49,6 +49,16 @@ fn chains(parts: &[&Edge]) -> Vec<Chain> {
     out
 }
 
+/// Whether `points` is a simple loop: at least four points, the last equal to the first, and the
+/// points before the repeat pairwise distinct.
+pub(super) fn is_loop(points: &[Point]) -> bool {
+    let Some((last, ring)) = points.split_last() else {
+        return false;
+    };
+    let distinct: BTreeSet<&Point> = ring.iter().collect();
+    points.len() >= 4 && ring.first() == Some(last) && distinct.len() == ring.len()
+}
+
 /// The union of the bands of every street of `graph` and of the wall ring.
 ///
 /// # Errors
@@ -62,8 +72,9 @@ pub(super) fn bands(graph: &StreetGraph, wall: Option<&Wall>) -> Result<Vec<Poly
     for parts in lines.values_mut() {
         parts.sort_by_key(|e| e.part);
         for chain in chains(parts) {
-            // A chain that returns to its start is a ring: stroked closed, its seam is mitred.
-            let closed = chain.points.len() > 3 && chain.points.first() == chain.points.last();
+            // A simple loop is stroked closed, so its seam is mitred; any other line, a spur that
+            // doubles back included, is open and keeps the caps of its tips.
+            let closed = is_loop(&chain.points);
             let points = if closed {
                 &chain.points[..chain.points.len() - 1]
             } else {
