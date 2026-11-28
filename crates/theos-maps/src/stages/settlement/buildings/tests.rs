@@ -605,6 +605,13 @@ fn slow_town_1_buildings_keep_off_streets_and_each_other() {
 
 /// Spec §7 budget: one 1,600 m town at 4 m (400 x 400) in under 10 s in release. Prints the
 /// per-stage times; `fields` and `settlement_metrics` are not part of the run yet.
+///
+/// The measure is the sum of the stage times: that is the settlement's own pipeline, while the
+/// parent run (region map) is a different job and not part of the budget.
+///
+/// Debug builds do not assert the budget (they are several times slower) but still build the
+/// town, check the frame and print the stage times. Budget check:
+/// `cargo nextest run -p theos-maps --release --ignore-default-filter -E 'test(/slow_town_400/)'`
 #[test]
 fn slow_town_400_stays_within_the_speed_budget() {
     let start = std::time::Instant::now();
