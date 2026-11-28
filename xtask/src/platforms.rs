@@ -87,9 +87,10 @@ pub fn select(event_name: &str, payload: &Value) -> Vec<&'static Platform> {
     }
 }
 
-/// Picks the platforms of the current run and writes them (see [`write_matrix`]). The event is
-/// read from `GITHUB_EVENT_NAME` and the file at `GITHUB_EVENT_PATH`; without them (outside GitHub
-/// Actions) the selection is the schedule's. Always succeeds, so returns `true`.
+/// Picks the platforms of the current run and writes them as compact JSON to `out` and, when
+/// there is a step output file, as `matrix=<json>` to it. The event is read from
+/// `GITHUB_EVENT_NAME` and the file at `GITHUB_EVENT_PATH`; without them (outside GitHub Actions)
+/// the selection is the schedule's. Always succeeds, so returns `true`.
 ///
 /// # Errors
 ///

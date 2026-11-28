@@ -104,7 +104,7 @@ pub fn has_slow_tests(root: &Path, dir: &str, sources: &[String]) -> Result<bool
 /// Whether the Rust file `path` with the source `text` has a slow test by name: its file name
 /// starts with [`MARKER`], or it holds a `mod` whose name does, or a function whose name does and
 /// that carries a test attribute, or a macro invocation such as `proptest! { … }` whose tokens
-/// hold a name that does ([`tokens_name_slow`]): what a macro makes of its tokens is not known
+/// hold a name that does, also in a nested group: what a macro makes of its tokens is not known
 /// before it expands. A file that does not parse counts: the slow tests then run more often,
 /// never less.
 #[must_use]
