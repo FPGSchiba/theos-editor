@@ -33,6 +33,7 @@ pub fn register(registry: &mut Registry) {
     registry.add(Box::new(settlement::organic::OrganicStreets));
     registry.add(Box::new(settlement::planned::PlannedStreets));
     registry.add(Box::new(settlement::blocks::Blocks));
+    registry.add(Box::new(settlement::parcels::Parcels));
 }
 
 #[cfg(test)]

@@ -16,7 +16,7 @@
 //! [`Edge::id`]: crate::stages::settlement::graph::Edge::id
 
 mod bands;
-mod facing;
+pub(super) mod facing;
 mod params;
 mod shape;
 #[cfg(test)]

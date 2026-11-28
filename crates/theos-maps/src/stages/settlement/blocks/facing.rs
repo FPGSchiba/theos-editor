@@ -17,7 +17,7 @@ use crate::stages::settlement::graph::StreetGraph;
 ///
 /// # Errors
 /// [`LatticeError`] for a width beyond the lattice.
-pub(super) fn width_units(width_m: f64) -> Result<i32, LatticeError> {
+pub(in crate::stages::settlement) fn width_units(width_m: f64) -> Result<i32, LatticeError> {
     snap(width_m)
 }
 
@@ -33,7 +33,7 @@ struct Segment {
 
 /// The street segments sides can face, in order of line id.
 #[derive(Debug)]
-pub(super) struct Facing {
+pub(in crate::stages::settlement) struct Facing {
     segments: Vec<Segment>,
 }
 
@@ -52,7 +52,12 @@ fn vectors(p: Point, from: Point, to: Point) -> ((i128, i128), (i128, i128)) {
 }
 
 /// Whether `p` lies within `reach` of the segment `from`-`to` (not a point).
-fn near_segment(p: Point, from: Point, to: Point, reach: i128) -> bool {
+pub(in crate::stages::settlement) fn near_segment(
+    p: Point,
+    from: Point,
+    to: Point,
+    reach: i128,
+) -> bool {
     let ((dx, dy), (px, py)) = vectors(p, from, to);
     let (len2, along) = (dx * dx + dy * dy, px * dx + py * dy);
     let limit = reach * reach;
@@ -68,7 +73,12 @@ fn near_segment(p: Point, from: Point, to: Point, reach: i128) -> bool {
 }
 
 /// Whether `p` lies within `reach` of the line through `from` and `to` (not a point).
-fn near_line(p: Point, from: Point, to: Point, reach: i128) -> bool {
+pub(in crate::stages::settlement) fn near_line(
+    p: Point,
+    from: Point,
+    to: Point,
+    reach: i128,
+) -> bool {
     let ((dx, dy), (px, py)) = vectors(p, from, to);
     let cross = px * dy - py * dx;
     cross * cross <= reach * reach * (dx * dx + dy * dy)
@@ -79,7 +89,7 @@ impl Facing {
     ///
     /// # Errors
     /// [`LatticeError`] for a street width beyond the lattice.
-    pub(super) fn new(graph: &StreetGraph) -> Result<Self, LatticeError> {
+    pub(in crate::stages::settlement) fn new(graph: &StreetGraph) -> Result<Self, LatticeError> {
         let mut segments = Vec::new();
         for edge in &graph.edges {
             let reach = i128::from((width_units(edge.width_m)? + 1) / 2) + 1;
@@ -97,7 +107,7 @@ impl Facing {
     }
 
     /// The line id of the street the side `a`-`b` faces.
-    pub(super) fn find(&self, a: Point, b: Point) -> Option<u32> {
+    pub(in crate::stages::settlement) fn find(&self, a: Point, b: Point) -> Option<u32> {
         let middle = Point::new(i32::midpoint(a.x, b.x), i32::midpoint(a.y, b.y));
         self.segments
             .iter()

@@ -208,5 +208,50 @@ pub struct Blocks {
 }
 world_value!(Blocks, "blocks");
 
+/// What a parcel is used for (spec §5.14's parcel types).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ParcelUse {
+    /// A house plot facing a street.
+    House,
+    /// A landmark's plot, merged from house plots by `buildings`.
+    Landmark,
+    /// A yard behind a house plot, without street access.
+    Yard,
+    /// A garden without street access, larger than the house plot it touches most.
+    Garden,
+    /// The centre square.
+    Plaza,
+    /// Open ground: a block too small or without frontage.
+    Open,
+}
+
+/// The [`Parcel::block`] of a parcel that lies in no block: the plaza.
+pub const NO_BLOCK: u32 = u32::MAX;
+
+/// A parcel (spec §5.10).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Parcel {
+    /// The parcel's outline.
+    pub polygon: Polygon,
+    /// What it is used for.
+    pub use_: ParcelUse,
+    /// The line id of the street it faces ([`Edge::id`]), `None` for a parcel without access.
+    ///
+    /// [`Edge::id`]: crate::stages::settlement::graph::Edge::id
+    pub street: Option<u32>,
+    /// The index of its block in [`Blocks::blocks`], [`NO_BLOCK`] for the plaza.
+    pub block: u32,
+}
+
+/// The parcels of the town, by block, then by the first lattice point of their outer ring; the
+/// plaza last.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Parcels {
+    /// The parcels.
+    pub parcels: Vec<Parcel>,
+}
+world_value!(Parcels, "parcels");
+
 #[cfg(test)]
 mod tests;

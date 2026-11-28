@@ -6,7 +6,7 @@ pub mod lattice;
 pub mod min_box;
 pub mod overlay;
 pub mod predicates;
-mod wide;
+pub(crate) mod wide;
 
 #[cfg(test)]
 mod tests;

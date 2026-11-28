@@ -3,7 +3,7 @@
 const LOW: u128 = (1 << 64) - 1;
 
 /// `a * b` as `(high, low)` 128-bit halves; tuples compare like the 256-bit values.
-pub(super) fn mul(a: u128, b: u128) -> (u128, u128) {
+pub(crate) fn mul(a: u128, b: u128) -> (u128, u128) {
     let (a0, a1) = (a & LOW, a >> 64);
     let (b0, b1) = (b & LOW, b >> 64);
     let (p00, p01, p10, p11) = (a0 * b0, a0 * b1, a1 * b0, a1 * b1);
@@ -16,7 +16,7 @@ pub(super) fn mul(a: u128, b: u128) -> (u128, u128) {
 
 /// A non-negative `i128` as `u128`. Callers exclude negative values (debug builds assert it);
 /// release builds map one to 0.
-pub(super) fn nonneg(x: i128) -> u128 {
+pub(crate) fn nonneg(x: i128) -> u128 {
     debug_assert!(x >= 0, "nonneg called with {x}");
     u128::try_from(x).unwrap_or(0)
 }
