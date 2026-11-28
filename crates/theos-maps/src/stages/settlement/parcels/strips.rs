@@ -9,7 +9,8 @@
 //! narrower side instead of along the bisector. A side that faces no street counts as width 0,
 //! so a street keeps the corner it shares with the wall, the water or the square.
 //!
-//! A reflex or straight corner is cut only where the street changes (see [`corner_cut`]).
+//! A reflex corner is cut along its inward bisector when it turns by 20 degrees or more, and a
+//! reflex or straight corner wherever the street changes (see [`corner_cut`]).
 //!
 //! Each piece faces the widest street it has an edge on ([`Fronts::street`]); a piece with no
 //! edge on a street joins the core as the inner rest.
@@ -100,6 +101,28 @@ pub(super) fn too_sharp(prev: Point, corner: Point, next: Point) -> bool {
     mul(eight_dot, eight_dot) > mul(nonneg(49 * len_a), nonneg(len_b))
 }
 
+/// Whether the reflex corner `prev`-`corner`-`next` turns by less than 20 degrees, the least
+/// turn of a reflex corner on one street that is cut (a polyline street bending by less keeps
+/// one strip round the bend): the sides from the corner meet at more than 160 degrees. Exact: with `a`, `b`
+/// the sides from the corner, `a . b < 0` and `10000 (a . b)^2 > 8830 |a|^2 |b|^2`
+/// (`cos^2(160 degrees) = 0.88302...`), compared in 256 bits.
+fn turns_less_than_min(prev: Point, corner: Point, next: Point) -> bool {
+    let d = |p: Point| {
+        (
+            i128::from(p.x) - i128::from(corner.x),
+            i128::from(p.y) - i128::from(corner.y),
+        )
+    };
+    let (a, b) = (d(prev), d(next));
+    let dot = a.0 * b.0 + a.1 * b.1;
+    if dot >= 0 {
+        return false;
+    }
+    let (len_a, len_b) = (a.0 * a.0 + a.1 * a.1, b.0 * b.0 + b.1 * b.1);
+    let scaled = nonneg(-100 * dot);
+    mul(scaled, scaled) > mul(nonneg(8830 * len_a), nonneg(len_b))
+}
+
 /// The outward normal of the side along `dir` (pointing from `prev` to `next` around the ring):
 /// rings are wound with positive area, so the interior lies to the left of each side.
 fn outward(dir: Vec2) -> Vec2 {
@@ -110,10 +133,11 @@ fn outward(dir: Vec2) -> Vec2 {
 /// deep; `None` where the corner gets no cut.
 ///
 /// A convex corner is cut along its bisector, or across to the narrower side when the widths
-/// differ; a convex corner sharper than about 29 degrees ([`too_sharp`]) is not cut. A reflex or
-/// straight corner (within `bisector_cut`'s 0.06 degrees) is cut only where the street changes,
-/// so no piece runs along two streets: a reflex corner along the inward bisector, a straight one
-/// square to its sides. A corner between two sides that face no street gets no cut. Which cut a
+/// differ; a convex corner sharper than about 29 degrees ([`too_sharp`]) is not cut. A reflex
+/// corner is cut along its inward bisector when it turns by at least 20 degrees
+/// ([`turns_less_than_min`]), so an L-shaped strip on one street is split at its inner corner. Where
+/// the street changes, every reflex corner is cut, and a straight one (within `bisector_cut`'s
+/// 0.06 degrees) square to its sides, so no piece runs along two streets. A corner between two sides that face no street gets no cut. Which cut a
 /// corner gets is decided exactly; only the cut's points are built in floats.
 pub(super) fn corner_cut(
     ring: &Ring,
@@ -141,10 +165,12 @@ pub(super) fn corner_cut(
     );
     let turn = orient(prev, corner, next);
     let Some((_, core)) = bisector_cut(ring, i, num::to_i32(libm::ceil(reach))) else {
-        if before == after {
+        // A reflex corner is cut when it turns by at least 20 degrees, a reflex or
+        // straight corner also wherever the street changes.
+        let reflex_cut = turn == Ordering::Less && !turns_less_than_min(prev, corner, next);
+        if before == after && !reflex_cut {
             return None;
         }
-        // A reflex or straight corner where the street changes.
         let square = unit(outward(sub(next, prev))).map(|v| [-v[0], -v[1]])?;
         let (dir, by) = match turn {
             Ordering::Less => (

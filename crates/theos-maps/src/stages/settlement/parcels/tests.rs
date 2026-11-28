@@ -6,20 +6,22 @@ use std::collections::BTreeMap;
 use super::block::Common;
 use super::core::{self, Limits};
 use super::cuts::positions;
-use super::fronts::{Fronts, edges};
+use super::fronts::{Fronts, edges, lies_on, twice_area_of};
 use super::strips::{corner_cut, strips, too_sharp};
 use super::{Input, Parcels as ParcelsStage, StyleParams, build};
 use crate::kernels::geometry::lattice::{Point, Polygon, twice_area};
 use crate::kernels::geometry::overlay;
+use crate::kernels::num;
 use crate::rng::StageRng;
 use crate::stages::settlement::blocks::Blocks as BlocksStage;
 use crate::stages::settlement::blocks::facing::{Facing, width_units};
 use crate::stages::settlement::graph::{Line, StreetClass, StreetGraph};
 use crate::stages::settlement::main_streets::MainStreets;
+use crate::stages::settlement::organic::OrganicStreets;
 use crate::stages::settlement::site_plan::SitePlan;
-use crate::stages::settlement::test_support::{Town, lattice, run};
+use crate::stages::settlement::test_support::{Town, lattice, metres, run};
 use crate::stages::settlement::values::{
-    Block, Centre, NO_BLOCK, Parcel, ParcelUse, Parcels as ParcelsValue,
+    Block, Blocks, Centre, NO_BLOCK, Parcel, ParcelUse, Parcels as ParcelsValue,
 };
 use crate::world::World;
 
@@ -77,11 +79,21 @@ fn parcels_of(
     style: &StyleParams,
     seed: u64,
 ) -> Vec<Parcel> {
+    parcels_with(blocks, graph, style, COMMON, seed)
+}
+
+fn parcels_with(
+    blocks: &[Block],
+    graph: &StreetGraph,
+    style: &StyleParams,
+    common: Common,
+    seed: u64,
+) -> Vec<Parcel> {
     build(&Input {
         blocks,
         graph,
         styles: vec![style; blocks.len()],
-        common: COMMON,
+        common,
         seeds: (0..blocks.len())
             .map(|k| seed.wrapping_add(k as u64))
             .collect(),
@@ -433,9 +445,10 @@ fn positions_stay_in_range_and_leave_a_plot_in_range() {
             bounds.extend(&cuts);
             bounds.push(length);
             let plots: Vec<f64> = bounds.windows(2).map(|w| w[1] - w[0]).collect();
-            if length <= 9.0 {
+            if length < 10.0 {
+                // Up to 9 m one plot; 9-10 m no count fits, so floor(length / 5) = 1 plot.
                 assert_eq!(plots, vec![length]);
-            } else if length > 10.0 {
+            } else {
                 assert!(
                     plots.iter().all(|f| (5.0 - 1e-9..=9.0 + 1e-9).contains(f)),
                     "{length}: {plots:?}"
@@ -443,6 +456,17 @@ fn positions_stay_in_range_and_leave_a_plot_in_range() {
             }
         }
     }
+}
+
+#[test]
+fn a_length_no_count_fits_gives_equal_plots_over_the_widest() {
+    let mut rng = StageRng::for_key(9, "test");
+    for length in [9.2, 9.5, 9.9] {
+        assert_eq!(positions(length, [5.0, 9.0], &mut rng), Vec::<f64>::new());
+    }
+    assert_eq!(positions(19.0, [10.0, 18.0], &mut rng), Vec::<f64>::new());
+    // 13 m in plots of 5-6 m: two plots are too short, three too long: two of 6.5 m.
+    assert_eq!(positions(13.0, [5.0, 6.0], &mut rng), vec![6.5]);
 }
 
 #[test]
@@ -459,19 +483,6 @@ fn the_stage_is_repeatable_and_ordered_by_block() {
         &second.value::<ParcelsValue>("parcels").unwrap().parcels
     );
     assert!(parcels.windows(2).all(|w| w[0].block <= w[1].block));
-    // No two parcels overlap.
-    for (i, a) in parcels.iter().enumerate() {
-        for b in &parcels[i + 1..] {
-            let both = overlay::intersection(
-                std::slice::from_ref(&a.polygon),
-                std::slice::from_ref(&b.polygon),
-            );
-            // Each cut rounds the points it inserts to the lattice, by up to one unit, so two
-            // plots cut from neighbouring strips may overlap by a sliver; never by 1 m2.
-            let area: i128 = both.iter().map(|q| twice_area(&q.outer)).sum();
-            assert!(area < 2 * 256, "{a:?} and {b:?} overlap by {area}");
-        }
-    }
     assert!(parcels.iter().all(|q| edges(&q.polygon).count() >= 3));
 }
 
@@ -481,6 +492,162 @@ fn an_unknown_planned_zone_fails_naming_it() {
     run(&BlocksStage, &mut world, "").unwrap();
     let err = run(&ParcelsStage, &mut world, "planned_zones = [\"nowhere\"]").unwrap_err();
     assert!(err.to_string().contains("nowhere"), "{err}");
+}
+
+/// Twice the area of `polygons`, holes taken out.
+fn area2(polygons: &[Polygon]) -> i128 {
+    polygons.iter().map(twice_area_of).sum()
+}
+
+/// Whether `polygon` is no wider than one lattice unit: twice its area is at most twice its
+/// longest edge, `(2A)^2 <= 4 L^2`, exact.
+fn is_sliver(polygon: &Polygon) -> bool {
+    let longest2 = edges(polygon)
+        .map(|(p, q)| {
+            let (dx, dy) = (i128::from(q.x - p.x), i128::from(q.y - p.y));
+            dx * dx + dy * dy
+        })
+        .max()
+        .unwrap_or(0);
+    let twice = twice_area_of(polygon);
+    twice * twice <= 4 * longest2
+}
+
+/// No two of `parcels` overlap (intersection area exactly 0), and each lies in its block but
+/// for slivers no wider than one unit: the overlay snaps every point it outputs within one unit,
+/// and drops a block vertex that lies that close to a parcel edge.
+fn assert_exact_partition(parcels: &[Parcel], blocks: &[Block]) {
+    for (i, a) in parcels.iter().enumerate() {
+        for b in &parcels[i + 1..] {
+            let both = overlay::intersection(
+                std::slice::from_ref(&a.polygon),
+                std::slice::from_ref(&b.polygon),
+            );
+            assert_eq!(area2(&both), 0, "{a:?} and {b:?} overlap: {both:?}");
+        }
+        if a.block != NO_BLOCK {
+            let block = &blocks[a.block as usize].polygon;
+            let out = overlay::difference(
+                std::slice::from_ref(&a.polygon),
+                std::slice::from_ref(block),
+            );
+            for part in &out {
+                assert!(is_sliver(part), "{a:?} leaves its block: {part:?}");
+            }
+        }
+    }
+}
+
+/// The parcels and blocks of `world` after `blocks` and `parcels`.
+fn parcels_and_blocks(mut world: World) -> (Vec<Parcel>, Vec<Block>) {
+    run(&BlocksStage, &mut world, "").unwrap();
+    run(&ParcelsStage, &mut world, "").unwrap();
+    (
+        world
+            .value::<ParcelsValue>("parcels")
+            .unwrap()
+            .parcels
+            .clone(),
+        world.value::<Blocks>("blocks").unwrap().blocks.clone(),
+    )
+}
+
+#[test]
+fn no_two_parcels_overlap_and_each_lies_in_its_block() {
+    for world in [planned(), organic()] {
+        let (parcels, blocks) = parcels_and_blocks(world);
+        assert!(houses(&parcels).len() >= 10, "{}", parcels.len());
+        assert_exact_partition(&parcels, &blocks);
+    }
+}
+
+#[test]
+fn random_blocks_give_exact_parcels() {
+    let mut rng = StageRng::for_key(11, "test");
+    let (graph, ids) = streets(&[
+        (8.0, [-500.0, -4.0], [500.0, -4.0]),
+        (12.0, [-500.0, -8.0], [500.0, -8.0]),
+        (5.0, [-500.0, -12.0], [500.0, -12.0]),
+    ]);
+    for case in 0..30 {
+        // A random simple polygon: points round a centre at random radii, in angle order.
+        let n = 4 + usize::try_from(rng.below(6)).unwrap();
+        let (cx, cy) = (rng.range(80.0, 120.0), rng.range(80.0, 120.0));
+        let mut points = Vec::new();
+        for k in 0..n {
+            let angle =
+                std::f64::consts::TAU * (num::to_f64(k) + rng.range(0.0, 0.6)) / num::to_f64(n);
+            let r = rng.range(35.0, 80.0);
+            points.push([cx + r * libm::cos(angle), cy + r * libm::sin(angle)]);
+        }
+        let mut polygon = ring(&points);
+        if twice_area(&polygon.outer) < 0 {
+            polygon.outer.reverse();
+        }
+        let sides: Vec<Option<u32>> = (0..n)
+            .map(|_| match rng.below(4) {
+                0 => None,
+                k => Some(ids[usize::try_from(k).unwrap() - 1]),
+            })
+            .collect();
+        let blocks = vec![block(polygon, sides)];
+        for style in [StyleParams::organic(), StyleParams::planned()] {
+            let parcels = parcels_of(&blocks, &graph, &style, case);
+            assert_exact_partition(&parcels, &blocks);
+        }
+    }
+}
+
+#[test]
+fn an_l_block_wrapped_by_one_street_keeps_frontages_in_range() {
+    // Legs 100 m thick: thicker than two strips of the deepest plots (2 x 45 m).
+    let polygon = ring(&[
+        [0.0, 0.0],
+        [200.0, 0.0],
+        [200.0, 100.0],
+        [100.0, 100.0],
+        [100.0, 200.0],
+        [0.0, 200.0],
+    ]);
+    let (graph, ids) = streets(&[(8.0, [-10.0, -4.0], [210.0, -4.0])]);
+    let b = block(polygon.clone(), vec![Some(ids[0]); 6]);
+    let sides: Vec<(Point, Point)> = edges(&polygon).collect();
+    // A small minimum area keeps the corner triangles (12.5 m2 and more) as plots.
+    let common = Common {
+        irregularity: 0.15,
+        min_area_m2: 10.0,
+    };
+    for seed in 0..10 {
+        let parcels = parcels_with(
+            std::slice::from_ref(&b),
+            &graph,
+            &StyleParams::organic(),
+            common,
+            seed,
+        );
+        let fronting = houses(&parcels);
+        for house in &fronting {
+            let front: f64 = edges(&house.polygon)
+                .filter(|&(p, q)| sides.iter().any(|&(a, c)| lies_on(p, q, a, c)))
+                .map(|(p, q)| metres(p, q))
+                .sum();
+            assert!(
+                (5.0 - 0.125..=9.0 + 0.125).contains(&front),
+                "seed {seed}: frontage {front} m of {house:?}"
+            );
+        }
+        assert!(fronting.len() >= 70, "seed {seed}: {}", fronting.len());
+    }
+}
+
+/// An organic town: one road, organic streets.
+fn organic() -> World {
+    let town = Town::flat(100, 4.0, 180.0).entry([0.0, 190.0], "road", "road-w");
+    let mut world = town.world();
+    run(&SitePlan, &mut world, "").unwrap();
+    run(&MainStreets, &mut world, "").unwrap();
+    run(&OrganicStreets, &mut world, "").unwrap();
+    world
 }
 
 /// A planned town: three roads meet at the centre.

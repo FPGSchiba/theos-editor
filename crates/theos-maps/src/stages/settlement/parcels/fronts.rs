@@ -230,20 +230,27 @@ pub(super) fn shared(a: &Polygon, b: &Polygon) -> i128 {
 
 /// The box around a polygon's outer ring, in units.
 #[derive(Debug, Clone, Copy)]
-struct Bounds {
+pub(super) struct Bounds {
     lo: (i32, i32),
     hi: (i32, i32),
 }
 
 impl Bounds {
     /// Whether the boxes meet or lie within [`TOLERANCE`] of each other.
-    fn touches(&self, other: &Self) -> bool {
+    pub fn touches(&self, other: &Self) -> bool {
         let near = |lo: i32, hi: i32, olo: i32, ohi: i32| {
             i128::from(lo) <= i128::from(ohi) + TOLERANCE
                 && i128::from(olo) <= i128::from(hi) + TOLERANCE
         };
         near(self.lo.0, self.hi.0, other.lo.0, other.hi.0)
             && near(self.lo.1, self.hi.1, other.lo.1, other.hi.1)
+    }
+}
+
+impl Bounds {
+    /// The box around `polygon`'s outer ring (holes lie inside it).
+    pub fn of(polygon: &Polygon) -> Self {
+        bounds(polygon)
     }
 }
 

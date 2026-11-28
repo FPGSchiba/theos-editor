@@ -1,9 +1,11 @@
-//! The parcels of one block: strips, house plots, the inner rest, yards and gardens.
+//! The parcels of one block: strips, house plots, the inner rest, yards and gardens, with edges shared
+//! exactly (`partition`).
 
 use super::core::{self, Limits};
 use super::cuts::{self, House};
 use super::fronts::{Fronts, shared, twice_area_of};
 use super::params::StyleParams;
+use super::partition::partition;
 use super::strips;
 use crate::kernels::geometry::lattice::{LatticeError, Polygon, UNITS_PER_M, snap};
 use crate::kernels::geometry::overlay::OverlayError;
@@ -13,6 +15,9 @@ use crate::stages::settlement::values::{Block, Parcel, ParcelUse};
 
 /// The key of a block's random stream.
 const KEY: &str = "parcels-block";
+/// The largest yard, in the style's largest plots (widest frontage by deepest strip); a larger
+/// piece without access is a garden.
+const YARD_FACTOR: f64 = 1.5;
 
 /// Why the parcels of a block could not be cut.
 #[derive(Debug, thiserror::Error)]
@@ -79,18 +84,43 @@ pub(super) fn parcels(
         min_area2,
         irregularity: common.irregularity,
     };
-    let mut out: Vec<Parcel> = Vec::new();
-    let mut inner: Vec<Polygon> = Vec::new();
-    for piece in core::split(split.rest, fronts, limits, &mut rng) {
-        match fronts.street(&piece) {
-            Some(street) => out.push(parcel(piece, ParcelUse::House, Some(street))),
-            None => inner.push(piece),
+    // House plots first, then the pieces of the inner rest, each in a fixed order.
+    let mut pieces: Vec<(Polygon, Option<u32>)> = houses
+        .into_iter()
+        .map(|h| (h.polygon, Some(h.street)))
+        .collect();
+    pieces.sort_by(|a, b| a.0.outer.cmp(&b.0.outer));
+    let mut inner: Vec<(Polygon, Option<u32>)> = core::split(split.rest, fronts, limits, &mut rng)
+        .into_iter()
+        .map(|p| {
+            let street = fronts.street(&p);
+            (p, street)
+        })
+        .collect();
+    inner.sort_by(|a, b| a.0.outer.cmp(&b.0.outer));
+    pieces.extend(inner);
+    let mut houses: Vec<House> = Vec::new();
+    let mut without: Vec<Polygon> = Vec::new();
+    for (polygon, street) in partition(&pieces, &block.polygon) {
+        // A plot keeps its street while it still has an edge on it, else takes the street it
+        // faces now; a plot without access goes to the yards and gardens.
+        let faced = fronts.streets(&polygon);
+        match street
+            .filter(|s| faced.contains(s))
+            .or_else(|| fronts.street(&polygon))
+        {
+            Some(street) => houses.push(House { polygon, street }),
+            None => without.push(polygon),
         }
     }
-    for piece in inner {
-        let use_ = yard_or_garden(&piece, &houses);
-        out.push(parcel(piece, use_, None));
-    }
+    let yard_max2 = twice_area_units(YARD_FACTOR * style.max_area_m2());
+    let mut out: Vec<Parcel> = without
+        .into_iter()
+        .map(|piece| {
+            let use_ = yard_or_garden(&piece, &houses, yard_max2);
+            parcel(piece, use_, None)
+        })
+        .collect();
     out.extend(
         houses
             .into_iter()
@@ -101,20 +131,13 @@ pub(super) fn parcels(
 }
 
 /// A piece without access is the yard of the house plot it shares the longest edge with when it
-/// is no larger than that plot, else a garden.
-fn yard_or_garden(piece: &Polygon, houses: &[House]) -> ParcelUse {
-    let owner = houses
-        .iter()
-        .map(|h| (shared(piece, &h.polygon), h))
-        .filter(|(len, _)| *len > 0)
-        .max_by(|a, b| {
-            a.0.cmp(&b.0)
-                .then(b.1.polygon.outer.cmp(&a.1.polygon.outer))
-        });
-    match owner {
-        Some((_, house)) if twice_area_of(piece) <= twice_area_of(&house.polygon) => {
-            ParcelUse::Yard
-        }
-        _ => ParcelUse::Garden,
+/// touches one and is no larger than `yard_max2` (twice the area, square units); else it is one
+/// garden.
+fn yard_or_garden(piece: &Polygon, houses: &[House], yard_max2: i128) -> ParcelUse {
+    let touches = houses.iter().any(|h| shared(piece, &h.polygon) > 0);
+    if touches && twice_area_of(piece) <= yard_max2 {
+        ParcelUse::Yard
+    } else {
+        ParcelUse::Garden
     }
 }

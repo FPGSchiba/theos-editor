@@ -1,11 +1,15 @@
 //! Step 3 of `parcels` (spec §5.10): the inner rest split by the oriented-box recursion.
 //!
-//! A piece larger than the style's largest plot is cut across the long side of its minimum-area
-//! box (`min_area_box`), through the middle shifted by a random share `irregularity` of the
-//! short side. A cut that would leave a piece below `min_area_m2`, or a piece without street
-//! access where the piece cut has it, is tried the other way (along the long side, through the
-//! middle: Vanegas' ω = 1); when neither cut holds, the piece stays whole. As in Vanegas, the
-//! seeds of the children's random streams are drawn before the recursion enters them.
+//! A piece with street access that is larger than the style's largest plot is cut across the
+//! long side of its minimum-area box (`min_area_box`), through the middle shifted by a random
+//! share `irregularity` of the short side. A cut that would leave a piece below `min_area_m2`,
+//! or a piece without access, is tried the other way (along the long side, through the middle:
+//! Vanegas' omega = 1); when neither cut holds, the piece stays whole. As in Vanegas, the seeds of
+//! the children's random streams are drawn before the recursion enters them.
+//!
+//! **Stop rule.** A piece without access is never cut: the recursion stops when area and
+//! frontage are in range, and frontage is undefined without access. Such a piece becomes a yard
+//! or a garden whole (`block`).
 //!
 //! Areas and access are decided in integers; only the cut lines are built in floats and
 //! snapped, like every other cut.
@@ -80,20 +84,19 @@ fn cut_lines(polygon: &Polygon, shift: f64) -> Option<[Vec<Point>; 2]> {
     Some([line(shifted, across), line(centre, along)])
 }
 
-/// The pieces `polygon` is cut into by `path`, when the cut holds: at least two pieces, none
-/// below the minimum, and none without access when `polygon` has it.
+/// The pieces `polygon` (which has access) is cut into by `path`, when the cut holds: at least
+/// two pieces, none below the minimum and none without access.
 fn try_cut(
     polygon: &Polygon,
     path: &[Point],
     fronts: &Fronts,
     limits: Limits,
-    access: bool,
 ) -> Option<Vec<Polygon>> {
     let pieces = overlay::slice(std::slice::from_ref(polygon), &[path.to_vec()]);
     let holds = pieces.len() >= 2
         && pieces
             .iter()
-            .all(|p| twice_area_of(p) >= limits.min_area2 && (!access || fronts.has_access(p)));
+            .all(|p| twice_area_of(p) >= limits.min_area2 && fronts.has_access(p));
     holds.then_some(pieces)
 }
 
@@ -105,15 +108,15 @@ fn split_one(
     depth: u32,
     out: &mut Vec<Polygon>,
 ) {
-    if depth >= MAX_DEPTH || twice_area_of(&polygon) <= limits.max_area2 {
+    let access = fronts.has_access(&polygon);
+    if !access || depth >= MAX_DEPTH || twice_area_of(&polygon) <= limits.max_area2 {
         out.push(polygon);
         return;
     }
     let shift = (2.0 * rng.uniform() - 1.0) * limits.irregularity;
-    let access = fronts.has_access(&polygon);
     let pieces = cut_lines(&polygon, shift).and_then(|[across, along]| {
-        try_cut(&polygon, &across, fronts, limits, access)
-            .or_else(|| try_cut(&polygon, &along, fronts, limits, access))
+        try_cut(&polygon, &across, fronts, limits)
+            .or_else(|| try_cut(&polygon, &along, fronts, limits))
     });
     let Some(pieces) = pieces else {
         out.push(polygon);

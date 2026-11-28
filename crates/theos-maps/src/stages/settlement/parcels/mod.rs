@@ -15,12 +15,15 @@
 //! blocks have it cut out). A block takes the planned plots when its middle (the middle of its
 //! outer ring's box) lies in a zone of `planned_zones`, the organic plots otherwise; the zone test
 //! is exact (squared distances in `i128`).
+//!
+//! The stage declares `height` as a read (spec table §5.3) but this method does not use it.
 
 mod block;
 mod core;
 mod cuts;
 mod fronts;
 mod params;
+mod partition;
 mod strips;
 #[cfg(test)]
 mod tests;

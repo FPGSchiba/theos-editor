@@ -11,7 +11,7 @@
 
 use super::fronts::{Fronts, TOLERANCE, shared, twice_area_of};
 use super::strips::Strip;
-use crate::kernels::geometry::lattice::{Point, Polygon};
+use crate::kernels::geometry::lattice::{Point, Polygon, UNITS_PER_M};
 use crate::kernels::geometry::overlay;
 use crate::kernels::num;
 use crate::rng::StageRng;
@@ -81,7 +81,7 @@ pub(super) fn cut(
     let Some(axis) = fronts.axis(&strip.polygon, strip.street) else {
         return vec![house(strip.polygon.clone())];
     };
-    let units = f64::from(crate::kernels::geometry::lattice::UNITS_PER_M);
+    let units = f64::from(UNITS_PER_M);
     let len = libm::sqrt(num::to_f64_i64(
         i64::try_from(axis.len2()).unwrap_or(i64::MAX),
     ));
@@ -123,8 +123,8 @@ pub(super) fn cut(
 /// The width plus the height of the box around `polygon`, plus a metre, in units: a cut that
 /// long each way from any point in the box crosses the whole polygon.
 fn reach(polygon: &Polygon) -> f64 {
-    let xs = polygon.outer.iter().map(|p| f64::from(p.x));
-    let ys = polygon.outer.iter().map(|p| f64::from(p.y));
+    let mut xs = polygon.outer.iter().map(|p| f64::from(p.x));
+    let mut ys = polygon.outer.iter().map(|p| f64::from(p.y));
     let span = |v: &mut dyn Iterator<Item = f64>| {
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
         for x in v {
@@ -133,7 +133,7 @@ fn reach(polygon: &Polygon) -> f64 {
         }
         num::max(hi - lo, 0.0)
     };
-    span(&mut xs.clone()) + span(&mut ys.clone()) + 16.0
+    span(&mut xs) + span(&mut ys) + 16.0
 }
 
 /// Whether `house` is a remnant: its frontage short of `min_units` by more than
