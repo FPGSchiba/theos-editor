@@ -8,9 +8,14 @@
 //!
 //! On a pull request the check runs the slow tests only when the pull request can change their
 //! outcome ([`needed_by`]): when it changes a file of a workspace member with slow tests, of a
-//! member such a member depends on, or one of [`ALWAYS`]. Otherwise it is reported as not needed,
-//! with the reason, and runs nothing, so a pull request that cannot affect them does not pay for
-//! their build. The job still runs and reports, so the required status check is never missing. A
+//! member such a member depends on, or one of [`ALWAYS`]; or when the root `Cargo.toml` or
+//! `Cargo.lock` changes in a way that counts: the build part of the manifest
+//! ([`manifest::counts`]) or the dependency tree of a member with slow tests ([`tree::tree`],
+//! compared with the one at the merge base). Only the set of packages (name, version, source,
+//! features) is compared, not the edges between them: a member's own manifest change is caught by
+//! the folder rule and the root manifest by [`manifest::counts`]. Otherwise it is reported as not
+//! needed, with the reason, and runs nothing, so a pull request that cannot affect them does not
+//! pay for their build. The job still runs and reports, so the required status check is never missing. A
 //! push to `main` and a manual or scheduled run always run them; so does `cargo xtask gate`
 //! outside CI, unless the change touches no code (`docs/gate.md` §1) and the gate reports every
 //! check as not needed first. Inside a CI job the gate hands this check the event, so a pull
@@ -28,15 +33,17 @@
 //! which the profiles take for slow tests.
 
 use std::collections::BTreeSet;
-use std::io::Write;
+use std::fs;
+use std::io::{ErrorKind, Write};
 use std::path::Path;
 
-use crate::Result;
 use crate::changes;
 use crate::checks::cargo_cmds;
 use crate::ci::{CiEvent, PullRequestEvent};
 use crate::git::Git;
 use crate::verdict::{Check, Verdict};
+use crate::worktree::in_worktree;
+use crate::{Error, Result};
 
 pub mod manifest;
 mod members;
@@ -45,14 +52,13 @@ pub mod tree;
 pub use members::{GATE_PACKAGE, MARKER, Member, file_has_slow_tests, has_slow_tests, members};
 
 /// The paths outside the members whose change can change the outcome of a slow test: the
-/// workspace manifest and lock file (dependencies), the toolchain (the compiler), the cargo
-/// configuration, and the nextest profiles that pick the slow tests (`.config/nextest.toml` and
+/// toolchain (the compiler), the cargo configuration, and the nextest profiles that pick the slow tests (`.config/nextest.toml` and
 /// its original `gate/nextest.toml`). The rest of the gate, xtask and the workflows are not here:
 /// they do not change what a slow test does. An entry that ends with `/` is a folder and covers
-/// everything in it; any other entry is one file.
-pub const ALWAYS: [&str; 6] = [
-    "Cargo.toml",
-    "Cargo.lock",
+/// everything in it; any other entry is one file. The root `Cargo.toml` and `Cargo.lock` are not
+/// here: they count only when the build part of the manifest or a dependency tree changes
+/// ([`needed_by`]).
+pub const ALWAYS: [&str; 4] = [
     "rust-toolchain.toml",
     ".cargo/",
     ".config/nextest.toml",
@@ -61,43 +67,134 @@ pub const ALWAYS: [&str; 6] = [
 
 /// The reason for a pull request whose changes cannot change the outcome of a slow test.
 pub const NOT_NEEDED: &str = "the slow tests did not run: the pull request changes no workspace \
-                              member with slow tests, no member they depend on, and none of the \
-                              workspace manifest, the lock file, the toolchain, the cargo \
-                              configuration and the nextest profiles";
+                              member with slow tests, no member they depend on, no toolchain,                               cargo configuration or nextest profile, and no change to the build                               part of the root Cargo.toml or to the dependency tree of a member                               with slow tests";
 
 /// Runs the slow tests in `root`, or, on a pull request that cannot change their outcome,
 /// reports it as not needed with the reason [`NOT_NEEDED`], without running them.
 ///
-/// `_out` is not written to: cargo's own output goes straight to the terminal and the caller
-/// writes the verdict.
+/// When they run on a pull request, `out` gets the line `slow tests needed: <reason>` first.
+/// Cargo's own output goes straight to the terminal and the caller writes the verdict.
 ///
 /// # Errors
 ///
 /// Fails when git cannot read the commits of the pull request, cargo cannot give the metadata of
 /// the workspace, a source file cannot be read, or cargo cannot be started. Failing tests are a
 /// finding, not an error.
-pub fn run(root: &Path, ci: Option<&CiEvent>, _out: &mut dyn Write) -> Result<Verdict> {
-    if let Some(CiEvent::PullRequest(pull_request)) = ci
-        && !needed_by(root, pull_request)?
-    {
-        return Ok(Verdict::not_needed(Check::SlowTests, NOT_NEEDED));
+pub fn run(root: &Path, ci: Option<&CiEvent>, out: &mut dyn Write) -> Result<Verdict> {
+    if let Some(CiEvent::PullRequest(pull_request)) = ci {
+        let Some(reason) = needed_by(root, pull_request)? else {
+            return Ok(Verdict::not_needed(Check::SlowTests, NOT_NEEDED));
+        };
+        writeln!(out, "slow tests needed: {reason}").map_err(|source| Error::Io {
+            path: root.to_path_buf(),
+            source,
+        })?;
     }
     cargo_cmds::run_cargo_check(root, Check::SlowTests, &cargo_cmds::slow_tests())
 }
 
-/// Whether `pull_request` can change the outcome of a slow test: whether a file it changes since
-/// the merge base of its base and head commits is [`watched`] in the workspace checked out at
-/// `root`.
+/// Why `pull_request` can change the outcome of a slow test, or `None` when it cannot. The first
+/// of these decides, the cheap ones first:
+///
+/// 1. a file it changes since the merge base of its base and head commits is [`watched`] in the
+///    workspace checked out at `root`: a member's folder or one of [`ALWAYS`];
+/// 2. neither the root `Cargo.toml` nor `Cargo.lock` changed: nothing is left that can;
+/// 3. the root `Cargo.toml` changed outside [`manifest::IGNORED`] ([`manifest::counts`]);
+/// 4. the dependency tree of a member with slow tests differs between the merge base and the head
+///    ([`tree::tree`]), or cannot be read on one side.
+///
+/// Only the set of packages (name, version, source, features) is compared, not the edges between
+/// them: a member's own manifest change is caught by rule 1, the root manifest by rule 3.
+///
+/// The merge base is checked out in a temporary work tree at `target/xtask/slow-tests/base`,
+/// once for all members, and removed again.
 ///
 /// # Errors
 ///
-/// Fails when either commit is not in the repository, cargo cannot give the metadata, or a source
-/// file cannot be read.
-pub fn needed_by(root: &Path, pull_request: &PullRequestEvent) -> Result<bool> {
-    let changed = changes::of_pull_request(&Git::new(root), pull_request)?.paths;
-    let dirs = watched_dirs(&members(root)?);
-    Ok(changed.iter().any(|path| watched(path, &dirs)))
+/// Fails when either commit is not in the repository, cargo or git cannot be run, or a file
+/// cannot be read.
+pub fn needed_by(root: &Path, pull_request: &PullRequestEvent) -> Result<Option<String>> {
+    let git = Git::new(root);
+    let changed = changes::of_pull_request(&git, pull_request)?.paths;
+    let members = members(root)?;
+    let dirs = watched_dirs(&members);
+    if let Some(path) = changed.iter().find(|path| watched(path, &dirs)) {
+        return Ok(Some(format!("{path} changed")));
+    }
+    if !changed
+        .iter()
+        .any(|path| BUILD_INPUTS.contains(&path.as_str()))
+    {
+        return Ok(None);
+    }
+    let merge_base = git.merge_base(&pull_request.base_sha, &pull_request.head_sha)?;
+    let head_manifest = read_manifest(root)?;
+    if manifest::counts(
+        git.show(&merge_base, "Cargo.toml")?.as_deref(),
+        head_manifest.as_deref(),
+    ) {
+        return Ok(Some(format!(
+            "the root Cargo.toml changed outside {}",
+            manifest::IGNORED.join(", ")
+        )));
+    }
+    trees_differ(root, &git, &merge_base, &members)
 }
+
+/// The files of the root that rule 2 of [`needed_by`] looks for.
+const BUILD_INPUTS: [&str; 2] = ["Cargo.toml", "Cargo.lock"];
+
+/// The root `Cargo.toml` as checked out, `None` when there is none.
+fn read_manifest(root: &Path) -> Result<Option<String>> {
+    let path = root.join("Cargo.toml");
+    match fs::read_to_string(&path) {
+        Ok(text) => Ok(Some(text)),
+        Err(source) if source.kind() == ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(Error::Io { path, source }),
+    }
+}
+
+/// The first member with slow tests whose dependency tree at the head is not the one at
+/// `merge_base`, as a reason.
+fn trees_differ(
+    root: &Path,
+    git: &Git,
+    merge_base: &str,
+    members: &[Member],
+) -> Result<Option<String>> {
+    let packages: Vec<&str> = members
+        .iter()
+        .filter(|member| member.has_slow_tests)
+        .map(|member| member.package.as_str())
+        .collect();
+    let mut heads = Vec::new();
+    for package in &packages {
+        match tree::tree(root, package)? {
+            Some(head) => heads.push(head),
+            None => return Ok(Some(failed(package, "the head"))),
+        }
+    }
+    let base_dir = ["target", "xtask", "slow-tests", "base"]
+        .iter()
+        .fold(root.to_path_buf(), |dir, part| dir.join(part));
+    in_worktree(git, &base_dir, merge_base, |base_root| {
+        for (package, head) in packages.iter().zip(&heads) {
+            match tree::tree(base_root, package)? {
+                None => return Ok(Some(failed(package, "the merge base"))),
+                Some(base) if base != *head => {
+                    return Ok(Some(format!("the dependency tree of {package} changed")));
+                }
+                Some(_) => {}
+            }
+        }
+        Ok(None)
+    })
+}
+
+fn failed(package: &str, side: &str) -> String {
+    format!("cargo tree of {package} failed at {side}")
+}
+
 /// The folders a change in which can change the outcome of a slow test: every member with slow
 /// tests, and every member such a member depends on, directly or through others.
 #[must_use]
@@ -149,6 +246,7 @@ mod tests {
 
     fn member(dir: &str, depends_on: &[&str], has_slow_tests: bool) -> Member {
         Member {
+            package: dir.to_owned(),
             dir: dir.to_owned(),
             depends_on: depends_on.iter().map(|dep| (*dep).to_owned()).collect(),
             has_slow_tests,
@@ -211,8 +309,6 @@ mod tests {
     fn the_build_inputs_and_the_gate_are_always_watched() {
         let none = BTreeSet::new();
         for path in [
-            "Cargo.toml",
-            "Cargo.lock",
             "rust-toolchain.toml",
             ".cargo/config.toml",
             ".config/nextest.toml",
@@ -222,6 +318,8 @@ mod tests {
         }
         for path in [
             ".github/workflows/ci.yml",
+            "Cargo.toml",
+            "Cargo.lock",
             "gate/tools.toml",
             "gate/nextest.toml.orig",
             ".config/other.toml",
