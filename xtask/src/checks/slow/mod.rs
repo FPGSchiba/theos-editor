@@ -67,7 +67,9 @@ pub const ALWAYS: [&str; 4] = [
 
 /// The reason for a pull request whose changes cannot change the outcome of a slow test.
 pub const NOT_NEEDED: &str = "the slow tests did not run: the pull request changes no workspace \
-                              member with slow tests, no member they depend on, no toolchain,                               cargo configuration or nextest profile, and no change to the build                               part of the root Cargo.toml or to the dependency tree of a member                               with slow tests";
+                              member with slow tests, no member they depend on, no toolchain, cargo \
+                              configuration or nextest profile, and no change to the build part of the \
+                              root Cargo.toml or to the dependency tree of a member with slow tests";
 
 /// Runs the slow tests in `root`, or, on a pull request that cannot change their outcome,
 /// reports it as not needed with the reason [`NOT_NEEDED`], without running them.
@@ -251,6 +253,12 @@ mod tests {
             depends_on: depends_on.iter().map(|dep| (*dep).to_owned()).collect(),
             has_slow_tests,
         }
+    }
+
+    #[test]
+    fn the_not_needed_reason_is_one_line_of_single_spaced_text() {
+        assert!(!NOT_NEEDED.contains("  "), "{NOT_NEEDED}");
+        assert!(!NOT_NEEDED.contains('\n'));
     }
 
     fn set(dirs: &[&str]) -> BTreeSet<String> {
