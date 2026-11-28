@@ -15,10 +15,8 @@
 //! - **`site`**: the parent feature in the child frame (`site`).
 //! - **`rivers`**: the clipped river lines, which later stages read (L15).
 
-mod clip;
 mod entries;
 mod lakes;
-mod relief;
 mod rivers;
 mod site;
 #[cfg(test)]
@@ -33,6 +31,7 @@ use crate::stage::{
     Check, LayerSpec, MapKind, ParamError, Runs, StageContext, StageError, StageReport, TypedStage,
 };
 use crate::stages::settlement::values::{Entries, Rivers, Site};
+use crate::stages::settlement::{relief, river_draw};
 use crate::world::{Layer, ValueType};
 
 /// The parameters of `local_terrain`.
@@ -172,7 +171,7 @@ impl TypedStage for LocalTerrain {
         let place = site::site(feature, r_built_m).map_err(refuse)?;
 
         let mut water = Grid::filled(frame.rows, frame.cols, 0_u8);
-        rivers::draw(&river_lines, params.big_river_q, frame.cell_m, &mut water);
+        river_draw::draw(&river_lines, params.big_river_q, frame.cell_m, &mut water);
         lakes::mark(
             ctx.f64("parent.water")?,
             params.lake_smooth_m,

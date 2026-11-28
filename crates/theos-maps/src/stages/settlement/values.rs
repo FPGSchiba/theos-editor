@@ -21,6 +21,14 @@ pub enum SettlementClass {
 }
 
 impl SettlementClass {
+    /// The class a table name stands for, `None` for a name that is no class.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        [Self::Hamlet, Self::Village, Self::Town, Self::City]
+            .into_iter()
+            .find(|c| c.as_str() == name)
+    }
+
     /// The class name as the class table spells it.
     #[must_use]
     pub fn as_str(self) -> &'static str {

@@ -26,6 +26,7 @@ pub fn register(registry: &mut Registry) {
     registry.add(Box::new(terrain::sites::Sites));
     registry.add(Box::new(terrain::travel::Travel));
     registry.add(Box::new(settlement::local_terrain::LocalTerrain));
+    registry.add(Box::new(settlement::site_terrain::SiteTerrain));
 }
 
 #[cfg(test)]
@@ -36,6 +37,9 @@ mod tests {
     fn minimal_params(id: &str) -> toml::Table {
         let text = match id {
             "hydrology" => "river_q = 0.15\nbig_river_q = 2.0",
+            "site_terrain" => {
+                "class = \"hamlet\"\nentries = [{ at = [0.0, 0.5], class = \"main\" }]"
+            }
             _ => "",
         };
         toml::from_str(text).unwrap()

@@ -1,0 +1,19 @@
+# synthetic fixture (P29), not canon
+# The standalone terrain of a hamlet: tilt, relief, a river and two entries, so every table of
+# `site_terrain` is parsed by the unknown-key tests.
+id    = "site-small"
+title = "Standalone site terrain"
+kind  = "settlement"
+
+[[stage]]
+id              = "site_terrain"
+class           = "hamlet"
+population      = 120
+tilt            = [0.02, -0.01]
+relief_m        = 0.8
+relief_length_m = 20.0
+entries         = [{ at = [0.0, 0.5], class = "main" }, { at = [1.0, 0.3], class = "track" }]
+  [stage.river]
+  path          = [[0.0, 0.7], [0.5, 0.6], [1.0, 0.8]]
+  width_m       = 4.0
+  discharge_m3s = 3.0

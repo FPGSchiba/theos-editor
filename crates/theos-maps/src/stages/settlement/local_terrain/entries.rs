@@ -11,10 +11,10 @@
 //!    through the same point, and gives none.
 
 use super::LocalTerrainError;
-use super::clip::{at, clip};
 use crate::child::ParentFeatureValue;
 use crate::features::Geometry;
 use crate::kernels::geometry::lattice::{LatticeError, Point, snap};
+use crate::stages::settlement::clip::{at, clip, inward};
 use crate::stages::settlement::values::Entry;
 
 /// The entries of the `road` features of `features` in the window of extent `size` (metres),
@@ -97,21 +97,4 @@ fn same(a: [f64; 2], b: [f64; 2]) -> bool {
 /// `m` metres on the lattice.
 fn lattice(m: [f64; 2]) -> Result<Point, LatticeError> {
     Ok(Point::new(snap(m[0])?, snap(m[1])?))
-}
-
-/// The unit step into the window from the edge `p` lies on, `None` when `p` is not on an edge;
-/// at a corner west and east win over north and south. `far` is the lattice point of the
-/// window's far corner.
-fn inward(p: Point, far: Point) -> Option<[i32; 2]> {
-    if p.x == 0 {
-        Some([1, 0])
-    } else if p.x == far.x {
-        Some([-1, 0])
-    } else if p.y == 0 {
-        Some([0, 1])
-    } else if p.y == far.y {
-        Some([0, -1])
-    } else {
-        None
-    }
 }

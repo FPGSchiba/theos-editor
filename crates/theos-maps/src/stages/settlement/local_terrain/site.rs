@@ -9,14 +9,6 @@ use crate::kernels::geometry::lattice::{Point, snap};
 use crate::kernels::num::{max, min};
 use crate::stages::settlement::values::{SettlementClass, Site};
 
-/// The classes by name.
-const CLASSES: [SettlementClass; 4] = [
-    SettlementClass::Hamlet,
-    SettlementClass::Village,
-    SettlementClass::Town,
-    SettlementClass::City,
-];
-
 /// The site of `feature`: its anchor in the child frame (a point, or the centre of the bounding
 /// box of a polygon's outline), its class from its type, its `name` (the feature id when it
 /// has none) and its `population` (none when it has none) from its properties, and
@@ -34,9 +26,7 @@ pub(super) fn site(
         what: what.to_owned(),
     };
     let anchor = anchor(&feature.geometry).ok_or_else(|| refuse("has no point or area"))?;
-    let class = CLASSES
-        .into_iter()
-        .find(|c| c.as_str() == feature.ty)
+    let class = SettlementClass::from_name(&feature.ty)
         .ok_or_else(|| refuse(&format!("is a `{}`, not a settlement class", feature.ty)))?;
     let name = feature
         .properties
