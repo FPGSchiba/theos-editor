@@ -2,7 +2,9 @@
 //!
 //! Street lines are chained from their edges first (the parts of one line that meet end to end),
 //! so a bend inside a line is a mitred join; a line's end has a square cap, so a dead end is
-//! covered up to half a width beyond its end. The wall ring is stroked closed at its thickness.
+//! covered up to half a width beyond its end; a line that returns to its start is stroked closed.
+//! The wall band is stroked here from the wall's `ring` at `thickness_m`, closed; the wall value's
+//! `band` field is not used.
 
 use std::collections::BTreeMap;
 
@@ -60,7 +62,14 @@ pub(super) fn bands(graph: &StreetGraph, wall: Option<&Wall>) -> Result<Vec<Poly
     for parts in lines.values_mut() {
         parts.sort_by_key(|e| e.part);
         for chain in chains(parts) {
-            let band = overlay::stroke(&chain.points, width_units(chain.width_m)?, false)?;
+            // A chain that returns to its start is a ring: stroked closed, its seam is mitred.
+            let closed = chain.points.len() > 3 && chain.points.first() == chain.points.last();
+            let points = if closed {
+                &chain.points[..chain.points.len() - 1]
+            } else {
+                &chain.points[..]
+            };
+            let band = overlay::stroke(points, width_units(chain.width_m)?, closed)?;
             out = overlay::union(&out, &band);
         }
     }

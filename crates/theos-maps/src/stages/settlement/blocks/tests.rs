@@ -514,3 +514,22 @@ fn no_block_meets_a_street_band_for_random_street_sets() {
         );
     }
 }
+
+#[test]
+fn a_closed_loop_street_is_mitred_at_its_seam() {
+    // A triangle ring street of 8 m whose start corner is acute (about 35 degrees).
+    let ring = [[50.0, 50.0], [150.0, 80.0], [60.0, 130.0], [50.0, 50.0]];
+    let (graph, _) = streets(&[(8.0, &ring)]);
+    let blocks = blocks_of(rect(0.0, 0.0, 200.0, 200.0), &graph, None, Vec::new(), 1.0);
+    let closed: Vec<Point> = ring[..3].iter().map(|q| p(q[0], q[1])).collect();
+    let band = overlay::stroke(&closed, 128, true).unwrap();
+    let inside = overlay::offset(&band, -2).unwrap();
+    assert_nothing(&overlay::intersection(&polygons_of(&blocks), &inside));
+    // The band the stage cuts is the closed stroke: nothing of it is left to the blocks.
+    assert_nothing(&overlay::intersection(&polygons_of(&blocks), &band));
+    assert!(
+        blocks
+            .iter()
+            .any(|b| !b.open && !b.polygon.holes.is_empty())
+    );
+}
