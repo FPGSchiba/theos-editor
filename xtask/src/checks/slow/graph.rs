@@ -162,6 +162,15 @@ mod tests {
          "source": "registry+https://github.com/rust-lang/crates.io-index",
          "dependencies": [], "targets": [], "features": {},
          "manifest_path": "/registry/serde_json-1.0.0/Cargo.toml"},
+        {"name": "devtool", "version": "3.0.0", "id": "path+file:///ws/crates/devtool#3.0.0",
+         "source": null, "dependencies": [], "targets": [], "features": {},
+         "manifest_path": "/ws/crates/devtool/Cargo.toml"},
+        {"name": "buildtool", "version": "3.1.0", "id": "path+file:///ws/crates/buildtool#3.1.0",
+         "source": null, "dependencies": [], "targets": [], "features": {},
+         "manifest_path": "/ws/crates/buildtool/Cargo.toml"},
+        {"name": "wintool", "version": "3.2.0", "id": "path+file:///ws/crates/wintool#3.2.0",
+         "source": null, "dependencies": [], "targets": [], "features": {},
+         "manifest_path": "/ws/crates/wintool/Cargo.toml"},
         {"name": "tauri", "version": "2.0.0", "id": "path+file:///ws/crates/tauri#2.0.0",
          "source": null, "dependencies": [], "targets": [], "features": {},
          "manifest_path": "/ws/crates/tauri/Cargo.toml"}
@@ -175,7 +184,22 @@ mod tests {
         "nodes": [
           {"id": "path+file:///ws/crates/maps#0.1.0",
            "dependencies": ["path+file:///ws/crates/format#0.1.0"],
-           "deps": [{"name": "format", "pkg": "path+file:///ws/crates/format#0.1.0"}],
+           "deps": [
+             {"name": "format", "pkg": "path+file:///ws/crates/format#0.1.0",
+              "dep_kinds": [{"kind": null, "target": null}]},
+             {"name": "devtool", "pkg": "path+file:///ws/crates/devtool#3.0.0",
+              "dep_kinds": [{"kind": "dev", "target": null}]},
+             {"name": "buildtool", "pkg": "path+file:///ws/crates/buildtool#3.1.0",
+              "dep_kinds": [{"kind": "build", "target": null}]},
+             {"name": "wintool", "pkg": "path+file:///ws/crates/wintool#3.2.0",
+              "dep_kinds": [{"kind": null, "target": "cfg(windows)"}]}
+           ],
+           "features": []},
+          {"id": "path+file:///ws/crates/devtool#3.0.0", "dependencies": [], "deps": [],
+           "features": []},
+          {"id": "path+file:///ws/crates/buildtool#3.1.0", "dependencies": [], "deps": [],
+           "features": []},
+          {"id": "path+file:///ws/crates/wintool#3.2.0", "dependencies": [], "deps": [],
            "features": []},
           {"id": "path+file:///ws/crates/format#0.1.0",
            "dependencies": [],
@@ -217,13 +241,16 @@ mod tests {
         assert_eq!(
             entries("maps"),
             [
+                "buildtool v3.1.0 (crates/buildtool)",
+                "devtool v3.0.0 (crates/devtool)",
                 "format v0.1.0 (crates/format) with features big",
                 "helper v0.2.0 (/vendor/helper)",
                 "maps v0.1.0 (crates/maps)",
                 "serde_json v1.0.0 (registry+https://github.com/rust-lang/crates.io-index) \
                  with features default,raw_value,std",
+                "wintool v3.2.0 (crates/wintool)",
             ],
-            "the optional `helper` is an edge of `format`; `tauri` depends on `maps`, not back"
+            "the optional `helper` is an edge of `format`; dev, build and `cfg(windows)` edges              count too; `tauri` depends on `maps`, not back"
         );
     }
 

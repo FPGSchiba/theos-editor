@@ -9,6 +9,7 @@ use proc_macro2::{TokenStream, TokenTree};
 use syn::visit::Visit;
 use syn::{ItemFn, ItemMod, Macro};
 
+use super::includes::includes_of;
 use super::inside;
 use crate::checks::ac_trace::rust_tags::is_test_attribute;
 use crate::files::{extension, repo_files};
@@ -34,6 +35,9 @@ pub struct Member {
     pub dir: String,
     /// The folders of the members it depends on directly, of every kind: normal, dev and build.
     pub depends_on: Vec<String>,
+    /// The files its `.rs` files include from anywhere in the workspace, by literal path
+    /// ([`includes_of`]), relative to the root with `/`.
+    pub includes: Vec<String>,
     /// Whether it has slow tests ([`has_slow_tests`]).
     pub has_slow_tests: bool,
 }
@@ -74,14 +78,32 @@ pub fn members(root: &Path) -> Result<Vec<Member>> {
                 .collect();
             let has_slow_tests =
                 package.name != GATE_PACKAGE && has_slow_tests(workspace, &dir, &sources)?;
+            let includes = includes_in(workspace, &dir, &sources)?;
             Ok(Member {
                 package: package.name.to_string(),
                 dir,
                 depends_on,
+                includes,
                 has_slow_tests,
             })
         })
         .collect()
+}
+
+/// The files that the `.rs` files of `sources` (paths relative to `root`) in `dir` include
+/// ([`includes_of`]), without repeats.
+///
+/// # Errors
+///
+/// Fails when one of those files cannot be read.
+fn includes_in(root: &Path, dir: &str, sources: &[String]) -> Result<Vec<String>> {
+    let mut found = BTreeSet::new();
+    for path in sources.iter().filter(|path| inside(path, dir)) {
+        let full = root.join(path);
+        let bytes = fs::read(&full).map_err(|source| Error::Io { path: full, source })?;
+        found.extend(includes_of(path, &String::from_utf8_lossy(&bytes)));
+    }
+    Ok(found.into_iter().collect())
 }
 
 /// Whether one of the `.rs` files of `sources` (paths relative to `root`) that lies in `dir`

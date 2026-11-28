@@ -254,6 +254,7 @@ fn members_are_read_from_cargo_and_their_sources() -> TestResult {
         dir: dir.to_owned(),
         package: dir.rsplit('/').next().unwrap_or(dir).to_owned(),
         depends_on: depends_on.iter().map(|dep| (*dep).to_owned()).collect(),
+        includes: Vec::new(),
         has_slow_tests,
     };
     assert_eq!(
@@ -340,6 +341,41 @@ fn members_of_this_workspace_with_slow_tests() -> TestResult {
         .map(|member| member.dir)
         .collect();
     assert_eq!(with_slow_tests, ["crates/theos-maps"]);
+    Ok(())
+}
+
+#[test]
+fn the_fonts_theos_maps_embeds_are_watched() -> TestResult {
+    let members = slow::members(&root()?)?;
+    let dirs = slow::watched_dirs(&members);
+    let files = slow::watched_includes(&members, &dirs);
+    assert!(
+        files
+            .iter()
+            .any(|file| file.starts_with("design/theos-ui/fonts/")),
+        "{files:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_file_a_member_with_slow_tests_includes_from_outside_needs_them() -> TestResult {
+    let repo = Repo::new()?;
+    repo.on_main(|repo| {
+        repo.write("assets/font.bin", "1
+")?;
+        repo.write(
+            "crates/maps/src/lib.rs",
+            "//! A member.
+const F: &[u8] = include_bytes!(\"../../../assets/font.bin\");
+",
+        )
+    })?;
+    let unrelated = repo.pull_request("other-asset", "assets/other.bin")?;
+    assert_eq!(reason(&repo, &unrelated)?, None);
+    let pull_request = repo.pull_request("font", "assets/font.bin")?;
+    let reason = reason(&repo, &pull_request)?.ok_or("the slow tests are not needed")?;
+    assert!(reason.contains("assets/font.bin"), "{reason}");
     Ok(())
 }
 

@@ -48,6 +48,7 @@ use crate::{Error, Result};
 use graph::Entry;
 
 pub mod graph;
+mod includes;
 pub mod manifest;
 mod members;
 
@@ -102,7 +103,8 @@ pub fn run(root: &Path, ci: Option<&CiEvent>, out: &mut dyn Write) -> Result<Ver
 /// of these decides, the cheap ones first:
 ///
 /// 1. a file it changes since the merge base of its base and head commits is [`watched`] in the
-///    workspace checked out at `root`: a member's folder or one of [`ALWAYS`];
+///    workspace checked out at `root`: a member's folder, a file such a member includes by
+///    literal path ([`watched_includes`]) or one of [`ALWAYS`];
 /// 2. it changes neither `Cargo.lock` nor a `Cargo.toml` ([`build_input`]): nothing is left that
 ///    can;
 /// 3. the root `Cargo.toml` changed outside [`manifest::IGNORED`] ([`manifest::counts`]);
@@ -129,7 +131,11 @@ pub fn needed_by(root: &Path, pull_request: &PullRequestEvent) -> Result<Option<
     let changed = changes::of_pull_request(&git, pull_request)?.paths;
     let members = members(root)?;
     let dirs = watched_dirs(&members);
-    if let Some(path) = changed.iter().find(|path| watched(path, &dirs)) {
+    let files = watched_includes(&members, &dirs);
+    if let Some(path) = changed
+        .iter()
+        .find(|path| watched(path, &dirs) || files.contains(*path))
+    {
         return Ok(Some(format!("{path} changed")));
     }
     if !changed.iter().any(|path| build_input(path)) {
@@ -291,6 +297,17 @@ pub fn watched_dirs(members: &[Member]) -> BTreeSet<String> {
     watched
 }
 
+/// The files that the members of `dirs` (as [`watched_dirs`] gives them) include by literal path:
+/// each one is watched as a file, wherever it lies.
+#[must_use]
+pub fn watched_includes(members: &[Member], dirs: &BTreeSet<String>) -> BTreeSet<String> {
+    members
+        .iter()
+        .filter(|member| dirs.contains(&member.dir))
+        .flat_map(|member| member.includes.iter().cloned())
+        .collect()
+}
+
 /// Whether changing `path` (relative to the root, with `/`) can change the outcome of a slow
 /// test: it is one of [`ALWAYS`] or lies in one of `dirs`.
 #[must_use]
@@ -322,6 +339,7 @@ mod tests {
             package: dir.to_owned(),
             dir: dir.to_owned(),
             depends_on: depends_on.iter().map(|dep| (*dep).to_owned()).collect(),
+            includes: Vec::new(),
             has_slow_tests,
         }
     }
