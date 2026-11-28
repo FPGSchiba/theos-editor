@@ -7,6 +7,7 @@ pub mod graph;
 pub mod local_terrain;
 pub mod main_streets;
 pub mod organic;
+pub mod planned;
 mod relief;
 mod river_draw;
 pub(crate) mod route;
