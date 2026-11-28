@@ -185,5 +185,28 @@ pub struct Wall {
 }
 world_value!(Wall, "wall");
 
+/// A block between streets (spec §5.9).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Block {
+    /// The block, inset from the streets and the wall around it.
+    pub polygon: Polygon,
+    /// For each side of the outer ring (the side from point `i` to point `i + 1`), the line id
+    /// of the street it faces ([`Edge::id`]), or `None` for a side on the wall, the water, the
+    /// square or the zone's edge.
+    ///
+    /// [`Edge::id`]: crate::stages::settlement::graph::Edge::id
+    pub sides: Vec<Option<u32>>,
+    /// Open ground: too small, or with no street frontage; plots are not cut from it.
+    pub open: bool,
+}
+
+/// The blocks of the town, ordered by the first lattice point of their outer ring.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Blocks {
+    /// The blocks.
+    pub blocks: Vec<Block>,
+}
+world_value!(Blocks, "blocks");
+
 #[cfg(test)]
 mod tests;

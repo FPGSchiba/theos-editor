@@ -1,6 +1,7 @@
 //! The settlement stages and their values. The class table of the frame rule lives here.
 
 mod barrier;
+pub mod blocks;
 pub mod class;
 mod clip;
 pub mod graph;
