@@ -543,6 +543,8 @@ landmarks = [
   { type = "guardhouse", required = true }, { type = "granary", required = true },
   { type = "mill" },
 ]
+[[stage]]
+id = "fields"
 "#;
 
 /// Runs `recipe` on `town-1` of `fixture-small` seed 1; returns the world and per-stage seconds.
@@ -604,7 +606,7 @@ fn slow_town_1_buildings_keep_off_streets_and_each_other() {
 }
 
 /// Spec §7 budget: one 1,600 m town at 4 m (400 x 400) in under 10 s in release. Prints the
-/// per-stage times; `fields` and `settlement_metrics` are not part of the run yet.
+/// per-stage times; `settlement_metrics` is not part of the run yet.
 ///
 /// The measure is the sum of the stage times: that is the settlement's own pipeline, while the
 /// parent run (region map) is a different job and not part of the budget.

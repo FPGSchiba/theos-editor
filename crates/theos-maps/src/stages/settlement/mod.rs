@@ -5,6 +5,7 @@ pub mod blocks;
 pub mod buildings;
 pub mod class;
 mod clip;
+pub mod fields;
 pub mod graph;
 pub mod local_terrain;
 pub mod main_streets;

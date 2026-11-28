@@ -35,6 +35,7 @@ pub fn register(registry: &mut Registry) {
     registry.add(Box::new(settlement::blocks::Blocks));
     registry.add(Box::new(settlement::parcels::Parcels));
     registry.add(Box::new(settlement::buildings::Buildings));
+    registry.add(Box::new(settlement::fields::Fields));
 }
 
 #[cfg(test)]
