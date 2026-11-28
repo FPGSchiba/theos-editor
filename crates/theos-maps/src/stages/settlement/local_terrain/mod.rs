@@ -17,6 +17,7 @@
 
 mod entries;
 mod lakes;
+pub(in crate::stages::settlement) use lakes::LAKE;
 mod rivers;
 mod site;
 #[cfg(test)]

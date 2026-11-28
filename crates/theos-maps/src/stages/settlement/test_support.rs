@@ -5,7 +5,7 @@
 use crate::grid::Grid;
 use crate::kernels::geometry::lattice::{Point, point_m, snap};
 use crate::progress::{CancelToken, Progress};
-use crate::stage::{Stage, StageContext, StageError};
+use crate::stage::{Stage, StageContext, StageError, StageReport};
 use crate::stages::settlement::clip::inward;
 use crate::stages::settlement::values::{Entries, Entry, SettlementClass, Site};
 use crate::world::{Layer, MapFrame, World};
@@ -112,6 +112,15 @@ impl Town {
 
 /// Runs `stage` with the parameters `params` (TOML) on `world`.
 pub(crate) fn run(stage: &dyn Stage, world: &mut World, params: &str) -> Result<(), StageError> {
+    run_report(stage, world, params).map(|_| ())
+}
+
+/// [`run`], returning the stage's report.
+pub(crate) fn run_report(
+    stage: &dyn Stage,
+    world: &mut World,
+    params: &str,
+) -> Result<StageReport, StageError> {
     let table: toml::Table = toml::from_str(params).unwrap();
     let params = stage.params(&table).unwrap();
     let mut sink = |_: &Progress| {};
@@ -124,6 +133,7 @@ pub(crate) fn run(stage: &dyn Stage, world: &mut World, params: &str) -> Result<
         &CancelToken::new(),
         &mut sink,
     );
-    stage.run(&mut ctx, params.as_ref())?;
-    ctx.finish()
+    let report = stage.run(&mut ctx, params.as_ref())?;
+    ctx.finish()?;
+    Ok(report)
 }

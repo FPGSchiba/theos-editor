@@ -7,9 +7,8 @@ use super::fronts::{Fronts, shared, twice_area_of};
 use super::params::StyleParams;
 use super::partition::partition;
 use super::strips;
-use crate::kernels::geometry::lattice::{LatticeError, Polygon, UNITS_PER_M, snap};
+use crate::kernels::geometry::lattice::{LatticeError, Polygon, snap, twice_area_units};
 use crate::kernels::geometry::overlay::OverlayError;
-use crate::kernels::num;
 use crate::rng::StageRng;
 use crate::stages::settlement::values::{Block, Parcel, ParcelUse};
 
@@ -37,14 +36,6 @@ pub(super) struct Common {
     pub irregularity: f64,
     /// The smallest parcel, m².
     pub min_area_m2: f64,
-}
-
-/// Twice `m2` square metres in square lattice units, rounded up; saturates at `i32::MAX`
-/// (about 4 km²), far beyond any plot.
-fn twice_area_units(m2: f64) -> i128 {
-    let units2 = f64::from(UNITS_PER_M * UNITS_PER_M);
-    let twice = num::min(libm::ceil(2.0 * m2 * units2), f64::from(i32::MAX));
-    i128::from(num::to_i32(twice))
 }
 
 /// The parcels of `block` (index `index`) in `style`, with the random stream seeded by `seed`.

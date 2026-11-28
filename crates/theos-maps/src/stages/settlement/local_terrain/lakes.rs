@@ -6,7 +6,7 @@ use crate::kernels::contour::rings;
 use crate::kernels::num::{to_f64, to_index};
 
 /// The water class of a lake, in the parent's `water` layer and in the child's.
-pub(super) const LAKE: u8 = 3;
+pub(in crate::stages::settlement) const LAKE: u8 = 3;
 
 /// Most Chaikin passes: every pass doubles the points of a ring.
 const MAX_PASSES: usize = 4;

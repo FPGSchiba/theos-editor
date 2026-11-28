@@ -253,5 +253,28 @@ pub struct Parcels {
 }
 world_value!(Parcels, "parcels");
 
+/// A landmark the `buildings` stage found no place for, with the reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AbsentLandmark {
+    /// The landmark's type.
+    #[serde(rename = "type")]
+    pub ty: String,
+    /// Why it has no place.
+    pub reason: String,
+}
+
+/// The landmarks of the recipe, written by `buildings` (ruling P7): `settlement_metrics` counts
+/// the required ones without a place from it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LandmarkPlan {
+    /// The landmark types of the recipe, in its order.
+    pub landmarks: Vec<String>,
+    /// The types the recipe marks required.
+    pub required: Vec<String>,
+    /// The landmarks without a place, in the recipe's order.
+    pub absent: Vec<AbsentLandmark>,
+}
+world_value!(LandmarkPlan, "landmark_plan");
+
 #[cfg(test)]
 mod tests;

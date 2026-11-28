@@ -2,6 +2,7 @@
 
 mod barrier;
 pub mod blocks;
+pub mod buildings;
 pub mod class;
 mod clip;
 pub mod graph;

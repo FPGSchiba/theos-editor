@@ -6,6 +6,7 @@ pub mod lattice;
 pub mod min_box;
 pub mod overlay;
 pub mod predicates;
+pub mod raster;
 pub(crate) mod wide;
 
 #[cfg(test)]

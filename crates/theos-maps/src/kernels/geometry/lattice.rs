@@ -91,3 +91,18 @@ pub fn twice_area(ring: &[Point]) -> i128 {
     }
     sum
 }
+
+/// Twice the area of `polygon` in square units, holes taken out.
+#[must_use]
+pub fn twice_area_of(polygon: &Polygon) -> i128 {
+    twice_area(&polygon.outer) + polygon.holes.iter().map(|h| twice_area(h)).sum::<i128>()
+}
+
+/// Twice `m2` square metres in square lattice units, rounded up; saturates at `i32::MAX`
+/// (about 4 km²), far beyond any plot.
+#[must_use]
+pub fn twice_area_units(m2: f64) -> i128 {
+    let units2 = f64::from(UNITS_PER_M * UNITS_PER_M);
+    let twice = num::min(libm::ceil(2.0 * m2 * units2), f64::from(i32::MAX));
+    i128::from(num::to_i32(twice))
+}

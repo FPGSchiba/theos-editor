@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::kernels::geometry::lattice::{Point, Polygon, twice_area};
+use crate::kernels::geometry::lattice::{Point, Polygon};
 use crate::stages::settlement::blocks::facing::{Facing, near_line, near_segment};
 use crate::stages::settlement::values::Block;
 
@@ -71,10 +71,7 @@ pub(super) fn edges(polygon: &Polygon) -> impl Iterator<Item = (Point, Point)> +
         .filter(|(p, q)| p != q)
 }
 
-/// Twice the area of `polygon`, holes taken out.
-pub(super) fn twice_area_of(polygon: &Polygon) -> i128 {
-    twice_area(&polygon.outer) + polygon.holes.iter().map(|h| twice_area(h)).sum::<i128>()
-}
+pub(super) use crate::kernels::geometry::lattice::twice_area_of;
 
 /// `dir · (p − origin)`.
 fn along(origin: Point, dir: (i64, i64), p: Point) -> i128 {
