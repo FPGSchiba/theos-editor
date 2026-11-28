@@ -16,4 +16,5 @@ pub mod site_terrain;
 #[cfg(test)]
 mod test_support;
 pub mod values;
+pub mod wall;
 mod zone;

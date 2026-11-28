@@ -73,24 +73,59 @@ const MAX_STEPS: usize = 1 << 24;
 /// Calls `visit` with every cell the segment `a`-`b` passes: the cells of points a quarter cell
 /// apart, and both side cells where two points in a row lie in diagonal neighbours.
 pub(crate) fn walk(frame: &MapFrame, from: Point, to: Point, visit: &mut dyn FnMut(usize)) {
-    let (pa, pb) = (point_m(from), point_m(to));
-    let length = libm::hypot(pb[0] - pa[0], pb[1] - pa[1]);
-    let steps = num::to_index(libm::ceil(4.0 * length / frame.cell_m), MAX_STEPS).max(1);
-    let mut last: Option<(usize, usize)> = None;
-    for k in 0..=steps {
-        let share = num::to_f64(k) / num::to_f64(steps);
-        let (r, c) = frame.cell_at_m(
-            pa[0] + (pb[0] - pa[0]) * share,
-            pa[1] + (pb[1] - pa[1]) * share,
-        );
+    let cols = frame.cols;
+    sample(frame, from, to, &mut |last, (r, c)| {
         if let Some((lr, lc)) = last
             && lr != r
             && lc != c
         {
-            visit(lr * frame.cols + c);
-            visit(r * frame.cols + lc);
+            visit(lr * cols + c);
+            visit(r * cols + lc);
         }
-        visit(r * frame.cols + c);
-        last = Some((r, c));
+        visit(r * cols + c);
+    });
+}
+
+/// Calls `visit` with the cells of a 4-connected path along the segment `a`-`b`: the cells of
+/// points a quarter cell apart and, where two points in a row lie in diagonal neighbours, the
+/// side cell in the row of the first; a cell repeats only where the walk returns to it.
+pub(crate) fn walk4(frame: &MapFrame, from: Point, to: Point, visit: &mut dyn FnMut(usize)) {
+    let cols = frame.cols;
+    let mut previous = None;
+    let mut once = |i: usize| {
+        if previous != Some(i) {
+            visit(i);
+            previous = Some(i);
+        }
+    };
+    sample(frame, from, to, &mut |last, (r, c)| {
+        if let Some((lr, lc)) = last
+            && lr != r
+            && lc != c
+        {
+            once(lr * cols + c);
+        }
+        once(r * cols + c);
+    });
+}
+
+/// A cell as (row, column).
+type Cell = (usize, usize);
+
+/// Calls `visit` with the previous and the current cell of points a quarter cell apart along
+/// the segment `a`-`b`.
+fn sample(frame: &MapFrame, from: Point, to: Point, visit: &mut dyn FnMut(Option<Cell>, Cell)) {
+    let (pa, pb) = (point_m(from), point_m(to));
+    let length = libm::hypot(pb[0] - pa[0], pb[1] - pa[1]);
+    let steps = num::to_index(libm::ceil(4.0 * length / frame.cell_m), MAX_STEPS).max(1);
+    let mut last: Option<Cell> = None;
+    for k in 0..=steps {
+        let share = num::to_f64(k) / num::to_f64(steps);
+        let cell = frame.cell_at_m(
+            pa[0] + (pb[0] - pa[0]) * share,
+            pa[1] + (pb[1] - pa[1]) * share,
+        );
+        visit(last, cell);
+        last = Some(cell);
     }
 }

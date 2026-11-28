@@ -379,3 +379,66 @@ fn a_line_ending_at_the_nearest_point_is_noded_onto_the_street() {
     assert_eq!(street_edges, 2, "the street is split where the lane ends");
     assert_noded(&g);
 }
+
+/// The graph's nodes and edges against the from-scratch oracle.
+fn assert_matches_scratch(g: &StreetGraph) {
+    let (nodes, edges) = g.scratch_build();
+    assert_eq!(g.nodes.iter().map(|n| n.at).collect::<Vec<_>>(), nodes);
+    let kept: Vec<(u32, u32, Vec<Point>)> = g
+        .edges
+        .iter()
+        .map(|e| (e.id, e.part, e.line.clone()))
+        .collect();
+    assert_eq!(kept, edges);
+}
+
+// Task 21: a gate splits a main street where the wall crosses it.
+#[test]
+fn split_at_puts_a_node_on_a_street_and_keeps_its_line_id() {
+    let mut g = StreetGraph::new();
+    let street = lay(&mut g, &[p(0, 0), p(160, 3)], StreetClass::MainStreet);
+    // (80, 1.5) lies on the street, in the hot pixel of (80, 2).
+    let node = g.split_at(p(80, 2)).expect("on the street");
+    assert_eq!(g.node_at(p(80, 2)), Some(node));
+    let mut parts: Vec<(u32, u32)> = g.edges.iter().map(|e| (e.id, e.part)).collect();
+    parts.sort_unstable();
+    assert_eq!(parts, [(street, 0), (street, 1)]);
+    assert!(g.edges.iter().all(|e| e.a == node || e.b == node));
+    assert_matches_scratch(&g);
+    assert_noded(&g);
+
+    // A later line crossing elsewhere keeps the split; laying in another order gives the same.
+    lay(&mut g, &[p(40, -40), p(40, 40)], StreetClass::Lane);
+    assert_eq!(g.node_at(p(80, 2)), Some(node));
+    assert_matches_scratch(&g);
+    assert_noded(&g);
+
+    // A split on an existing node changes nothing but the laid lines.
+    let before = shape(&g);
+    assert_eq!(g.split_at(p(80, 2)), Ok(node));
+    assert_eq!(shape(&g), before);
+
+    // A graph read back keeps the split.
+    let json = serde_json::to_string(&g).expect("json");
+    let mut back: StreetGraph = serde_json::from_str(&json).expect("read");
+    lay(&mut back, &[p(120, -40), p(120, 40)], StreetClass::Lane);
+    lay(&mut g, &[p(120, -40), p(120, 40)], StreetClass::Lane);
+    assert_eq!(back, g);
+    assert_eq!(g.node_at(p(80, 2)), Some(node));
+}
+
+#[test]
+fn split_at_refuses_a_point_off_every_street() {
+    let mut g = StreetGraph::new();
+    assert_eq!(
+        g.split_at(p(0, 0)),
+        Err(GraphError::OffStreet { at: p(0, 0) })
+    );
+    lay(&mut g, &[p(0, 0), p(160, 0)], StreetClass::Street);
+    let before = g.clone();
+    assert_eq!(
+        g.split_at(p(80, 1)),
+        Err(GraphError::OffStreet { at: p(80, 1) })
+    );
+    assert_eq!(g, before);
+}

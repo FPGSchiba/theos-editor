@@ -40,6 +40,12 @@ pub enum GraphError {
         /// The width given.
         width_m: f64,
     },
+    /// A point to split the streets at that no laid street passes through.
+    #[error("no street passes through ({}, {}) to split it there", at.x, at.y)]
+    OffStreet {
+        /// The point given.
+        at: Point,
+    },
 }
 
 /// The class of a street. The discriminant is its code in the `streets` raster; a higher class
@@ -128,12 +134,30 @@ struct Attrs {
     entry: Option<String>,
 }
 
-/// A line as laid: its id, its points (consecutive repeats removed) and its attributes.
+/// A line as laid: its id, its points (consecutive repeats removed) and its attributes. A pin
+/// ([`StreetGraph::split_at`]) is one point that is a hot pixel and a node, and lays no edge.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Laid {
     id: u32,
     points: Vec<Point>,
     attrs: Attrs,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pin: bool,
+}
+
+impl Laid {
+    /// The points that stay nodes: a line's two ends, or a pin's point.
+    fn ends(&self) -> Option<[Point; 2]> {
+        match (self.points.first(), self.points.last()) {
+            (Some(&a), Some(&b)) if self.points.len() >= 2 || self.pin => Some([a, b]),
+            _ => None,
+        }
+    }
+
+    /// The pin's point, for a pin.
+    fn pin_point(&self) -> Option<Point> {
+        self.points.first().copied().filter(|_| self.pin)
+    }
 }
 
 /// The noder's and the assembly's state between calls. It is derived from the laid lines, so
@@ -206,6 +230,21 @@ fn merge_sorted<T>(
     }
 }
 
+/// The point of `lines` nearest to `p` as [`StreetGraph::nearest`] gives it.
+fn nearest_of<'a>(lines: impl Iterator<Item = &'a Laid>, p: Point) -> Option<(u32, Point)> {
+    let mut best: Option<(i128, Point, u32)> = None;
+    for line in lines {
+        for pair in line.points.windows(2) {
+            let q = pixel::nearest_on_segment(p, pair[0], pair[1]);
+            let d = pixel::dist2(p, q);
+            if best.is_none_or(|(bd, bq, _)| (d, q) < (bd, bq)) {
+                best = Some((d, q, line.id));
+            }
+        }
+    }
+    best.map(|(_, q, id)| (id, q))
+}
+
 impl StreetGraph {
     /// An empty graph.
     #[must_use]
@@ -258,16 +297,7 @@ impl StreetGraph {
                 width_m: bad.width_m,
             });
         }
-        if self.cache.lines != self.lines.len() {
-            // A graph read back from its JSON: rebuild the cache; the nodes keep their ids.
-            self.cache = Cache {
-                lines: 0,
-                noder: noding::Noder::default(),
-                assembly: assembly::Assembly::seeded(&self.nodes, self.next_node),
-            };
-            self.nodes.clear();
-            self.edges.clear();
-        }
+        self.refresh_cache();
         let mut ids = Vec::with_capacity(lines.len());
         for line in lines {
             let id = num::to_u32(self.lines.len());
@@ -283,11 +313,59 @@ impl StreetGraph {
                     stage: line.stage.clone(),
                     entry: line.entry.clone(),
                 },
+                pin: false,
             });
             ids.push(id);
         }
         self.renode();
         Ok(ids)
+    }
+
+    /// Splits the streets at `at`: `at` becomes a node that stays one, and every street passing
+    /// through its hot pixel is routed through it, as if a line ended there. Returns the node's
+    /// id. The split is laid as a pin with its own line id, so the graph still depends only on
+    /// the set of laid lines and pins, and the edges keep their line ids.
+    ///
+    /// # Errors
+    /// [`GraphError::OffStreet`] when no laid street passes through the hot pixel of `at`;
+    /// nothing is laid.
+    pub fn split_at(&mut self, at: Point) -> Result<u32, GraphError> {
+        let passes = self.lines.iter().any(|line| {
+            line.points
+                .windows(2)
+                .any(|pair| pixel::entry(pair[0], pair[1], at).is_some())
+        });
+        if !passes {
+            return Err(GraphError::OffStreet { at });
+        }
+        self.refresh_cache();
+        self.lines.push(Laid {
+            id: num::to_u32(self.lines.len()),
+            points: vec![at],
+            attrs: Attrs {
+                class: StreetClass::Lane,
+                width_m: 1.0,
+                bridge: false,
+                stage: String::new(),
+                entry: None,
+            },
+            pin: true,
+        });
+        self.renode();
+        self.node_at(at).ok_or(GraphError::OffStreet { at })
+    }
+
+    /// Rebuilds the cache of a graph read back from its JSON; the nodes keep their ids.
+    fn refresh_cache(&mut self) {
+        if self.cache.lines != self.lines.len() {
+            self.cache = Cache {
+                lines: 0,
+                noder: noding::Noder::default(),
+                assembly: assembly::Assembly::seeded(&self.nodes, self.next_node),
+            };
+            self.nodes.clear();
+            self.edges.clear();
+        }
     }
 
     /// Brings the cache, the nodes and the edges up to the laid lines.
@@ -359,17 +437,16 @@ impl StreetGraph {
     /// `None` when no line has two points.
     #[must_use]
     pub fn nearest(&self, p: Point) -> Option<(u32, Point)> {
-        let mut best: Option<(i128, Point, u32)> = None;
-        for line in &self.lines {
-            for pair in line.points.windows(2) {
-                let q = pixel::nearest_on_segment(p, pair[0], pair[1]);
-                let d = pixel::dist2(p, q);
-                if best.is_none_or(|(bd, bq, _)| (d, q) < (bd, bq)) {
-                    best = Some((d, q, line.id));
-                }
-            }
-        }
-        best.map(|(_, q, id)| (id, q))
+        nearest_of(self.lines.iter(), p)
+    }
+
+    /// [`Self::nearest`] on the laid line `id` alone: the lattice point whose hot pixel holds
+    /// the line's point nearest to `p`, so [`Self::split_at`] accepts it. `None` for an id that
+    /// is no line of two points.
+    #[must_use]
+    pub fn nearest_on_line(&self, id: u32, p: Point) -> Option<Point> {
+        let line = self.lines.get(num::to_usize(id))?;
+        nearest_of(std::iter::once(line), p).map(|(_, q)| q)
     }
 
     /// The total length of the edges of `class`, m.

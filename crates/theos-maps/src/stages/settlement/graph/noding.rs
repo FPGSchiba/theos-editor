@@ -4,8 +4,8 @@
 //! The result is the snap rounding of the set of all lines as laid (never of rounded edges), so
 //! the graph depends on the set of lines, not on their order:
 //!
-//! 1. The hot pixels ([`super::pixel`]) are the pixels of every segment end point and of every
-//!    proper crossing of two segments, computed exactly ([`segments`]) and rounded to the pixel
+//! 1. The hot pixels ([`super::pixel`]) are the pixels of every segment end point, of every pin
+//!    ([`super::StreetGraph::split_at`]) and of every proper crossing of two segments, computed exactly ([`segments`]) and rounded to the pixel
 //!    that holds it. Touches and overlaps meet at end points, which are hot already.
 //! 2. Every segment is routed through the centre of every hot pixel it passes through, in the
 //!    order it enters them. The pieces between consecutive centres are the fragments.
@@ -89,6 +89,7 @@ impl Noder {
         let first_new = self.segs.len();
         let mut found = BTreeSet::new();
         for line in lines.iter().skip(self.taken) {
+            found.extend(line.pin_point());
             for (pair, index) in line.points.windows(2).zip(0_u32..) {
                 let seg = Seg {
                     a: pair[0],
@@ -155,6 +156,7 @@ pub(super) fn snap_round(lines: &[Laid]) -> Vec<Frag> {
         })
         .collect();
     let mut hot: BTreeSet<Point> = segs.iter().flat_map(|s| [s.a, s.b]).collect();
+    hot.extend(lines.iter().filter_map(Laid::pin_point));
     for (i, s) in segs.iter().enumerate() {
         for t in &segs[i + 1..] {
             if let Crossing::Proper(q) = segments(s.a, s.b, t.a, t.b) {

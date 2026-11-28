@@ -158,7 +158,11 @@ pub struct Gate {
     pub at: Point,
     /// What passes it.
     pub kind: GateKind,
-    /// The street edge through it, for a street gate.
+    /// For a street gate, the line id of the main street through it ([`Edge::id`]): the
+    /// street is split at the gate, and both parts keep the line id, which never changes (ruling
+    /// P3); Task 28's feature build resolves it to the street's feature.
+    ///
+    /// [`Edge::id`]: crate::stages::settlement::graph::Edge::id
     pub edge: Option<u32>,
 }
 

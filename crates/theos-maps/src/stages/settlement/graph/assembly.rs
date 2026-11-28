@@ -74,11 +74,9 @@ impl Assembly {
         let mut points = BTreeSet::new();
         for line in lines.iter().skip(self.ranks.len()) {
             self.ranks.push(Rank::of(line));
-            if let (Some(&a), Some(&b)) = (line.points.first(), line.points.last())
-                && line.points.len() >= 2
-            {
-                self.ends.extend([a, b]);
-                points.extend([a, b]);
+            if let Some(ends) = line.ends() {
+                self.ends.extend(ends);
+                points.extend(ends);
             }
         }
         let mut keys = BTreeSet::new();
