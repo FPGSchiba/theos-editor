@@ -50,24 +50,29 @@ Slow tests:
 - Concurrency per entry: `platforms-<PR or run id>-<name>`, cancel in progress on a PR, as today.
 - Caching and its rules (save on schedule only) unchanged.
 
-### 2. `slow-tests`: the dependency tree decides, not the manifest file
+### 2. `slow-tests`: the build graph decides, not the manifest file
 
 On a pull request the slow tests run when one of these holds (else "not needed", with the reason):
 
 1. A file of a member with slow tests, or of a member it depends on, changed (as today).
 2. One of `rust-toolchain.toml`, `.cargo/`, `.config/nextest.toml`, `gate/nextest.toml` changed (as
    today, minus `Cargo.toml` and `Cargo.lock`).
-3. **New:** the dependency tree of a member with slow tests differs between the merge base and the
-   head: `cargo tree -p <member> -e normal,build,dev --target all --prefix none --locked
-   -f "{p} {f}"`, as a sorted set of lines (package, version, source, enabled features). It runs
-   only when `Cargo.toml` or `Cargo.lock` changed; the base side runs in a temporary detached
-   worktree of the merge base that is removed afterwards. Probe: 0.4 s, 141 packages for
-   `theos-maps`.
-   *Revised in the final review:* the slow tests are built with `--workspace`, so the features
-   come from one `cargo tree --workspace -f "{p};{f}"` per side, kept for the packages the
-   `-p <member>` tree lists; a path package's folder is written relative to the workspace root;
-   any `Cargo.toml` (also a member's) starts the comparison; and the base side is the base
-   commit (`pull_request.base_sha`, the tip CI merges into), not the merge base.
+3. **New:** the build graph of a member with slow tests differs between the base commit and the
+   checkout. Read from cargo's own resolved graph: `cargo metadata --format-version 1 --locked`
+   (via the `cargo_metadata` crate), `resolve.nodes`, walked from the member's package id over
+   every dependency edge. The compared set has one entry per package reached: name, version,
+   source (a path package as its folder relative to the workspace root, a path outside the root
+   absolute) and the features cargo enabled for it. `cargo metadata` unifies features over the
+   whole workspace with dev-dependencies, the way `nextest run --workspace` builds the slow
+   tests, and an optional dependency that another member's feature turns on is an edge of the
+   graph, so it is reached. Its union over host and target only adds features (safe by default).
+   The comparison runs only when a `Cargo.toml` (root or member) or `Cargo.lock` changed; the
+   base side is `pull_request.base_sha` (the tip CI merges into), checked out in a temporary
+   detached work tree that is removed afterwards. Probe: 0.9 s, 136 packages for `theos-maps`.
+   *Pivot in the final review (directive 3):* the first build compared `cargo tree` text, and
+   three reviews in a row found packages or features it missed (workspace feature unification,
+   vendored path copies, optional dependencies enabled by another member). The resolved graph
+   of `cargo metadata` replaces it.
 4. **New:** the root `Cargo.toml` differs outside the parts that cannot change a test outcome,
    compared with the `toml` crate on both sides: `workspace.members`, `workspace.exclude`,
    `workspace.dependencies` (covered by 3), `workspace.lints` (checked by `lints`),
@@ -76,7 +81,7 @@ On a pull request the slow tests run when one of these holds (else "not needed",
    `authors`, `homepage`, `readme`, `keywords`, `categories`, `publish`). Everything else counts,
    so a new or unknown table runs the slow tests (safe by default), e.g. `[profile.*]`,
    `[patch]`, `edition`.
-5. A member with slow tests is new at the head, or `cargo tree` fails on either side → needed,
+5. A member with slow tests is new at the head, or `cargo metadata` or git fails on either side → needed,
    with the reason (safe by default).
 
 **Which members have slow tests** (fixes the false match `slow_alias` in `theos-vcs`): parsed with
@@ -103,4 +108,4 @@ for the manifest comparison and the member detection, a git-fixture test for the
 - Design doc here, in `docs/superpowers/specs/`: no phase owns this change, and phase folders are
   for phases. Its plan goes to `docs/plans/gate-platform-labels-and-slow-tests.md`.
 - Root `Cargo.toml`: a deny-list of what does *not* count, so anything new counts.
-- `cargo tree` only when a manifest or the lock file changed, so other PRs pay nothing extra.
+- `cargo metadata` only when a manifest or the lock file changed, so other PRs pay nothing extra.

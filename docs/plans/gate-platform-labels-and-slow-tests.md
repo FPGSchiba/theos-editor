@@ -299,6 +299,60 @@ Workflow shape:
   output.
 - [ ] **Step 3: Commit** `docs(gate): the new platforms and slow-tests rules (gate)`.
 
+### Task 8 (pivot, directive 3): the build graph from `cargo metadata`
+
+Three final reviews in a row found packages or features the `cargo tree` comparison missed
+(C1 workspace feature unification, I1 vendored path copies, round-2 I-1 optional dependencies
+turned on by another member). Jann approved replacing it with cargo's resolved graph
+(design §2 rule 3, revised).
+
+**Files:**
+- Create: `xtask/src/checks/slow/graph.rs`
+- Delete: `xtask/src/checks/slow/tree.rs`, `xtask/src/checks/slow/normalize.rs` (and their tests)
+- Modify: `xtask/src/checks/slow/mod.rs` (`trees_differ`, `difference`, reasons, module doc),
+  `xtask/tests/slow.rs`, `docs/gate.md` §1 (rule 3 text and the slow-tests table row)
+
+**Interfaces:**
+- Consumes: `crate::process::cargo_metadata(root, false, true, false) -> Result<Metadata>`
+  (`cargo_metadata` crate; `Metadata::resolve`, `Node { id, deps, features }`, `NodeDep::pkg`,
+  `Package { id, name, version, source, manifest_path }`).
+- Produces:
+  ```rust
+  /// One package of a member's build graph, as compared between the two sides.
+  #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+  pub struct Entry { pub name: String, pub version: String, pub source: String,
+                     pub features: Vec<String> /* sorted */ }
+  /// The build graph of each package in `packages`, read once from `cargo metadata` at `root`:
+  /// `None` for a package the metadata does not have; Err only when cargo fails.
+  pub fn read(root: &Path, packages: &[&str]) -> Result<BTreeMap<String, Option<BTreeSet<Entry>>>>;
+  /// The closure of `package` over `resolve.nodes`, from a parsed `Metadata` (pure, unit-tested).
+  pub fn closure(metadata: &Metadata, package: &str) -> Option<BTreeSet<Entry>>;
+  ```
+  `source`: registry/git → the `Package::source` string; path package (no source) → its folder
+  (manifest parent) relative to the workspace root with `/`, or the absolute path when outside.
+  In `mod.rs`, a cargo failure on either side → `Some("cargo metadata failed at <side>: …")`
+  (needed); a git failure creating the base work tree stays "could not check out the base
+  commit"; unequal sets → `Some("the build graph of <pkg> changed: <first differing entry>")`.
+  The trigger (any `Cargo.toml` or `Cargo.lock` changed), `base_sha` as the base side, the work
+  tree path and the removal guarantees stay as they are.
+
+- [ ] **Step 1: Tests first.** Unit tests of `closure` on a small `Metadata` parsed from a JSON
+  fixture string (hand-written, minimal): reaches transitive deps; includes an optional dep that
+  is in `deps` of the node; path source becomes relative; features sorted; unknown package →
+  `None`. Behaviour tests in `xtask/tests/slow.rs` (keep every existing one, adapt reason texts):
+  - the round-2 I-1 case: `vendor/helper` (excluded from the workspace, path dependency) is an
+    optional dependency of `format` behind feature `big`; on `main` member `extra` (no slow
+    tests) turns `big` on; the PR bumps only `helper`'s version (its `Cargo.toml`) and the lock
+    → `Some`, reason names the build graph
+  - the C1 case (feature turned on by `extra/Cargo.toml` only) → `Some`
+  - the P11 case (new member, no shared deps changed) → `None`
+  - a lock-only regeneration with no graph change → `None`
+- [ ] **Step 2:** run → fail. **Step 3:** implement; delete `tree.rs`, `normalize.rs`.
+- [ ] **Step 4:** `cargo fmt`, `cargo clippy -p xtask --all-targets -- -D warnings`,
+  `cargo nextest run -p xtask` → pass.
+- [ ] **Step 5:** docs/gate.md §1 rule 3 and the table row describe the graph; ≤ 100 columns.
+- [ ] **Step 6: Commit** `fix(gate): compare the slow tests' build graph from cargo metadata (gate)`.
+
 ### After the tasks
 
 Final judged review loop (`CLAUDE.md`), then one push and the PR (template filled, rulings
