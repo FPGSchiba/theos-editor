@@ -172,10 +172,16 @@ impl Repo {
     }
 
     /// A pull request from a new branch off `main` that writes `path`, checked out as CI has it.
-    /// The text is a comment in TOML; nothing compiles the Rust files.
+    /// The text is a comment, in Rust for a `.rs` file (a file that does not parse counts as having
+    /// slow tests) and in TOML otherwise; nothing compiles the Rust files.
     fn pull_request(&self, branch: &str, path: &str) -> TestResult<PullRequestEvent> {
         self.git(&["switch", "-q", "-c", branch, "main"])?;
-        self.write(path, "# changed\n")?;
+        let text = if Path::new(path).extension().is_some_and(|ext| ext == "rs") {
+            "// changed\n"
+        } else {
+            "# changed\n"
+        };
+        self.write(path, text)?;
         let head_sha = self.commit("the change")?;
         Ok(event(&self.git(&["rev-parse", "main"])?, &head_sha, branch))
     }
@@ -275,5 +281,17 @@ fn a_pull_request_without_its_head_commit_cannot_be_decided() -> TestResult {
     let missing = "0123456789abcdef0123456789abcdef01234567";
     let result = slow::needed_by(repo.path(), &event(&base_sha, missing, "gone"));
     assert!(result.is_err(), "{result:?}");
+    Ok(())
+}
+
+#[test]
+fn members_of_this_workspace_with_slow_tests() -> TestResult {
+    let root = root()?;
+    let with_slow_tests: Vec<String> = slow::members(&root)?
+        .into_iter()
+        .filter(|member| member.has_slow_tests)
+        .map(|member| member.dir)
+        .collect();
+    assert_eq!(with_slow_tests, ["crates/theos-maps"]);
     Ok(())
 }

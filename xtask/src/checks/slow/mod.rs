@@ -16,36 +16,31 @@
 //! check as not needed first. Inside a CI job the gate hands this check the event, so a pull
 //! request decides as above.
 //!
-//! A member has slow tests when one of its `.rs` files contains `slow_` ([`has_slow_tests`]).
-//! That over-counts (a variable `slow_path` counts too), which only makes the tests run more
-//! often. The gate's own package [`GATE_PACKAGE`] is left out: it holds the marker as text. A pull
-//! request that removes the last slow test of a member leaves none there to run.
+//! A member has slow tests when one of its `.rs` files has a slow test by name
+//! ([`has_slow_tests`]): a `#[test]` function or a `mod` whose name starts with `slow_`, or a file
+//! whose name does. The files are parsed with `syn`, so a helper `fn slow_alias`, a comment or a
+//! string that contains `slow_` does not count; a file that does not parse counts, so the tests
+//! run more often, never less. The gate's own package [`GATE_PACKAGE`] is left out: it holds the
+//! marker as text. A pull request that removes the last slow test of a member leaves none there
+//! to run.
 //!
 //! The module is not called `slow_tests`: its own tests would be `checks::slow_tests::tests::…`,
 //! which the profiles take for slow tests.
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::io::Write;
 use std::path::Path;
 
+use crate::Result;
 use crate::changes;
 use crate::checks::cargo_cmds;
 use crate::ci::{CiEvent, PullRequestEvent};
-use crate::files::{extension, repo_files};
 use crate::git::Git;
-use crate::process::cargo_metadata;
-use crate::repo_path::repo_relative;
 use crate::verdict::{Check, Verdict};
-use crate::{Error, Result};
 
-/// The text that marks a member as one with slow tests: the start of a slow test's name segment.
-pub const MARKER: &str = "slow_";
+mod members;
 
-/// The package of the gate itself. It never counts as a member with slow tests: its sources hold
-/// [`MARKER`] as text (this module, its tests) and it has no map-scale tests, so counting it
-/// would run the slow tests on every change to the gate.
-pub const GATE_PACKAGE: &str = "xtask";
+pub use members::{GATE_PACKAGE, MARKER, Member, file_has_slow_tests, has_slow_tests, members};
 
 /// The paths outside the members whose change can change the outcome of a slow test: the
 /// workspace manifest and lock file (dependencies), the toolchain (the compiler), the cargo
@@ -67,18 +62,6 @@ pub const NOT_NEEDED: &str = "the slow tests did not run: the pull request chang
                               member with slow tests, no member they depend on, and none of the \
                               workspace manifest, the lock file, the toolchain, the cargo \
                               configuration and the nextest profiles";
-
-/// A member of the workspace, as far as the slow tests are concerned.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Member {
-    /// Its folder, relative to the root of the workspace with `/`; empty for a package at the
-    /// root.
-    pub dir: String,
-    /// The folders of the members it depends on directly, of every kind: normal, dev and build.
-    pub depends_on: Vec<String>,
-    /// Whether it has slow tests ([`has_slow_tests`]).
-    pub has_slow_tests: bool,
-}
 
 /// Runs the slow tests in `root`, or, on a pull request that cannot change their outcome,
 /// reports it as not needed with the reason [`NOT_NEEDED`], without running them.
@@ -113,69 +96,6 @@ pub fn needed_by(root: &Path, pull_request: &PullRequestEvent) -> Result<bool> {
     let dirs = watched_dirs(&members(root)?);
     Ok(changed.iter().any(|path| watched(path, &dirs)))
 }
-
-/// The members of the workspace at `root`, from `cargo metadata --no-deps` and the `.rs` files of
-/// each member.
-///
-/// # Errors
-///
-/// Fails when cargo cannot give the metadata, the files cannot be listed or a `.rs` file cannot
-/// be read.
-pub fn members(root: &Path) -> Result<Vec<Member>> {
-    let metadata = cargo_metadata(root, true, true, false)?;
-    let workspace = metadata.workspace_root.as_std_path();
-    let packages = metadata.workspace_packages();
-    let dir_of = |manifest: &Path| {
-        let dir = manifest.parent().unwrap_or(manifest);
-        repo_relative(workspace, &dir.to_string_lossy())
-    };
-    let dirs: BTreeSet<String> = packages
-        .iter()
-        .map(|package| dir_of(package.manifest_path.as_std_path()))
-        .collect();
-    let sources: Vec<String> = repo_files(workspace)?
-        .into_iter()
-        .filter(|path| extension(path) == Some("rs"))
-        .collect();
-    packages
-        .iter()
-        .map(|package| {
-            let dir = dir_of(package.manifest_path.as_std_path());
-            let depends_on = package
-                .dependencies
-                .iter()
-                .filter_map(|dependency| dependency.path.as_ref())
-                .map(|path| repo_relative(workspace, path.as_str()))
-                .filter(|path| dirs.contains(path))
-                .collect();
-            let has_slow_tests =
-                package.name != GATE_PACKAGE && has_slow_tests(workspace, &dir, &sources)?;
-            Ok(Member {
-                dir,
-                depends_on,
-                has_slow_tests,
-            })
-        })
-        .collect()
-}
-
-/// Whether one of the `.rs` files of `sources` (paths relative to `root`) that lies in `dir`
-/// contains [`MARKER`].
-///
-/// # Errors
-///
-/// Fails when one of those files cannot be read.
-pub fn has_slow_tests(root: &Path, dir: &str, sources: &[String]) -> Result<bool> {
-    for path in sources.iter().filter(|path| inside(path, dir)) {
-        let full = root.join(path);
-        let bytes = fs::read(&full).map_err(|source| Error::Io { path: full, source })?;
-        if String::from_utf8_lossy(&bytes).contains(MARKER) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
 /// The folders a change in which can change the outcome of a slow test: every member with slow
 /// tests, and every member such a member depends on, directly or through others.
 #[must_use]
@@ -319,54 +239,5 @@ mod tests {
     fn a_package_at_the_root_watches_everything() {
         let dirs = set(&[""]);
         assert!(watched("docs/gate.md", &dirs));
-    }
-
-    #[test]
-    fn the_marker_in_the_folder_of_a_member_marks_its_slow_tests() -> Result<()> {
-        let dir = tempfile::tempdir().map_err(|source| Error::Io {
-            path: "tempdir".into(),
-            source,
-        })?;
-        let write = |path: &str, text: &str| -> Result<()> {
-            let full = dir.path().join(path);
-            let parent = full.parent().ok_or_else(|| Error::Missing {
-                what: "a parent folder".to_owned(),
-            })?;
-            fs::create_dir_all(parent).map_err(|source| Error::Io {
-                path: parent.to_path_buf(),
-                source,
-            })?;
-            fs::write(&full, text).map_err(|source| Error::Io { path: full, source })
-        };
-        write(
-            "crates/maps/tests/runs.rs",
-            "#[test]\nfn slow_full_run() {}\n",
-        )?;
-        write("crates/maps-cli/src/lib.rs", "//! fast\n")?;
-        write("crates/vcs/src/lib.rs", "//! fast\n")?;
-        let sources = [
-            "crates/maps/tests/runs.rs",
-            "crates/maps-cli/src/lib.rs",
-            "crates/vcs/src/lib.rs",
-        ]
-        .map(str::to_owned);
-        assert!(has_slow_tests(dir.path(), "crates/maps", &sources)?);
-        assert!(!has_slow_tests(dir.path(), "crates/vcs", &sources)?);
-        assert!(
-            !has_slow_tests(dir.path(), "crates/maps-cli", &sources)?,
-            "the folder of a sibling is not the member's"
-        );
-        assert!(
-            has_slow_tests(dir.path(), "", &sources)?,
-            "the root has all"
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn an_unreadable_source_is_an_error() {
-        let sources = ["crates/gone/src/lib.rs".to_owned()];
-        let result = has_slow_tests(Path::new("no-such-root"), "crates/gone", &sources);
-        assert!(matches!(result, Err(Error::Io { .. })), "{result:?}");
     }
 }
