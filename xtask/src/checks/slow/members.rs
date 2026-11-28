@@ -36,7 +36,7 @@ pub struct Member {
     /// The folders of the members it depends on directly, of every kind: normal, dev and build.
     pub depends_on: Vec<String>,
     /// The files its `.rs` files include from anywhere in the workspace, by literal path
-    /// ([`includes_of`]), relative to the root with `/`.
+    /// (`includes_of`), relative to the root with `/`.
     pub includes: Vec<String>,
     /// Whether it has slow tests ([`has_slow_tests`]).
     pub has_slow_tests: bool,

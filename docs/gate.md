@@ -76,8 +76,11 @@ contains `slow_` does not count, and a file that does not parse counts. The crat
 never counts. The first of these decides:
 
 1. The pull request changes, since its merge base, a file of a member with slow tests, of a member
-   such a member depends on, or one of `rust-toolchain.toml`, `.cargo/`, `.config/nextest.toml`
-   and `gate/nextest.toml` (the compiler, cargo and the nextest profiles that pick the slow tests).
+   such a member depends on, a file such a member includes by literal path (`include_bytes!`,
+   `include_str!`, `include!` or `#[path = "…"]`, resolved against the folder of the file that
+   holds it, found with `syn`; a non-literal argument such as `concat!(env!(…))` is ignored), or
+   one of `rust-toolchain.toml`, `.cargo/`, `.config/nextest.toml` and `gate/nextest.toml` (the
+   compiler, cargo and the nextest profiles that pick the slow tests).
 2. The root `Cargo.toml` changes, compared with the base commit (the tip of the base branch the
    CI checkout merges the pull request into), outside the paths in `manifest::IGNORED`
    (`xtask/src/checks/slow/manifest.rs`: members, dependency versions, lints, metadata and the
@@ -91,11 +94,15 @@ never counts. The first of these decides:
    path package relative to the workspace root, absolute outside it) and the features cargo turns
    on in it. That resolution is the one of the whole workspace, as the slow tests are built: a
    feature another member turns on in a shared dependency is in its features, and an optional
-   dependency such a feature turns on is an edge, so it is reached. The base commit is checked
-   out, not built, in a temporary work tree. A `cargo metadata` that fails on either side, a base
-   commit that cannot be checked out, or a member with slow tests that is new, counts. The base
-   commit, not the merge base, so that what the base branch changed since the pull request left
-   it does not count as the pull request's.
+   dependency such a feature turns on is an edge, so it is reached. Features are compared as
+   cargo metadata reports them, one union per package over host, build-dependencies and all
+   targets, so a feature that moves between those units without changing the union is not seen;
+   and a path package outside the workspace is compared by name, version and features only, its
+   files are not watched. The slow tests on the push to `main` catch both. The base commit is
+   checked out, not built, in a temporary work tree. A `cargo metadata` that fails on either
+   side, a base commit that cannot be checked out, or a member with slow tests that is new,
+   counts. The base commit, not the merge base, so that what the base branch changed since the
+   pull request left it does not count as the pull request's.
 
 A change to the rest of the gate, to `xtask/` or to the workflows does not count, and `Cargo.toml`
 and `Cargo.lock` do not count by changing alone: a new member, or a dependency that no member with

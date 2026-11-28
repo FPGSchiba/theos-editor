@@ -54,7 +54,9 @@ Slow tests:
 
 On a pull request the slow tests run when one of these holds (else "not needed", with the reason):
 
-1. A file of a member with slow tests, or of a member it depends on, changed (as today).
+1. A file of a member with slow tests, or of a member it depends on, changed (as today), or a
+   file such a member includes by literal path (`include_bytes!`, `include_str!`, `include!`,
+   `#[path]`, found with `syn`; a non-literal argument is ignored).
 2. One of `rust-toolchain.toml`, `.cargo/`, `.config/nextest.toml`, `gate/nextest.toml` changed (as
    today, minus `Cargo.toml` and `Cargo.lock`).
 3. **New:** the build graph of a member with slow tests differs between the base commit and the
@@ -65,7 +67,11 @@ On a pull request the slow tests run when one of these holds (else "not needed",
    absolute) and the features cargo enabled for it. `cargo metadata` unifies features over the
    whole workspace with dev-dependencies, the way `nextest run --workspace` builds the slow
    tests, and an optional dependency that another member's feature turns on is an edge of the
-   graph, so it is reached. Its union over host and target only adds features (safe by default).
+   graph, so it is reached. Features are compared as `cargo metadata` reports them: one
+   union per package over host, build-dependencies and all targets, so a feature that moves
+   between those units without changing the union is not seen, and a path package outside the
+   workspace is compared by name, version and features only, its files are not watched. The slow
+   tests on the push to `main` catch both.
    The comparison runs only when a `Cargo.toml` (root or member) or `Cargo.lock` changed; the
    base side is `pull_request.base_sha` (the tip CI merges into), checked out in a temporary
    detached work tree that is removed afterwards. Probe: 0.9 s, 136 packages for `theos-maps`.

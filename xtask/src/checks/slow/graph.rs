@@ -4,9 +4,15 @@
 //! The slow tests are built with `--workspace`, so cargo turns on in every shared dependency the
 //! features any member asks for, also a member without slow tests, and an optional dependency
 //! such a feature turns on is linked too. `resolve` of `cargo metadata` is that resolution: the
-//! features of each node are the ones the workspace unifies (over host and target, which only
-//! adds), and an optional dependency is an edge only when a feature turned it on. The set compared
-//! for a member is every package reached from it over those edges ([`closure`]).
+//! features of each node are the ones the workspace unifies, and an optional dependency is an
+//! edge only when a feature turned it on. The set compared for a member is every package reached
+//! from it over those edges ([`closure`]).
+//!
+//! The limit: features are compared as cargo metadata reports them, one union per package over
+//! host, build-dependencies and all targets, so a feature that moves between those units without
+//! changing the union is not seen; and a path package outside the workspace is compared by name,
+//! version and features only, its files are not watched. The slow tests on the push to `main`
+//! catch both.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;

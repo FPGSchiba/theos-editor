@@ -22,6 +22,10 @@
 //! gate reports every check as not needed first. Inside a CI job the gate hands this check the
 //! event, so a pull request decides as above.
 //!
+//! Rule 1 also watches the files a member with slow tests (or one it depends on) includes by
+//! literal path, found with `syn` (`includes_of`): `include_bytes!`, `include_str!`, `include!`
+//! and `#[path]` on a `mod`; a non-literal argument is ignored.
+//!
 //! A member has slow tests when one of its `.rs` files has a slow test by name
 //! ([`has_slow_tests`]): a `#[test]` function or a `mod` whose name starts with `slow_`, or a file
 //! whose name does. The files are parsed with `syn`, so a helper `fn slow_alias`, a comment or a

@@ -362,8 +362,11 @@ fn the_fonts_theos_maps_embeds_are_watched() -> TestResult {
 fn a_file_a_member_with_slow_tests_includes_from_outside_needs_them() -> TestResult {
     let repo = Repo::new()?;
     repo.on_main(|repo| {
-        repo.write("assets/font.bin", "1
-")?;
+        repo.write(
+            "assets/font.bin",
+            "1
+",
+        )?;
         repo.write(
             "crates/maps/src/lib.rs",
             "//! A member.

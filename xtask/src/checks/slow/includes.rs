@@ -70,9 +70,7 @@ impl<'ast> Visit<'ast> for IncludeFinder {
             .segments
             .last()
             .is_some_and(|segment| INCLUDE_MACROS.iter().any(|name| segment.ident == name));
-        if is_include
-            && let Ok(literal) = syn::parse2::<LitStr>(invocation.tokens.clone())
-        {
+        if is_include && let Ok(literal) = syn::parse2::<LitStr>(invocation.tokens.clone()) {
             self.found.push(literal.value());
         }
         syn::visit::visit_macro(self, invocation);
@@ -127,7 +125,11 @@ mod tests {
             includes_of("crates/m/src/lib.rs", text),
             ["crates/m/src/x/y.rs"]
         );
-        assert!(includes_of("a.rs", "#[path = \"x.rs\"]\nmod z { }\n").is_empty());
+        let inline = includes_of("a.rs", "#[path = \"x.rs\"]\nmod z { }\n");
+        assert!(
+            inline.is_empty(),
+            "an inline module has no file: {inline:?}"
+        );
     }
 
     #[test]
