@@ -9,6 +9,8 @@ pub mod app_state;
 pub mod ipc;
 pub mod menu;
 pub mod presets;
+#[cfg(windows)]
+pub mod snap;
 pub mod state;
 
 pub use app_state::AppState;
@@ -89,11 +91,14 @@ pub fn argument(args: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
     args.into_iter().nth(1).map(PathBuf::from)
 }
 
-/// Sets up the app on `builder` with the given state: the folder dialog and the commands.
+/// Sets up the app on `builder` with the given state: the folder dialog, the snap-layout flyout
+/// on Windows ([`snap`]) and the commands.
 #[must_use]
 pub fn builder_with<R: Runtime>(builder: tauri::Builder<R>, state: AppState) -> tauri::Builder<R> {
+    let builder = builder.plugin(tauri_plugin_dialog::init());
+    #[cfg(windows)]
+    let builder = builder.plugin(snap::plugin());
     builder
-        .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .invoke_handler(specta_builder::<R>().invoke_handler())
 }
