@@ -15,11 +15,11 @@
 //! features) is compared, not the edges between them: a member's own manifest change is caught by
 //! the folder rule and the root manifest by [`manifest::counts`]. Otherwise it is reported as not
 //! needed, with the reason, and runs nothing, so a pull request that cannot affect them does not
-//! pay for their build. The job still runs and reports, so the required status check is never missing. A
-//! push to `main` and a manual or scheduled run always run them; so does `cargo xtask gate`
-//! outside CI, unless the change touches no code (`docs/gate.md` §1) and the gate reports every
-//! check as not needed first. Inside a CI job the gate hands this check the event, so a pull
-//! request decides as above.
+//! pay for their build. The job still runs and reports, so the required status check is never
+//! missing. A push to `main` and a manual or scheduled run always run them; so does
+//! `cargo xtask gate` outside CI, unless the change touches no code (`docs/gate.md` §1) and the
+//! gate reports every check as not needed first. Inside a CI job the gate hands this check the
+//! event, so a pull request decides as above.
 //!
 //! A member has slow tests when one of its `.rs` files has a slow test by name
 //! ([`has_slow_tests`]): a `#[test]` function or a `mod` whose name starts with `slow_`, or a file
@@ -52,8 +52,8 @@ pub mod tree;
 pub use members::{GATE_PACKAGE, MARKER, Member, file_has_slow_tests, has_slow_tests, members};
 
 /// The paths outside the members whose change can change the outcome of a slow test: the
-/// toolchain (the compiler), the cargo configuration, and the nextest profiles that pick the slow tests (`.config/nextest.toml` and
-/// its original `gate/nextest.toml`). The rest of the gate, xtask and the workflows are not here:
+/// toolchain (the compiler), the cargo configuration, and the nextest profiles that pick the slow
+/// tests (`.config/nextest.toml` and its original `gate/nextest.toml`). The rest of the gate, xtask and the workflows are not here:
 /// they do not change what a slow test does. An entry that ends with `/` is a folder and covers
 /// everything in it; any other entry is one file. The root `Cargo.toml` and `Cargo.lock` are not
 /// here: they count only when the build part of the manifest or a dependency tree changes
@@ -67,9 +67,9 @@ pub const ALWAYS: [&str; 4] = [
 
 /// The reason for a pull request whose changes cannot change the outcome of a slow test.
 pub const NOT_NEEDED: &str = "the slow tests did not run: the pull request changes no workspace \
-                              member with slow tests, no member they depend on, no toolchain, cargo \
-                              configuration or nextest profile, and no change to the build part of the \
-                              root Cargo.toml or to the dependency tree of a member with slow tests";
+     member with slow tests, no member they depend on, no toolchain, cargo configuration or \
+     nextest profile, and no change to the build part of the root Cargo.toml or to the \
+     dependency tree of a member with slow tests";
 
 /// Runs the slow tests in `root`, or, on a pull request that cannot change their outcome,
 /// reports it as not needed with the reason [`NOT_NEEDED`], without running them.

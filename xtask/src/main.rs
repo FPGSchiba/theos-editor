@@ -64,9 +64,9 @@ enum Command {
     /// On a pull request under GitHub Actions they run only when the pull request changes a crate
     /// with slow tests, a crate it depends on, or the toolchain, cargo configuration or nextest
     /// profiles; or when the build part of the root `Cargo.toml` or the dependency tree of a crate
-    /// with slow tests changes. Otherwise the check is reported as not needed, with the reason. Run as this subcommand anywhere else
-    /// they always run; `cargo xtask gate` can still report them as not needed for a change that
-    /// touches no code (`docs/gate.md` §1).
+    /// with slow tests changes. Otherwise the check is reported as not needed, with the reason. Run
+    /// as this subcommand anywhere else they always run; `cargo xtask gate` can still report them
+    /// as not needed for a change that touches no code (`docs/gate.md` §1).
     SlowTests,
     /// Build the documentation of every crate with warnings denied.
     Docs,

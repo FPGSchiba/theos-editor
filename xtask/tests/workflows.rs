@@ -1208,7 +1208,8 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
                 assert_eq!(
                     !step["shell"].is_badvalue(),
                     step_has_shell(file, name, position),
-                    "{file}: job {name}, step {position}: only the gate step of the matrix job                      has a `shell:`"
+                    "{file}: job {name}, step {position}: only the gate step of the matrix job 
+                     has a `shell:`"
                 );
                 assert_eq!(
                     step["if"].as_str(),
