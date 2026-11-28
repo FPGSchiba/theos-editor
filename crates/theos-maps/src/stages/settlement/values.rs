@@ -1,8 +1,8 @@
 //! The world values the settlement stages pass on (spec P29 §5.3–§5.6): the site, the entries,
-//! the rivers, the centre and the zones. Each is hashed as canonical JSON; geometry is on the
+//! the rivers, the centre, the zones and the wall. Each is hashed as canonical JSON; geometry is on the
 //! lattice.
 
-use crate::kernels::geometry::lattice::{Point, Polygon};
+use crate::kernels::geometry::lattice::{Point, Polygon, Ring};
 use crate::world::world_value;
 use serde::{Deserialize, Serialize};
 
@@ -140,6 +140,46 @@ pub enum ZoneSpec {
     /// A share of the built-up radius.
     Share(f64),
 }
+
+/// What passes a gate of the wall.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GateKind {
+    /// A street.
+    Gate,
+    /// A river.
+    WaterGate,
+}
+
+/// A gate in the wall (spec §5.8).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Gate {
+    /// Where the street or river crosses the ring.
+    pub at: Point,
+    /// What passes it.
+    pub kind: GateKind,
+    /// The street edge through it, for a street gate.
+    pub edge: Option<u32>,
+}
+
+/// The town wall (spec §5.8), written by `wall`; the street stages after it cross it only at
+/// its street gates.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Wall {
+    /// The wall's centre line, a closed ring.
+    pub ring: Ring,
+    /// The wall's footprint: the ring widened by `thickness_m`.
+    pub band: Polygon,
+    /// The wall's thickness, m.
+    pub thickness_m: f64,
+    /// The wall's height, m.
+    pub height_m: f64,
+    /// The gates.
+    pub gates: Vec<Gate>,
+    /// The towers.
+    pub towers: Vec<Point>,
+}
+world_value!(Wall, "wall");
 
 #[cfg(test)]
 mod tests;

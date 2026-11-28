@@ -209,6 +209,23 @@ pub(crate) fn lines(
     cost: &StepCost<'_>,
     frame: &MapFrame,
 ) -> Result<Vec<RouteLine>, LatticeError> {
+    lines_to(from, start, cells, None, cost, frame)
+}
+
+/// The lines of [`lines`], extended at the end from the last cell's centre to `to` when it is
+/// given (a street's end joining the graph); after a bridge the extension is a line of its
+/// own, so a bridge never runs onto land.
+///
+/// # Errors
+/// [`LatticeError`] for a frame beyond the lattice.
+pub(crate) fn lines_to(
+    from: Point,
+    start: &Start,
+    cells: &[usize],
+    to: Option<Point>,
+    cost: &StepCost<'_>,
+    frame: &MapFrame,
+) -> Result<Vec<RouteLine>, LatticeError> {
     let centres = cells
         .iter()
         .map(|&c| centre(frame, c))
@@ -234,6 +251,15 @@ pub(crate) fn lines(
             bridge = step_bridge;
         }
         current.push(centres[k + 1]);
+    }
+    if let Some(to) = to {
+        if bridge {
+            let last = current.last().copied().unwrap_or(from);
+            push(current, true);
+            current = vec![last];
+            bridge = false;
+        }
+        current.push(to);
     }
     push(current, bridge);
     Ok(out)

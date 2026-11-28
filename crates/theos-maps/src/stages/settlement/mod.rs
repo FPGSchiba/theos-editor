@@ -1,10 +1,12 @@
 //! The settlement stages and their values. The class table of the frame rule lives here.
 
+mod barrier;
 pub mod class;
 mod clip;
 pub mod graph;
 pub mod local_terrain;
 pub mod main_streets;
+pub mod organic;
 mod relief;
 mod river_draw;
 pub(crate) mod route;

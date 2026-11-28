@@ -118,3 +118,53 @@ fn lines_split_at_bridges_and_drop_collinear_points() {
         ]
     );
 }
+
+#[test]
+fn an_end_extension_after_a_bridge_is_a_line_of_its_own() {
+    let height = Grid::filled(N, N, 10.0);
+    let mut water = Grid::filled(N, N, 0_u8);
+    water.set(2, 6, 2);
+    let owned = settlement_terrain(&height, &water);
+    let params = roads(&RoadsParams::default(), 40.0);
+    let cost = StepCost::new(owned.terrain(), &params, &frame());
+    let p = |x: f64, y: f64| Point::new(snap(x).unwrap(), snap(y).unwrap());
+    let s = Start {
+        cell: 2 * N + 4,
+        bridge_to: None,
+    };
+    // The way ends with the bridge over (2, 6): the extension to the street starts after it.
+    let cells = [2 * N + 4, 2 * N + 5, 2 * N + 7];
+    let to = p(30.0, 13.0);
+    let got = lines_to(p(18.0, 10.0), &s, &cells, Some(to), &cost, &frame()).unwrap();
+    assert_eq!(
+        got,
+        [
+            RouteLine {
+                points: vec![p(18.0, 10.0), p(22.0, 10.0)],
+                bridge: false
+            },
+            RouteLine {
+                points: vec![p(22.0, 10.0), p(30.0, 10.0)],
+                bridge: true
+            },
+            RouteLine {
+                points: vec![p(30.0, 10.0), to],
+                bridge: false
+            },
+        ]
+    );
+    // Without a bridge at the end the extension continues the last line.
+    let dry = [2 * N, 2 * N + 1];
+    let s = Start {
+        cell: 2 * N,
+        bridge_to: None,
+    };
+    let got = lines_to(p(2.0, 10.0), &s, &dry, Some(p(6.0, 13.0)), &cost, &frame()).unwrap();
+    assert_eq!(
+        got,
+        [RouteLine {
+            points: vec![p(2.0, 10.0), p(6.0, 10.0), p(6.0, 13.0)],
+            bridge: false
+        }]
+    );
+}

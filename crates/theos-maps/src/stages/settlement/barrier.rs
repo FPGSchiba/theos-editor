@@ -1,0 +1,92 @@
+//! The wall as the street stages see it (spec P29 §5.7 step 5, §5.8): the cells a street may
+//! not enter, so it crosses the wall only at a street gate.
+//!
+//! The ring's cells are found by walking each of its segments in steps of a quarter cell; where
+//! the walk moves to a diagonal neighbour both side cells are taken too, so the barrier is
+//! 4-connected and no 8- or 16-direction step can slip through it (a step's corner and knight
+//! cells are checked by `Router::route_to_nearest`). The cells whose centre lies within
+//! [`GATE_OPEN_CELLS`] cells of a street gate are open.
+
+use crate::grid::Grid;
+use crate::kernels::geometry::lattice::{Point, point_m};
+use crate::kernels::num;
+use crate::stages::settlement::values::{GateKind, Wall};
+use crate::world::MapFrame;
+
+/// How far around a street gate the wall is open, in cells (centre to gate point).
+pub(crate) const GATE_OPEN_CELLS: f64 = 1.5;
+
+/// The cells a street may not enter.
+#[derive(Debug, Clone)]
+pub(crate) struct Barrier {
+    cells: Grid<bool>,
+    frame: MapFrame,
+}
+
+impl Barrier {
+    /// The barrier of `wall` on `frame`; empty without a wall.
+    pub(crate) fn new(wall: Option<&Wall>, frame: &MapFrame) -> Self {
+        let mut cells = Grid::filled(frame.rows, frame.cols, false);
+        if let Some(wall) = wall {
+            let ring = &wall.ring;
+            for (k, &a) in ring.iter().enumerate() {
+                let b = ring[(k + 1) % ring.len()];
+                walk(frame, a, b, &mut |i| cells.as_mut_slice()[i] = true);
+            }
+            let open_m = GATE_OPEN_CELLS * frame.cell_m;
+            for gate in wall.gates.iter().filter(|g| g.kind == GateKind::Gate) {
+                let [gx, gy] = point_m(gate.at);
+                for (i, blocked) in cells.as_mut_slice().iter_mut().enumerate() {
+                    let [x, y] = frame.index_centre_m(i);
+                    if *blocked && libm::hypot(x - gx, y - gy) <= open_m {
+                        *blocked = false;
+                    }
+                }
+            }
+        }
+        Self {
+            cells,
+            frame: *frame,
+        }
+    }
+
+    /// Whether a street may not enter `cell`.
+    pub(crate) fn blocks(&self, cell: usize) -> bool {
+        self.cells.as_slice().get(cell).copied().unwrap_or(false)
+    }
+
+    /// Whether the straight segment `a`-`b` enters no blocked cell.
+    pub(crate) fn clear(&self, a: Point, b: Point) -> bool {
+        let mut clear = true;
+        walk(&self.frame, a, b, &mut |i| clear &= !self.blocks(i));
+        clear
+    }
+}
+
+/// The most points [`walk`] takes on one segment.
+const MAX_STEPS: usize = 1 << 24;
+
+/// Calls `visit` with every cell the segment `a`-`b` passes: the cells of points a quarter cell
+/// apart, and both side cells where two points in a row lie in diagonal neighbours.
+fn walk(frame: &MapFrame, from: Point, to: Point, visit: &mut dyn FnMut(usize)) {
+    let (pa, pb) = (point_m(from), point_m(to));
+    let length = libm::hypot(pb[0] - pa[0], pb[1] - pa[1]);
+    let steps = num::to_index(libm::ceil(4.0 * length / frame.cell_m), MAX_STEPS).max(1);
+    let mut last: Option<(usize, usize)> = None;
+    for k in 0..=steps {
+        let share = num::to_f64(k) / num::to_f64(steps);
+        let (r, c) = frame.cell_at_m(
+            pa[0] + (pb[0] - pa[0]) * share,
+            pa[1] + (pb[1] - pa[1]) * share,
+        );
+        if let Some((lr, lc)) = last
+            && lr != r
+            && lc != c
+        {
+            visit(lr * frame.cols + c);
+            visit(r * frame.cols + lc);
+        }
+        visit(r * frame.cols + c);
+        last = Some((r, c));
+    }
+}

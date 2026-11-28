@@ -29,6 +29,7 @@ pub fn register(registry: &mut Registry) {
     registry.add(Box::new(settlement::site_terrain::SiteTerrain));
     registry.add(Box::new(settlement::site_plan::SitePlan));
     registry.add(Box::new(settlement::main_streets::MainStreets));
+    registry.add(Box::new(settlement::organic::OrganicStreets));
 }
 
 #[cfg(test)]
