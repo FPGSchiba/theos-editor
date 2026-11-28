@@ -27,7 +27,7 @@ use xtask::git::Git;
 use xtask::github::settings;
 use xtask::verdict::{Check, Verdict};
 use xtask::view::Shared;
-use xtask::{Error, ci, needs, report, tools};
+use xtask::{Error, ci, needs, platforms, report, tools};
 
 /// Gate tooling for the theos-editor workspace (`docs/gate.md`).
 #[derive(Parser)]
@@ -116,6 +116,12 @@ enum Command {
         #[arg(required = true, value_delimiter = ',', value_parser = gate::parse_selectable)]
         checks: Vec<Check>,
     },
+    /// Pick the operating systems a `platforms` run tests and print them as a JSON matrix.
+    ///
+    /// Decided from the event: the schedule runs `windows` and `macos`, a manual run the ones it
+    /// asks for, and a pull request the one its label names. Under GitHub Actions the matrix is
+    /// also appended to the step outputs as `matrix=[...]`.
+    Platforms,
     /// Check that every commit of the branch is a Conventional Commit.
     ///
     /// Under GitHub Actions the commits and the branch come from the event. Any flag here
@@ -285,6 +291,7 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             let package = requires_package.as_deref();
             return Ok(needs::run(&root, ci.as_ref(), checks, package, &mut out)?);
         }
+        Command::Platforms => return run_platforms(&mut out),
         Command::CommitMsg {
             base: None,
             head: None,
@@ -338,6 +345,12 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
     };
     report::emit(&verdict, ci.is_some(), &mut out)?;
     Ok(verdict.passed())
+}
+
+/// `platforms` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`.
+fn run_platforms(out: &mut dyn Write) -> anyhow::Result<bool> {
+    let output_file = std::env::var_os(needs::OUTPUT_FILE);
+    Ok(platforms::run(output_file.as_deref(), out)?)
 }
 
 /// The `ui` check with the scope of the run: the table, and under GitHub Actions the summary with

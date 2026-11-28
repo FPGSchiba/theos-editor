@@ -16,7 +16,7 @@ use crate::verdict::Check;
 use crate::{Error, Result};
 
 /// The environment variable GitHub Actions gives the file of the step outputs in.
-const OUTPUT_FILE: &str = "GITHUB_OUTPUT";
+pub const OUTPUT_FILE: &str = "GITHUB_OUTPUT";
 
 /// Whether any of `checks` runs under `scope` in the repository at `root`.
 #[must_use]
@@ -96,13 +96,13 @@ pub fn run_with(
         let file = output_file.ok_or_else(|| Error::Missing {
             what: format!("the file of the step outputs: ${OUTPUT_FILE} is not set"),
         })?;
-        append(Path::new(file), answer)?;
+        append_output(Path::new(file), &format!("needed={answer}"))?;
     }
     Ok(true)
 }
 
-/// Appends the output line to the step output file.
-fn append(file: &Path, answer: bool) -> Result<()> {
+/// Appends one `name=value` line to the step output file.
+pub(crate) fn append_output(file: &Path, line: &str) -> Result<()> {
     let io = |source| Error::Io {
         path: file.to_path_buf(),
         source,
@@ -112,7 +112,7 @@ fn append(file: &Path, answer: bool) -> Result<()> {
         .create(true)
         .open(file)
         .map_err(io)?;
-    writeln!(handle, "needed={answer}").map_err(io)
+    writeln!(handle, "{line}").map_err(io)
 }
 
 #[cfg(test)]
@@ -344,8 +344,8 @@ mod tests {
     fn the_answer_goes_to_the_step_outputs() -> TestResult {
         let dir = tempfile::tempdir()?;
         let file = dir.path().join("output");
-        append(&file, true)?;
-        append(&file, false)?;
+        append_output(&file, "needed=true")?;
+        append_output(&file, "needed=false")?;
         assert_eq!(fs::read_to_string(&file)?, "needed=true\nneeded=false\n");
         Ok(())
     }
@@ -353,6 +353,7 @@ mod tests {
     // AC: CE-08C.2
     #[test]
     fn an_output_that_cannot_be_written_is_an_error() {
-        assert!(append(Path::new("no-such-folder").join("output").as_path(), true).is_err());
+        let file = Path::new("no-such-folder").join("output");
+        assert!(append_output(&file, "needed=true").is_err());
     }
 }
