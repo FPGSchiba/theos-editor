@@ -363,7 +363,7 @@ fn a_new_member_in_the_manifest_does_not_need_the_slow_tests() -> TestResult {
 }
 
 #[test]
-fn a_lock_file_change_with_the_same_trees_does_not_need_the_slow_tests() -> TestResult {
+fn a_lock_file_change_with_the_same_graph_does_not_need_the_slow_tests() -> TestResult {
     let repo = Repo::new()?;
     let pull_request = repo.pull_request_with("lock", |repo| {
         let lock = fs::read_to_string(repo.path().join("Cargo.lock"))?;
@@ -388,7 +388,7 @@ fn a_dependency_of_a_member_with_slow_tests_needs_them() -> TestResult {
     })?;
     let reason = reason(&repo, &pull_request)?.ok_or("the slow tests are not needed")?;
     assert!(
-        reason.contains("maps") && reason.contains("dependency tree"),
+        reason.contains("the build graph of maps changed"),
         "{reason}"
     );
     Ok(())
@@ -427,15 +427,18 @@ fn a_member_with_slow_tests_new_at_the_head_needs_them() -> TestResult {
 }
 
 #[test]
-fn a_tree_that_cannot_be_read_needs_the_slow_tests() -> TestResult {
+fn a_graph_that_cannot_be_read_needs_the_slow_tests() -> TestResult {
     let repo = Repo::new()?;
-    // The lock file no longer matches the manifest, so `cargo tree --locked` fails at the head.
+    // The lock file no longer matches the manifest, so `cargo metadata --locked` fails at the head.
     let pull_request = repo.pull_request_with("stale-lock", |repo| {
         repo.replace("Cargo.toml", "\"xtask\"]", "\"crates/other\", \"xtask\"]")?;
         repo.member("other", &[])
     })?;
     let reason = reason(&repo, &pull_request)?.ok_or("the slow tests are not needed")?;
-    assert!(reason.contains("failed at the head"), "{reason}");
+    assert!(
+        reason.starts_with("cargo metadata failed at the head"),
+        "{reason}"
+    );
     Ok(())
 }
 
@@ -453,10 +456,7 @@ impl Repo {
         self.replace(
             "crates/format/Cargo.toml",
             "[dependencies]",
-            "[features]
-big = []
-
-[dependencies]",
+            "[features]\nbig = []\n\n[dependencies]",
         )?;
         self.member("extra", &["format"])?;
         self.lock()
@@ -481,7 +481,7 @@ fn a_feature_another_member_turns_on_in_a_shared_dependency_needs_them() -> Test
     let pull_request = repo.pull_request_with("big", enable_big)?;
     let reason = reason(&repo, &pull_request)?.ok_or("the slow tests are not needed")?;
     assert!(
-        reason.contains("maps") && reason.contains("dependency tree"),
+        reason.contains("the build graph of maps changed"),
         "{reason}"
     );
     Ok(())
@@ -493,13 +493,7 @@ fn what_the_base_branch_changed_since_the_branch_left_it_does_not_count() -> Tes
     repo.on_main(Repo::share_format)?;
     let pull_request = repo.pull_request_with("lock", |repo| {
         let lock = fs::read_to_string(repo.path().join("Cargo.lock"))?;
-        repo.write(
-            "Cargo.lock",
-            &format!(
-                "# a comment
-{lock}"
-            ),
-        )
+        repo.write("Cargo.lock", &format!("# a comment\n{lock}"))
     })?;
     // `main` turns the feature on after the branch left it; CI checks out the pull request merged
     // into that tip, so the feature is on at both sides.
@@ -514,9 +508,9 @@ fn what_the_base_branch_changed_since_the_branch_left_it_does_not_count() -> Tes
 }
 
 #[test]
-fn a_tree_that_cannot_be_read_at_the_base_needs_the_slow_tests() -> TestResult {
+fn a_graph_that_cannot_be_read_at_the_base_needs_the_slow_tests() -> TestResult {
     let repo = Repo::new()?;
-    // `main` adds a member without updating the lock, so `cargo tree --locked` fails there; the
+    // `main` adds a member without updating the lock, so `cargo metadata --locked` fails there; the
     // pull request only updates the lock.
     repo.on_main(|repo| {
         repo.replace("Cargo.toml", "\"xtask\"]", "\"crates/other\", \"xtask\"]")?;
@@ -524,7 +518,10 @@ fn a_tree_that_cannot_be_read_at_the_base_needs_the_slow_tests() -> TestResult {
     })?;
     let pull_request = repo.pull_request_with("fix-lock", Repo::lock)?;
     let reason = reason(&repo, &pull_request)?.ok_or("the slow tests are not needed")?;
-    assert!(reason.contains("failed at the base commit"), "{reason}");
+    assert!(
+        reason.starts_with("cargo metadata failed at the base commit"),
+        "{reason}"
+    );
     Ok(())
 }
 
@@ -533,23 +530,62 @@ fn a_base_commit_that_cannot_be_checked_out_needs_the_slow_tests() -> TestResult
     let repo = Repo::new()?;
     let pull_request = repo.pull_request_with("lock", |repo| {
         let lock = fs::read_to_string(repo.path().join("Cargo.lock"))?;
-        repo.write(
-            "Cargo.lock",
-            &format!(
-                "# a comment
-{lock}"
-            ),
-        )
+        repo.write("Cargo.lock", &format!("# a comment\n{lock}"))
     })?;
     // A file where the folder of the work tree has to go: git cannot make it.
-    repo.write(
-        "target/xtask/slow-tests",
-        "in the way
-",
-    )?;
+    repo.write("target/xtask/slow-tests", "in the way\n")?;
     let reason = reason(&repo, &pull_request)?.ok_or("the slow tests are not needed")?;
     assert!(
         reason.contains("could not check out the base commit"),
+        "{reason}"
+    );
+    Ok(())
+}
+
+impl Repo {
+    /// `vendor/helper`, a path package outside the workspace, becomes an optional dependency of
+    /// `format` behind its feature `big`, and `extra`, a member without slow tests, turns `big`
+    /// on: the workspace build links `helper` into the slow tests, `maps` alone would not.
+    fn share_vendored_helper(&self) -> TestResult {
+        self.replace(
+            "Cargo.toml",
+            "[workspace]\n",
+            "[workspace]\nexclude = [\"vendor/helper\"]\n",
+        )?;
+        self.write(
+            "vendor/helper/Cargo.toml",
+            "[package]\nname = \"helper\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+        )?;
+        self.write("vendor/helper/src/lib.rs", "//! A vendored helper.\n")?;
+        self.replace(
+            "crates/format/Cargo.toml",
+            "[dependencies]\n",
+            "[features]\nbig = [\"dep:helper\"]\n\n[dependencies]\n\
+             helper = { path = \"../../vendor/helper\", optional = true }\n",
+        )?;
+        self.member("extra", &["format"])?;
+        enable_big(self)?;
+        self.lock()
+    }
+}
+
+#[test]
+fn an_optional_dependency_another_member_turns_on_needs_them() -> TestResult {
+    let repo = Repo::new()?;
+    repo.on_main(Repo::share_vendored_helper)?;
+    // Only the version of `helper` moves, in its own manifest and the lock; `maps` alone does not
+    // turn `big` on, so only the graph of the whole workspace reaches `helper`.
+    let pull_request = repo.pull_request_with("helper", |repo| {
+        repo.replace(
+            "vendor/helper/Cargo.toml",
+            "version = \"0.1.0\"",
+            "version = \"0.1.1\"",
+        )?;
+        repo.lock()
+    })?;
+    let reason = reason(&repo, &pull_request)?.ok_or("the slow tests are not needed")?;
+    assert!(
+        reason.contains("the build graph of maps changed") && reason.contains("helper"),
         "{reason}"
     );
     Ok(())

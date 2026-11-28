@@ -10,14 +10,14 @@
 //! outcome ([`needed_by`]): when it changes a file of a workspace member with slow tests, of a
 //! member such a member depends on, or one of [`ALWAYS`]; or when `Cargo.lock` or a `Cargo.toml`
 //! changes in a way that counts: the build part of the root manifest ([`manifest::counts`]) or
-//! the dependencies of a member with slow tests with the features the workspace build turns on in
-//! them ([`tree::read`], compared with the base commit). Only the set of packages (name, version,
-//! source, features) is compared, not the edges between them: a member's own manifest change is
-//! caught by the folder rule and the root manifest by [`manifest::counts`]. Otherwise it is
-//! reported as not
-//! needed, with the reason, and runs nothing, so a pull request that cannot affect them does not
-//! pay for their build. The job still runs and reports, so the required status check is never
-//! missing. A push to `main` and a manual or scheduled run always run them; so does
+//! the build graph of a member with slow tests, the packages cargo's resolved graph reaches from
+//! it with the features the workspace build turns on in them ([`graph::read`], compared with the
+//! base commit). Only the set of packages (name, version, source, features) is compared, not the
+//! edges between them: a member's own manifest change is caught by the folder rule and the root
+//! manifest by [`manifest::counts`]. Otherwise it is reported as not needed, with the reason, and
+//! runs nothing, so a pull request that cannot affect them does not pay for their build. The job
+//! still runs and reports, so the required status check is never missing. A push to `main` and a
+//! manual or scheduled run always run them; so does
 //! `cargo xtask gate` outside CI, unless the change touches no code (`docs/gate.md` §1) and the
 //! gate reports every check as not needed first. Inside a CI job the gate hands this check the
 //! event, so a pull request decides as above.
@@ -33,7 +33,7 @@
 //! The module is not called `slow_tests`: its own tests would be `checks::slow_tests::tests::…`,
 //! which the profiles take for slow tests.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{ErrorKind, Write};
 use std::path::Path;
@@ -45,12 +45,11 @@ use crate::git::Git;
 use crate::verdict::{Check, Verdict};
 use crate::worktree::in_worktree;
 use crate::{Error, Result};
-use tree::Trees;
+use graph::Entry;
 
+pub mod graph;
 pub mod manifest;
 mod members;
-pub mod normalize;
-pub mod tree;
 
 pub use members::{GATE_PACKAGE, MARKER, Member, file_has_slow_tests, has_slow_tests, members};
 
@@ -60,7 +59,7 @@ pub use members::{GATE_PACKAGE, MARKER, Member, file_has_slow_tests, has_slow_te
 /// The rest of the gate, xtask and the workflows are not here:
 /// they do not change what a slow test does. An entry that ends with `/` is a folder and covers
 /// everything in it; any other entry is one file. The root `Cargo.toml` and `Cargo.lock` are not
-/// here: they count only when the build part of the manifest or a dependency tree changes
+/// here: they count only when the build part of the manifest or a build graph changes
 /// ([`needed_by`]).
 pub const ALWAYS: [&str; 4] = [
     "rust-toolchain.toml",
@@ -72,8 +71,8 @@ pub const ALWAYS: [&str; 4] = [
 /// The reason for a pull request whose changes cannot change the outcome of a slow test.
 pub const NOT_NEEDED: &str = "the slow tests did not run: the pull request changes no workspace \
      member with slow tests, no member they depend on, no toolchain, cargo configuration or \
-     nextest profile, and no change to the build part of the root Cargo.toml or to the \
-     dependency tree of a member with slow tests";
+     nextest profile, and no change to the build part of the root Cargo.toml or to the build \
+     graph of a member with slow tests";
 
 /// Runs the slow tests in `root`, or, on a pull request that cannot change their outcome,
 /// reports it as not needed with the reason [`NOT_NEEDED`], without running them.
@@ -107,9 +106,9 @@ pub fn run(root: &Path, ci: Option<&CiEvent>, out: &mut dyn Write) -> Result<Ver
 /// 2. it changes neither `Cargo.lock` nor a `Cargo.toml` ([`build_input`]): nothing is left that
 ///    can;
 /// 3. the root `Cargo.toml` changed outside [`manifest::IGNORED`] ([`manifest::counts`]);
-/// 4. the dependencies of a member with slow tests, with the features the workspace build turns
-///    on in them ([`tree::read`]), differ between the base commit and `root`, or cannot be read
-///    on one side.
+/// 4. the build graph of a member with slow tests, every package cargo's resolved graph reaches
+///    from it with the features the workspace build turns on in them ([`graph::read`]), differs
+///    between the base commit and `root`, or cannot be read on one side.
 ///
 /// Only the set of packages (name, version, source, features) is compared, not the edges between
 /// them: a member's own manifest change is caught by rule 1, the root manifest by rule 3.
@@ -147,7 +146,7 @@ pub fn needed_by(root: &Path, pull_request: &PullRequestEvent) -> Result<Option<
             manifest::IGNORED.join(", ")
         )));
     }
-    trees_differ(root, &git, base, &members)
+    graphs_differ(root, &git, base, &members)
 }
 
 /// Whether a change to `path` (relative to the root, with `/`) can change the dependencies the
@@ -168,17 +167,24 @@ fn read_manifest(root: &Path) -> Result<Option<String>> {
     }
 }
 
-/// The first member with slow tests whose dependencies at `root` are not the ones at `base`, as a
+/// The build graph of each member with slow tests at one side, `None` for a member that side does
+/// not have ([`graph::read`]).
+pub type Graphs = BTreeMap<String, Option<BTreeSet<Entry>>>;
+
+/// What one side gives: its graphs, or the reason when cargo could not give them.
+pub type Side = std::result::Result<Graphs, String>;
+
+/// The first member with slow tests whose build graph at `root` is not the one at `base`, as a
 /// reason ([`difference`]).
-fn trees_differ(root: &Path, git: &Git, base: &str, members: &[Member]) -> Result<Option<String>> {
+fn graphs_differ(root: &Path, git: &Git, base: &str, members: &[Member]) -> Result<Option<String>> {
     let packages: Vec<&str> = members
         .iter()
         .filter(|member| member.has_slow_tests)
         .map(|member| member.package.as_str())
         .collect();
-    let head = tree::read(root, &packages)?;
-    if let Trees::Failed(what) = &head {
-        return Ok(Some(failed(what, HEAD)));
+    let head = read_side(root, &packages, HEAD)?;
+    if let Err(reason) = &head {
+        return Ok(Some(reason.clone()));
     }
     let base_dir = ["target", "xtask", "slow-tests", "base"]
         .iter()
@@ -186,13 +192,24 @@ fn trees_differ(root: &Path, git: &Git, base: &str, members: &[Member]) -> Resul
     // The work returns its own result inside, so an error of `in_worktree` itself is one of git
     // making or removing the work tree.
     let checked_out = in_worktree(git, &base_dir, base, |base_root| {
-        Ok(tree::read(base_root, &packages))
+        Ok(read_side(base_root, &packages, BASE))
     });
-    let base_trees = match checked_out {
+    let base_graphs = match checked_out {
         Ok(read) => read?,
         Err(error) => return Ok(Some(checkout_failed(base, &error))),
     };
-    Ok(difference(&packages, &head, &base_trees))
+    Ok(difference(&packages, &head, &base_graphs))
+}
+
+/// The graphs of `packages` at `root`, the side `side` of the comparison. A cargo that runs and
+/// fails, such as a lock that does not match the manifests, is a reason ([`failed`]); a cargo that
+/// cannot be started is an error.
+fn read_side(root: &Path, packages: &[&str], side: &str) -> Result<Side> {
+    match graph::read(root, packages) {
+        Ok(graphs) => Ok(Ok(graphs)),
+        Err(error @ Error::Command { .. }) => Err(error),
+        Err(error) => Ok(Err(failed(&error, side))),
+    }
 }
 
 /// The reason when the base commit `base` cannot be checked out in a work tree, such as a lock git
@@ -201,28 +218,54 @@ fn checkout_failed(base: &str, error: &Error) -> String {
     format!("git could not check out the base commit {base} to compare with: {error}")
 }
 
-/// Why the trees of `packages` at the head and at the base differ, or `None` when they are the
-/// same.
+/// Why the build graphs of `packages` at the head and at the base differ, or `None` when they are
+/// the same. The reason names the first member that differs and the first entry of it on one side
+/// only.
 #[must_use]
-pub fn difference(packages: &[&str], head: &Trees, base: &Trees) -> Option<String> {
+pub fn difference(packages: &[&str], head: &Side, base: &Side) -> Option<String> {
     let (heads, bases) = match (head, base) {
-        (Trees::Failed(what), _) => return Some(failed(what, HEAD)),
-        (_, Trees::Failed(what)) => return Some(failed(what, BASE)),
-        (Trees::Read(heads), Trees::Read(bases)) => (heads, bases),
+        (Err(reason), _) | (_, Err(reason)) => return Some(reason.clone()),
+        (Ok(heads), Ok(bases)) => (heads, bases),
     };
-    packages
-        .iter()
-        .zip(heads.iter().zip(bases))
-        .find(|(_, (head, base))| head != base)
-        .map(|(package, _)| format!("the dependency tree of {package} changed"))
+    packages.iter().find_map(|package| {
+        let head = heads.get(*package).cloned().flatten();
+        let base = bases.get(*package).cloned().flatten();
+        (head != base).then(|| {
+            let what = first_change(package, head.as_ref(), base.as_ref());
+            format!("the build graph of {package} changed: {what}")
+        })
+    })
+}
+
+/// The first entry on one side only, in order, and that side; a graph that one side lacks is
+/// named as such.
+fn first_change(
+    package: &str,
+    head: Option<&BTreeSet<Entry>>,
+    base: Option<&BTreeSet<Entry>>,
+) -> String {
+    let (Some(head), Some(base)) = (head, base) else {
+        let side = if head.is_some() { HEAD } else { BASE };
+        return format!("{package} is only in the metadata of {side}");
+    };
+    let only_head = head.difference(base).next().map(|entry| (entry, HEAD));
+    let only_base = base.difference(head).next().map(|entry| (entry, BASE));
+    match (only_head, only_base) {
+        (Some(first), Some(second)) => Some(first.min(second)),
+        (first, second) => first.or(second),
+    }
+    .map_or_else(String::new, |(entry, side)| {
+        format!("{entry} only at {side}")
+    })
 }
 
 /// The two sides [`difference`] compares, as its reasons name them.
 const HEAD: &str = "the head";
 const BASE: &str = "the base commit";
 
-fn failed(what: &str, side: &str) -> String {
-    format!("{what} failed at {side}")
+/// The reason when cargo could not give the metadata at `side`.
+fn failed(error: &Error, side: &str) -> String {
+    format!("cargo metadata failed at {side}: {error}")
 }
 
 /// The folders a change in which can change the outcome of a slow test: every member with slow
@@ -391,38 +434,79 @@ mod tests {
         }
     }
 
-    fn trees(sets: &[&[&str]]) -> Trees {
-        Trees::Read(
-            sets.iter()
-                .map(|lines| lines.iter().map(|line| (*line).to_owned()).collect())
+    fn entry(name: &str, version: &str, features: &[&str]) -> Entry {
+        Entry {
+            name: name.to_owned(),
+            version: version.to_owned(),
+            source: "registry+https://example.org/index".to_owned(),
+            features: features
+                .iter()
+                .map(|feature| (*feature).to_owned())
                 .collect(),
-        )
+        }
+    }
+
+    /// A side that cargo read, with the graph of each package.
+    fn read(graphs: &[(&str, Option<&[Entry]>)]) -> Graphs {
+        graphs
+            .iter()
+            .map(|(package, entries)| {
+                let set = entries.map(|entries| entries.iter().cloned().collect());
+                ((*package).to_owned(), set)
+            })
+            .collect()
     }
 
     #[test]
-    fn the_first_member_whose_tree_differs_is_the_reason() {
+    fn the_first_member_whose_graph_differs_is_the_reason() {
         let packages = ["maps", "golden"];
-        let head = trees(&[&["a v1.0.0"], &["b v1.0.0 big"]]);
+        let a = [entry("a", "1.0.0", &[])];
+        let head: Side = Ok(read(&[
+            ("maps", Some(&a)),
+            ("golden", Some(&[entry("b", "1.0.0", &["big"])])),
+        ]));
         assert_eq!(difference(&packages, &head, &head.clone()), None);
-        let base = trees(&[&["a v1.0.0"], &["b v1.0.0"]]);
+        let base: Side = Ok(read(&[
+            ("maps", Some(&a)),
+            ("golden", Some(&[entry("b", "1.0.0", &[])])),
+        ]));
         assert_eq!(
             difference(&packages, &head, &base).as_deref(),
-            Some("the dependency tree of golden changed")
+            Some(
+                "the build graph of golden changed: b v1.0.0 (registry+https://example.org/index) \
+                 only at the base commit"
+            )
         );
     }
 
     #[test]
-    fn a_tree_that_fails_on_either_side_is_the_reason() {
+    fn a_member_one_side_lacks_is_a_change_and_both_lacking_is_none() {
         let packages = ["maps"];
-        let read = trees(&[&["a v1.0.0"]]);
-        let failed = Trees::Failed("cargo tree of maps".to_owned());
+        let found: Side = Ok(read(&[("maps", Some(&[entry("a", "1.0.0", &[])]))]));
+        let missing: Side = Ok(read(&[("maps", None)]));
         assert_eq!(
-            difference(&packages, &read, &failed).as_deref(),
-            Some("cargo tree of maps failed at the base commit")
+            difference(&packages, &found, &missing).as_deref(),
+            Some("the build graph of maps changed: maps is only in the metadata of the head")
+        );
+        assert_eq!(difference(&packages, &missing, &missing.clone()), None);
+    }
+
+    #[test]
+    fn a_graph_that_fails_on_either_side_is_the_reason() {
+        let packages = ["maps"];
+        let found: Side = Ok(read(&[("maps", Some(&[entry("a", "1.0.0", &[])]))]));
+        let error = Error::Missing {
+            what: "the metadata".to_owned(),
+        };
+        let at_base: Side = Err(failed(&error, BASE));
+        let at_head: Side = Err(failed(&error, HEAD));
+        assert_eq!(
+            difference(&packages, &found, &at_base).as_deref(),
+            Some("cargo metadata failed at the base commit: missing the metadata")
         );
         assert_eq!(
-            difference(&packages, &failed, &read).as_deref(),
-            Some("cargo tree of maps failed at the head")
+            difference(&packages, &at_head, &found).as_deref(),
+            Some("cargo metadata failed at the head: missing the metadata")
         );
     }
 

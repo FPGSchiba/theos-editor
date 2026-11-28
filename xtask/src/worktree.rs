@@ -1,5 +1,5 @@
 //! A temporary work tree of a commit, for the checks that need to run something on the merge base
-//! of a pull request: the coverage baseline and the dependency tree of `slow-tests`.
+//! of a pull request: the coverage baseline and the build graph of `slow-tests`.
 
 use std::fs;
 use std::path::Path;

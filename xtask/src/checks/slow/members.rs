@@ -27,7 +27,7 @@ pub const GATE_PACKAGE: &str = "xtask";
 /// A member of the workspace, as far as the slow tests are concerned.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Member {
-    /// Its package name, which `cargo tree -p` takes.
+    /// Its package name, by which the build graph is looked up.
     pub package: String,
     /// Its folder, relative to the root of the workspace with `/`; empty for a package at the
     /// root.

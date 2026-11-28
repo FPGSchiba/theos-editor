@@ -84,25 +84,28 @@ never counts. The first of these decides:
    descriptive `workspace.package` keys). The rest of the manifest (the resolver, the edition,
    profiles, patches, unknown tables) counts; a manifest that does not parse counts.
 3. `Cargo.lock` or any `Cargo.toml` (also one of a member without slow tests) changes and the
-   dependency set of a member with slow tests differs between the base commit and the checkout.
-   The set holds every package `cargo tree -p <member>` lists (every kind and target) with the
-   features `cargo tree --workspace` shows for it, because the slow tests are built with the
-   whole workspace and another member can turn on a feature of a shared dependency: package,
-   version, source (the folder of a path package relative to the workspace root) and features.
-   The base commit is checked out, not built, in a temporary work tree. A `cargo tree` that fails
-   on either side, a base commit that cannot be checked out, or a member with slow tests that is
-   new, counts. The base commit, not the merge base, so that what the base branch changed since
-   the pull request left it does not count as the pull request's.
+   build graph of a member with slow tests differs between the base commit and the checkout
+   (`xtask/src/checks/slow/graph.rs`). The graph is read from cargo's resolved graph,
+   `cargo metadata --format-version 1 --locked`: every package reached from the member over the
+   edges of `resolve.nodes` (every kind and target), with name, version, source (the folder of a
+   path package relative to the workspace root, absolute outside it) and the features cargo turns
+   on in it. That resolution is the one of the whole workspace, as the slow tests are built: a
+   feature another member turns on in a shared dependency is in its features, and an optional
+   dependency such a feature turns on is an edge, so it is reached. The base commit is checked
+   out, not built, in a temporary work tree. A `cargo metadata` that fails on either side, a base
+   commit that cannot be checked out, or a member with slow tests that is new, counts. The base
+   commit, not the merge base, so that what the base branch changed since the pull request left
+   it does not count as the pull request's.
 
 A change to the rest of the gate, to `xtask/` or to the workflows does not count, and `Cargo.toml`
 and `Cargo.lock` do not count by changing alone: a new member, or a dependency that no member with
-slow tests reaches, leaves the slow tests out. Otherwise `slow-tests` is reported as not needed, with the
-reason, without building anything. The job `gate` runs and reports on every pull request either
-way, so the required check is never missing. A push to `main`, a manual run and the `platforms`
-schedule always run the slow tests; so does `cargo xtask gate` outside CI, unless the change
-touches no code (the rule below). Inside a CI job, `cargo xtask gate` hands `slow-tests` the
-event, so on a pull request, a `platforms` run started by a label included, the rule above
-decides.
+slow tests reaches, leaves the slow tests out. Otherwise `slow-tests` is reported as not needed,
+with the reason, without building anything. The job `gate` runs and reports on every pull
+request either way, so the required check is never missing. A push to `main`, a manual run and
+the `platforms` schedule always run the slow tests; so does `cargo xtask gate` outside CI, unless
+the change touches no code (the rule below). Inside a CI job, `cargo xtask gate` hands
+`slow-tests` the event, so on a pull request, a `platforms` run started by a label included, the
+rule above decides.
 
 **Windows and macOS** are not in the per-PR checks, because their runner minutes cost about 1.7
 and about 10 times as much as Linux on a private repository (GitHub's prices of November 2026:
@@ -197,7 +200,7 @@ each check reads, with the place in the code:
 | `ac-trace` | the umbrella (`xtask/src/umbrella.rs:20`), every `.ts` file (`xtask/src/checks/ac_trace/mod.rs:311`, `:328`) and the branch (`:259`) | the umbrella and `.ts` files are always code, and a `phase/` branch runs every check |
 | `tools` | `gate/tools.toml` (`xtask/src/tools.rs:21`) | code |
 | `ui` | `editor-ui/**`, `editor-ui/e2e/ipc/*.json` and the design system `design/theos-ui/**`, which the UI imports (`xtask/src/checks/ui.rs`) | all of it is code: no path of `editor-ui/` is in the first list, and `design/theos-ui/**` is in the second |
-| `slow-tests` | its own changed-paths rule (`xtask/src/checks/slow/mod.rs`: `needed_by`, `ALWAYS`) | it only watches workspace crates, the files listed there and the root manifest and dependency tree rules above |
+| `slow-tests` | its own changed-paths rule (`xtask/src/checks/slow/mod.rs`: `needed_by`, `ALWAYS`) | it only watches workspace crates, the files listed there and the root manifest and build graph rules above |
 
 `commit-msg` always runs. `pr-title`, `pr-body` and `approval` always run too, in jobs of their
 own that the rule does not touch. They read the pull request, and the files they read are code:
