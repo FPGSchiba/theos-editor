@@ -13,15 +13,35 @@
 //!   lattice as it is made. It stops at a degenerate point, at the frame's edge, at its maximum
 //!   length, or where the caller's stop rule says so.
 //!
-//! The module is pure: `planned_streets` (Task 20) builds the field, chooses seeds, supplies the
-//! stop rules (zone, water, bridges, separation) and lays the lines.
+//!
+//! The stage (`stage`) builds the field from the recipe's bases (`params`), prepares the ground
+//! (`ground`: zone, water, wall, discs around degenerate points), and lays the lines
+//! (`planner`): seeds from a priority queue (`seeds`), the stop rules of each line (`line`,
+//! with the separation of `separation`), the lookahead joins (`join`), the Douglas–Peucker
+//! simplification (`simplify`), and the stub removal after noding (`stubs`).
 
 mod basis;
 mod field;
+mod ground;
+mod join;
+mod line;
+mod params;
+mod planner;
+mod reach;
+mod seeds;
+mod separation;
+mod simplify;
+mod stage;
+#[cfg(test)]
+mod stage_tests;
+mod stubs;
 #[cfg(test)]
 mod tests;
 mod trace;
 
 pub use basis::Basis;
 pub use field::{FieldError, TensorField};
-pub use trace::{Stop, initial_direction, trace, trace_both_ways};
+pub use params::{Align, BasisSpec, BasisType, PlannedStreetsParams};
+pub use simplify::douglas_peucker;
+pub use stage::PlannedStreets;
+pub use trace::{Stop, Way, initial_direction, trace, trace_both_ways};

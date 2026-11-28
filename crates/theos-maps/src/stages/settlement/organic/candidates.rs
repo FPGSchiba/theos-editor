@@ -5,10 +5,8 @@
 use crate::grid::Grid;
 use crate::kernels::KernelError;
 use crate::kernels::distance::distance;
-use crate::kernels::geometry::lattice::{Point, point_m};
 use crate::kernels::num;
 use crate::rng::StageRng;
-use crate::stages::settlement::values::Zone;
 use crate::world::MapFrame;
 
 /// One drawn cell and the uniform number that decides whether it is kept.
@@ -38,47 +36,6 @@ pub(super) fn draw(rng: &mut StageRng, attempts: u32, cells: usize) -> Vec<Draw>
 pub(super) fn kept(d: Draw, interest: &Grid<f64>) -> bool {
     let p = num::min(num::max(interest.as_slice()[d.cell], 0.0), 1.0);
     d.u < p
-}
-
-/// The cells of a zone: centre distance from the zone's centre in `[inner_m, outer_m)`.
-#[derive(Debug, Clone)]
-pub(super) struct ZoneArea {
-    /// The centre, m.
-    centre: [f64; 2],
-    /// The inner radius, m.
-    inner: f64,
-    /// The outer radius, m; infinite for the frame.
-    outer: f64,
-}
-
-impl ZoneArea {
-    /// The whole frame.
-    pub(super) fn everywhere() -> Self {
-        Self {
-            centre: [0.0, 0.0],
-            inner: 0.0,
-            outer: f64::INFINITY,
-        }
-    }
-
-    /// The ring of `zone` around `centre`.
-    pub(super) fn ring(zone: &Zone, centre: Point) -> Self {
-        Self {
-            centre: point_m(centre),
-            inner: zone.inner_m,
-            outer: zone.outer_m.unwrap_or(f64::INFINITY),
-        }
-    }
-
-    /// Whether the centre of `cell` lies in the zone.
-    pub(super) fn holds(&self, frame: &MapFrame, cell: usize) -> bool {
-        if self.outer.is_infinite() && self.inner <= 0.0 {
-            return true;
-        }
-        let [x, y] = frame.index_centre_m(cell);
-        let d = libm::hypot(x - self.centre[0], y - self.centre[1]);
-        d >= self.inner && d < self.outer
-    }
 }
 
 /// The cells closer than the spacing to a street, kept up to date as streets are laid.

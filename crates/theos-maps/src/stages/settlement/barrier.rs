@@ -72,7 +72,7 @@ const MAX_STEPS: usize = 1 << 24;
 
 /// Calls `visit` with every cell the segment `a`-`b` passes: the cells of points a quarter cell
 /// apart, and both side cells where two points in a row lie in diagonal neighbours.
-fn walk(frame: &MapFrame, from: Point, to: Point, visit: &mut dyn FnMut(usize)) {
+pub(crate) fn walk(frame: &MapFrame, from: Point, to: Point, visit: &mut dyn FnMut(usize)) {
     let (pa, pb) = (point_m(from), point_m(to));
     let length = libm::hypot(pb[0] - pa[0], pb[1] - pa[1]);
     let steps = num::to_index(libm::ceil(4.0 * length / frame.cell_m), MAX_STEPS).max(1);

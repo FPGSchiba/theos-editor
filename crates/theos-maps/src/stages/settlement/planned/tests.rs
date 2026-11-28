@@ -32,10 +32,16 @@ fn flat_field(n: usize, bases: &[(Basis, f64, f64)]) -> TensorField {
         &f,
         EPS,
     )
+    .unwrap()
 }
 
 /// A trace that never stops by the caller's rule.
 fn go(_: Point, _: Point) -> Stop {
+    Stop::Go
+}
+
+/// A two-way trace that never stops by the caller's rule.
+fn go2(_: Way, _: Point, _: Point) -> Stop {
     Stop::Go
 }
 
@@ -119,7 +125,7 @@ fn the_sign_stays_continuous() {
             major,
             2.0,
             600.0,
-            &mut go,
+            &mut go2,
         );
         assert!(line.len() > 50, "{} vertices", line.len());
         let pts: Vec<[f64; 2]> = line.iter().map(|&p| point_m(p)).collect();
@@ -182,8 +188,8 @@ fn negative_zero_in_the_field_traces_like_positive_zero() {
     let neg = TensorField::from_parts(&f, a, Grid::filled(50, 50, -0.0), EPS).unwrap();
     let seed = [100.0, 100.0];
     for major in [true, false] {
-        let p = trace_both_ways(&pos, seed, seed, major, 2.0, 80.0, &mut go);
-        let n = trace_both_ways(&neg, seed, seed, major, 2.0, 80.0, &mut go);
+        let p = trace_both_ways(&pos, seed, seed, major, 2.0, 80.0, &mut go2);
+        let n = trace_both_ways(&neg, seed, seed, major, 2.0, 80.0, &mut go2);
         assert!(p.len() > 30);
         assert_eq!(p, n, "major {major}");
         assert_eq!(
@@ -227,7 +233,7 @@ fn a_line_is_traced_both_ways_from_its_seed() {
         true,
         2.0,
         60.0,
-        &mut go,
+        &mut go2,
     );
     let (first, last) = (point_m(line[0]), point_m(*line.last().unwrap()));
     assert!(line.contains(&lattice([100.0, 100.0])));
@@ -328,7 +334,8 @@ fn the_grid_follows_the_nearest_main_street() {
         None,
         &fr,
         EPS,
-    );
+    )
+    .unwrap();
     let len = dist(from, to);
     let u = [(to[0] - from[0]) / len, (to[1] - from[1]) / len];
     let d = field.major(150.0, 150.0, u).unwrap();
@@ -354,7 +361,8 @@ fn the_boundary_runs_along_the_shore() {
         None,
         &f,
         EPS,
-    );
+    )
+    .unwrap();
     let d = field.major(180.0, 200.0, [0.0, 1.0]).unwrap();
     assert!(d[1] > 0.99, "{d:?}");
 }
@@ -377,7 +385,8 @@ fn the_height_basis_follows_the_contours() {
         None,
         &f,
         EPS,
-    );
+    )
+    .unwrap();
     let d = field.major(100.0, 100.0, [0.0, 1.0]).unwrap();
     assert!(d[1] > 0.999, "{d:?}");
 }
@@ -428,9 +437,10 @@ fn town_trace() -> Vec<Point> {
         None,
         &f,
         EPS,
-    );
+    )
+    .unwrap();
     let centre = [240.0, 230.0];
-    let mut line = trace_both_ways(&field, [180.0, 120.0], centre, true, 2.0, 900.0, &mut go);
+    let mut line = trace_both_ways(&field, [180.0, 120.0], centre, true, 2.0, 900.0, &mut go2);
     line.extend(trace_both_ways(
         &field,
         [300.0, 300.0],
@@ -438,7 +448,7 @@ fn town_trace() -> Vec<Point> {
         false,
         2.0,
         900.0,
-        &mut go,
+        &mut go2,
     ));
     line
 }
@@ -460,4 +470,43 @@ fn a_trace_hashes_the_same_in_debug_and_release() {
         hex,
         "cdfd110e0c05e50b141694dd398ddc6ce23b9cca267ba41db6fcf2d20491abf2"
     );
+}
+
+#[test]
+fn a_line_stopped_one_way_runs_its_full_length_the_other() {
+    // The way back is refused at once; the way ahead goes on past its half to `max_len_m`.
+    let field = flat_field(100, &[(Basis::Grid { angle: 0.0 }, 1.0, f64::INFINITY)]);
+    let mut back_refused = |way: Way, _: Point, _: Point| match way {
+        Way::Ahead => Stop::Go,
+        Way::Back => Stop::Halt,
+    };
+    let line = trace_both_ways(
+        &field,
+        [100.0, 100.0],
+        [0.0, 100.0],
+        true,
+        2.0,
+        120.0,
+        &mut back_refused,
+    );
+    let (first, last) = (point_m(line[0]), point_m(*line.last().unwrap()));
+    assert_eq!(first, [100.0, 100.0]);
+    assert!(last[0] > 100.0 + 116.0, "{last:?}");
+    assert!(dist(first, last) <= 120.0 + 1e-9);
+    // A way ahead that the rule stopped is not extended.
+    let mut ahead_stops = |way: Way, _: Point, q: Point| match way {
+        Way::Ahead if point_m(q)[0] > 158.0 => Stop::Halt,
+        Way::Ahead => Stop::Go,
+        Way::Back => Stop::Halt,
+    };
+    let line = trace_both_ways(
+        &field,
+        [100.0, 100.0],
+        [0.0, 100.0],
+        true,
+        2.0,
+        120.0,
+        &mut ahead_stops,
+    );
+    assert!(point_m(*line.last().unwrap())[0] <= 158.0);
 }

@@ -37,9 +37,10 @@ use crate::stages::settlement::barrier::Barrier;
 use crate::stages::settlement::graph::{Line, StreetClass, StreetGraph, rasterise};
 use crate::stages::settlement::route::{self, Start, centre, settlement_terrain};
 use crate::stages::settlement::values::{Centre, Wall, Zones};
+use crate::stages::settlement::zone::zone_area;
 use crate::stages::terrain::roads::StepCost;
 use crate::world::{Layer, MapFrame, ValueType};
-use candidates::{Spacing, ZoneArea};
+use candidates::Spacing;
 use connect::Network;
 
 /// The stage `organic_streets`.
@@ -81,7 +82,7 @@ impl TypedStage for OrganicStreets {
         params: &OrganicStreetsParams,
     ) -> Result<StageReport, StageError> {
         let frame = *ctx.frame();
-        let area = zone_area(ctx, params)?;
+        let area = zone_area(ctx, params.zone.as_deref())?;
         let barrier = Barrier::new(ctx.value_opt::<Wall>("wall")?, &frame);
         let interest = ctx.f64("interest")?.clone();
         let owned = settlement_terrain(ctx.f64("height")?, ctx.u8("water")?);
@@ -123,27 +124,6 @@ impl TypedStage for OrganicStreets {
         ctx.write("streets", Layer::U8(streets))?;
         Ok(report)
     }
-}
-
-/// The zone the parameters name, around the centre; the whole frame without one.
-fn zone_area(
-    ctx: &StageContext<'_>,
-    params: &OrganicStreetsParams,
-) -> Result<ZoneArea, StageError> {
-    let Some(name) = &params.zone else {
-        return Ok(ZoneArea::everywhere());
-    };
-    let zones = ctx.value::<Zones>("zones")?;
-    let zone = zones
-        .zones
-        .iter()
-        .find(|z| &z.name == name)
-        .ok_or_else(|| {
-            ctx.fail(format!(
-                "the zone `{name}` is not one of the zones of site_plan"
-            ))
-        })?;
-    Ok(ZoneArea::ring(zone, ctx.value::<Centre>("centre")?.at))
 }
 
 /// Why growing one street failed.

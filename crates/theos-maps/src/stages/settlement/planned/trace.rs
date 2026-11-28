@@ -111,12 +111,23 @@ pub fn trace(
     line
 }
 
+/// Which way from the seed [`trace_both_ways`] is tracing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Way {
+    /// Along [`initial_direction`], away from the centre.
+    Ahead,
+    /// The other way.
+    Back,
+}
+
 /// A line traced both ways from `seed` (P13): first along [`initial_direction`] (away from
 /// `centre`) for at most half of `max_len_m`, then the other way with what is left of
-/// `max_len_m` (more than half where the first way stopped early), joined into one polyline
-/// that runs from the second way's end through `seed` to the first way's end. Both ways ask the
-/// same `stop`. Just the seed where the field gives no direction there; empty for a seed off
-/// the lattice.
+/// `max_len_m` (more than half where the first way stopped early). Where the first way used its
+/// half without being stopped by `stop`, and the second stopped early, the first way goes on
+/// from its end with what is still left, so a line ends short of `max_len_m` only where both ways stopped. The result is one
+/// polyline from the second way's end through `seed` to the first way's end. Both ways ask
+/// `stop`, told which way asks. Just the seed where the field gives no direction there; empty
+/// for a seed off the lattice.
 #[must_use]
 pub fn trace_both_ways(
     field: &TensorField,
@@ -125,15 +136,48 @@ pub fn trace_both_ways(
     major: bool,
     step_m: f64,
     max_len_m: f64,
-    stop: &mut dyn FnMut(Point, Point) -> Stop,
+    stop: &mut dyn FnMut(Way, Point, Point) -> Stop,
 ) -> Vec<Point> {
     let Some(dir) = initial_direction(field, seed, centre, major) else {
         return to_lattice(seed).into_iter().collect();
     };
-    let ahead = trace(field, seed, dir, major, step_m, 0.5 * max_len_m, stop);
-    let left = max_len_m - length_m(&ahead);
+    let half = 0.5 * max_len_m;
+    let mut ruled_out = false;
+    let mut ahead = trace(field, seed, dir, major, step_m, half, &mut |a, b| {
+        let verdict = stop(Way::Ahead, a, b);
+        ruled_out |= verdict != Stop::Go;
+        verdict
+    });
+    let ahead_len = length_m(&ahead);
     let back_dir = align(dir, [-dir[0], -dir[1]]);
-    let mut line = trace(field, seed, back_dir, major, step_m, left, stop);
+    let mut line = trace(
+        field,
+        seed,
+        back_dir,
+        major,
+        step_m,
+        max_len_m - ahead_len,
+        &mut |a, b| stop(Way::Back, a, b),
+    );
+    let left = max_len_m - ahead_len - length_m(&line);
+    let used_half = ahead_len + step_m > half;
+    if used_half
+        && !ruled_out
+        && left >= step_m
+        && let [.., before, end] = ahead[..]
+    {
+        let (e, p) = (point_m(end), point_m(before));
+        let more = trace(
+            field,
+            e,
+            [e[0] - p[0], e[1] - p[1]],
+            major,
+            step_m,
+            left,
+            &mut |a, b| stop(Way::Ahead, a, b),
+        );
+        ahead.extend(more.into_iter().skip(1));
+    }
     line.reverse();
     line.extend(ahead.into_iter().skip(1));
     line
