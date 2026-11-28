@@ -421,7 +421,8 @@ fn a_member_with_slow_tests_new_at_the_head_needs_them() -> TestResult {
         )?;
         repo.lock()
     })?;
-    assert!(reason(&repo, &pull_request)?.is_some());
+    let reason = reason(&repo, &pull_request)?.ok_or("the slow tests are not needed")?;
+    assert!(reason.starts_with("crates/fresh/"), "{reason}");
     Ok(())
 }
 
@@ -435,5 +436,121 @@ fn a_tree_that_cannot_be_read_needs_the_slow_tests() -> TestResult {
     })?;
     let reason = reason(&repo, &pull_request)?.ok_or("the slow tests are not needed")?;
     assert!(reason.contains("failed at the head"), "{reason}");
+    Ok(())
+}
+
+impl Repo {
+    /// Commits on `main` a change `edit` makes, and returns the new tip.
+    fn on_main(&self, edit: impl FnOnce(&Self) -> TestResult) -> TestResult<String> {
+        self.git(&["switch", "-q", "main"])?;
+        edit(self)?;
+        self.commit("main moves on")
+    }
+
+    /// `format` gets a feature `big`, and `extra`, a member without slow tests, depends on it as
+    /// `maps` does.
+    fn share_format(&self) -> TestResult {
+        self.replace(
+            "crates/format/Cargo.toml",
+            "[dependencies]",
+            "[features]
+big = []
+
+[dependencies]",
+        )?;
+        self.member("extra", &["format"])?;
+        self.lock()
+    }
+}
+
+/// The manifest of `extra` with the feature `big` of `format` turned on.
+fn enable_big(repo: &Repo) -> TestResult {
+    repo.replace(
+        "crates/extra/Cargo.toml",
+        "format.workspace = true",
+        "format = { workspace = true, features = [\"big\"] }",
+    )
+}
+
+#[test]
+fn a_feature_another_member_turns_on_in_a_shared_dependency_needs_them() -> TestResult {
+    let repo = Repo::new()?;
+    repo.on_main(Repo::share_format)?;
+    // Only the manifest of `extra` changes, and not the lock: features are not in it. The slow
+    // tests are built with the whole workspace, so `format` is built with `big` for them too.
+    let pull_request = repo.pull_request_with("big", enable_big)?;
+    let reason = reason(&repo, &pull_request)?.ok_or("the slow tests are not needed")?;
+    assert!(
+        reason.contains("maps") && reason.contains("dependency tree"),
+        "{reason}"
+    );
+    Ok(())
+}
+
+#[test]
+fn what_the_base_branch_changed_since_the_branch_left_it_does_not_count() -> TestResult {
+    let repo = Repo::new()?;
+    repo.on_main(Repo::share_format)?;
+    let pull_request = repo.pull_request_with("lock", |repo| {
+        let lock = fs::read_to_string(repo.path().join("Cargo.lock"))?;
+        repo.write(
+            "Cargo.lock",
+            &format!(
+                "# a comment
+{lock}"
+            ),
+        )
+    })?;
+    // `main` turns the feature on after the branch left it; CI checks out the pull request merged
+    // into that tip, so the feature is on at both sides.
+    let base_sha = repo.on_main(enable_big)?;
+    repo.git(&["switch", "-q", "-c", "merged", "main"])?;
+    repo.git(&["merge", "-q", "--no-ff", "-m", "merge", "lock"])?;
+    let merged = event(&base_sha, &pull_request.head_sha, "lock");
+    assert_eq!(reason(&repo, &merged)?, None);
+    // Compared with where the branch left `main`, the change of `main` would count.
+    assert!(reason(&repo, &pull_request)?.is_some());
+    Ok(())
+}
+
+#[test]
+fn a_tree_that_cannot_be_read_at_the_base_needs_the_slow_tests() -> TestResult {
+    let repo = Repo::new()?;
+    // `main` adds a member without updating the lock, so `cargo tree --locked` fails there; the
+    // pull request only updates the lock.
+    repo.on_main(|repo| {
+        repo.replace("Cargo.toml", "\"xtask\"]", "\"crates/other\", \"xtask\"]")?;
+        repo.member("other", &[])
+    })?;
+    let pull_request = repo.pull_request_with("fix-lock", Repo::lock)?;
+    let reason = reason(&repo, &pull_request)?.ok_or("the slow tests are not needed")?;
+    assert!(reason.contains("failed at the base commit"), "{reason}");
+    Ok(())
+}
+
+#[test]
+fn a_base_commit_that_cannot_be_checked_out_needs_the_slow_tests() -> TestResult {
+    let repo = Repo::new()?;
+    let pull_request = repo.pull_request_with("lock", |repo| {
+        let lock = fs::read_to_string(repo.path().join("Cargo.lock"))?;
+        repo.write(
+            "Cargo.lock",
+            &format!(
+                "# a comment
+{lock}"
+            ),
+        )
+    })?;
+    // A file where the folder of the work tree has to go: git cannot make it.
+    repo.write(
+        "target/xtask/slow-tests",
+        "in the way
+",
+    )?;
+    let reason = reason(&repo, &pull_request)?.ok_or("the slow tests are not needed")?;
+    assert!(
+        reason.contains("could not check out the base commit"),
+        "{reason}"
+    );
     Ok(())
 }

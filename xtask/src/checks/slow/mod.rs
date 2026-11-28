@@ -8,12 +8,13 @@
 //!
 //! On a pull request the check runs the slow tests only when the pull request can change their
 //! outcome ([`needed_by`]): when it changes a file of a workspace member with slow tests, of a
-//! member such a member depends on, or one of [`ALWAYS`]; or when the root `Cargo.toml` or
-//! `Cargo.lock` changes in a way that counts: the build part of the manifest
-//! ([`manifest::counts`]) or the dependency tree of a member with slow tests ([`tree::tree`],
-//! compared with the one at the merge base). Only the set of packages (name, version, source,
-//! features) is compared, not the edges between them: a member's own manifest change is caught by
-//! the folder rule and the root manifest by [`manifest::counts`]. Otherwise it is reported as not
+//! member such a member depends on, or one of [`ALWAYS`]; or when `Cargo.lock` or a `Cargo.toml`
+//! changes in a way that counts: the build part of the root manifest ([`manifest::counts`]) or
+//! the dependencies of a member with slow tests with the features the workspace build turns on in
+//! them ([`tree::read`], compared with the base commit). Only the set of packages (name, version,
+//! source, features) is compared, not the edges between them: a member's own manifest change is
+//! caught by the folder rule and the root manifest by [`manifest::counts`]. Otherwise it is
+//! reported as not
 //! needed, with the reason, and runs nothing, so a pull request that cannot affect them does not
 //! pay for their build. The job still runs and reports, so the required status check is never
 //! missing. A push to `main` and a manual or scheduled run always run them; so does
@@ -44,9 +45,11 @@ use crate::git::Git;
 use crate::verdict::{Check, Verdict};
 use crate::worktree::in_worktree;
 use crate::{Error, Result};
+use tree::Trees;
 
 pub mod manifest;
 mod members;
+pub mod normalize;
 pub mod tree;
 
 pub use members::{GATE_PACKAGE, MARKER, Member, file_has_slow_tests, has_slow_tests, members};
@@ -101,21 +104,27 @@ pub fn run(root: &Path, ci: Option<&CiEvent>, out: &mut dyn Write) -> Result<Ver
 ///
 /// 1. a file it changes since the merge base of its base and head commits is [`watched`] in the
 ///    workspace checked out at `root`: a member's folder or one of [`ALWAYS`];
-/// 2. neither the root `Cargo.toml` nor `Cargo.lock` changed: nothing is left that can;
+/// 2. it changes neither `Cargo.lock` nor a `Cargo.toml` ([`build_input`]): nothing is left that
+///    can;
 /// 3. the root `Cargo.toml` changed outside [`manifest::IGNORED`] ([`manifest::counts`]);
-/// 4. the dependency tree of a member with slow tests differs between the merge base and the head
-///    ([`tree::tree`]), or cannot be read on one side.
+/// 4. the dependencies of a member with slow tests, with the features the workspace build turns
+///    on in them ([`tree::read`]), differ between the base commit and `root`, or cannot be read
+///    on one side.
 ///
 /// Only the set of packages (name, version, source, features) is compared, not the edges between
 /// them: a member's own manifest change is caught by rule 1, the root manifest by rule 3.
 ///
-/// The merge base is checked out in a temporary work tree at `target/xtask/slow-tests/base`,
-/// once for all members, and removed again.
+/// Rules 3 and 4 compare with the base commit of the event, the tip of the base branch, not
+/// with the merge base: in CI `root` is the merge commit of the pull request into that tip, so
+/// what the base branch changed since the branch left it is on both sides and does not count as
+/// the pull request's. Rule 1 reads the pull request's own commits, so the merge base is right
+/// there. The base commit is checked out, not built, in a temporary work tree at
+/// `target/xtask/slow-tests/base`, once for all members, and removed again.
 ///
 /// # Errors
 ///
 /// Fails when either commit is not in the repository, cargo or git cannot be run, or a file
-/// cannot be read.
+/// cannot be read. A base commit that cannot be checked out is no error: the slow tests run.
 pub fn needed_by(root: &Path, pull_request: &PullRequestEvent) -> Result<Option<String>> {
     let git = Git::new(root);
     let changed = changes::of_pull_request(&git, pull_request)?.paths;
@@ -124,16 +133,13 @@ pub fn needed_by(root: &Path, pull_request: &PullRequestEvent) -> Result<Option<
     if let Some(path) = changed.iter().find(|path| watched(path, &dirs)) {
         return Ok(Some(format!("{path} changed")));
     }
-    if !changed
-        .iter()
-        .any(|path| BUILD_INPUTS.contains(&path.as_str()))
-    {
+    if !changed.iter().any(|path| build_input(path)) {
         return Ok(None);
     }
-    let merge_base = git.merge_base(&pull_request.base_sha, &pull_request.head_sha)?;
+    let base = &pull_request.base_sha;
     let head_manifest = read_manifest(root)?;
     if manifest::counts(
-        git.show(&merge_base, "Cargo.toml")?.as_deref(),
+        git.show(base, "Cargo.toml")?.as_deref(),
         head_manifest.as_deref(),
     ) {
         return Ok(Some(format!(
@@ -141,11 +147,16 @@ pub fn needed_by(root: &Path, pull_request: &PullRequestEvent) -> Result<Option<
             manifest::IGNORED.join(", ")
         )));
     }
-    trees_differ(root, &git, &merge_base, &members)
+    trees_differ(root, &git, base, &members)
 }
 
-/// The files of the root that rule 2 of [`needed_by`] looks for.
-const BUILD_INPUTS: [&str; 2] = ["Cargo.toml", "Cargo.lock"];
+/// Whether a change to `path` (relative to the root, with `/`) can change the dependencies the
+/// slow tests are built with: `Cargo.lock`, or a `Cargo.toml` anywhere, because a member without
+/// slow tests can turn on a feature of a dependency it shares with one that has them.
+#[must_use]
+pub fn build_input(path: &str) -> bool {
+    path == "Cargo.lock" || path == "Cargo.toml" || path.ends_with("/Cargo.toml")
+}
 
 /// The root `Cargo.toml` as checked out, `None` when there is none.
 fn read_manifest(root: &Path) -> Result<Option<String>> {
@@ -157,45 +168,61 @@ fn read_manifest(root: &Path) -> Result<Option<String>> {
     }
 }
 
-/// The first member with slow tests whose dependency tree at the head is not the one at
-/// `merge_base`, as a reason.
-fn trees_differ(
-    root: &Path,
-    git: &Git,
-    merge_base: &str,
-    members: &[Member],
-) -> Result<Option<String>> {
+/// The first member with slow tests whose dependencies at `root` are not the ones at `base`, as a
+/// reason ([`difference`]).
+fn trees_differ(root: &Path, git: &Git, base: &str, members: &[Member]) -> Result<Option<String>> {
     let packages: Vec<&str> = members
         .iter()
         .filter(|member| member.has_slow_tests)
         .map(|member| member.package.as_str())
         .collect();
-    let mut heads = Vec::new();
-    for package in &packages {
-        match tree::tree(root, package)? {
-            Some(head) => heads.push(head),
-            None => return Ok(Some(failed(package, "the head"))),
-        }
+    let head = tree::read(root, &packages)?;
+    if let Trees::Failed(what) = &head {
+        return Ok(Some(failed(what, HEAD)));
     }
     let base_dir = ["target", "xtask", "slow-tests", "base"]
         .iter()
         .fold(root.to_path_buf(), |dir, part| dir.join(part));
-    in_worktree(git, &base_dir, merge_base, |base_root| {
-        for (package, head) in packages.iter().zip(&heads) {
-            match tree::tree(base_root, package)? {
-                None => return Ok(Some(failed(package, "the merge base"))),
-                Some(base) if base != *head => {
-                    return Ok(Some(format!("the dependency tree of {package} changed")));
-                }
-                Some(_) => {}
-            }
-        }
-        Ok(None)
-    })
+    // The work returns its own result inside, so an error of `in_worktree` itself is one of git
+    // making or removing the work tree.
+    let checked_out = in_worktree(git, &base_dir, base, |base_root| {
+        Ok(tree::read(base_root, &packages))
+    });
+    let base_trees = match checked_out {
+        Ok(read) => read?,
+        Err(error) => return Ok(Some(checkout_failed(base, &error))),
+    };
+    Ok(difference(&packages, &head, &base_trees))
 }
 
-fn failed(package: &str, side: &str) -> String {
-    format!("cargo tree of {package} failed at {side}")
+/// The reason when the base commit `base` cannot be checked out in a work tree, such as a lock git
+/// left in `.git/worktrees` or a file something holds open: in doubt, the slow tests run.
+fn checkout_failed(base: &str, error: &Error) -> String {
+    format!("git could not check out the base commit {base} to compare with: {error}")
+}
+
+/// Why the trees of `packages` at the head and at the base differ, or `None` when they are the
+/// same.
+#[must_use]
+pub fn difference(packages: &[&str], head: &Trees, base: &Trees) -> Option<String> {
+    let (heads, bases) = match (head, base) {
+        (Trees::Failed(what), _) => return Some(failed(what, HEAD)),
+        (_, Trees::Failed(what)) => return Some(failed(what, BASE)),
+        (Trees::Read(heads), Trees::Read(bases)) => (heads, bases),
+    };
+    packages
+        .iter()
+        .zip(heads.iter().zip(bases))
+        .find(|(_, (head, base))| head != base)
+        .map(|(package, _)| format!("the dependency tree of {package} changed"))
+}
+
+/// The two sides [`difference`] compares, as its reasons name them.
+const HEAD: &str = "the head";
+const BASE: &str = "the base commit";
+
+fn failed(what: &str, side: &str) -> String {
+    format!("{what} failed at {side}")
 }
 
 /// The folders a change in which can change the outcome of a slow test: every member with slow
@@ -348,5 +375,67 @@ mod tests {
     fn a_package_at_the_root_watches_everything() {
         let dirs = set(&[""]);
         assert!(watched("docs/gate.md", &dirs));
+    }
+
+    #[test]
+    fn a_lock_or_any_manifest_is_a_build_input() {
+        for path in ["Cargo.lock", "Cargo.toml", "crates/extra/Cargo.toml"] {
+            assert!(build_input(path), "{path}");
+        }
+        for path in [
+            "Cargo.toml.orig",
+            "crates/extra/MyCargo.toml",
+            "docs/Cargo.lock",
+        ] {
+            assert!(!build_input(path), "{path}");
+        }
+    }
+
+    fn trees(sets: &[&[&str]]) -> Trees {
+        Trees::Read(
+            sets.iter()
+                .map(|lines| lines.iter().map(|line| (*line).to_owned()).collect())
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn the_first_member_whose_tree_differs_is_the_reason() {
+        let packages = ["maps", "golden"];
+        let head = trees(&[&["a v1.0.0"], &["b v1.0.0 big"]]);
+        assert_eq!(difference(&packages, &head, &head.clone()), None);
+        let base = trees(&[&["a v1.0.0"], &["b v1.0.0"]]);
+        assert_eq!(
+            difference(&packages, &head, &base).as_deref(),
+            Some("the dependency tree of golden changed")
+        );
+    }
+
+    #[test]
+    fn a_tree_that_fails_on_either_side_is_the_reason() {
+        let packages = ["maps"];
+        let read = trees(&[&["a v1.0.0"]]);
+        let failed = Trees::Failed("cargo tree of maps".to_owned());
+        assert_eq!(
+            difference(&packages, &read, &failed).as_deref(),
+            Some("cargo tree of maps failed at the base commit")
+        );
+        assert_eq!(
+            difference(&packages, &failed, &read).as_deref(),
+            Some("cargo tree of maps failed at the head")
+        );
+    }
+
+    #[test]
+    fn a_base_that_cannot_be_checked_out_names_the_commit_and_the_error() {
+        let error = Error::Missing {
+            what: "a work tree".to_owned(),
+        };
+        let reason = checkout_failed("abc123", &error);
+        assert!(
+            reason.contains("could not check out the base commit abc123")
+                && reason.contains("a work tree"),
+            "{reason}"
+        );
     }
 }
