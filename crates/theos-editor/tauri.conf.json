@@ -13,7 +13,9 @@
         "label": "main",
         "title": "Theos Editor",
         "width": 1440,
-        "height": 900
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 640
       }
     ],
     "security": {
