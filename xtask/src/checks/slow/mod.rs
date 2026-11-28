@@ -40,6 +40,7 @@ use crate::verdict::{Check, Verdict};
 
 pub mod manifest;
 mod members;
+pub mod tree;
 
 pub use members::{GATE_PACKAGE, MARKER, Member, file_has_slow_tests, has_slow_tests, members};
 
