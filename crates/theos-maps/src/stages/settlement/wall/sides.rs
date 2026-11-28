@@ -5,16 +5,14 @@
 //! diagonal move, so they form a 4-connected barrier). The inside is the 4-connected component of
 //! the other cells that holds the centre's cell; every other cell is outside. A street's cells
 //! form a 4-connected path (`barrier::walk4`), so each change between inside and outside along it
-//! passes ring cells: one crossing. Where an edge ends on a ring cell at a node, the crossing is
-//! counted at the node from the sides of the edges that meet there.
-
-use std::collections::{BTreeMap, BTreeSet};
+//! passes ring cells: one crossing. A way is walked as one path across the edges it follows
+//! (`routes`), so a crossing at a node between two edges counts once.
 
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{Point, point_m};
+use crate::kernels::geometry::lattice::{LatticeError, Point, point_m, snap};
 use crate::kernels::labels::{Connectivity, labels};
 use crate::stages::settlement::barrier::{walk, walk4};
-use crate::stages::settlement::graph::{Edge, StreetGraph};
+use crate::stages::settlement::graph::Edge;
 use crate::world::MapFrame;
 
 /// Where a cell lies against the wall.
@@ -63,11 +61,11 @@ impl std::fmt::Display for Street {
 /// One place where a street crosses the ring.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Crossing {
-    /// A point of the crossing: the centre of the middle ring cell passed, or the node.
+    /// The centroid of the ring cells passed.
     pub(super) at: Point,
-    /// The cells of the ring passed (empty at a node).
+    /// The ring cells passed, at least one.
     pub(super) cells: Vec<usize>,
-    /// The line id of the edge it was found on (the smallest at a node).
+    /// The line id of the edge at the middle ring cell.
     pub(super) line: u32,
 }
 
@@ -113,93 +111,91 @@ impl Sides {
         self.side.get(cell).copied().unwrap_or(Side::Out)
     }
 
-    /// The crossings of the ring by the edges that `keep` accepts, by street (see the
-    /// [module docs](self)).
+    /// The crossings of the 4-connected cell path along the polylines `lines` (each with its
+    /// line id, in order along the way): one at each change between inside and outside, at the
+    /// run of ring cells between them.
+    ///
+    /// # Errors
+    /// [`LatticeError`] for a frame beyond the lattice.
     pub(super) fn crossings(
         &self,
-        graph: &StreetGraph,
-        keep: impl Fn(&Edge) -> bool,
-    ) -> BTreeMap<Street, Vec<Crossing>> {
-        let mut out: BTreeMap<Street, Vec<Crossing>> = BTreeMap::new();
-        // The sides the edges of each street show at each ring node, with their line ids.
-        let mut at_nodes: BTreeMap<(Street, u32), (BTreeSet<Side>, u32)> = BTreeMap::new();
-        for edge in graph.edges.iter().filter(|e| keep(e)) {
-            let street = Street::of(edge);
-            let cells = self.cells(&edge.line);
-            let found = out.entry(street.clone()).or_default();
-            let mut last: Option<Side> = None;
-            let mut run: Vec<usize> = Vec::new();
-            for &cell in &cells {
-                match self.of(cell) {
-                    Side::Ring => run.push(cell),
-                    side => {
-                        if let Some(before) = last
-                            && before != side
-                        {
-                            let middle = run.get(run.len() / 2).copied().unwrap_or(cell);
-                            found.push(Crossing {
-                                at: self.centre(middle),
-                                cells: std::mem::take(&mut run),
-                                line: edge.id,
-                            });
-                        }
-                        run.clear();
-                        last = Some(side);
+        lines: &[(&[Point], u32)],
+    ) -> Result<Vec<Crossing>, LatticeError> {
+        let mut cells: Vec<(usize, u32)> = Vec::new();
+        for &(line, id) in lines {
+            for pair in line.windows(2) {
+                walk4(&self.frame, pair[0], pair[1], &mut |i| {
+                    if cells.last().map(|c| c.0) != Some(i) {
+                        cells.push((i, id));
                     }
-                }
-            }
-            let first = cells.iter().map(|&c| self.of(c)).find(|s| *s != Side::Ring);
-            let end = cells
-                .iter()
-                .rev()
-                .map(|&c| self.of(c))
-                .find(|s| *s != Side::Ring);
-            for (node, cell, side) in [(edge.a, cells.first(), first), (edge.b, cells.last(), end)]
-            {
-                if let (Some(&cell), Some(side)) = (cell, side)
-                    && self.of(cell) == Side::Ring
-                {
-                    let entry = at_nodes
-                        .entry((street.clone(), node))
-                        .or_insert((BTreeSet::new(), edge.id));
-                    entry.0.insert(side);
-                    entry.1 = entry.1.min(edge.id);
-                }
-            }
-        }
-        for ((street, node), (sides, line)) in at_nodes {
-            if sides.contains(&Side::In)
-                && sides.contains(&Side::Out)
-                && let Some(n) = graph.nodes.iter().find(|n| n.id == node)
-            {
-                out.entry(street).or_default().push(Crossing {
-                    at: n.at,
-                    cells: Vec::new(),
-                    line,
                 });
             }
         }
-        out.retain(|_, c| !c.is_empty());
-        out
+        let mut found = Vec::new();
+        let mut last: Option<Side> = None;
+        let mut run: Vec<(usize, u32)> = Vec::new();
+        for &(cell, id) in &cells {
+            match self.of(cell) {
+                Side::Ring => run.push((cell, id)),
+                side => {
+                    if let Some(before) = last
+                        && before != side
+                    {
+                        let run = if run.is_empty() {
+                            vec![(cell, id)]
+                        } else {
+                            run.clone()
+                        };
+                        found.push(self.crossing(&run)?);
+                    }
+                    run.clear();
+                    last = Some(side);
+                }
+            }
+        }
+        Ok(found)
     }
 
-    /// The cells of the 4-connected path along `line`, without repeats in a row.
-    fn cells(&self, line: &[Point]) -> Vec<usize> {
-        let mut cells: Vec<usize> = Vec::new();
-        for pair in line.windows(2) {
-            walk4(&self.frame, pair[0], pair[1], &mut |i| {
-                if cells.last() != Some(&i) {
-                    cells.push(i);
-                }
-            });
+    /// The first and the last side other than the ring along `lines`, as for [`Self::crossings`].
+    pub(super) fn ends(&self, lines: &[(&[Point], u32)]) -> (Option<Side>, Option<Side>) {
+        let mut sides = Vec::new();
+        for &(line, _) in lines {
+            for pair in line.windows(2) {
+                walk4(&self.frame, pair[0], pair[1], &mut |i| {
+                    sides.push(self.of(i));
+                });
+            }
         }
-        cells
+        let off = |s: &&Side| **s != Side::Ring;
+        (
+            sides.iter().find(off).copied(),
+            sides.iter().rev().find(off).copied(),
+        )
+    }
+
+    /// The crossing through the ring cells `run` (not empty), each with its line id: at the
+    /// centroid of their centres, found on the line of the middle cell.
+    fn crossing(&self, run: &[(usize, u32)]) -> Result<Crossing, LatticeError> {
+        let count = crate::kernels::num::to_f64(run.len());
+        let (mut x, mut y) = (0.0, 0.0);
+        for &(cell, _) in run {
+            let [cx, cy] = self.frame.index_centre_m(cell);
+            x += cx;
+            y += cy;
+        }
+        Ok(Crossing {
+            at: Point::new(snap(x / count)?, snap(y / count)?),
+            cells: run.iter().map(|c| c.0).collect(),
+            line: run[run.len() / 2].1,
+        })
     }
 
     /// The lattice point at the centre of `cell`.
-    pub(super) fn centre(&self, cell: usize) -> Point {
+    ///
+    /// # Errors
+    /// [`LatticeError`] for a frame beyond the lattice.
+    pub(super) fn centre(&self, cell: usize) -> Result<Point, LatticeError> {
         let [x, y] = self.frame.index_centre_m(cell);
-        let snap = |m: f64| crate::kernels::geometry::lattice::snap(m).unwrap_or_default();
-        Point::new(snap(x), snap(y))
+        Ok(Point::new(snap(x)?, snap(y)?))
     }
 }

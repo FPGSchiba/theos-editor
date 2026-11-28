@@ -3,8 +3,8 @@
 //!
 //! - Coinciding fragments merge: the fragment whose line has the higher [`Rank`] keeps the
 //!   stretch; between equal lines the earlier line, then the earlier along its line.
-//! - A point is a node when it is the end of a line or a pin ([`is_node`]), or when it does not join
-//!   exactly two consecutive fragments of one line (a crossing, a branch, a line meeting
+//! - A point is a node when it is the end of a line or a pin ([`is_node`]), or when it does not
+//!   join exactly two consecutive fragments of one line (a crossing, a branch, a line meeting
 //!   another).
 //! - Each line's kept fragments, in order along the line, chain into edges that break at gaps
 //!   and nodes ([`chains`]).

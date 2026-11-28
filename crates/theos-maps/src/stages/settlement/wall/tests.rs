@@ -198,15 +198,35 @@ fn each_river_crossing_gets_a_water_gate() {
 /// A hand-made walled window: 100 x 100 cells of 4 m, centre at (200, 200) m, a square ring of
 /// half side 112 m, dry, and the main street `points` (m) with a gate wherever `gates` says.
 fn hand_made(points: &[[f64; 2]], gates: &[[f64; 2]]) -> World {
+    hand_made_with(SQUARE, &[("road-1", points)], gates, |_, _| false)
+}
+
+/// The square ring of [`hand_made`], m.
+const SQUARE: &[[f64; 2]] = &[[90.0, 90.0], [90.0, 314.0], [314.0, 314.0], [314.0, 90.0]];
+
+/// A hand-made walled window as [`hand_made`], with the ring `ring` (m), the main streets
+/// `streets` (entry, points in m), the gates `gates` and lakes where `lake` holds.
+fn hand_made_with(
+    ring: &[[f64; 2]],
+    streets: &[(&str, &[[f64; 2]])],
+    gates: &[[f64; 2]],
+    lake: impl Fn(usize, usize) -> bool,
+) -> World {
     let frame = MapFrame {
         rows: N,
         cols: N,
         cell_m: CELL,
     };
     let mut world = World::new(frame);
-    world
-        .insert("water", Layer::U8(Grid::filled(N, N, 0)))
-        .unwrap();
+    let mut water = Grid::filled(N, N, 0);
+    for r in 0..N {
+        for c in 0..N {
+            if lake(r, c) {
+                water.set(r, c, 3);
+            }
+        }
+    }
+    world.insert("water", Layer::U8(water)).unwrap();
     let centre_at = lattice(202.0, 202.0);
     world
         .insert(
@@ -232,29 +252,25 @@ fn hand_made(points: &[[f64; 2]], gates: &[[f64; 2]]) -> World {
             })),
         )
         .unwrap();
-    let ring = vec![
-        lattice(90.0, 90.0),
-        lattice(90.0, 314.0),
-        lattice(314.0, 314.0),
-        lattice(314.0, 90.0),
-    ];
+    let ring: Vec<Point> = ring.iter().map(|p| lattice(p[0], p[1])).collect();
     let ring = if twice_area(&ring) > 0 {
         ring
     } else {
         ring.into_iter().rev().collect()
     };
     let mut graph = StreetGraph::new();
-    let line: Vec<Point> = points.iter().map(|p| lattice(p[0], p[1])).collect();
-    let ids = graph
-        .add_lines(&[Line {
-            points: line,
+    let lines: Vec<Line> = streets
+        .iter()
+        .map(|(entry, points)| Line {
+            points: points.iter().map(|p| lattice(p[0], p[1])).collect(),
             class: StreetClass::MainStreet,
             width_m: 6.0,
             bridge: false,
             stage: "main_streets".to_owned(),
-            entry: Some("road-1".to_owned()),
-        }])
-        .unwrap();
+            entry: Some((*entry).to_owned()),
+        })
+        .collect();
+    let ids = graph.add_lines(&lines).unwrap();
     let gates = gates
         .iter()
         .map(|g| Gate {
@@ -382,4 +398,199 @@ fn a_diagonal_river_gets_water_gates_where_the_ring_crosses_it() {
         .count();
     assert_eq!(water, 2, "{:?}", wall.gates);
     assert_eq!(errors(&checks(&world, "")), Vec::<String>::new());
+}
+
+// Ruling (fix round 1): "exactly once" includes "at least once".
+#[test]
+fn a_main_street_that_never_crosses_fails_the_check() {
+    // It stops short of the wall.
+    let short = hand_made(&[[2.0, 202.0], [60.0, 202.0]], &[]);
+    let found = errors(&checks(&short, ""));
+    assert!(
+        found
+            .iter()
+            .any(|m| m.contains("`road-1`") && m.contains("does not cross the wall")),
+        "{found:?}"
+    );
+
+    // It ends on the wall where another main street goes on to the centre: both cross once.
+    let merged = hand_made_with(
+        SQUARE,
+        &[
+            ("road-1", &[[2.0, 202.0], [90.0, 202.0]]),
+            ("road-2", &[[90.0, 202.0], [202.0, 202.0]]),
+        ],
+        &[[90.0, 202.0]],
+        |_, _| false,
+    );
+    assert_eq!(errors(&checks(&merged, "")), Vec::<String>::new());
+}
+
+#[test]
+fn a_ring_that_is_not_simple_fails_the_check() {
+    let bow_tie = hand_made_with(
+        &[[90.0, 90.0], [314.0, 314.0], [314.0, 90.0], [90.0, 314.0]],
+        &[],
+        &[],
+        |_, _| false,
+    );
+    let found = errors(&checks(&bow_tie, ""));
+    assert!(
+        found.iter().any(|m| m.contains("not closed and simple")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_ring_off_the_centre_fails_the_check() {
+    let off = hand_made_with(
+        &[[20.0, 20.0], [20.0, 150.0], [150.0, 150.0], [150.0, 20.0]],
+        &[],
+        &[],
+        |_, _| false,
+    );
+    let found = errors(&checks(&off, ""));
+    assert!(
+        found
+            .iter()
+            .any(|m| m.contains("does not enclose the centre")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_ring_over_a_lake_fails_the_check() {
+    // Lake cells under the west side of the square (x = 90 m is column 22).
+    let wet = hand_made_with(SQUARE, &[], &[], |r, c| c == 22 && (40..=45).contains(&r));
+    let found = errors(&checks(&wet, ""));
+    assert!(
+        found.iter().any(|m| m.contains("crosses a lake")),
+        "{found:?}"
+    );
+}
+
+/// A dry window with the height `height(d)` at distance `d` m from the centre (202, 202) m, a
+/// wall zone from 100 to 124 m and the main streets `streets` (m), walled with `params`.
+fn terrain_walled(
+    height: impl Fn(f64) -> f64,
+    streets: &[&[[f64; 2]]],
+    params: &str,
+) -> Result<World, StageError> {
+    let frame = MapFrame {
+        rows: N,
+        cols: N,
+        cell_m: CELL,
+    };
+    let mut world = hand_made_with(SQUARE, &[], &[], |_, _| false);
+    world.remove("wall");
+    world.remove("street_graph");
+    let mut heights = Grid::filled(N, N, 0.0);
+    for (i, h) in heights.as_mut_slice().iter_mut().enumerate() {
+        let [x, y] = frame.index_centre_m(i);
+        *h = height(libm::hypot(x - 202.0, y - 202.0));
+    }
+    world.insert("height", Layer::F64(heights)).unwrap();
+    let mut graph = StreetGraph::new();
+    for (k, points) in streets.iter().enumerate() {
+        graph
+            .add_line(
+                &points
+                    .iter()
+                    .map(|p| lattice(p[0], p[1]))
+                    .collect::<Vec<_>>(),
+                StreetClass::MainStreet,
+                6.0,
+                false,
+                "main_streets",
+                Some(&format!("road-{k}")),
+            )
+            .unwrap();
+    }
+    world
+        .insert("street_graph", Layer::Value(Box::new(graph)))
+        .unwrap();
+    run(&WallStage, &mut world, params)?;
+    Ok(world)
+}
+
+/// The mean distance of the ring's vertices from the centre, m.
+fn mean_radius(world: &World) -> f64 {
+    let ring = &wall_of(world).ring;
+    let centre_at = centre(world);
+    ring.iter().map(|&p| metres(p, centre_at)).sum::<f64>()
+        / crate::kernels::num::to_f64(ring.len())
+}
+
+#[test]
+fn the_ring_follows_the_high_ground() {
+    let ridge = |d: f64| if d >= 112.0 { 120.0 } else { 100.0 };
+    let high = terrain_walled(ridge, &[], "high_ground_w = 5.0\nslope_w = 0.0").unwrap();
+    assert!(mean_radius(&high) >= 112.0, "{}", mean_radius(&high));
+    let blind = terrain_walled(ridge, &[], "high_ground_w = 0.0\nslope_w = 0.0").unwrap();
+    assert!(mean_radius(&blind) < 112.0, "{}", mean_radius(&blind));
+}
+
+#[test]
+fn the_ring_avoids_steep_ground() {
+    // Steep (3 m per m) inside 112 m, flat beyond.
+    let steep = |d: f64| 100.0 + 3.0 * (112.0 - d).max(0.0);
+    let careful = terrain_walled(steep, &[], "high_ground_w = 0.0\nslope_w = 10.0").unwrap();
+    assert!(mean_radius(&careful) >= 112.0, "{}", mean_radius(&careful));
+    let blind = terrain_walled(steep, &[], "high_ground_w = 0.0\nslope_w = 0.0").unwrap();
+    assert!(mean_radius(&blind) < 112.0, "{}", mean_radius(&blind));
+}
+
+/// The largest |cos| between a ring segment that passes a cell of the first segment of
+/// `street` (m) and that segment.
+fn steepest_along(world: &World, street: &[[f64; 2]]) -> f64 {
+    let frame = *world.frame();
+    let mut on_street = vec![false; N * N];
+    let (a, b) = (
+        lattice(street[0][0], street[0][1]),
+        lattice(street[1][0], street[1][1]),
+    );
+    crate::stages::settlement::barrier::walk(&frame, a, b, &mut |i| on_street[i] = true);
+    let [sx, sy] = [street[1][0] - street[0][0], street[1][1] - street[0][1]];
+    let ring = &wall_of(world).ring;
+    let mut most: f64 = 0.0;
+    for (k, &p) in ring.iter().enumerate() {
+        let q = ring[(k + 1) % ring.len()];
+        let mut touches = false;
+        crate::stages::settlement::barrier::walk(&frame, p, q, &mut |i| touches |= on_street[i]);
+        if touches {
+            let ([px, py], [qx, qy]) = (point_m(p), point_m(q));
+            let (dx, dy) = (qx - px, qy - py);
+            let cos = (dx * sx + dy * sy) / (libm::hypot(dx, dy) * libm::hypot(sx, sy));
+            most = most.max(cos.abs());
+        }
+    }
+    most
+}
+
+#[test]
+fn the_ring_crosses_a_main_street_square_to_it() {
+    // The ring keeps to the high ground from 112 m out; the street runs west to east at
+    // y = 94 m (108 m north of the centre), so it meets the ring at about 25 degrees, then turns
+    // to the centre inside the wall.
+    let ridge = |d: f64| if d >= 112.0 { 120.0 } else { 100.0 };
+    let street: &[[f64; 2]] = &[[2.0, 94.0], [180.0, 94.0], [202.0, 202.0]];
+    let square = terrain_walled(
+        ridge,
+        &[street],
+        "high_ground_w = 5.0\nslope_w = 0.0\nstreet_w = 40.0",
+    )
+    .unwrap();
+    assert_eq!(errors(&checks(&square, "")), Vec::<String>::new());
+    let blind = terrain_walled(
+        ridge,
+        &[street],
+        "high_ground_w = 5.0\nslope_w = 0.0\nstreet_w = 0.0",
+    )
+    .unwrap();
+    let (square, blind) = (
+        steepest_along(&square, street),
+        steepest_along(&blind, street),
+    );
+    assert!(square < 0.1, "square {square}, blind {blind}");
+    assert!(blind > 0.6, "square {square}, blind {blind}");
 }

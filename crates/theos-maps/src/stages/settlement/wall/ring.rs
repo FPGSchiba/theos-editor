@@ -1,20 +1,35 @@
 //! The wall's ring (spec P29 §5.8): the least-cost closed path of cells around the centre inside
 //! the wall zone, found with P08's `kernels::paths`.
 //!
-//! **Cost.** A step of length `len` m into cell `b` costs `len · (step_cost + high_ground_w ·
-//! (1 − domination(b)) + slope_w · slope(b) + river_cost · [b is a river] + street_w · |cos| ·
-//! [b is on a main street])`, with domination the cell's height as a share between the zone's
-//! lowest and highest dry cell, and `cos` the angle between the step and the main street. Lakes
+//! **Cost.** A step of length `len` m from cell `a` into cell `b` costs `len · (step_cost +
+//! high_ground_w · (1 − domination(b)) + slope_w · slope(b) + river_cost · [b is a river] +
+//! street_w · (|cos_a| + |cos_b|) / 2)`, with domination the cell's height as a share between
+//! the zone's lowest and highest dry cell, and `cos_a`, `cos_b` the cosines of the angles between
+//! the step and the main street through `a` and `b` (0 off a main street). The street term counts
+//! both ends, so a loop costs the same both ways round. Lakes
 //! and cells outside the zone are impassable. A diagonal step between two cells of which a side
 //! cell is water is forbidden, so the ring never slips diagonally through a river or past a lake
 //! corner, and every water cell it crosses is a cell of the ring.
 //!
-//! **Closing the loop.** The seam is the row of zone cells from the centre's cell eastwards to the
-//! zone's outer edge. With the seam closed, for each seam cell `s` (west to east) the shortest
-//! paths run from its north neighbour `n`; the loop is the path to one of the three south
-//! neighbours `q` of `s`, then `s`, then back to `n`. Any such loop goes round the centre, as
-//! the seam spans the zone. The cheapest loop wins; ties go to the first seam cell, then to the
-//! first `q` west to east.
+//! **Closing the loop.** The seam is a cut: the half-line between the centre's row `r0` and the
+//! row above it, from the centre's column `c0` eastwards. A step between a cell `(r0 - 1, a)` and
+//! a cell `(r0, b)` crosses it when `a + b > 2·c0`. A loop round the centre crosses the cut an
+//! odd number of times, so the search runs on two copies of the grid (sheets) where a crossing
+//! step moves to the other sheet: a path from a cell on sheet 0 to the same cell on sheet 1 is a
+//! closed walk that crosses the cut an odd number of times. Every such walk has a crossing step
+//! with an end `(r0, b)`, `b >= c0`, so the search starts from each open cell of row `r0` from
+//! `c0` eastwards (west to east) and the cheapest walk wins; ties go to the first start.
+//!
+//! **Why this is the cheapest loop round the centre.** Every step costs more than zero
+//! (`step_cost > 0`). A closed walk that crosses the cut an odd number of times and visits a
+//! cell twice splits there into two closed walks, one of which crosses it an odd number of
+//! times and costs less; that one has a crossing step too, so a start finds it. So the cheapest
+//! walk visits no cell twice: it is a simple loop, and a simple loop that crosses the cut an odd
+//! number of times goes round the cut's start, which lies within a cell of the centre (inside the
+//! zone's inner edge for a zone whose inner radius is over a cell). A step's cost depends on the
+//! cell it enters, its length and the angle to a street, so a loop costs the same both ways
+//! round: one direction suffices. The test `the_ring_is_the_cheapest_simple_loop_round_the_centre`
+//! holds this against an exhaustive search.
 
 use crate::grid::Grid;
 use crate::kernels::KernelError;
@@ -28,16 +43,7 @@ use crate::stages::settlement::zone::ZoneArea;
 use crate::world::MapFrame;
 
 use super::WallParams;
-
-/// Whether a water class is a river (stream or river).
-pub(super) fn is_river(w: u8) -> bool {
-    w == 1 || w == 2
-}
-
-/// Whether a water class is a lake.
-pub(super) fn is_lake(w: u8) -> bool {
-    w >= 3
-}
+use crate::stages::settlement::route::{is_lake, is_river};
 
 /// The step costs of the ring.
 pub(super) struct RingCost<'a> {
@@ -105,7 +111,7 @@ impl<'a> RingCost<'a> {
     }
 
     /// The cost of the step from `a` to its neighbour `b`; `None` when it is forbidden.
-    fn step(&self, a: usize, b: usize) -> Option<f64> {
+    pub(super) fn step(&self, a: usize, b: usize) -> Option<f64> {
         if !self.open(b) {
             return None;
         }
@@ -127,11 +133,13 @@ impl<'a> RingCost<'a> {
         if is_river(self.water.as_slice()[b]) {
             per_m += self.river_cost;
         }
-        if let Some([sx, sy]) = self.street[b] {
-            let dx = num::to_f64(cb) - num::to_f64(ca);
-            let dy = num::to_f64(rb) - num::to_f64(ra);
-            let along = (dx * sx + dy * sy) / libm::hypot(dx, dy);
-            per_m += self.street_w * along.abs();
+        let dx = num::to_f64(cb) - num::to_f64(ca);
+        let dy = num::to_f64(rb) - num::to_f64(ra);
+        for end in [a, b] {
+            if let Some([sx, sy]) = self.street[end] {
+                let along = (dx * sx + dy * sy) / libm::hypot(dx, dy);
+                per_m += 0.5 * self.street_w * along.abs();
+            }
         }
         Some(len * per_m)
     }
@@ -177,47 +185,56 @@ pub(super) fn least_cost_ring(
 ) -> Result<Option<Vec<usize>>, KernelError> {
     let frame = cost.frame;
     let (rows, cols) = (frame.rows, frame.cols);
+    let n = rows * cols;
     let (r0, c0) = (centre / cols, centre % cols);
-    if r0 == 0 || r0 + 1 >= rows {
+    if r0 == 0 || r0 >= rows {
         return Ok(None);
     }
-    let seam: Vec<usize> = (c0 + 1..cols)
-        .map(|c| r0 * cols + c)
-        .filter(|&i| cost.open(i))
-        .collect();
-    let mut closed = vec![false; rows * cols];
-    for &s in &seam {
-        closed[s] = true;
-    }
+    let crosses = |a: usize, b: usize| {
+        let (ra, rb) = (a / cols, b / cols);
+        ra.min(rb) + 1 == r0 && ra.max(rb) == r0 && a % cols + b % cols > 2 * c0
+    };
+    let grid = Grid::filled(rows, cols, ());
     let mut best: Option<(f64, Vec<usize>)> = None;
-    for &s in &seam {
-        let n = s - cols;
-        let Some(back) = cost.step(s, n) else {
-            continue;
-        };
+    for start in (c0..cols).map(|c| r0 * cols + c).filter(|&i| cost.open(i)) {
         let tree = shortest_paths(
-            rows,
+            2 * rows,
             cols,
-            &[n],
+            &[start],
             Directions::Eight,
-            &mut |a, b| if closed[b] { None } else { cost.step(a, b) },
-            &mut |_| Vec::new(),
+            &mut |x, y| {
+                let (a, b) = (x % n, y % n);
+                if x / n != y / n || crosses(a, b) {
+                    None
+                } else {
+                    cost.step(a, b)
+                }
+            },
+            &mut |x| {
+                let (a, sheet) = (x % n, x / n);
+                crate::grid::D8
+                    .iter()
+                    .filter_map(|&d| grid.neighbour(a, d))
+                    .filter(|&b| crosses(a, b))
+                    .filter_map(|b| cost.step(a, b).map(|c| (b + (1 - sheet) * n, c)))
+                    .collect()
+            },
             cancel,
         )?;
-        let c = s % cols;
-        for q in (c.saturating_sub(1)..=(c + 1).min(cols - 1)).map(|qc| (r0 + 1) * cols + qc) {
-            let Some(into) = cost.step(q, s) else {
-                continue;
-            };
-            let total = tree.dist[q] + into + back;
-            if total.is_finite()
-                && best.as_ref().is_none_or(|(b, _)| total < *b)
-                && let Some(mut cells) = path_to(&tree, q)
-            {
-                cells.push(s);
-                best = Some((total, cells));
+        let total = tree.dist[start + n];
+        if total.is_finite()
+            && best.as_ref().is_none_or(|(b, _)| total < *b)
+            && let Some(mut cells) = path_to(&tree, start + n)
+        {
+            cells.pop();
+            for cell in &mut cells {
+                *cell %= n;
             }
+            best = Some((total, cells));
         }
     }
     Ok(best.map(|(_, cells)| cells))
 }
+
+#[cfg(test)]
+mod tests;

@@ -55,15 +55,25 @@ impl SettlementTerrain {
 /// [module docs](self) for why streams count as big rivers.
 pub(crate) fn settlement_terrain(height: &Grid<f64>, water: &Grid<u8>) -> SettlementTerrain {
     let (rows, cols) = (height.rows(), height.cols());
-    let river = water.map(|w| w == 1 || w == 2);
+    let river = water.map(is_river);
     SettlementTerrain {
         height: height.clone(),
         vegetation: Grid::filled(rows, cols, 0.0),
         big_river: river.clone(),
         river,
-        lake: water.map(|w| w >= 3),
+        lake: water.map(is_lake),
         flow_dir: Grid::filled(rows, cols, 0),
     }
+}
+
+/// Whether a water class is a river: a stream (1) or a river (2).
+pub(crate) fn is_river(w: u8) -> bool {
+    w == 1 || w == 2
+}
+
+/// Whether a water class is a lake (3 and above).
+pub(crate) fn is_lake(w: u8) -> bool {
+    w >= 3
 }
 
 /// The default longest bridge of a settlement street, m (`bridge_max_m`).

@@ -1,30 +1,39 @@
 //! The wall's gates and towers (spec P29 §5.8).
 //!
 //! - **Water-gates**: one at the middle cell of each run of river cells along the ring's loop.
-//! - **Gates**: one where each main street crosses the ring (`sides`), on the street at the point
-//!   of its laid line nearest to the crossing; the street is split there
+//! - **Gates**: one where the way of each main street to the centre crosses the ring (`routes`,
+//!   `sides`), on the street at the point of its laid line nearest to the centroid of the ring
+//!   cells it passes; the street is split there
 //!   ([`StreetGraph::split_at`]), and the gate keeps the street's line id.
 //! - **Towers**: at every gate, and evenly between two gates in a row along the ring so that no
 //!   stretch is longer than `tower_spacing_m`; without gates, evenly from the ring's first point.
 
 use crate::kernels::geometry::lattice::{LatticeError, Point, point_m, snap};
 use crate::kernels::num;
-use crate::stages::settlement::graph::{GraphError, StreetClass, StreetGraph};
+use crate::stages::settlement::graph::{GraphError, StreetGraph};
 use crate::stages::settlement::values::{Gate, GateKind};
 
-use super::ring::is_river;
+use super::routes::main_ways;
 use super::sides::Sides;
+use crate::stages::settlement::route::is_river;
 
 /// The most towers between two gates.
 const MAX_TOWERS: usize = 1 << 20;
 
 /// A water-gate at the middle cell of each run of river cells of the closed `cells` loop; `at`
 /// gives a cell's centre.
-pub(super) fn water_gates(cells: &[usize], water: &[u8], at: impl Fn(usize) -> Point) -> Vec<Gate> {
+///
+/// # Errors
+/// The error of `at`.
+pub(super) fn water_gates(
+    cells: &[usize],
+    water: &[u8],
+    at: impl Fn(usize) -> Result<Point, LatticeError>,
+) -> Result<Vec<Gate>, LatticeError> {
     let river = |i: usize| is_river(water[cells[i % cells.len()]]);
     // Start after a dry cell, so no run wraps round the end.
     let Some(start) = (0..cells.len()).find(|&i| !river(i)) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let mut gates = Vec::new();
     let mut run: Vec<usize> = Vec::new();
@@ -34,28 +43,45 @@ pub(super) fn water_gates(cells: &[usize], water: &[u8], at: impl Fn(usize) -> P
             run.push(cells[i % cells.len()]);
         } else if !run.is_empty() {
             gates.push(Gate {
-                at: at(run[run.len() / 2]),
+                at: at(run[run.len() / 2])?,
                 kind: GateKind::WaterGate,
                 edge: None,
             });
             run.clear();
         }
     }
-    gates
+    Ok(gates)
 }
 
-/// A gate where each main street of `graph` crosses the ring, splitting the street there.
+/// Why the gates could not be placed.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub(super) enum GateError {
+    /// A gate point off every street (it never is: the point comes from the street's line).
+    #[error(transparent)]
+    Graph(#[from] GraphError),
+    /// A frame beyond the lattice.
+    #[error(transparent)]
+    Lattice(#[from] LatticeError),
+}
+
+/// A gate where the way of each main street to `centre` crosses the ring (`routes`), splitting
+/// the street there. A way that does not reach the centre gets no gate; the checks name it.
 ///
 /// # Errors
-/// The graph's error when a gate point is off every street (it never is: the point comes from
-/// the street's laid line).
+/// [`GateError`] as its variants say.
 pub(super) fn street_gates(
     graph: &mut StreetGraph,
     sides: &Sides,
-) -> Result<Vec<Gate>, GraphError> {
-    let crossings = sides.crossings(graph, |e| e.class == StreetClass::MainStreet);
+    centre: Point,
+) -> Result<Vec<Gate>, GateError> {
+    let mut crossings = Vec::new();
+    for (_, way) in main_ways(graph, centre) {
+        let Some(way) = way else { continue };
+        let lines: Vec<(&[Point], u32)> = way.iter().map(|(l, id)| (l.as_slice(), *id)).collect();
+        crossings.extend(sides.crossings(&lines)?);
+    }
     let mut gates: Vec<Gate> = Vec::new();
-    for crossing in crossings.into_values().flatten() {
+    for crossing in crossings {
         let at = graph
             .nearest_on_line(crossing.line, crossing.at)
             .unwrap_or(crossing.at);

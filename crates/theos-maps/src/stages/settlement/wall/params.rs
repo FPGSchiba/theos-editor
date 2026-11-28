@@ -19,8 +19,8 @@ pub struct WallParams {
     pub slope_w: f64,
     /// The extra cost of a river cell.
     pub river_cost: f64,
-    /// The weight of running along a main street: a main-street cell costs
-    /// `street_w · |cos|` more, with the angle between the step and the street, so the ring
+    /// The weight of running along a main street: a step costs `street_w · |cos| / 2` more per
+    /// end on a main street, with the angle between the step and the street, so the ring
     /// crosses a main street square to it.
     pub street_w: f64,
     /// The wall's thickness, m.

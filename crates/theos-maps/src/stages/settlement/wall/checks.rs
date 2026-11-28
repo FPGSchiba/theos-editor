@@ -2,20 +2,24 @@
 //! centre, crosses no lake cell, crosses a river only at a `water-gate`, and every main street
 //! crosses it exactly once, at a gate.
 //!
-//! A crossing is "at" a gate when the gate lies within [`GATE_OPEN_CELLS`] cells of the crossing
-//! point or of one of the ring cells it passes, the reach within which the barrier of the later
-//! street stages opens.
+//! Each main street is followed along its way to the centre (`routes`), merges with other main
+//! streets included: a way from outside the ring that does not cross it, or crosses it more than
+//! once, fails, and so does one that does not reach the centre. A crossing is "at" a gate when
+//! every ring cell it passes lies within [`GATE_OPEN_CELLS`] cells of a gate, the reach within
+//! which the barrier of the later street stages opens, so a later street can pass where the main
+//! street does.
 
 use crate::kernels::geometry::lattice::{Point, Polygon, point_m};
 use crate::kernels::geometry::predicates::{Containment, Crossing, contains, segments};
 use crate::stage::Finding;
 use crate::stages::settlement::barrier::{GATE_OPEN_CELLS, walk};
-use crate::stages::settlement::graph::StreetGraph;
+use crate::stages::settlement::graph::{StreetClass, StreetGraph};
 use crate::stages::settlement::values::{Centre, Gate, GateKind, Wall};
 use crate::world::{MapFrame, World};
 
-use super::ring::{is_lake, is_river};
-use super::sides::Sides;
+use super::routes::main_ways;
+use super::sides::{Side, Sides, Street};
+use crate::stages::settlement::route::{is_lake, is_river};
 
 /// The findings of the checks on `world`; none without a `wall`.
 pub(super) fn check(world: &World) -> Vec<Finding> {
@@ -71,29 +75,72 @@ pub(super) fn check(world: &World) -> Vec<Finding> {
             .iter()
             .filter(|g| g.kind == GateKind::Gate)
             .collect();
-        for (street, crossings) in sides.crossings(graph, |_| true) {
-            if crossings.len() > 1 {
-                found.push(Finding::error(format!(
-                    "{street} crosses the wall {} times, not once",
-                    crossings.len()
-                )));
-            }
-            for crossing in &crossings {
-                let at_gate = near_gate(frame, &gates, point_m(crossing.at))
-                    || crossing
-                        .cells
-                        .iter()
-                        .any(|&i| near_gate(frame, &gates, frame.index_centre_m(i)));
-                if !at_gate {
-                    found.push(Finding::error(format!(
-                        "{street} crosses the wall at {} without a gate",
-                        place(point_m(crossing.at))
-                    )));
-                }
-            }
-        }
+        streets(frame, graph, &sides, centre.at, &gates, &mut found);
     }
     found
+}
+
+/// The street checks: the way of every main street to the centre crosses the wall exactly once
+/// (`routes`), and every crossing of every street is at a gate.
+fn streets(
+    frame: &MapFrame,
+    graph: &StreetGraph,
+    sides: &Sides,
+    centre: Point,
+    gates: &[&Gate],
+    found: &mut Vec<Finding>,
+) {
+    let mut check_gates = |street: &Street, crossings: &[super::sides::Crossing]| {
+        for crossing in crossings {
+            let at_gate = crossing
+                .cells
+                .iter()
+                .all(|&i| near_gate(frame, gates, frame.index_centre_m(i)));
+            if !at_gate {
+                found.push(Finding::error(format!(
+                    "{street} crosses the wall at {} without a gate",
+                    place(point_m(crossing.at))
+                )));
+            }
+        }
+    };
+    let mut counts = Vec::new();
+    for (street, way) in main_ways(graph, centre) {
+        let Some(way) = way else {
+            counts.push(format!(
+                "{street} does not reach the centre, so it does not cross the wall"
+            ));
+            continue;
+        };
+        let lines: Vec<(&[Point], u32)> = way.iter().map(|(l, id)| (l.as_slice(), *id)).collect();
+        let crossings = match sides.crossings(&lines) {
+            Ok(c) => c,
+            Err(e) => {
+                counts.push(e.to_string());
+                continue;
+            }
+        };
+        if crossings.len() > 1 {
+            counts.push(format!(
+                "{street} crosses the wall {} times, not once",
+                crossings.len()
+            ));
+        } else if crossings.is_empty() && sides.ends(&lines).0 == Some(Side::Out) {
+            counts.push(format!("{street} does not cross the wall"));
+        }
+        check_gates(&street, &crossings);
+    }
+    for edge in graph
+        .edges
+        .iter()
+        .filter(|e| e.class != StreetClass::MainStreet)
+    {
+        match sides.crossings(&[(edge.line.as_slice(), edge.id)]) {
+            Ok(crossings) => check_gates(&Street::of(edge), &crossings),
+            Err(e) => counts.push(e.to_string()),
+        }
+    }
+    found.extend(counts.into_iter().map(Finding::error));
 }
 
 /// `[x, y]` m as text.

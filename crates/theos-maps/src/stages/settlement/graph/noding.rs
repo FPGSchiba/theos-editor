@@ -5,8 +5,9 @@
 //! the graph depends on the set of lines, not on their order:
 //!
 //! 1. The hot pixels ([`super::pixel`]) are the pixels of every segment end point, of every pin
-//!    ([`super::StreetGraph::split_at`]) and of every proper crossing of two segments, computed exactly ([`segments`]) and rounded to the pixel
-//!    that holds it. Touches and overlaps meet at end points, which are hot already.
+//!    ([`super::StreetGraph::split_at`]) and of every proper crossing of two segments, computed
+//!    exactly ([`segments`]) and rounded to the pixel that holds it. Touches and overlaps meet
+//!    at end points, which are hot already.
 //! 2. Every segment is routed through the centre of every hot pixel it passes through, in the
 //!    order it enters them. The pieces between consecutive centres are the fragments.
 //!

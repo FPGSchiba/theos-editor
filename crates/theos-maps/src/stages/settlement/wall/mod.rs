@@ -17,6 +17,7 @@ mod checks;
 mod gates;
 mod params;
 mod ring;
+mod routes;
 mod sides;
 #[cfg(test)]
 mod tests;
@@ -114,8 +115,12 @@ impl TypedStage for Wall {
                 "the ring in the wall zone `{name}` does not enclose the centre"
             ))
         })?;
-        let mut gates = gates::water_gates(&cells, water.as_slice(), |i| sides.centre(i));
-        gates.extend(gates::street_gates(&mut graph, &sides).map_err(|e| ctx.fail(e.to_string()))?);
+        let mut gates =
+            gates::water_gates(&cells, water.as_slice(), |i| sides.centre(i)).map_err(lattice)?;
+        gates.extend(
+            gates::street_gates(&mut graph, &sides, centre_at)
+                .map_err(|e| ctx.fail(e.to_string()))?,
+        );
         let towers = gates::towers(&ring, &gates, params.tower_spacing_m).map_err(lattice)?;
         let band = band(&ring, params.thickness_m)
             .map_err(|message| ctx.fail(format!("{message} in the wall zone `{name}`")))?;

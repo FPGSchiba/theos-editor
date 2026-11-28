@@ -11,6 +11,7 @@ use crate::kernels::distance::distance;
 use crate::kernels::geometry::lattice::{Point, point_m};
 use crate::kernels::num;
 use crate::stages::settlement::barrier::{Barrier, walk};
+use crate::stages::settlement::route::{is_lake, is_river};
 use crate::stages::settlement::zone::ZoneArea;
 use crate::world::MapFrame;
 
@@ -101,8 +102,8 @@ impl Ground {
         let mut out = Passed::default();
         walk(&self.frame, a, b, &mut |i| {
             let w = self.water.as_slice()[i];
-            out.lake |= w >= 3;
-            out.river |= w == 1 || w == 2;
+            out.lake |= is_lake(w);
+            out.river |= is_river(w);
             out.disc |= self.degenerate_m.as_slice()[i] < self.clear_m;
         });
         out
