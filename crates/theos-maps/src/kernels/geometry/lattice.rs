@@ -106,3 +106,12 @@ pub fn twice_area_units(m2: f64) -> i128 {
     let twice = num::min(libm::ceil(2.0 * m2 * units2), f64::from(i32::MAX));
     i128::from(num::to_i32(twice))
 }
+
+/// The edges of every ring of `polygon` (outer first, then the holes), each from a point to the
+/// next, closing each ring; repeated points give no edge.
+pub fn edges(polygon: &Polygon) -> impl Iterator<Item = (Point, Point)> + '_ {
+    std::iter::once(&polygon.outer)
+        .chain(&polygon.holes)
+        .flat_map(|ring| (0..ring.len()).map(move |k| (ring[k], ring[(k + 1) % ring.len()])))
+        .filter(|(p, q)| p != q)
+}

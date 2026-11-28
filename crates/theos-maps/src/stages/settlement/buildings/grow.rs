@@ -19,6 +19,8 @@ pub(super) struct Plots {
     alive: Vec<bool>,
     /// For a merged plot, the index of its first member.
     first: Vec<Option<usize>>,
+    /// For a merged plot, its members.
+    members: Vec<Vec<usize>>,
 }
 
 /// Why a plot could not grow: the largest area it reached, twice the area in square units.
@@ -36,6 +38,7 @@ impl Plots {
             parcels,
             alive: vec![true; n],
             first: vec![None; n],
+            members: vec![Vec::new(); n],
         }
     }
 
@@ -119,7 +122,23 @@ impl Plots {
         self.parcels.push(parcel);
         self.alive.push(true);
         self.first.push(group.iter().copied().min());
+        self.members.push(group.to_vec());
         Some(self.parcels.len() - 1)
+    }
+
+    /// Undoes the merge that made plot `merged`, the last one made: its members are house plots
+    /// again. Any other index changes nothing.
+    pub fn unmerge(&mut self, merged: usize) {
+        if merged + 1 != self.parcels.len() || self.first[merged].is_none() {
+            return;
+        }
+        for &k in &self.members[merged] {
+            self.alive[k] = true;
+        }
+        self.parcels.pop();
+        self.alive.pop();
+        self.first.pop();
+        self.members.pop();
     }
 
     /// The final list in the order of `parcels`, with the new index of every working index

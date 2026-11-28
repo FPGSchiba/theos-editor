@@ -46,7 +46,7 @@ fn twice_area_of(polygons: &[Polygon]) -> i128 {
 }
 
 /// A planned town: three roads meet at the centre; its blocks and parcels.
-fn planned() -> World {
+pub(super) fn planned() -> World {
     let town = Town::flat(100, 4.0, 180.0)
         .entry([0.0, 190.0], "road", "road-w")
         .entry([400.0, 214.0], "road", "road-e")
@@ -60,7 +60,7 @@ fn planned() -> World {
 }
 
 /// An organic town: one road, organic streets; its blocks and parcels.
-fn organic() -> World {
+pub(super) fn organic() -> World {
     let town = Town::flat(100, 4.0, 180.0).entry([0.0, 190.0], "road", "road-w");
     let mut world = town.world();
     run(&SitePlan, &mut world, "").unwrap();
@@ -71,11 +71,11 @@ fn organic() -> World {
     world
 }
 
-fn parcels(world: &World) -> &[Parcel] {
+pub(super) fn parcels(world: &World) -> &[Parcel] {
     &world.value::<Parcels>("parcels").unwrap().parcels
 }
 
-fn features(world: &World) -> Vec<Feature> {
+pub(super) fn features(world: &World) -> Vec<Feature> {
     world
         .value::<FeatureSet>("features")
         .unwrap()
@@ -84,7 +84,7 @@ fn features(world: &World) -> Vec<Feature> {
         .collect()
 }
 
-fn plan(world: &World) -> &LandmarkPlan {
+pub(super) fn plan(world: &World) -> &LandmarkPlan {
     world.value::<LandmarkPlan>("landmark_plan").unwrap()
 }
 
@@ -107,7 +107,7 @@ fn polygon_of(feature: &Feature) -> Polygon {
     }
 }
 
-fn item(feature: &Feature, key: &str) -> Option<usize> {
+pub(super) fn item(feature: &Feature, key: &str) -> Option<usize> {
     match feature.props.get(key) {
         Some(Prop::Item { list, index }) => {
             assert_eq!(*list, "parcels");
@@ -118,7 +118,7 @@ fn item(feature: &Feature, key: &str) -> Option<usize> {
 }
 
 /// The buildings of `world` as (footprint, parcel index).
-fn buildings(world: &World) -> Vec<(Polygon, usize)> {
+pub(super) fn buildings(world: &World) -> Vec<(Polygon, usize)> {
     features(world)
         .iter()
         .filter(|f| f.kind == "building")
@@ -299,7 +299,7 @@ fn the_market_takes_the_square() {
 }
 
 /// The warnings of `report`.
-fn warnings(report: &StageReport) -> Vec<String> {
+pub(super) fn warnings(report: &StageReport) -> Vec<String> {
     report
         .findings
         .iter()

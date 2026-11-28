@@ -3,7 +3,7 @@
 
 use std::cmp::Ordering;
 
-use crate::kernels::geometry::lattice::{Point, Polygon};
+use crate::kernels::geometry::lattice::{Point, Polygon, edges};
 use crate::kernels::geometry::predicates::{Containment, contains, orient};
 
 /// The middle of the box of `polygon`'s outer ring (`None` for an empty ring).
@@ -52,14 +52,6 @@ pub(super) fn inner_point(polygon: &Polygon) -> Option<Point> {
         .map(|x| Point::new(x, mid.y))
         .filter(|&p| contains(polygon, p) != Containment::Outside);
     candidate.or_else(|| polygon.outer.first().copied())
-}
-
-/// The edges of every ring of `polygon`.
-fn edges(polygon: &Polygon) -> impl Iterator<Item = (Point, Point)> + '_ {
-    std::iter::once(&polygon.outer)
-        .chain(&polygon.holes)
-        .flat_map(|ring| (0..ring.len()).map(move |k| (ring[k], ring[(k + 1) % ring.len()])))
-        .filter(|(p, q)| p != q)
 }
 
 /// The box of `polygon`'s outer ring as `[x0, y0, x1, y1]`.

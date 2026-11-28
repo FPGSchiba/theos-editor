@@ -22,6 +22,8 @@ mod output;
 mod params;
 mod plots;
 #[cfg(test)]
+mod rule_tests;
+#[cfg(test)]
 mod tests;
 mod town;
 
@@ -161,12 +163,18 @@ impl TypedStage for Buildings {
         .map_err(|e| ctx.fail(e.to_string()))?;
 
         let mut plots = Plots::new(parcels);
+        let rules = Rules {
+            shape: Shape::of(params),
+            max_slope: params.max_slope,
+            storeys_max: params.storeys_max,
+        };
         let (placed, absent) = landmarks::place_all(
             &params.landmarks,
             |ty| params.area_of(ty),
             &mut plots,
             &town,
             &marks,
+            &|parcel| houses::footprint_on(parcel, &town, &rules).is_some(),
         );
         let (mut parcels, index) = plots.finish();
         let mut uses = BTreeMap::new();
@@ -184,11 +192,6 @@ impl TypedStage for Buildings {
             });
         }
         let before = parcels.iter().filter(|q| q.use_ == ParcelUse::Yard).count();
-        let rules = Rules {
-            shape: Shape::of(params),
-            max_slope: params.max_slope,
-            storeys_max: params.storeys_max,
-        };
         let buildings = houses::build(&mut parcels, &uses, &town, &rules);
         if buildings.is_empty() {
             return Err(ctx.fail(

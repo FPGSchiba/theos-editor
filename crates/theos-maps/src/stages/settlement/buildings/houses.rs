@@ -80,6 +80,26 @@ fn storeys(polygon: &Polygon, town: &Town, storeys_max: u32) -> u32 {
         .unwrap_or(1)
 }
 
+/// The footprint on `parcel` with the cells it covers, when one fits: a frontage on its street,
+/// a footprint of at least the least size, on dry ground no steeper than `max_slope`.
+pub(super) fn footprint_on(
+    parcel: &Parcel,
+    town: &Town,
+    rules: &Rules,
+) -> Option<(Polygon, Vec<usize>)> {
+    let segments = parcel
+        .street
+        .and_then(|s| town.segments.get(&s))
+        .map_or(&[][..], Vec::as_slice);
+    front(&parcel.polygon, segments)
+        .and_then(|edge| footprint(&parcel.polygon, edge, &rules.shape))
+        .map(|f| {
+            let cells = cells_of(&f, &town.frame);
+            (f, cells)
+        })
+        .filter(|(f, cells)| fits(f, cells, town, rules.max_slope))
+}
+
 /// The buildings on `parcels`, in parcel order; `uses` names the landmark of a landmark plot.
 /// A house plot whose footprint does not fit becomes a yard.
 pub(super) fn build(
@@ -93,18 +113,7 @@ pub(super) fn build(
         if !matches!(parcel.use_, ParcelUse::House | ParcelUse::Landmark) {
             continue;
         }
-        let segments = parcel
-            .street
-            .and_then(|s| town.segments.get(&s))
-            .map_or(&[][..], Vec::as_slice);
-        let found = front(&parcel.polygon, segments)
-            .and_then(|edge| footprint(&parcel.polygon, edge, &rules.shape))
-            .map(|f| {
-                let cells = cells_of(&f, &town.frame);
-                (f, cells)
-            })
-            .filter(|(f, cells)| fits(f, cells, town, rules.max_slope));
-        let Some((footprint, cells)) = found else {
+        let Some((footprint, cells)) = footprint_on(parcel, town, rules) else {
             if parcel.use_ == ParcelUse::House {
                 parcel.use_ = ParcelUse::Yard;
             }

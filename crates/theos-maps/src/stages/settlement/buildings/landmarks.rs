@@ -7,20 +7,22 @@
 //! | `shrine`, `temple` | the house plot of highest domination within `0.8 · r_built` |
 //! | `keep` | the house plot of highest domination inside the wall |
 //! | `inn` | a main-street plot nearest an entry or a street gate |
-//! | `smithy`, `guardhouse`, `granary`, `archive` | a main-street plot nearest the centre |
+//! | `smithy`, `guardhouse`, `granary`, `archive` | a main-street plot nearest the square |
 //! | `mill` | the plot nearest a river vertex whose discharge is at least `mill_q` (L15) |
 //! | `harbour` | a plot on a lake shore, nearest the centre |
 //!
 //! The rules rank the free house plots (box middles, exact squared distances; domination
 //! descending; ties by index). A landmark with a plot area takes the first ranked plot that
-//! grows to it (`grow`); one that finds no plot, or none that grows, is absent with its reason.
+//! grows to it (`grow`) and takes a footprint; one that finds no plot, none that grows, or none
+//! whose merged plot takes a footprint ("no footprint fits") is absent with its reason, and a
+//! merged plot without a footprint is split back into its house plots.
 //! The market and the well take a parcel as it is and have no building.
 
 use crate::kernels::geometry::lattice::{Point, Polygon, snap, twice_area_units};
 use crate::kernels::geometry::predicates::{Containment, contains};
 use crate::kernels::geometry::raster::cells_of;
 use crate::stages::settlement::local_terrain::LAKE;
-use crate::stages::settlement::values::{AbsentLandmark, ParcelUse, Wall};
+use crate::stages::settlement::values::{AbsentLandmark, Parcel, ParcelUse, Wall};
 
 use super::grow::Plots;
 use super::params::LandmarkSpec;
@@ -115,6 +117,12 @@ fn on_shore(polygon: &Polygon, town: &Town) -> bool {
 }
 
 /// The ranked plots of a landmark that grows, or why it has none.
+///
+/// `smithy`, `guardhouse`, `granary` and `archive` stand "nearest the square" (spec §5.11); they
+/// are ranked by the distance to the centre. The square is a regular polygon centred on the
+/// centre (`site_plan`), so for any plot outside it the distance to the square is the distance
+/// to the centre minus the square's radius (up to the polygon's facets), and the order is the
+/// same (ruled at the Task 24 review).
 fn ranked(ty: &str, plots: &Plots, town: &Town, marks: &Marks) -> Result<Vec<usize>, String> {
     let ranked = match ty {
         "shrine" | "temple" => {
@@ -208,6 +216,7 @@ fn place(
     plots: &mut Plots,
     town: &Town,
     marks: &Marks,
+    fits: &dyn Fn(&Parcel) -> bool,
 ) -> Result<Placed, String> {
     if matches!(spec.ty.as_str(), "market" | "well") {
         return square_or_open(&spec.ty, plots, town).map(|parcel| Placed {
@@ -218,19 +227,30 @@ fn place(
     }
     let target2 = twice_area_units(area_m2);
     let mut reached2 = 0;
+    let mut no_footprint = false;
     for seed in ranked(&spec.ty, plots, town, marks)? {
         match plots.grow(seed, target2) {
             Ok(group) => {
-                if let Some(parcel) = plots.merge(&group) {
+                let Some(parcel) = plots.merge(&group) else {
+                    continue;
+                };
+                if fits(&plots.parcels[parcel]) {
                     return Ok(Placed {
                         ty: spec.ty.clone(),
                         parcel,
                         builds: true,
                     });
                 }
+                plots.unmerge(parcel);
+                no_footprint = true;
             }
             Err(stunted) => reached2 = reached2.max(stunted.reached2),
         }
+    }
+    if no_footprint {
+        return Err(format!(
+            "no footprint fits on any plot it grows to {area_m2} m² (water, slope or size)"
+        ));
     }
     Err(format!(
         "it cannot grow to {area_m2} m² along its street (the largest plot reached {} m²)",
@@ -238,18 +258,20 @@ fn place(
     ))
 }
 
-/// Places `specs` in order; the placed landmarks and the absent ones.
+/// Places `specs` in order; the placed landmarks and the absent ones. `fits` tells whether a
+/// merged plot takes a footprint.
 pub(super) fn place_all(
     specs: &[LandmarkSpec],
     area_m2: impl Fn(&str) -> f64,
     plots: &mut Plots,
     town: &Town,
     marks: &Marks,
+    fits: &dyn Fn(&Parcel) -> bool,
 ) -> (Vec<Placed>, Vec<AbsentLandmark>) {
     let mut placed = Vec::new();
     let mut absent = Vec::new();
     for spec in specs {
-        match place(spec, area_m2(&spec.ty), plots, town, marks) {
+        match place(spec, area_m2(&spec.ty), plots, town, marks, fits) {
             Ok(p) => placed.push(p),
             Err(reason) => absent.push(AbsentLandmark {
                 ty: spec.ty.clone(),

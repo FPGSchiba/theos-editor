@@ -13,7 +13,7 @@
 //! is the overlay's, on the lattice.
 
 use crate::kernels::geometry::lattice::{
-    Point, Polygon, point_m, snap, twice_area, twice_area_of, twice_area_units,
+    Point, Polygon, edges, point_m, snap, twice_area, twice_area_of, twice_area_units,
 };
 use crate::kernels::geometry::overlay;
 use crate::kernels::num;
@@ -60,14 +60,6 @@ impl Shape {
             min_area2: twice_area_units(params.min_footprint_m2),
         }
     }
-}
-
-/// The edges of every ring of `polygon`, without repeated points.
-fn edges(polygon: &Polygon) -> impl Iterator<Item = (Point, Point)> + '_ {
-    std::iter::once(&polygon.outer)
-        .chain(&polygon.holes)
-        .flat_map(|ring| (0..ring.len()).map(move |k| (ring[k], ring[(k + 1) % ring.len()])))
-        .filter(|(p, q)| p != q)
 }
 
 /// The squared length of `a`-`b`.

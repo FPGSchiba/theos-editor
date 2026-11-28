@@ -63,14 +63,7 @@ pub(super) struct Fronts {
     widths: BTreeMap<u32, i32>,
 }
 
-/// The edges of every ring of `polygon`.
-pub(super) fn edges(polygon: &Polygon) -> impl Iterator<Item = (Point, Point)> + '_ {
-    std::iter::once(&polygon.outer)
-        .chain(&polygon.holes)
-        .flat_map(|ring| (0..ring.len()).map(move |k| (ring[k], ring[(k + 1) % ring.len()])))
-        .filter(|(p, q)| p != q)
-}
-
+pub(super) use crate::kernels::geometry::lattice::edges;
 pub(super) use crate::kernels::geometry::lattice::twice_area_of;
 
 /// `dir · (p − origin)`.
