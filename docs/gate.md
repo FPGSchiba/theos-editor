@@ -69,26 +69,34 @@ never depends on the column, because `test` and `slow-tests` fail for a failing 
 
 On a pull request, `slow-tests` runs the slow tests only when the pull request can change their
 outcome, and prints the reason when it runs them (`slow tests needed: <reason>`). A workspace
-member has slow tests when a `.rs` file of it has a `#[test]` function `slow_*`, a `mod slow_*` or
-the file name `slow_*.rs`; the files are parsed with `syn`, so a comment, a string or a helper
-function that contains `slow_` does not count, and a file that does not parse counts. The crate
-`xtask` itself never counts. The first of these decides:
+member has slow tests when a `.rs` file of it has a `#[test]` function `slow_*`, a `mod slow_*`,
+a macro invocation with a name `slow_*` in its tokens (such as `proptest!`) or the file name
+`slow_*.rs`; the files are parsed with `syn`, so a comment, a string or a helper function that
+contains `slow_` does not count, and a file that does not parse counts. The crate `xtask` itself
+never counts. The first of these decides:
 
 1. The pull request changes, since its merge base, a file of a member with slow tests, of a member
    such a member depends on, or one of `rust-toolchain.toml`, `.cargo/`, `.config/nextest.toml`
    and `gate/nextest.toml` (the compiler, cargo and the nextest profiles that pick the slow tests).
-2. The root `Cargo.toml` changes outside the paths in `manifest::IGNORED`
+2. The root `Cargo.toml` changes, compared with the base commit (the tip of the base branch the
+   CI checkout merges the pull request into), outside the paths in `manifest::IGNORED`
    (`xtask/src/checks/slow/manifest.rs`: members, dependency versions, lints, metadata and the
    descriptive `workspace.package` keys). The rest of the manifest (the resolver, the edition,
    profiles, patches, unknown tables) counts; a manifest that does not parse counts.
-3. `Cargo.toml` or `Cargo.lock` changes and the dependency set of a member with slow tests differs
-   between the merge base and the head. The set is the output of `cargo tree` (every kind and
-   target: package, version, source, features); the merge base is built in a temporary work tree.
-   A `cargo tree` that fails on either side, or a member with slow tests that is new, counts.
+3. `Cargo.lock` or any `Cargo.toml` (also one of a member without slow tests) changes and the
+   dependency set of a member with slow tests differs between the base commit and the checkout.
+   The set holds every package `cargo tree -p <member>` lists (every kind and target) with the
+   features `cargo tree --workspace` shows for it, because the slow tests are built with the
+   whole workspace and another member can turn on a feature of a shared dependency: package,
+   version, source (the folder of a path package relative to the workspace root) and features.
+   The base commit is checked out, not built, in a temporary work tree. A `cargo tree` that fails
+   on either side, a base commit that cannot be checked out, or a member with slow tests that is
+   new, counts. The base commit, not the merge base, so that what the base branch changed since
+   the pull request left it does not count as the pull request's.
 
 A change to the rest of the gate, to `xtask/` or to the workflows does not count, and `Cargo.toml`
-and `Cargo.lock` do not count by changing alone: a new member or a dependency of a crate without
-slow tests leaves the slow tests out. Otherwise `slow-tests` is reported as not needed, with the
+and `Cargo.lock` do not count by changing alone: a new member, or a dependency that no member with
+slow tests reaches, leaves the slow tests out. Otherwise `slow-tests` is reported as not needed, with the
 reason, without building anything. The job `gate` runs and reports on every pull request either
 way, so the required check is never missing. A push to `main`, a manual run and the `platforms`
 schedule always run the slow tests; so does `cargo xtask gate` outside CI, unless the change

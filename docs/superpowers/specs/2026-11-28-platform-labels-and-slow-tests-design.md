@@ -63,9 +63,15 @@ On a pull request the slow tests run when one of these holds (else "not needed",
    only when `Cargo.toml` or `Cargo.lock` changed; the base side runs in a temporary detached
    worktree of the merge base that is removed afterwards. Probe: 0.4 s, 141 packages for
    `theos-maps`.
+   *Revised in the final review:* the slow tests are built with `--workspace`, so the features
+   come from one `cargo tree --workspace -f "{p};{f}"` per side, kept for the packages the
+   `-p <member>` tree lists; a path package's folder is written relative to the workspace root;
+   any `Cargo.toml` (also a member's) starts the comparison; and the base side is the base
+   commit (`pull_request.base_sha`, the tip CI merges into), not the merge base.
 4. **New:** the root `Cargo.toml` differs outside the parts that cannot change a test outcome,
    compared with the `toml` crate on both sides: `workspace.members`, `workspace.exclude`,
-   `workspace.dependencies` (covered by 3), `workspace.lints` (checked by `lints`) and the
+   `workspace.dependencies` (covered by 3), `workspace.lints` (checked by `lints`),
+   `workspace.metadata` (data for tools, which no build of the slow tests reads) and the
    metadata keys of `workspace.package` (`version`, `repository`, `license`, `description`,
    `authors`, `homepage`, `readme`, `keywords`, `categories`, `publish`). Everything else counts,
    so a new or unknown table runs the slow tests (safe by default), e.g. `[profile.*]`,
