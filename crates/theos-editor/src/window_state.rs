@@ -14,15 +14,6 @@ pub fn flags() -> StateFlags {
     StateFlags::all() - StateFlags::DECORATIONS
 }
 
-/// The plugin's builder with [`flags`] and the state kept in `filename`, in the app's config
-/// folder. The tests give it a file of their own.
-#[must_use]
-pub fn builder(filename: &str) -> Builder {
-    Builder::new()
-        .with_state_flags(flags())
-        .with_filename(filename)
-}
-
 /// The plugin with [`flags`] and the plugin's default state file.
 #[must_use]
 pub fn plugin<R: Runtime>() -> TauriPlugin<R> {

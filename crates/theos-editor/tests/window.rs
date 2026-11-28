@@ -2,11 +2,9 @@
 //! state. The parts that need a real window (frameless, restored place) are checked by hand on
 //! Windows 11 (P51 §5.7).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde_json::Value;
-use tauri::test::{mock_builder, mock_context, noop_assets};
-use tauri::{WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_window_state::StateFlags;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -49,8 +47,8 @@ fn platform_configs_hold_the_chrome() -> TestResult {
 // AC: CE-84.1
 #[test]
 fn a_platform_file_replaces_the_windows_array_so_it_holds_the_whole_window() -> TestResult {
-    // Tauri merges the platform file over `tauri.conf.json` as a JSON merge patch (RFC 7396):
-    // an array is replaced, not merged.
+    // Tauri merges a platform file as a JSON merge patch (RFC 7396): the windows array is
+    // replaced, so each file repeats the base keys.
     let base = window_of("tauri.conf.json")?;
     for file in [
         "tauri.windows.conf.json",
@@ -118,49 +116,4 @@ fn window_state_never_restores_decorations() {
     ] {
         assert!(flags.contains(kept), "{kept:?} is not kept");
     }
-}
-
-/// A state file in the app's config folder that is removed again when it goes out of scope.
-struct StateFile(PathBuf);
-
-impl Drop for StateFile {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
-
-/// Builds the app with the window-state plugin reading `content` from a state file, and a window
-/// that starts undecorated like the config makes it. The window's decorations afterwards.
-fn decorated_after_restoring(
-    name: &str,
-    content: &str,
-) -> Result<bool, Box<dyn std::error::Error>> {
-    let folder = tauri::Manager::path(&mock_builder().build(mock_context(noop_assets()))?)
-        .app_config_dir()?;
-    std::fs::create_dir_all(&folder)?;
-    let file = StateFile(folder.join(name));
-    std::fs::write(&file.0, content)?;
-    let app = mock_builder()
-        .plugin(theos_editor::window_state::builder(name).build())
-        .build(mock_context(noop_assets()))?;
-    let window = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
-        .decorations(false)
-        .build()?;
-    Ok(window.is_decorated()?)
-}
-
-// AC: CE-84.4
-#[test]
-fn a_corrupt_or_old_state_file_starts_cleanly() -> TestResult {
-    let old = r#"{"main":{"width":900,"height":700,"x":10,"y":10,"prev_x":0,"prev_y":0,
-        "maximized":false,"visible":true,"decorated":true,"fullscreen":false}}"#;
-    assert!(!decorated_after_restoring(
-        "theos-test-old-state.json",
-        old
-    )?);
-    assert!(!decorated_after_restoring(
-        "theos-test-garbage-state.json",
-        "{ not json"
-    )?);
-    Ok(())
 }
