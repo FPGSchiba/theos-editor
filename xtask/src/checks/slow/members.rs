@@ -5,8 +5,9 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::Path;
 
+use proc_macro2::{TokenStream, TokenTree};
 use syn::visit::Visit;
-use syn::{ItemFn, ItemMod};
+use syn::{ItemFn, ItemMod, Macro};
 
 use super::inside;
 use crate::checks::ac_trace::rust_tags::is_test_attribute;
@@ -102,8 +103,10 @@ pub fn has_slow_tests(root: &Path, dir: &str, sources: &[String]) -> Result<bool
 
 /// Whether the Rust file `path` with the source `text` has a slow test by name: its file name
 /// starts with [`MARKER`], or it holds a `mod` whose name does, or a function whose name does and
-/// that carries a test attribute. A file that does not parse counts: the slow tests then run more
-/// often, never less.
+/// that carries a test attribute, or a macro invocation such as `proptest! { … }` whose tokens
+/// hold a name that does ([`tokens_name_slow`]): what a macro makes of its tokens is not known
+/// before it expands. A file that does not parse counts: the slow tests then run more often,
+/// never less.
 #[must_use]
 pub fn file_has_slow_tests(path: &str, text: &str) -> bool {
     let stem = Path::new(path).file_stem().and_then(|stem| stem.to_str());
@@ -118,7 +121,8 @@ pub fn file_has_slow_tests(path: &str, text: &str) -> bool {
     finder.found
 }
 
-/// Looks for a module or a test function whose name starts with [`MARKER`].
+/// Looks for a module, a test function or a macro invocation with a name that starts with
+/// [`MARKER`].
 struct SlowFinder {
     found: bool,
 }
@@ -139,6 +143,23 @@ impl<'ast> Visit<'ast> for SlowFinder {
         }
         syn::visit::visit_item_fn(self, function);
     }
+
+    fn visit_macro(&mut self, invocation: &'ast Macro) {
+        if tokens_name_slow(invocation.tokens.clone()) {
+            self.found = true;
+        }
+        syn::visit::visit_macro(self, invocation);
+    }
+}
+
+/// Whether `tokens`, or a group nested in them, hold a name (an identifier, not a literal) that
+/// starts with [`MARKER`].
+fn tokens_name_slow(tokens: TokenStream) -> bool {
+    tokens.into_iter().any(|token| match token {
+        TokenTree::Ident(ident) => ident.to_string().starts_with(MARKER),
+        TokenTree::Group(group) => tokens_name_slow(group.stream()),
+        TokenTree::Punct(_) | TokenTree::Literal(_) => false,
+    })
 }
 
 #[cfg(test)]
@@ -180,6 +201,16 @@ async fn slow_x() {}
                 "mod a { mod b { #[test] fn slow_c() {} } }
 ",
             ),
+            (
+                "a.rs",
+                "proptest! { #[test] fn slow_x(a in 0..1u8) {} }
+",
+            ),
+            (
+                "a.rs",
+                "mod t { fn f() { m!({ [slow_y] }); } }
+",
+            ),
         ] {
             assert!(file_has_slow_tests(path, text), "{path}: {text}");
         }
@@ -192,6 +223,8 @@ async fn slow_x() {}
 ",
             "// slow_ in a comment
 const S: &str = \"slow_\";
+",
+            "fn f() { println!(\"slow_\"); }
 ",
         ] {
             assert!(!file_has_slow_tests("a.rs", text), "{text}");
