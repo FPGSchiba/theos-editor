@@ -3,18 +3,20 @@
 //! 1. **Ground** (`shape`): the zones the town fills (`zones`, the whole frame when empty).
 //! 2. **Faces**: the ground sliced by every street centre line and the wall ring
 //!    (`overlay::slice`); each face is a block.
-//! 3. **Inset** (`inset`): every side inset by half the width of what it faces (`facing`): a
-//!    street, or the wall's thickness; a side on neither (the zone's edge) stays.
+//! 3. **Bands** (`bands`): every street centre line stroked at its width, the wall ring at its
+//!    thickness (`overlay::stroke`: square caps, mitred joins), subtracted from the faces: sides
+//!    are inset by half the width of what they face, dead ends and sharp corners come out right.
 //! 4. **Cuts**: the centre square (ruling P6: the plaza is its own parcel later) and the water
-//!    are subtracted, which also cuts a block in two where a river runs through it.
+//!    are subtracted too, which cuts a block in two where a river runs through it.
 //! 5. **Open ground**: a block below `min_block_m2`, or with no street on any side.
 //!
-//! Each block's sides name the street they face by line id ([`Edge::id`]).
+//! Each block's sides name the street they face by line id ([`Edge::id`]), decided in integers
+//! by `facing` (a side lies on the edge of the street's band).
 //!
 //! [`Edge::id`]: crate::stages::settlement::graph::Edge::id
 
+mod bands;
 mod facing;
-mod inset;
 mod params;
 mod shape;
 #[cfg(test)]
@@ -73,14 +75,13 @@ fn build(ground: &Ground<'_>) -> Result<Vec<Block>, BuildError> {
         ring.extend(ring.first().copied());
         paths.push(ring);
     }
-    let facing = Facing::new(ground.graph, ground.wall);
-    let mut blocks = Vec::new();
-    for face in overlay::slice(&ground.zones, &paths) {
-        let inset = inset::inset(&face, &facing)?;
-        for polygon in overlay::difference(&inset, &ground.cut) {
-            blocks.push(block(polygon, &facing, ground.min_block_m2));
-        }
-    }
+    let taken = overlay::union(&bands::bands(ground.graph, ground.wall)?, &ground.cut);
+    let facing = Facing::new(ground.graph)?;
+    let faces = overlay::slice(&ground.zones, &paths);
+    let mut blocks: Vec<Block> = overlay::difference(&faces, &taken)
+        .into_iter()
+        .map(|polygon| block(polygon, &facing, ground.min_block_m2))
+        .collect();
     blocks.sort_by(|a, b| a.polygon.outer.cmp(&b.polygon.outer));
     Ok(blocks)
 }
@@ -98,16 +99,13 @@ fn block(polygon: Polygon, facing: &Facing, min_block_m2: f64) -> Block {
     let sides: Vec<Option<u32>> = ring
         .iter()
         .enumerate()
-        .map(|(k, &a)| facing.find(a, ring[(k + 1) % ring.len()], true).street)
+        .map(|(k, &a)| facing.find(a, ring[(k + 1) % ring.len()]))
         .collect();
     // A street round a hole is frontage too, though `sides` lists the outer ring only.
     let on_hole = polygon.holes.iter().any(|hole| {
-        hole.iter().enumerate().any(|(k, &a)| {
-            facing
-                .find(a, hole[(k + 1) % hole.len()], true)
-                .street
-                .is_some()
-        })
+        hole.iter()
+            .enumerate()
+            .any(|(k, &a)| facing.find(a, hole[(k + 1) % hole.len()]).is_some())
     });
     let open = area_m2(&polygon) < min_block_m2 || !(on_hole || sides.iter().any(Option::is_some));
     Block {

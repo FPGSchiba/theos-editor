@@ -1,125 +1,111 @@
-//! What a side of a block faces: the street whose centre line it runs along, or the wall.
+//! What a side of a block faces: the street whose band it borders (spec §5.9), decided in
+//! integers.
 //!
-//! Distances are in lattice units. A side lies along a segment when its middle and both its ends
-//! are the expected distance from the segment's line, within [`TOLERANCE`]: zero for a side of a
-//! face cut along the centre line, half the width for a side of an inset block.
+//! A side faces street `S` when its middle lies within `radius + 1` unit of one of `S`'s centre
+//! line segments and both its end points within `radius + 1` unit of that segment's line, where
+//! `radius` is half the street's width in lattice units rounded up (the radius of its band): a
+//! side of a block cut by the band lies on the band's edge. The end points are tested against the
+//! line, not the segment, because a mitre corner or a square cap corner lies beyond the radius
+//! from the segment. The distance tests are exact (`i128`, no division).
+//! A side near several streets faces the one with the smallest line id.
+//! A side on the wall, the water, the square or the zone's edge faces none.
 
-use crate::kernels::geometry::lattice::{Point, UNITS_PER_M};
-use crate::kernels::num;
+use crate::kernels::geometry::lattice::{LatticeError, Point, snap};
 use crate::stages::settlement::graph::StreetGraph;
-use crate::stages::settlement::values::Wall;
 
-/// How far a side may lie from where it should, units: lattice rounding of cuts and corners.
-const TOLERANCE: f64 = 3.0;
+/// The width of a street in lattice units, as its band is stroked.
+///
+/// # Errors
+/// [`LatticeError`] for a width beyond the lattice.
+pub(super) fn width_units(width_m: f64) -> Result<i32, LatticeError> {
+    snap(width_m)
+}
 
-/// A segment of a street's centre line or of the wall's ring.
+/// A segment of a street's centre line.
 #[derive(Debug, Clone, Copy)]
 struct Segment {
-    from: [f64; 2],
-    to: [f64; 2],
-    /// Half the width of the street or of the wall, units.
-    half: f64,
-    /// The street's line id; `None` for the wall.
-    street: Option<u32>,
+    id: u32,
+    from: Point,
+    to: Point,
+    /// Radius of the street's band plus one unit.
+    reach: i128,
 }
 
-/// What a side faces.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(super) struct Side {
-    /// The line id of the street it faces.
-    pub street: Option<u32>,
-    /// Half the width of what it faces (street or wall), units; zero when it faces neither.
-    pub half: f64,
-}
-
-/// The street and wall segments sides can face.
+/// The street segments sides can face, in order of line id.
 #[derive(Debug)]
 pub(super) struct Facing {
     segments: Vec<Segment>,
 }
 
-fn coords(p: Point) -> [f64; 2] {
-    [f64::from(p.x), f64::from(p.y)]
+/// The vector `from`-`to` and `from`-`p` as `i128`.
+fn vectors(p: Point, from: Point, to: Point) -> ((i128, i128), (i128, i128)) {
+    (
+        (
+            i128::from(to.x) - i128::from(from.x),
+            i128::from(to.y) - i128::from(from.y),
+        ),
+        (
+            i128::from(p.x) - i128::from(from.x),
+            i128::from(p.y) - i128::from(from.y),
+        ),
+    )
 }
 
-fn units(m: f64) -> f64 {
-    m * f64::from(UNITS_PER_M)
+/// Whether `p` lies within `reach` of the segment `from`-`to` (not a point).
+fn near_segment(p: Point, from: Point, to: Point, reach: i128) -> bool {
+    let ((dx, dy), (px, py)) = vectors(p, from, to);
+    let (len2, along) = (dx * dx + dy * dy, px * dx + py * dy);
+    let limit = reach * reach;
+    if along <= 0 {
+        px * px + py * py <= limit
+    } else if along >= len2 {
+        let (qx, qy) = (px - dx, py - dy);
+        qx * qx + qy * qy <= limit
+    } else {
+        let cross = px * dy - py * dx;
+        cross * cross <= limit * len2
+    }
 }
 
-/// The distance from `p` to the line through `a` and `b`, and to the segment `a`-`b`.
-fn distances(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> (f64, f64) {
-    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-    let length = libm::hypot(dx, dy);
-    let (px, py) = (p[0] - a[0], p[1] - a[1]);
-    let line = libm::fabs(px * dy - py * dx) / length;
-    let along = num::min(num::max((px * dx + py * dy) / (length * length), 0.0), 1.0);
-    let segment = libm::hypot(px - along * dx, py - along * dy);
-    (line, segment)
+/// Whether `p` lies within `reach` of the line through `from` and `to` (not a point).
+fn near_line(p: Point, from: Point, to: Point, reach: i128) -> bool {
+    let ((dx, dy), (px, py)) = vectors(p, from, to);
+    let cross = px * dy - py * dx;
+    cross * cross <= reach * reach * (dx * dx + dy * dy)
 }
 
 impl Facing {
-    /// The centre lines of `graph` and the ring of `wall`.
-    pub(super) fn new(graph: &StreetGraph, wall: Option<&Wall>) -> Self {
+    /// The centre lines of `graph`.
+    ///
+    /// # Errors
+    /// [`LatticeError`] for a street width beyond the lattice.
+    pub(super) fn new(graph: &StreetGraph) -> Result<Self, LatticeError> {
         let mut segments = Vec::new();
         for edge in &graph.edges {
+            let reach = i128::from((width_units(edge.width_m)? + 1) / 2) + 1;
             for pair in edge.line.windows(2).filter(|pair| pair[0] != pair[1]) {
                 segments.push(Segment {
-                    from: coords(pair[0]),
-                    to: coords(pair[1]),
-                    half: units(edge.width_m / 2.0),
-                    street: Some(edge.id),
+                    id: edge.id,
+                    from: pair[0],
+                    to: pair[1],
+                    reach,
                 });
             }
         }
-        if let Some(wall) = wall {
-            let ring = &wall.ring;
-            for (k, &a) in ring.iter().enumerate() {
-                if a == ring[(k + 1) % ring.len()] {
-                    continue;
-                }
-                segments.push(Segment {
-                    from: coords(a),
-                    to: coords(ring[(k + 1) % ring.len()]),
-                    half: units(wall.thickness_m / 2.0),
-                    street: None,
-                });
-            }
-        }
-        Self { segments }
+        segments.sort_by_key(|s| s.id);
+        Ok(Self { segments })
     }
 
-    /// What the side `a`-`b` faces. With `inset` false the side lies on the centre line, with
-    /// true it lies half a width away from it (the side of an inset block). The segment the side
-    /// fits best wins, the first on a tie.
-    pub(super) fn find(&self, a: Point, b: Point, inset: bool) -> Side {
-        let (a, b) = (coords(a), coords(b));
-        let middle = [f64::midpoint(a[0], b[0]), f64::midpoint(a[1], b[1])];
-        let mut best: Option<(f64, Side)> = None;
-        for s in &self.segments {
-            let want = if inset { s.half } else { 0.0 };
-            let (m_line, m_segment) = distances(middle, s.from, s.to);
-            let (a_line, _) = distances(a, s.from, s.to);
-            let (b_line, _) = distances(b, s.from, s.to);
-            let off = [m_segment, m_line, a_line, b_line]
-                .map(|d| libm::fabs(d - want))
-                .into_iter()
-                .fold(0.0, num::max);
-            if off <= TOLERANCE && best.is_none_or(|(worst, _)| off < worst) {
-                best = Some((
-                    off,
-                    Side {
-                        street: s.street,
-                        half: s.half,
-                    },
-                ));
-            }
-        }
-        best.map_or(
-            Side {
-                street: None,
-                half: 0.0,
-            },
-            |(_, side)| side,
-        )
+    /// The line id of the street the side `a`-`b` faces.
+    pub(super) fn find(&self, a: Point, b: Point) -> Option<u32> {
+        let middle = Point::new(i32::midpoint(a.x, b.x), i32::midpoint(a.y, b.y));
+        self.segments
+            .iter()
+            .find(|s| {
+                near_segment(middle, s.from, s.to, s.reach)
+                    && near_line(a, s.from, s.to, s.reach)
+                    && near_line(b, s.from, s.to, s.reach)
+            })
+            .map(|s| s.id)
     }
 }

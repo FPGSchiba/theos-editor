@@ -374,3 +374,143 @@ fn an_unknown_zone_fails_naming_it() {
     let err = run(&BlocksStage, &mut world, "zones = [\"nowhere\"]").unwrap_err();
     assert!(err.to_string().contains("nowhere"), "{err}");
 }
+
+/// Asserts that `polygons` hold no area.
+fn assert_nothing(polygons: &[Polygon]) {
+    assert_eq!(polygons, &[] as &[Polygon]);
+}
+
+/// The bands of `graph` as the stage strokes them.
+fn bands_of(graph: &StreetGraph) -> Vec<Polygon> {
+    super::bands::bands(graph, None).unwrap()
+}
+
+fn polygons_of(blocks: &[Block]) -> Vec<Polygon> {
+    blocks.iter().map(|b| b.polygon.clone()).collect()
+}
+
+#[test]
+fn a_thirty_degree_corner_between_unequal_streets_leaves_no_street_in_a_block() {
+    // 8 m along y = 50 and 4 m leaving its end at 30 degrees.
+    let (graph, _) = streets(&[
+        (8.0, &[[0.0, 50.0], [100.0, 50.0]]),
+        (4.0, &[[100.0, 50.0], [13.4, 100.0]]),
+    ]);
+    let zone = rect(0.0, 0.0, 100.0, 100.0);
+    let blocks = blocks_of(zone.clone(), &graph, None, Vec::new(), 1.0);
+    assert!(blocks.iter().any(|b| !b.open), "{blocks:?}");
+    assert_nothing(&overlay::intersection(
+        &polygons_of(&blocks),
+        &bands_of(&graph),
+    ));
+    assert_nothing(&overlay::difference(&polygons_of(&blocks), &[zone]));
+}
+
+#[test]
+fn a_dead_end_lane_is_cut_out_of_its_block_and_is_frontage() {
+    // A street at x = 50 and a lane of 4 m from it that stops at x = 20 inside the left face.
+    let (graph, ids) = streets(&[
+        (6.0, &[[50.0, 0.0], [50.0, 100.0]]),
+        (4.0, &[[50.0, 25.0], [20.0, 25.0]]),
+    ]);
+    let blocks = blocks_of(rect(0.0, 0.0, 100.0, 100.0), &graph, None, Vec::new(), 60.0);
+    assert_nothing(&overlay::intersection(
+        &polygons_of(&blocks),
+        &bands_of(&graph),
+    ));
+    let left = the_block_within(&blocks, units(0.0, 0.0, 50.0, 100.0));
+    // 47 x 100 m less the slot of the lane: x from 18 (square cap) to 47, 4 m wide.
+    assert_eq!(twice_area_of(&left.polygon), 2 * 256 * (47 * 100 - 29 * 4));
+    assert!(left.sides.contains(&Some(ids[1])), "{:?}", left.sides);
+    assert!(left.sides.contains(&Some(ids[0])));
+}
+
+#[test]
+fn a_street_meeting_the_wall_is_cut_out_of_both() {
+    let wall = Wall {
+        ring: rect(20.0, 20.0, 80.0, 80.0).outer,
+        band: rect(0.0, 0.0, 1.0, 1.0),
+        thickness_m: 4.0,
+        height_m: 8.0,
+        gates: Vec::new(),
+        towers: Vec::new(),
+    };
+    let (graph, ids) = streets(&[(6.0, &[[0.0, 50.0], [100.0, 50.0]])]);
+    let blocks = blocks_of(
+        rect(0.0, 0.0, 100.0, 100.0),
+        &graph,
+        Some(&wall),
+        Vec::new(),
+        60.0,
+    );
+    let north = the_block_within(&blocks, units(20.0, 20.0, 80.0, 50.0));
+    assert_eq!(bounds(&north.polygon), units(22.0, 22.0, 78.0, 47.0));
+    assert!(!north.open);
+    assert_eq!(north.sides.iter().flatten().count(), 1);
+    assert!(north.sides.contains(&Some(ids[0])));
+    let wall_band = overlay::stroke(&wall.ring, 64, true).unwrap();
+    assert_nothing(&overlay::intersection(&polygons_of(&blocks), &wall_band));
+    assert_nothing(&overlay::intersection(
+        &polygons_of(&blocks),
+        &bands_of(&graph),
+    ));
+}
+
+#[test]
+fn a_hole_with_a_street_of_another_width_is_inset_by_that_street() {
+    // 12 m street along the top and an 8 m loop inside the face below it.
+    let (graph, ids) = streets(&[(12.0, &[[0.0, 10.0], [200.0, 10.0]]), (8.0, &LOOP)]);
+    let blocks = blocks_of(rect(0.0, 0.0, 200.0, 200.0), &graph, None, Vec::new(), 60.0);
+    let ring = blocks
+        .iter()
+        .find(|b| b.polygon.holes.len() == 1)
+        .expect("a block with the loop as its hole");
+    assert_eq!(bounds(&ring.polygon), units(0.0, 16.0, 200.0, 200.0));
+    let hole = Polygon {
+        outer: ring.polygon.holes[0].iter().rev().copied().collect(),
+        holes: Vec::new(),
+    };
+    assert_eq!(bounds(&hole), units(46.0, 46.0, 154.0, 154.0));
+    assert_eq!(ring.sides.iter().flatten().count(), 1);
+    assert!(ring.sides.contains(&Some(ids[0])));
+    assert_nothing(&overlay::intersection(
+        &polygons_of(&blocks),
+        &bands_of(&graph),
+    ));
+}
+
+#[test]
+fn no_block_meets_a_street_band_for_random_street_sets() {
+    let mut state = 0x2545_F491_4F6C_DD1D_u64;
+    let mut next = |n: u32| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        u32::try_from((state >> 33) % u64::from(n)).unwrap()
+    };
+    for case in 0..30 {
+        let mut lines: Vec<(f64, Vec<[f64; 2]>)> = Vec::new();
+        for _ in 0..(3 + next(4)) {
+            let width = [4.0, 6.0, 8.0][usize::try_from(next(3)).unwrap()];
+            let points = (0..(2 + next(3)))
+                .map(|_| [f64::from(next(101)), f64::from(next(101))])
+                .collect();
+            lines.push((width, points));
+        }
+        let refs: Vec<(f64, &[[f64; 2]])> = lines.iter().map(|(w, p)| (*w, p.as_slice())).collect();
+        let (graph, _) = streets(&refs);
+        let zone = rect(0.0, 0.0, 100.0, 100.0);
+        let blocks = blocks_of(zone.clone(), &graph, None, Vec::new(), 1.0);
+        // Snap rounding of the overlay leaves slivers of a unit; a band is entered by more only
+        // when a block covers a street.
+        let bands = overlay::offset(&bands_of(&graph), -2).unwrap();
+        assert_nothing(&overlay::intersection(&polygons_of(&blocks), &bands));
+        assert_nothing(&overlay::difference(&polygons_of(&blocks), &[zone]));
+        assert!(
+            blocks
+                .iter()
+                .all(|b| b.sides.len() == b.polygon.outer.len()),
+            "case {case}"
+        );
+    }
+}

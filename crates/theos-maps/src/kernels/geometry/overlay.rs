@@ -23,7 +23,8 @@ use i_overlay::core::solver::{Precision, Solver, Strategy};
 use i_overlay::i_float::int::angle::Angle;
 use i_overlay::i_float::int::point::IntPoint;
 use i_overlay::mesh::int::outline::offset::IntOutlineOffset;
-use i_overlay::mesh::int::style::{IntLineJoin, IntOutlineStyle};
+use i_overlay::mesh::int::stroke::offset::IntStrokeOffset;
+use i_overlay::mesh::int::style::{IntLineCap, IntLineJoin, IntOutlineStyle, IntStrokeStyle};
 use i_overlay::mesh::math::MathMode;
 use i_overlay::string::slice::IntSlice;
 
@@ -39,6 +40,12 @@ pub enum OverlayError {
         polygon: usize,
         /// The offset in lattice units.
         by: i32,
+    },
+    /// A stroke would leave the engine's coordinate range.
+    #[error("stroking a path {width} units wide leaves the coordinate range")]
+    StrokeOutOfRange {
+        /// The stroke's width in lattice units.
+        width: i32,
     },
 }
 
@@ -160,6 +167,25 @@ pub fn offset(polygons: &[Polygon], by: i32) -> Result<Vec<Polygon>, OverlayErro
         );
     }
     Ok(from_shapes(&out))
+}
+
+/// The band of `width` lattice units around the path `path` (closed when `closed`): square caps
+/// on an open path, mitred joins, integer construction math. The radius is half the width
+/// rounded up. Results of one path are merged; call [`union`] on the bands of several.
+///
+/// # Errors
+/// [`OverlayError::StrokeOutOfRange`] when the band would leave the engine's coordinate range.
+pub fn stroke(path: &[Point], width: i32, closed: bool) -> Result<Vec<Polygon>, OverlayError> {
+    let style = IntStrokeStyle::new(width)
+        .start_cap(IntLineCap::Square)
+        .end_cap(IntLineCap::Square)
+        .line_join(IntLineJoin::Miter(Angle::from_bits(MITER_ANGLE_BITS)))
+        .math(MathMode::Integer);
+    let path: Contour = path.iter().copied().map(to_int).collect();
+    let out_of_range = |_| OverlayError::StrokeOutOfRange { width };
+    path.validate_stroke(&style).map_err(out_of_range)?;
+    let shapes = path.stroke(&style, closed).map_err(out_of_range)?;
+    Ok(from_shapes(&shapes))
 }
 
 /// The faces into which the open `paths` cut each of the `polygons`.
