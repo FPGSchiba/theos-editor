@@ -510,3 +510,37 @@ fn a_road_that_leaves_and_comes_back_through_one_point_gives_no_entry() {
     let world = ran(&parent, "", 1);
     assert_eq!(entries(&world).entries.len(), 0);
 }
+
+#[test]
+fn a_segment_grazing_a_corner_gives_no_entry() {
+    let parent = Parent::new(vec![road(
+        "trail-1",
+        "trail",
+        &[[-10.0, 10.0], [10.0, -10.0]],
+    )]);
+    let world = ran(&parent, "", 1);
+    assert_eq!(entries(&world).entries.len(), 0);
+}
+
+#[test]
+fn a_duplicate_vertex_in_a_touch_gives_no_entry() {
+    let parent = Parent::new(vec![road(
+        "trail-1",
+        "trail",
+        &[[-20.0, 30.0], [0.0, 40.0], [0.0, 40.0], [-20.0, 50.0]],
+    )]);
+    let world = ran(&parent, "", 1);
+    assert_eq!(entries(&world).entries.len(), 0);
+}
+
+// A road that ends on the corner from outside is a piece of no length: no entry.
+#[test]
+fn a_road_ending_on_the_corner_from_outside_gives_no_entry() {
+    let parent = Parent::new(vec![road(
+        "trail-1",
+        "trail",
+        &[[-20.0, -20.0], [0.0, 0.0]],
+    )]);
+    let world = ran(&parent, "", 1);
+    assert_eq!(entries(&world).entries.len(), 0);
+}
