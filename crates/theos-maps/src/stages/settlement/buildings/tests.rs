@@ -502,6 +502,51 @@ landmarks = [
 /// The town of `fixture-small` seed 1 (`town-1`) built up to `buildings`, with the stage's
 /// wall time in seconds.
 fn town_1() -> (World, f64) {
+    let (world, timing) = town_1_with(TOWN_RECIPE);
+    (world, timing["buildings"])
+}
+
+/// The market-town-shaped recipe of the budget run: organic streets in the inner zone, planned
+/// streets in the outer zone.
+const BUDGET_RECIPE: &str = r#"id = "budget-probe"
+title = "Settlement budget probe (synthetic)"
+kind = "settlement"
+[inputs.feature]
+type = "feature"
+parent_types = ["town", "city"]
+[[stage]]
+id = "local_terrain"
+[[stage]]
+id = "site_plan"
+zones = [{ name = "core", outer = { share = 0.7 } }, { name = "wall", outer = { share = 0.8 } }, { name = "outer" }]
+[[stage]]
+id = "main_streets"
+[[stage]]
+id = "wall"
+zone = "wall"
+[[stage]]
+id = "organic_streets"
+zone = "core"
+[[stage]]
+id = "planned_streets"
+zone = "outer"
+[[stage]]
+id = "blocks"
+[[stage]]
+id = "parcels"
+planned_zones = ["outer"]
+[[stage]]
+id = "buildings"
+landmarks = [
+  { type = "market", required = true }, { type = "well" }, { type = "shrine", required = true },
+  { type = "inn", required = true }, { type = "smithy", required = true },
+  { type = "guardhouse", required = true }, { type = "granary", required = true },
+  { type = "mill" },
+]
+"#;
+
+/// Runs `recipe` on `town-1` of `fixture-small` seed 1; returns the world and per-stage seconds.
+fn town_1_with(recipe: &str) -> (World, std::collections::BTreeMap<String, f64>) {
     use crate::child::ParentContext;
     use crate::progress::CancelToken;
     use crate::recipe::{Planning, RecipeOrigin, parse, plan};
@@ -526,7 +571,7 @@ fn town_1() -> (World, f64) {
     let path = dir.path().join(&manifest.outputs["package"]);
     let types = ["town", "city"].map(str::to_owned);
     let parent = ParentContext::open(&path, "feature", "town-1", &types).unwrap();
-    let loaded = parse(TOWN_RECIPE, RecipeOrigin::Builtin).unwrap();
+    let loaded = parse(recipe, RecipeOrigin::Builtin).unwrap();
     let registry = Registry::builtin();
     let mut inputs = serde_json::Map::new();
     inputs.insert("feature".to_owned(), "town-1".into());
@@ -541,8 +586,8 @@ fn town_1() -> (World, f64) {
         &CancelToken::new(),
     )
     .unwrap();
-    let seconds = run.timing_s["buildings"];
-    (run.world, seconds)
+    let timing = run.timing_s.iter().map(|(k, v)| (k.clone(), *v)).collect();
+    (run.world, timing)
 }
 
 #[test]
@@ -556,4 +601,22 @@ fn slow_town_1_buildings_keep_off_streets_and_each_other() {
     assert_clean(&world);
     let frame: MapFrame = *world.frame();
     assert_eq!((frame.rows, frame.cols), (400, 400));
+}
+
+/// Spec §7 budget: one 1,600 m town at 4 m (400 x 400) in under 10 s in release. Prints the
+/// per-stage times; `fields` and `settlement_metrics` are not part of the run yet.
+#[test]
+fn slow_town_400_stays_within_the_speed_budget() {
+    let start = std::time::Instant::now();
+    let (world, timing) = town_1_with(BUDGET_RECIPE);
+    let total = start.elapsed().as_secs_f64();
+    for (stage, s) in &timing {
+        eprintln!("budget stage {stage}: {s:.3} s");
+    }
+    let stages: f64 = timing.values().sum();
+    eprintln!("budget total (stages) {stages:.3} s, wall incl. parent {total:.3} s");
+    assert_eq!((world.frame().rows, world.frame().cols), (400, 400));
+    if !cfg!(debug_assertions) {
+        assert!(stages < 10.0, "settlement stages took {stages:.1} s");
+    }
 }
