@@ -68,5 +68,6 @@ pub mod ui_tools;
 pub mod umbrella;
 pub mod verdict;
 pub mod view;
+pub mod worktree;
 
 pub use error::{Error, Result};
