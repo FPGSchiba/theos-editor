@@ -53,7 +53,8 @@ pub use members::{GATE_PACKAGE, MARKER, Member, file_has_slow_tests, has_slow_te
 
 /// The paths outside the members whose change can change the outcome of a slow test: the
 /// toolchain (the compiler), the cargo configuration, and the nextest profiles that pick the slow
-/// tests (`.config/nextest.toml` and its original `gate/nextest.toml`). The rest of the gate, xtask and the workflows are not here:
+/// tests (`.config/nextest.toml` and its original `gate/nextest.toml`).
+/// The rest of the gate, xtask and the workflows are not here:
 /// they do not change what a slow test does. An entry that ends with `/` is a folder and covers
 /// everything in it; any other entry is one file. The root `Cargo.toml` and `Cargo.lock` are not
 /// here: they count only when the build part of the manifest or a dependency tree changes
