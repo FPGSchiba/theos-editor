@@ -11,12 +11,10 @@ use std::path::Path;
 
 use crate::checks::ui::{self, UiPlan};
 use crate::ci::CiEvent;
+use crate::github_output::{OUTPUT_FILE, append_output, not_set};
 use crate::scope::{self, Scope};
 use crate::verdict::Check;
 use crate::{Error, Result};
-
-/// The environment variable GitHub Actions gives the file of the step outputs in.
-pub const OUTPUT_FILE: &str = "GITHUB_OUTPUT";
 
 /// Whether any of `checks` runs under `scope` in the repository at `root`.
 #[must_use]
@@ -93,26 +91,10 @@ pub fn run_with(
         source,
     })?;
     if ci.is_some() {
-        let file = output_file.ok_or_else(|| Error::Missing {
-            what: format!("the file of the step outputs: ${OUTPUT_FILE} is not set"),
-        })?;
+        let file = output_file.ok_or_else(not_set)?;
         append_output(Path::new(file), &format!("needed={answer}"))?;
     }
     Ok(true)
-}
-
-/// Appends one `name=value` line to the step output file.
-pub(crate) fn append_output(file: &Path, line: &str) -> Result<()> {
-    let io = |source| Error::Io {
-        path: file.to_path_buf(),
-        source,
-    };
-    let mut handle = std::fs::OpenOptions::new()
-        .append(true)
-        .create(true)
-        .open(file)
-        .map_err(io)?;
-    writeln!(handle, "{line}").map_err(io)
 }
 
 #[cfg(test)]
@@ -337,23 +319,5 @@ mod tests {
             &mut out
         )?);
         Ok(())
-    }
-
-    // AC: CE-08C.2
-    #[test]
-    fn the_answer_goes_to_the_step_outputs() -> TestResult {
-        let dir = tempfile::tempdir()?;
-        let file = dir.path().join("output");
-        append_output(&file, "needed=true")?;
-        append_output(&file, "needed=false")?;
-        assert_eq!(fs::read_to_string(&file)?, "needed=true\nneeded=false\n");
-        Ok(())
-    }
-
-    // AC: CE-08C.2
-    #[test]
-    fn an_output_that_cannot_be_written_is_an_error() {
-        let file = Path::new("no-such-folder").join("output");
-        assert!(append_output(&file, "needed=true").is_err());
     }
 }

@@ -349,7 +349,7 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
 
 /// `platforms` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`.
 fn run_platforms(out: &mut dyn Write) -> anyhow::Result<bool> {
-    let output_file = std::env::var_os(needs::OUTPUT_FILE);
+    let output_file = std::env::var_os(xtask::github_output::OUTPUT_FILE);
     Ok(platforms::run(output_file.as_deref(), out)?)
 }
 

@@ -10,7 +10,7 @@ use std::io::Write;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::needs::{OUTPUT_FILE, append_output};
+use crate::github_output::{append_output, not_set};
 use crate::{Error, Result};
 
 /// One operating system job of the `platforms` workflow, as a matrix entry.
@@ -98,9 +98,7 @@ pub fn select(event_name: &str, payload: &Value) -> Vec<&'static Platform> {
 /// for the matrix would not run, and the run would end green without testing anything.
 pub fn run(output_file: Option<&OsStr>, out: &mut dyn Write) -> Result<bool> {
     if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") && output_file.is_none() {
-        return Err(Error::Missing {
-            what: format!("the file of the step outputs: ${OUTPUT_FILE} is not set"),
-        });
+        return Err(not_set());
     }
     let (name, payload) = match (
         std::env::var("GITHUB_EVENT_NAME"),
