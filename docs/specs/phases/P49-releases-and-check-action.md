@@ -1,7 +1,7 @@
 # P49 · Releases and the check action — phase spec
 
 Status: proposed · 29 Nov 2026 · repo of the build: `theos-editor`
-Source: `docs/specs/00-umbrella.md` §3 P49, version 9. Scope and acceptance criteria come from
+Source: `docs/specs/00-umbrella.md` §3 P49, version 10. Scope and acceptance criteria come from
 there, and so does the plan Jann settled on 12 Nov 2026; this spec decides how.
 
 ## 1. Goal
