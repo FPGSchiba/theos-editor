@@ -12,23 +12,61 @@ for its parameters, runs in a `StageContext` that hands out only those layers, a
 
 - `api`: `run`, `describe`, `RunRequest`, `RunManifest`, `GENERATOR`, `VERSION`.
 - `recipe` and `recipes/`: recipe parsing and the built-in recipes `hearth-valley`,
-  `hearth-valley-omega` and `fixture-small`.
+  `hearth-valley-omega` and `fixture-small` (world maps), the settlement recipes `village`,
+  `market-town` and `grid-town`, and the interior recipes.
 - `constraints`, `metrics`: what a recipe demands of a result and the parity metrics.
 - `kernels`: the numeric kernels (FFT, flooding, distance transforms, noise and more), with
   `kernels::num` as the float and cast helpers.
 - `grid`, `rng`, `world`, `features`, `render`, `progress`, `golden`.
 
+## Recipe kinds, settlement maps and child runs
+
+A recipe has a `kind`: a world map, an `interior` (a building plan) or a `settlement`. The kind
+sets the rule for the frame (an interior's cell edge, a settlement's window and cell by the class
+of its feature) and which stages a recipe may name.
+
+A settlement recipe is a child map: it details one feature of a parent map. The built-in recipes
+are `village` (organic streets, no wall), `market-town` (an organic core inside a wall with gates
+and towers, organic suburbs, fields) and `grid-town` (main streets from the entries, planned
+streets aligned with them around an organic market core, no wall). `village` takes a `village` or
+`hamlet` feature, the towns a `town` or `city`.
+
+A child run takes `from` (the parent package, in `RunRequest`) and the input `feature`, the
+handle of the parent feature (such as `town-1`). The child frame lies inside the parent's, the
+terrain, rivers, roads and entries come from the parent (`local_terrain`), and the manifest names
+the parent by hash and feature. Without `from` a settlement recipe runs on the synthetic site of
+`site_terrain`; that site is not canon.
+
+A street style is one stage module under `src/stages/settlement/` that implements `TypedStage`
+(see `organic` and `planned`), one line in `stages::register`, and a `[[stage]]` entry in a
+recipe. All street geometry is on the integer lattice below.
+
+### Lattice rules for contributors
+
+- Positions are `i32` in units of 1/16 m from the child frame's north-west corner (x east, y
+  south), `kernels::geometry::lattice`. A float becomes a lattice point once, through `snap`, the
+  moment a vertex is created; after that every decision is integer (orientation and crossing
+  tests in `i128`, areas in `i128`).
+- Booleans, offsets and slicing go through the one wrapper over `i_overlay` in
+  `kernels::geometry`, which fixes the solver, fill rule and offset mode. Its feature
+  `allow_multithreading` stays off (`cargo tree -e features -i i_overlay` shows it).
+- Crossings of streets are noded by snap rounding in `settlement::graph`; do not compare floats
+  for coincidence.
+
 ## The developer example
 
 ```text
-cargo run -p theos-maps --release --example run -- <recipe>... --seeds 1..8 --out <dir> [--recipes <dir>]
+cargo run -p theos-maps --release --example run -- <recipe>... --seeds 1..8 --out <dir>     [--recipes <dir>] [--from <package> --input <name>=<value>...] [--keep-going]
 ```
 
 For each recipe and seed it writes the outputs and `manifest.json` to `<out>/<recipe>/s<seed>/`
 and a contact sheet to `<out>/<recipe>/contact-sheet.png`. On stdout it prints a Markdown table of
 the parity metrics per seed, their medians and how many seeds pass the recipe's constraints.
 `--seeds` includes both ends, `--jobs` sets how many runs go at once, and `--recipes` adds a
-folder of recipes that win over the built-in ones by id.
+folder of recipes that win over the built-in ones by id. `--from` runs every recipe as a child
+map of that parent package, and each `--input` gives a recipe input, for example
+`--from fixture-small/s1/s1.theosmap --input feature=town-1`. A failed run stops the others
+unless `--keep-going` is given; it is then reported and left out of the tables.
 
 ## Golden hashes and `bless`
 

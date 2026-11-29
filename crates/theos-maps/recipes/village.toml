@@ -1,0 +1,74 @@
+# A village (spec P29 §5.16): organic streets only, no wall, fields around. As a child of a
+# `village` or `hamlet` feature its terrain comes from the parent (`local_terrain`); without
+# `from` it runs on the synthetic site of `site_terrain` (not canon). The frame comes from the
+# class table.
+id    = "village"
+title = "Village"
+kind  = "settlement"
+
+[inputs.feature]
+type         = "feature"
+parent_types = ["village", "hamlet"]
+
+[[stage]]
+id = "local_terrain"
+
+[[stage]]
+id              = "site_terrain"
+class           = "village"
+tilt            = [-0.01, 0.015]
+relief_m        = 1.0
+relief_length_m = 24.0
+entries         = [{ at = [0.0, 0.55], class = "track" }, { at = [0.6, 1.0], class = "trail" }]
+  [stage.river]
+  path          = [[1.0, 0.2], [0.7, 0.35], [0.62, 0.6], [0.75, 1.0]]
+  width_m       = 3.0
+  discharge_m3s = 1.5
+
+# The village out to 1.2 r_built; the rest is fields.
+[[stage]]
+id    = "site_plan"
+zones = [{ name = "village", outer = { share = 1.2 } }, { name = "fields" }]
+
+[[stage]]
+id = "main_streets"
+
+[[stage]]
+id        = "organic_streets"
+zone      = "village"
+attempts  = 600
+spacing_m = 22.0
+street_km = 0.5
+loop_p    = 0.4
+
+[[stage]]
+id    = "blocks"
+zones = ["village"]
+
+[[stage]]
+id = "parcels"
+
+[[stage]]
+id        = "buildings"
+landmarks = [
+  { type = "well" }, { type = "shrine" }, { type = "smithy" }, { type = "inn" }, { type = "mill" },
+]
+
+[[stage]]
+id = "fields"
+
+[[stage]]
+id       = "settlement_metrics"
+access_m = 9.0   # 3 cells of 3 m, as market-town's 3 cells of 4 m
+
+# The constraint set of spec P29 §5.17.
+[constraints]
+"stages.settlement_metrics.buildings"                  = [100, 5000]
+"stages.settlement_metrics.street_access_pct"          = [100, 100]
+"stages.settlement_metrics.street_components"          = [1, 1]
+"stages.settlement_metrics.entries_connected"          = [1, 1]
+"stages.settlement_metrics.buildings_on_water"         = [0, 0]
+"stages.settlement_metrics.buildings_on_street"        = [0, 0]
+"stages.settlement_metrics.building_overlap_cells"     = [0, 0]
+"stages.settlement_metrics.buildings_steep"            = [0, 0]
+"stages.settlement_metrics.landmarks_missing_required" = [0, 0]

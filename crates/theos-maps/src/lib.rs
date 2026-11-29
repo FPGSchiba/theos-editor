@@ -17,6 +17,8 @@ pub mod child;
 pub mod constraints;
 pub mod error;
 pub mod features;
+#[cfg(test)]
+mod full_runs;
 pub mod golden;
 pub mod grid;
 pub mod kernels;

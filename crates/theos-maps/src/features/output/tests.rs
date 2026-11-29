@@ -565,16 +565,15 @@ fn a_road_carries_its_class() -> TestResult {
     Ok(())
 }
 
-// The ids of a ByKind table count per feature kind, and the set-only output skips the terrain
-// values.
+// The ids of a ByKind table count per feature kind.
 #[test]
 fn ids_by_kind_count_per_kind() -> TestResult {
-    let mut set = FeatureSet::default();
-    set.add(point("settlement", "town", [1.0, 1.0]));
-    set.add(point("settlement", "village", [2.0, 1.0]));
-    set.add(point("poi", "ruin", [3.0, 1.0]));
-    let world = world_with(set)?;
-    let (fc, counts) = super::build_set(&world, IdScheme::ByKind)?;
+    let features = vec![
+        point("settlement", "town", [1.0, 1.0]),
+        point("settlement", "village", [2.0, 1.0]),
+        point("poi", "ruin", [3.0, 1.0]),
+    ];
+    let (fc, counts) = assemble(&assembly(features), IdScheme::ByKind)?;
     let ids: Vec<_> = fc.features.iter().filter_map(|f| f.id.clone()).collect();
     let expected = ["settlement-1", "settlement-2", "poi-1"]
         .map(|s| geojson::feature::Id::String(s.to_owned()));

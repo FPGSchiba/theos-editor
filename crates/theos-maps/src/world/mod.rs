@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 pub use hash::{LayerBytesError, canonical_bytes, layer_sha256};
 pub use layer::{Layer, LayerKind, bytes_per_cell};
+pub(crate) use value::world_value;
 pub use value::{ValueType, WorldValue};
 
 use crate::grid::Grid;

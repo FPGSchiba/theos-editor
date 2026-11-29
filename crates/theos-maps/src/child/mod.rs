@@ -11,6 +11,7 @@ pub mod values;
 
 pub use frame::{ChildFrame, child_frame, standalone_frame};
 pub(crate) use frame::{ClassSource, FrameRule, class_frame_of, describe_frame};
+pub(crate) use parent::anchor_of;
 pub use parent::{ChildError, ParentContext, ParentFeature, feature_id};
 pub(crate) use values::parent_value;
 pub use values::{ClassFrameValue, ParentFeatureValue, ParentFeatures};
