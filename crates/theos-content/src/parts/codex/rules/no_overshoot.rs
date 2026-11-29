@@ -24,7 +24,7 @@ fn check(ctx: &mut Context<'_>, subject: &Subject) -> Result<Vec<Finding>, FactE
 /// change (spec §5.8), naming the clue, so that it reads the same on the clue and on a beat.
 fn breach(clue: &RecordFacts, truth: &RecordFacts) -> Option<Breach> {
     let state = moves_to(clue)?;
-    let target = State::parse(truth.text("target")?.text.as_deref()?)?;
+    let target = State::parse(truth.text(crate::lore::TRUTH_TARGET)?.text.as_deref()?)?;
     if state <= target {
         return None;
     }

@@ -23,6 +23,19 @@ pub enum LockReason {
     Style,
 }
 
+impl LockReason {
+    /// The word that names the reason in a message.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            LockReason::Canon => "canon",
+            LockReason::Never => "never",
+            LockReason::Formalism => "formalism",
+            LockReason::Style => "style",
+        }
+    }
+}
+
 /// The marks of one record.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct MarkView {
@@ -44,7 +57,7 @@ pub struct Marks {
 
 /// The path prefix of the generated formalism mirror: the folder of `theos_content::formalism`
 /// and a `/`, so a sibling folder such as `canon/formalism-notes/` does not match.
-fn formalism_prefix() -> String {
+pub(crate) fn formalism_prefix() -> String {
     format!("{}/", theos_content::formalism::FOLDER)
 }
 
