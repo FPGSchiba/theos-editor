@@ -192,7 +192,7 @@ impl World {
 
     /// The read-only view of the layers on `level` (`None`: the map layers).
     #[must_use]
-    pub fn at<'w>(&'w self, level: Option<&'w str>) -> LevelView<'w> {
+    pub fn at<'w, 'l>(&'w self, level: Option<&'l str>) -> LevelView<'w, 'l> {
         LevelView::new(self, level)
     }
 

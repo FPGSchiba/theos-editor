@@ -172,7 +172,9 @@ fn run_stage(
             seed,
             cancel,
             progress,
-        );
+        )
+        // Every stage runs once for the whole map until the runner runs stages per level.
+        .bound_to(None);
         let report = stage.run(&mut ctx, planned.params.as_ref())?;
         ctx.finish()?;
         Ok(report)

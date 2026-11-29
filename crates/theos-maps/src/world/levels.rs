@@ -29,15 +29,15 @@ pub(super) fn check_level(world: &World, level: Option<&str>) -> Result<(), Worl
 
 /// A read-only view of the layers of one level of a [`World`] (`None`: the map layers).
 #[derive(Debug, Clone, Copy)]
-pub struct LevelView<'w> {
+pub struct LevelView<'w, 'l> {
     world: &'w World,
-    level: Option<&'w str>,
+    level: Option<&'l str>,
 }
 
-impl<'w> LevelView<'w> {
+impl<'w> LevelView<'w, '_> {
     /// The view of `level` of `world`.
-    pub(super) fn new(world: &'w World, level: Option<&'w str>) -> Self {
-        Self { world, level }
+    pub(super) fn new<'l>(world: &'w World, level: Option<&'l str>) -> LevelView<'w, 'l> {
+        LevelView { world, level }
     }
 
     /// The layer `name` on this level.
