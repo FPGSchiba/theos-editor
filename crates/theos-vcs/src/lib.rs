@@ -41,5 +41,5 @@ pub use cancel::Cancel;
 pub use commit_id::CommitId;
 pub use folding::Folding;
 pub use git::{Git, GitError, Output};
-pub use merge_file::{FileMerge, merge_file};
+pub use merge_file::{FileMerge, MARKER_SIZE, merge_file};
 pub use version::GitVersion;

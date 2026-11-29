@@ -9,13 +9,17 @@ use crate::git::{args_text, failed};
 use crate::read_args::read_args;
 use crate::{Cancel, Git, GitError};
 
+/// The length of the conflict marker runs (`<<<<<<<` is 7 by default). Long, so that a line of
+/// the texts such as a Markdown `=======` underline is never read as a marker.
+pub const MARKER_SIZE: usize = 29;
+
 /// The result of merging three texts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FileMerge {
     /// The changes did not overlap; this is the merged text.
     Clean(String),
-    /// Some changes overlap. `text` holds the conflicts between `<<<<<<< mine`,
-    /// `||||||| base`, `=======` and `>>>>>>> theirs` marker lines.
+    /// Some changes overlap. `text` holds the conflicts between marker lines of
+    /// [`MARKER_SIZE`] characters: `<<<< mine`, `|||| base`, `====` and `>>>> theirs`.
     Conflicts {
         /// The merged text with the markers.
         text: String,
@@ -38,11 +42,12 @@ pub fn merge_file(git: &Git, base: &str, mine: &str, theirs: &str) -> Result<Fil
     for (name, text) in [("mine", mine), ("base", base), ("theirs", theirs)] {
         fs::write(dir.path().join(name), text).map_err(|source| GitError::Io { source })?;
     }
+    let size = format!("--marker-size={MARKER_SIZE}");
     let args = read_args(
         "merge-file",
         &[
-            "-p", "--diff3", "-L", "mine", "-L", "base", "-L", "theirs", "--", "mine", "base",
-            "theirs",
+            "-p", "--diff3", &size, "-L", "mine", "-L", "base", "-L", "theirs", "--", "mine",
+            "base", "theirs",
         ],
     );
     let out = git.output(&args, dir.path(), None, &[], &Cancel::new())?;
@@ -67,6 +72,21 @@ mod tests {
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+    fn marked(mine: &str, base: &str, theirs: &str) -> String {
+        let run = |c: &str| c.repeat(MARKER_SIZE);
+        format!(
+            "{} mine
+{mine}{} base
+{base}{}
+{theirs}{} theirs
+",
+            run("<"),
+            run("|"),
+            run("="),
+            run(">")
+        )
+    }
+
     #[test]
     fn merge_file_reports_exit_codes() -> TestResult {
         let git = Git::find()?;
@@ -78,10 +98,7 @@ mod tests {
             return Err("expected conflicts".into());
         };
         assert_eq!(count, 1);
-        assert_eq!(
-            text,
-            "<<<<<<< mine\nmine\n||||||| base\na\n=======\ntheirs\n>>>>>>> theirs\n"
-        );
+        assert_eq!(text, marked("mine\n", "a\n", "theirs\n"));
         Ok(())
     }
 }

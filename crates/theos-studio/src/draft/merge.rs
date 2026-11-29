@@ -2,7 +2,7 @@
 //! this module reads its conflict markers and seeds each conflict from the tab's own text.
 
 use theos_content::{Span, TextIndex};
-use theos_vcs::{FileMerge, Git, merge_file};
+use theos_vcs::{FileMerge, Git, MARKER_SIZE, merge_file};
 
 use super::offsets::{Range16, range16, without_line_break};
 use crate::StudioError;
@@ -39,28 +39,65 @@ pub fn merge(base: &str, mine: &str, theirs: &str) -> Result<Merged, StudioError
     let git = Git::find()?;
     Ok(match merge_file(&git, base, mine, theirs)? {
         FileMerge::Clean(text) => Merged::Clean(text),
-        FileMerge::Conflicts { text, .. } => seed_from_mine(&text),
+        FileMerge::Conflicts { text, count } => {
+            let merged = seed_from_mine(&text, mine);
+            if let Merged::Conflicts { regions, .. } = &merged
+                && regions.len() != count as usize
+            {
+                tracing::warn!(
+                    found = regions.len(),
+                    git = count,
+                    "conflict regions differ from git's conflict count"
+                );
+            }
+            merged
+        }
     })
 }
 
+/// A marker line: `run` repeated [`MARKER_SIZE`] times, then `label` if there is one.
+fn marker(run: char, label: &str) -> String {
+    let mut line = run.to_string().repeat(MARKER_SIZE);
+    if !label.is_empty() {
+        line.push(' ');
+        line.push_str(label);
+    }
+    line
+}
+
 /// Replaces every conflict of `marked` by its `mine` part and returns the ranges of those parts.
-fn seed_from_mine(marked: &str) -> Merged {
+/// `mine` is the tab's text: git ends a part that is last in the file with a line break even
+/// when the text has none, and that break is dropped again.
+fn seed_from_mine(marked: &str, mine: &str) -> Merged {
+    let [open, base, middle, close] = [
+        marker('<', "mine"),
+        marker('|', "base"),
+        marker('=', ""),
+        marker('>', "theirs"),
+    ];
     let mut out = String::with_capacity(marked.len());
     let mut spans = Vec::new();
     let (mut part, mut start) = (Part::Outside, 0);
-    for line in marked.split_inclusive('\n') {
-        let bare = line.trim_end_matches('\n');
-        match (part, bare) {
-            (Part::Outside, "<<<<<<< mine") => (part, start) = (Part::Mine, out.len()),
-            (Part::Mine, "||||||| base") => part = Part::Base,
-            (Part::Mine | Part::Base, "=======") => part = Part::Theirs,
-            (Part::Theirs, ">>>>>>> theirs") => {
+    let mut lines = marked.split_inclusive('\n').peekable();
+    while let Some(line) = lines.next() {
+        let text = line.trim_end_matches('\n');
+        match part {
+            Part::Outside if text == open => (part, start) = (Part::Mine, out.len()),
+            Part::Mine if text == base => part = Part::Base,
+            Part::Mine | Part::Base if text == middle => part = Part::Theirs,
+            Part::Theirs if text == close => {
+                if lines.peek().is_none() && !mine.is_empty() && !mine.ends_with('\n') {
+                    out.pop();
+                }
                 spans.push(Span::new(start, out.len()));
                 part = Part::Outside;
             }
-            (Part::Outside | Part::Mine, _) => out.push_str(line),
-            (Part::Base | Part::Theirs, _) => {}
+            Part::Outside | Part::Mine => out.push_str(line),
+            Part::Base | Part::Theirs => {}
         }
+    }
+    if part != Part::Outside {
+        tracing::warn!("the merged text ends inside a conflict");
     }
     let index = TextIndex::new(out);
     let regions = spans
@@ -101,6 +138,60 @@ mod tests {
         };
         assert_eq!(text, "one\n\nmine two\n\nthree\n");
         assert_eq!(regions, vec![Range16 { from: 5, to: 13 }]);
+        Ok(())
+    }
+
+    #[test]
+    fn setext_underline_in_mine_is_kept() -> TestResult {
+        let mine = "one
+
+mine two
+=======
+more
+
+three
+";
+        let merged = merge(
+            BASE,
+            mine,
+            "one
+
+theirs two
+
+three
+",
+        )?;
+        let Merged::Conflicts { text, regions } = merged else {
+            return Err("expected conflicts".into());
+        };
+        assert_eq!(text, mine);
+        assert_eq!(regions.len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn conflict_at_eof_keeps_mines_missing_newline() -> TestResult {
+        let merged = merge(
+            "a
+
+b",
+            "a
+
+mine",
+            "a
+
+theirs",
+        )?;
+        let Merged::Conflicts { text, regions } = merged else {
+            return Err("expected conflicts".into());
+        };
+        assert_eq!(
+            text,
+            "a
+
+mine"
+        );
+        assert_eq!(regions, vec![Range16 { from: 3, to: 7 }]);
         Ok(())
     }
 
