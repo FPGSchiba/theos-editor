@@ -17,6 +17,7 @@ pub const MIN_CELL_M: f64 = 0.01;
 /// The largest cell edge of a map, m: 100 km, beyond any world map's need.
 pub const MAX_CELL_M: f64 = 100_000.0;
 
+mod implied;
 mod offered;
 
 /// What a plan is made for: it decides the frame, which stages take part and which parent
@@ -60,8 +61,8 @@ pub struct Plan {
     pub recipe: Recipe,
     /// The stages in order.
     pub stages: Vec<PlannedStage>,
-    /// Constraint ranges by summary path; check 5 has made sure that every path is known and
-    /// every pair of bounds finite and ordered.
+    /// Constraint ranges by summary path: the recipe's ranges intersected with every stage's
+    /// implied ranges. Every path is known and every pair of bounds finite and ordered.
     pub constraints: BTreeMap<String, [f64; 2]>,
     /// The extra renders asked for.
     pub renders: Vec<String>,
@@ -85,6 +86,8 @@ pub struct PlannedStage {
     pub writes: Vec<LayerSpec>,
     /// The names of the metrics the stage reports.
     pub metric_names: Vec<&'static str>,
+    /// The constraints the parameters imply: summary path → [min, max].
+    pub implied: Vec<(String, [f64; 2])>,
 }
 
 /// Where a refusal lies.
@@ -132,6 +135,7 @@ pub fn plan(
     let (stages, seeded) = plan_stages(recipe, registry, planning, &placed.frame)?;
     check_kind_plan(recipe, &stages, &placed.frame)?;
     check_constraints(recipe, &stages)?;
+    let constraints = implied::merge(recipe, &stages)?;
     let r = &recipe.recipe;
     Ok(Plan {
         recipe_id: r.id.clone(),
@@ -142,7 +146,7 @@ pub fn plan(
         seeded,
         recipe: r.clone(),
         stages,
-        constraints: r.constraints.clone(),
+        constraints,
         renders: r.renders.clone(),
         render_options: r.render.clone(),
     })
@@ -389,6 +393,7 @@ fn plan_stages(
             id: stage_id,
             key,
             metric_names: stage.metric_names(params.as_ref()),
+            implied: stage.implied_constraints(params.as_ref()),
             params,
             reads,
             writes,
