@@ -2,8 +2,8 @@
 //! needs, computed from the bytes P06 wrote or restored, never read back from disk (spec
 //! ruling 17).
 
-use theos_content::Finding;
 use theos_content::text::normalize;
+use theos_content::{Finding, decode};
 
 use crate::command::{Side, project_path};
 use crate::{Base, CommandError, Scope, Workspace, Write};
@@ -76,8 +76,8 @@ pub fn undo(ws: &mut Workspace, path: &str) -> Result<Undone, CommandError> {
     let bytes = journal
         .bytes_of(id, &path, Side::Before)
         .and_then(Clone::clone);
-    ws.undo(Scope::Record(path))?;
-    Ok(undone(label, bytes))
+    ws.undo(Scope::Record(path.clone()))?;
+    undone(path, label, bytes)
 }
 
 /// Applies the command that was most recently undone for the record `path` again.
@@ -94,15 +94,32 @@ pub fn redo(ws: &mut Workspace, path: &str) -> Result<Undone, CommandError> {
     let bytes = journal
         .bytes_of(id, &path, Side::After)
         .and_then(Clone::clone);
-    ws.redo(Scope::Record(path))?;
-    Ok(undone(label, bytes))
+    ws.redo(Scope::Record(path.clone()))?;
+    undone(path, label, bytes)
 }
 
-/// The result for a file that now holds `bytes` (`None`: absent).
-fn undone(label: String, bytes: Option<Vec<u8>>) -> Undone {
-    let base = bytes.as_deref().map(Base::of);
-    let text = bytes.map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-    Undone { label, text, base }
+/// The result for the file `path`, which now holds `bytes` (`None`: absent): its LF text, as
+/// [`open`](super::open()) gives it, and the base of the raw bytes.
+///
+/// # Errors
+/// [`CommandError::Read`] when the bytes are not UTF-8.
+fn undone(path: String, label: String, bytes: Option<Vec<u8>>) -> Result<Undone, CommandError> {
+    let Some(bytes) = bytes else {
+        return Ok(Undone {
+            label,
+            text: None,
+            base: None,
+        });
+    };
+    let text = match decode(&bytes) {
+        Ok(text) => normalize(text).0.into_owned(),
+        Err(source) => return Err(CommandError::Read { path, source }),
+    };
+    Ok(Undone {
+        label,
+        text: Some(text),
+        base: Some(Base::of(&bytes)),
+    })
 }
 
 #[cfg(test)]
@@ -140,7 +157,7 @@ mod tests {
         let undone = undo(&mut ws, PATH)?;
         assert_eq!(disk(&dir)?, crlf);
         assert_eq!(undone.base, Some(Base::of(&crlf)));
-        assert_eq!(undone.text, Some(String::from_utf8(crlf)?));
+        assert_eq!(undone.text, Some(opened.text));
         Ok(())
     }
 
