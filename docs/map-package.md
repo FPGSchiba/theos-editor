@@ -1,4 +1,4 @@
-# Map package — format `theos-map` 1.1
+# Map package — format `theos-map` 1.3
 
 Status: proposed with decision 0003 (`docs/decisions/0003-map-generator-in-rust.md`) and umbrella
 spec version 3; binding once Jann merges it. Changes need Jann's approval (`docs/gate.md`).
@@ -19,6 +19,14 @@ hash per layer.
 
 Format 1.1 (P29 and P34) only adds: the settlement and interior feature properties and types
 marked "1.1" in §4.4 and §5. It defines no capability, so 1.0 readers read 1.1 packages (§6).
+
+Format 1.2 (P30) only adds: the interior layer `links` and the link, connection and route
+properties of interiors with stacked levels, marked "1.2" in §4.4 and §5. It defines no
+capability, so 1.0 and 1.1 readers read 1.2 packages (§6).
+
+Format 1.3 (P31) adds the floor frame: `frame.edges`, `frame.outline`, `frame.hole`, the terrain
+layer `void`, the settlement property `hub`, and the first capability, `void` (§6). A 1.3 package
+without void cells does not list it, so 1.0 to 1.2 readers read it.
 
 ## 1. Container
 
@@ -50,21 +58,28 @@ marked "1.1" in §4.4 and §5. It defines no capability, so 1.0 readers read 1.1
   their parent. `frame.origin_m` is the child's north-west corner in the parent's frame. There is
   no rotation.
 - **Levels** of an indoor map stack in the same frame (§4.3).
+- **The floor frame** (terrain, 1.3). A terrain map shows a region of a floor. `frame.edges` gives
+  each side a kind: `rim` (the floor's edge over the drop), `wall` (the wall of the register) or
+  `open` (the floor continues in the next region). `frame.outline` and `frame.hole` are the circles
+  the recipe declared, `{"centre_m": [x, y], "radius_m": r}` in the frame's metres; the centre may
+  lie outside the frame. A cell is **void**, not part of the floor, when its centre lies strictly
+  outside the outline or strictly inside the hole (the Bore); the `void` layer (§4.4) holds them
+  and is the truth.
 
 ## 3. `manifest.json`
 
 | Field | Type | Meaning |
 |---|---|---|
 | `format` | `"theos-map"` | |
-| `format_version` | `"MAJOR.MINOR"` | `"1.1"` for this document (§6) |
+| `format_version` | `"MAJOR.MINOR"` | `"1.3"` for this document (§6) |
 | `generator` | `name@version` | As the generator's `describe` reports it, for example `theos-maps@1.0.0` (`docs/generators.md` §6) |
-| `requires` | array of strings | The capabilities a reader must implement to build this map correctly (§6), sorted; empty when the package uses none. Format 1.0 defines none yet |
+| `requires` | array of strings | The capabilities a reader must implement to build this map correctly (§6), sorted; empty when the package uses none. Format 1.3 defines `void` |
 | `kind` | text | `terrain`, `settlement`, `interior`, … (the map's `type` in the data model) |
 | `recipe_id` | text | The recipe's id |
 | `recipe` | object | The full recipe as it ran, so the package can be regenerated after the recipe file changed |
 | `seed` | integer | |
 | `inputs` | object | The run's inputs (`docs/generators.md` §3) |
-| `frame` | object | `size_m`, `cell_m`, `grid`; for a child map `origin_m` and `parent`; for an indoor map with stacked levels `levels` (§4.3) |
+| `frame` | object | `size_m`, `cell_m`, `grid`; for a child map `origin_m` and `parent`; for an indoor map with stacked levels `levels` (§4.3); for a terrain map `edges`, and `outline` and `hole` when the recipe declared them (§2; 1.3) |
 | `layers` | array | The layer index (§4.1) |
 | `features` | `"features.geojson"` | §5 |
 | `results` | object | The run's results: numbers, booleans or short strings, with `pass` and the constraint keys of `docs/generators.md` §3 |
@@ -192,6 +207,7 @@ ignore layers they do not know.
 | terrain | `roads` | u8 | Road class per cell (legend) |
 | terrain | `element_water`, `element_wood`, `element_earth`, `element_metal`, `element_fire` | u8 | Ambient element affinity 0–1 (`scale` 1/255) |
 | terrain | `omega` | u8 | Detuning ω 0–1 (`scale` 1/255), when the recipe runs that stage |
+| terrain | `void` | u8 | Mask of the cells that are not part of the floor (§2), present exactly when the package requires `void` (1.3) |
 | settlement | `height`, `water` | f32, u8 | As for terrain |
 | settlement | `streets` | u8 | Street class (legend) |
 | settlement | `buildings` | u8 | Mask of building footprints |
@@ -200,6 +216,7 @@ ignore layers they do not know.
 | interior | `rooms` | u16 | Room number + 1 per cell, 0 for none; the room features carry the number |
 | interior | `corridors`, `cover` | u8 | Masks |
 | interior | `walls` | u8 | Mask of built wall cells (1.1) |
+| interior | `links` | u8 | On a map with levels, per level: 0 none, 1 stair, 2 ladder, 3 lift, 4 drop shaft, 5 drop landing (legend; 1.2) |
 
 ### 4.5 Snapshot layers
 
@@ -225,7 +242,7 @@ longitude and latitude: an alternative coordinate reference by prior arrangement
 
 | Kind | Types | Geometry | Properties besides kind and type |
 |---|---|---|---|
-| `settlement` | `city`, `town`, `village`, `hamlet` | Point | `name` (generated, not canon) |
+| `settlement` | `city`, `town`, `village`, `hamlet` | Point | `name` (generated, not canon); `hub` (`true` on the floor's hub, absent elsewhere; 1.3) |
 | `poi` | `ruin`, `chime`, `gate-up`, `gate-down` | Point | |
 | `site` | `mill`, `mine`, `quarry`, `lumber-camp`, `shrine`, `watchtower`, `inn`, `cave`, `camp`, `bridge`, `ford` | Point | links to related features by id (`road`, `serves`, `deposit`); bridges also `span_m` and `deck_m` (the deck's height above the base level, m) |
 | `resource` | one type per resource (`iron-ore`, `timber`, …) | Point | `richness`, `tier`, `element`, `harvest`, `radius_m` |
@@ -240,9 +257,9 @@ longitude and latitude: an alternative coordinate reference by prior arrangement
 | `gate` | `gate`; `water-gate` (1.1) | Point | `wall`, and for `gate` the `street` it carries (1.1) |
 | `room` | room type from the recipe | Polygon | `number` (as in the `rooms` layer), `role`, `keys`, `locked`; 1.1 adds `shape` (`rect`, `round`, `ragged`, `passage`) and `area_m2` |
 | `door` | `open`, `locked`, `drop`, … | Point | `rooms` (the two room ids), `key`; for a drop, `from` (the room it can be passed from) (1.1) |
-| `connection` | `open`, `locked`, `oneway` | null | `from`, `to` (room ids), `key`; 1.1 adds `door` (the door's id) |
-| `route` | `critical` | LineString | `rooms` (ids in order); 1.1 adds `length_m` |
-| `link` | `stair`, `ladder`, `lift`, `drop` | Point or LineString | `from_level`, `to_level` |
+| `connection` | `open`, `locked`, `oneway` | null | `from`, `to` (room ids), `key`; 1.1 adds `door` (the door's id); 1.2 adds `link` (the link's id) for a connection between levels, in place of `door` |
+| `route` | `critical` | LineString | `rooms` (ids in order); 1.1 adds `length_m`; on a map with levels, one route per stretch on one level, in walking order, and 1.2 adds `part` (1, 2, …) |
+| `link` | `stair`, `ladder`, `lift`, `drop` | Point or LineString | `from_level`, `to_level` (for a two-way link the lower level; for a drop the upper level is `from_level`); its `level` is `from_level`; 1.2 adds `rooms` (the two room ids, `from_level`'s first) and `connection` (the connection's id) |
 
 The generator's phase specs (P08, P29, P30) define each type's properties in full. A new kind,
 type or property is an addition (§6).
@@ -259,6 +276,12 @@ type or property is an addition (§6).
   version that defines it gives it a name, and every package that uses it lists that name in
   `requires`. An older reader then refuses such a package instead of building a wrong map.
   Anything that cannot be expressed this way is a new major.
+- **Capabilities defined so far:**
+  - **`void`** (1.3): the package has at least one void cell (§2). It carries the `void` layer
+    (u8, the frame's shape, values 0 and 1 only) and `frame.edges`. A reader that implements it
+    builds no ground, water or object in void cells; the values of every other layer there carry
+    no meaning; no feature lies in a void cell. A package without void cells writes neither the
+    layer nor the capability.
 - The crate `theos-map-format` is the reference reader and writer. It depends on no other crate
   of this workspace, so the engine can depend on it alone (G1).
 
