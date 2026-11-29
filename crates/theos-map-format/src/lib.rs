@@ -16,7 +16,10 @@ pub mod write;
 
 pub use error::FormatError;
 pub use layer::{LayerData, LayerKey, sha256_hex};
-pub use manifest::{DType, FORMAT, FORMAT_VERSION, Frame, LayerEntry, Level, Manifest, Parent};
+pub use manifest::{
+    Circle, DType, FORMAT, FORMAT_VERSION, Frame, LayerEntry, Level, Manifest, Parent, SideKind,
+    Sides,
+};
 pub use package::Package;
-pub use read::{IMPLEMENTED_CAPABILITIES, read};
+pub use read::{IMPLEMENTED_CAPABILITIES, VOID, read};
 pub use write::{features_bytes, write, write_cancellable, written_manifest};

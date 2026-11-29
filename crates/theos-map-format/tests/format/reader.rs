@@ -39,8 +39,15 @@ pub fn fixture_features() -> Result<Value, Box<dyn std::error::Error>> {
     Ok(serde_json::to_value(fixture()?.features)?)
 }
 
-/// The data a test layer gets: the fixture's `height`, otherwise twelve ones.
-fn layer_data(name: &str) -> Result<LayerData, Box<dyn std::error::Error>> {
+/// The data a test layer gets: the one `overrides` names, the fixture's `height`, otherwise
+/// twelve ones.
+fn layer_data(
+    name: &str,
+    overrides: &[(&str, LayerData)],
+) -> Result<LayerData, Box<dyn std::error::Error>> {
+    if let Some((_, data)) = overrides.iter().find(|(n, _)| *n == name) {
+        return Ok(data.clone());
+    }
     let key = LayerKey {
         level: None,
         name: name.to_owned(),
@@ -58,13 +65,22 @@ pub fn build(
     manifest: &Value,
     features: &Value,
 ) -> Result<(Package, Vec<u8>), Box<dyn std::error::Error>> {
+    build_with(manifest, features, &[])
+}
+
+/// Like [`build`], with the data of the layers in `overrides` given by the test.
+pub fn build_with(
+    manifest: &Value,
+    features: &Value,
+    overrides: &[(&str, LayerData)],
+) -> Result<(Package, Vec<u8>), Box<dyn std::error::Error>> {
     let mut manifest = manifest.clone();
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     let mut layers = std::collections::BTreeMap::new();
     for entry in manifest["layers"].as_array_mut().ok_or("layers")? {
         let name = entry["name"].as_str().ok_or("name")?.to_owned();
         let level = entry["level"].as_str().map(str::to_owned);
-        let data = layer_data(&name)?;
+        let data = layer_data(&name, overrides)?;
         let bytes = data.to_bytes()?;
         let dtype = serde_json::to_value(data.dtype())?;
         let ext = dtype.as_str().ok_or("dtype")?.to_owned();
@@ -121,6 +137,11 @@ pub fn edit(
 
 fn read_bytes(bytes: &[u8]) -> Result<Package, FormatError> {
     read(Cursor::new(bytes))
+}
+
+/// [`read`] of in-memory bytes, for the writer tests.
+pub fn read_for_test(bytes: &[u8]) -> Result<Package, FormatError> {
+    read_bytes(bytes)
 }
 
 // AC: CE-76.1
@@ -321,10 +342,90 @@ fn a_required_capability_the_reader_lacks_is_refused() -> TestResult {
     manifest["requires"] = json!([]);
     let (_, bytes) = build(&manifest, &fixture_features()?)?;
     assert!(read_bytes(&bytes).is_ok());
-    assert_eq!(
-        theos_map_format::read::IMPLEMENTED_CAPABILITIES,
-        [] as [&str; 0]
-    );
+    assert_eq!(theos_map_format::read::IMPLEMENTED_CAPABILITIES, ["void"]);
+    Ok(())
+}
+
+/// The fixture manifest requiring `void`, with a `void` layer entry and `frame.edges`.
+fn void_manifest() -> Result<Value, Box<dyn std::error::Error>> {
+    let mut manifest = fixture_manifest()?;
+    manifest["requires"] = json!(["void"]);
+    let mut entry = manifest["layers"][1].clone();
+    entry["name"] = json!("void");
+    manifest["layers"]
+        .as_array_mut()
+        .ok_or("layers")?
+        .push(entry);
+    manifest["frame"]["edges"] =
+        json!({ "north": "rim", "east": "wall", "south": "open", "west": "rim" });
+    Ok(manifest)
+}
+
+fn void_error(
+    manifest: &Value,
+    overrides: &[(&str, LayerData)],
+) -> Result<FormatError, Box<dyn std::error::Error>> {
+    let (_, bytes) = build_with(manifest, &fixture_features()?, overrides)?;
+    read_bytes(&bytes)
+        .err()
+        .ok_or_else(|| "read must fail".into())
+}
+
+#[test]
+fn a_package_requiring_void_reads() -> TestResult {
+    let void = LayerData::U8([0, 1].repeat(6));
+    let (_, bytes) = build_with(&void_manifest()?, &fixture_features()?, &[("void", void)])?;
+    let package = read_bytes(&bytes)?;
+    assert_eq!(package.manifest.requires, ["void"]);
+    Ok(())
+}
+
+// AC: CE-81.2
+#[test]
+fn a_reader_refuses_void_without_its_layer() -> TestResult {
+    let ok = LayerData::U8(vec![0; 12]);
+    let mut no_layer = void_manifest()?;
+    no_layer["layers"].as_array_mut().ok_or("layers")?.pop();
+    assert!(matches!(
+        void_error(&no_layer, &[])?,
+        FormatError::CapabilityLayerMissing { capability, layer }
+            if capability == "void" && layer == "void"
+    ));
+    assert!(matches!(
+        void_error(&void_manifest()?, &[("void", LayerData::U16(vec![0; 12]))])?,
+        FormatError::CapabilityLayerType { dtype, .. } if dtype == "u16"
+    ));
+    let mut two = vec![0u8; 12];
+    two[5] = 2;
+    assert!(matches!(
+        void_error(&void_manifest()?, &[("void", LayerData::U8(two))])?,
+        FormatError::CapabilityLayerValue {
+            index: 5,
+            value: 2,
+            ..
+        }
+    ));
+    let mut no_edges = void_manifest()?;
+    no_edges["frame"]
+        .as_object_mut()
+        .ok_or("frame")?
+        .remove("edges");
+    assert!(matches!(
+        void_error(&no_edges, &[("void", ok)])?,
+        FormatError::CapabilityFrameMissing { field, .. } if field == "frame.edges"
+    ));
+    // A layer of the wrong shape is refused by the existing shape check first.
+    let (_, bytes) = build(&void_manifest()?, &fixture_features()?)?;
+    let bytes = edit(&bytes, |entries| {
+        let mut manifest: Value = serde_json::from_slice(&entries[0].1)?;
+        manifest["layers"][2]["shape"] = json!([4, 3]);
+        entries[0].1 = serde_json::to_vec(&manifest)?;
+        Ok(())
+    })?;
+    assert!(matches!(
+        read_bytes(&bytes),
+        Err(FormatError::LayerShape { name }) if name == "void"
+    ));
     Ok(())
 }
 

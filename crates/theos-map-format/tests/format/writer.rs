@@ -6,8 +6,8 @@ use std::io::Cursor;
 
 use serde_json::Value;
 use theos_map_format::{
-    DType, FormatError, LayerData, LayerKey, Level, Manifest, Package, features_bytes, json,
-    sha256_hex, write, write_cancellable, written_manifest,
+    Circle, DType, FormatError, LayerData, LayerKey, Level, Manifest, Package, SideKind, Sides,
+    features_bytes, json, sha256_hex, write, write_cancellable, written_manifest,
 };
 
 use crate::zip_bytes;
@@ -332,5 +332,59 @@ fn an_invalid_package_is_not_written() -> TestResult {
     let mut package = fixture()?;
     package.layers.clear();
     assert!(write(&package, Cursor::new(Vec::new())).is_err());
+    Ok(())
+}
+
+// AC: CE-81.2
+#[test]
+fn frame_edges_round_trip() -> TestResult {
+    let mut package = fixture()?;
+    let frame = &mut package.manifest.frame;
+    assert!(frame.edges.is_none() && frame.outline.is_none() && frame.hole.is_none());
+    let plain = serde_json::to_value(written_manifest(&package)?)?;
+    for key in ["edges", "outline", "hole"] {
+        assert!(plain["frame"].get(key).is_none(), "{key}");
+    }
+    let frame = &mut package.manifest.frame;
+    frame.edges = Some(Sides {
+        north: SideKind::Rim,
+        east: SideKind::Wall,
+        south: SideKind::Open,
+        west: SideKind::Rim,
+    });
+    frame.outline = Some(Circle {
+        centre_m: [20.0, 15.0],
+        radius_m: 12.5,
+    });
+    frame.hole = Some(Circle {
+        centre_m: [20.0, 15.0],
+        radius_m: 3.0,
+    });
+    let bytes = write(&package, Cursor::new(Vec::new()))?.into_inner();
+    let zip = zip_bytes::parse(&bytes)?;
+    let json: Value = serde_json::from_slice(&zip.entry("manifest.json")?)?;
+    assert_eq!(
+        json["frame"]["edges"],
+        serde_json::json!({"east": "wall", "north": "rim", "south": "open", "west": "rim"})
+    );
+    assert_eq!(
+        json["frame"]["outline"],
+        serde_json::json!({"centre_m": [20.0, 15.0], "radius_m": 12.5})
+    );
+    let back = crate::reader::read_for_test(&bytes)?;
+    assert_eq!(back.manifest.frame, package.manifest.frame);
+    Ok(())
+}
+
+#[test]
+fn a_writer_cannot_list_void_without_its_layer() -> TestResult {
+    let mut package = fixture()?;
+    package.manifest.requires = vec!["void".to_owned()];
+    let err = write(&package, Cursor::new(Vec::new())).err();
+    assert!(matches!(
+        err,
+        Some(FormatError::CapabilityLayerMissing { capability, layer })
+            if capability == "void" && layer == "void"
+    ));
     Ok(())
 }

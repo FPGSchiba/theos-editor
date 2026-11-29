@@ -315,6 +315,9 @@ pub(crate) fn package() -> Package {
                 origin_m: None,
                 parent: None,
                 levels: None,
+                edges: None,
+                outline: None,
+                hole: None,
             },
             layers: vec![
                 entry("height", DType::F32, None),
