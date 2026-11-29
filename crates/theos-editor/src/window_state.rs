@@ -8,10 +8,11 @@ use tauri::Runtime;
 use tauri::plugin::TauriPlugin;
 use tauri_plugin_window_state::{Builder, StateFlags};
 
-/// What the state keeps: everything the plugin knows except the decorations.
+/// What the state keeps: everything the plugin knows except the decorations and the visibility
+/// (the app shows the window itself, see [`crate::window_show`]).
 #[must_use]
 pub fn flags() -> StateFlags {
-    StateFlags::all() - StateFlags::DECORATIONS
+    StateFlags::all() - StateFlags::DECORATIONS - StateFlags::VISIBLE
 }
 
 /// The plugin with [`flags`] and the plugin's default state file.

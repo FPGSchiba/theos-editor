@@ -65,19 +65,25 @@
   /** `--sub-shift` of this submenu (px), so it ends inside the window. */
   let shift = $state(0);
 
+  /** The list's scroll offset, so the submenu follows its row when the list scrolls. */
+  let scrolled = $state(0);
+
   /** The space above a menu's first row, as the stylesheet has it: the popup's border and the list's padding. */
-  function inset(of: HTMLElement, items: HTMLElement): number {
-    return parseFloat(getComputedStyle(of).borderTopWidth) + parseFloat(getComputedStyle(items).paddingTop);
+  function inset(of: HTMLElement): number {
+    const items = of.querySelector<HTMLElement>(':scope > .tu-menu__list');
+    return parseFloat(getComputedStyle(of).borderTopWidth) + parseFloat(items === null ? '0' : getComputedStyle(items).paddingTop);
   }
 
-  // The submenu's top follows its row, whatever the list has scrolled.
+  // The submenu's top follows its row, whatever the list has scrolled. Its inset is read from the
+  // submenu's own popup (rendered in this one), so the two menus never have to share a style.
   $effect(() => {
     if (opened === null || active === null || list === undefined || popup === undefined) {
       return;
     }
     const row = list.querySelector<HTMLElement>(`#${CSS.escape(rowId(active))}`);
+    const child = popup.querySelector<HTMLElement>(':scope > .tu-menu__sub');
     if (row !== null) {
-      childTop = row.offsetTop - list.scrollTop - inset(popup, list);
+      childTop = row.offsetTop - scrolled - inset(child ?? popup);
     }
   });
 
@@ -130,6 +136,7 @@
     aria-activedescendant={active === null ? undefined : rowId(active)}
     {onclick}
     {onkeydown}
+    onscroll={() => (scrolled = list?.scrollTop ?? 0)}
   >
     {#each items as entry, index (index)}
       {#if entry.kind === 'separator'}

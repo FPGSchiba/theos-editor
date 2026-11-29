@@ -57,7 +57,13 @@ fn a_platform_file_replaces_the_windows_array_so_it_holds_the_whole_window() -> 
     ] {
         let window = window_of(file)?;
         for key in [
-            "label", "title", "width", "height", "minWidth", "minHeight", "visible",
+            "label",
+            "title",
+            "width",
+            "height",
+            "minWidth",
+            "minHeight",
+            "visible",
         ] {
             assert_eq!(window[key], base[key], "{file}: {key}");
         }
@@ -122,7 +128,7 @@ fn the_snap_layout_permission_is_a_windows_only_capability() -> TestResult {
 
 // AC: CE-84.4
 #[test]
-fn the_window_starts_hidden_and_the_state_plugin_shows_it_restored() -> TestResult {
+fn the_window_starts_hidden_and_the_app_shows_it_after_the_restore() -> TestResult {
     for file in [
         "tauri.conf.json",
         "tauri.windows.conf.json",
@@ -131,7 +137,7 @@ fn the_window_starts_hidden_and_the_state_plugin_shows_it_restored() -> TestResu
     ] {
         assert_eq!(window_of(file)?["visible"], false, "{file}: visible");
     }
-    assert!(theos_editor::window_state::flags().contains(StateFlags::VISIBLE));
+    assert!(!theos_editor::window_state::flags().contains(StateFlags::VISIBLE));
     Ok(())
 }
 
@@ -142,6 +148,8 @@ fn the_app_registers_the_window_state_plugin() -> TestResult {
     use tauri_plugin_window_state::AppHandleExt;
 
     let app = theos_editor::builder(mock_builder(), None).build(mock_context(noop_assets()))?;
+    // The flags are tied through `builder_with` -> `window_state::plugin()` -> `flags()`; the
+    // plugin's state is private, so the flags are tested on `flags()` itself.
     // `filename` reads the plugin's state and panics when the plugin is not registered.
     assert_ne!(app.handle().filename(), "");
     Ok(())
@@ -159,4 +167,22 @@ fn window_state_never_restores_decorations() {
     ] {
         assert!(flags.contains(kept), "{kept:?} is not kept");
     }
+}
+
+// AC: CE-84.4
+#[test]
+fn the_ready_hook_of_the_show_plugin_runs_for_the_windows_of_the_app() -> TestResult {
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    use tauri::{WebviewUrl, WebviewWindowBuilder};
+
+    // Tauri's mock runtime has `show` as a no-op and `is_visible` always true, so the show itself
+    // is checked by hand on Windows 11 (P51 §5.7). This runs the real builder's ready hooks (the
+    // state plugin's, then the show plugin's) for the main window and another one.
+    let app = theos_editor::builder(mock_builder(), None).build(mock_context(noop_assets()))?;
+    for label in [theos_editor::window_show::MAIN, "other"] {
+        WebviewWindowBuilder::new(&app, label, WebviewUrl::default())
+            .visible(false)
+            .build()?;
+    }
+    Ok(())
 }

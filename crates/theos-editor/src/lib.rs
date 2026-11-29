@@ -12,6 +12,7 @@ pub mod presets;
 #[cfg(windows)]
 pub mod snap;
 pub mod state;
+pub mod window_show;
 pub mod window_state;
 
 pub use app_state::AppState;
@@ -94,13 +95,15 @@ pub fn argument(args: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
 }
 
 /// Sets up the app on `builder` with the given state: the folder dialog, the window state
-/// ([`window_state`]), the snap-layout flyout on Windows ([`snap`]), the native menu ([`menu`]) and
-/// the commands.
+/// ([`window_state`]), the show of the restored window ([`window_show`]), the snap-layout flyout
+/// on Windows ([`snap`]), the native menu ([`menu`]) and the commands.
 #[must_use]
 pub fn builder_with<R: Runtime>(builder: tauri::Builder<R>, state: AppState) -> tauri::Builder<R> {
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
-        .plugin(window_state::plugin());
+        .plugin(window_state::plugin())
+        // After the state plugin: its hooks run in registration order (see `window_show`).
+        .plugin(window_show::plugin());
     #[cfg(windows)]
     let builder = builder.plugin(snap::plugin());
     builder

@@ -177,6 +177,33 @@ test('the_palette_is_modal', async ({ page }) => {
   await page.keyboard.press('Shift+Tab');
   await expect(query).toBeFocused();
 
+  // The webview's own use of Ctrl+R (reload), Ctrl+P (print) and Ctrl+W (close) stays off while
+  // the palette is open; Alt with an access letter is left to the page (it types into the query).
+  // AC: CE-84.2
+  await page.evaluate(() => {
+    const seen: Record<string, boolean> = {};
+    (window as unknown as { theosPrevented: Record<string, boolean> }).theosPrevented = seen;
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key !== 'Control' && event.key !== 'Alt') {
+          setTimeout(() => {
+            seen[event.code] = event.defaultPrevented;
+          });
+        }
+      },
+      { capture: true },
+    );
+  });
+  await page.keyboard.press('Control+R');
+  await page.keyboard.press('Control+P');
+  await page.keyboard.press('Control+W');
+  await page.keyboard.press('Alt+F');
+  const prevented = () =>
+    page.evaluate(() => (window as unknown as { theosPrevented: Record<string, boolean> }).theosPrevented);
+  await expect.poll(prevented).toEqual({ KeyR: true, KeyP: true, KeyW: true, KeyF: false });
+  await expect(palette(page)).toBeVisible();
+
   await page.keyboard.press('Control+K');
   await expect(palette(page)).toBeHidden();
 });

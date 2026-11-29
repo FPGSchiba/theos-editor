@@ -73,8 +73,9 @@
       return;
     }
     const modal = palette.open || about.open;
-    // A key a modal swallows stays the page's (an access letter types into the palette).
-    if (!modal || (action.kind === 'command' && action.id === 'palette.open')) {
+    // A command's keys are never the webview's (reload, print, close), modal or not. Only the bar's
+    // keys stay the page's while a modal is open (an access letter types into the palette).
+    if (action.kind === 'command' || !modal) {
       event.preventDefault();
     }
     if (event.repeat) {
