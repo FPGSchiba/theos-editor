@@ -18,7 +18,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P09 | Generator layer and generator tools | theos-editor | todo | | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
 | P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
-| P12 | Manuscript editor | theos-editor | spec-pr | | spec PR on `spec/P12-manuscript-editor` |
+| P12 | Manuscript editor | theos-editor | in-progress | #81 | build on `phase/P12-manuscript-editor` |
 | P13 | Changes and Review screens | theos-editor | todo | | |
 | P14 | Start and Settings | theos-editor | todo | | |
 | P15 | Lenses, Scripts, Graph | theos-editor | todo | | |
