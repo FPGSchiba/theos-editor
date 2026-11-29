@@ -55,7 +55,7 @@ jobs:
     timeout-minutes: 15
     # Shared with `changelog`, without cancelling, so two runs never write the PR at once.
     concurrency:
-      group: release-plz-pr
+      group: ${{ (github.event_name == 'push' || startsWith(github.head_ref, 'release-plz-')) && 'release-plz-pr' || format('release-plz-{0}', github.run_id) }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -114,11 +114,11 @@ jobs:
   # release-plz or by this job itself, whose own push changes nothing and so ends the loop.
   changelog:
     name: changelog
-    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-plz-') && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-plz-') && github.event.pull_request.head.repo.full_name == github.repository && endsWith(github.event.pull_request.user.login, '[bot]')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
-      group: release-plz-pr
+      group: ${{ (github.event_name == 'push' || startsWith(github.head_ref, 'release-plz-')) && 'release-plz-pr' || format('release-plz-{0}', github.run_id) }}
       cancel-in-progress: false
     steps:
       # The base, so the key of the cached xtask is the key `main` saved.

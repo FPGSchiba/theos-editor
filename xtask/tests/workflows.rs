@@ -212,7 +212,7 @@ const RELEASE_NOTES_CHECK: &str = "target/xtask-bin/debug/xtask --root . release
 /// The commands of a build job: the toolchain with the targets, the version of the checkout, the
 /// build, and the archive.
 const BUILD_TOOLCHAIN: &str = "rustup toolchain install\nrustup target add $TARGETS\n";
-const BUILD_PLAN: &str = r#"version=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name=="theos") | .version')
+const BUILD_PLAN: &str = r#"version=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name=="theos") | .version' | tr -d '\r')
 echo "version=${version}" >> "$GITHUB_OUTPUT"
 "#;
 const BUILD_CARGO: &str = "for target in $TARGETS; do\n  cargo build --release --locked -p theos \
@@ -3268,6 +3268,11 @@ fn release_plz_job(id: &str) -> TestResult<Job> {
         .ok_or_else(|| format!("{RELEASE_PLZ} has no job {id}").into())
 }
 
+/// The group of the two PR jobs: shared by real release-plz runs only, unique for any other run.
+const RELEASE_PLZ_GROUP: &str = "${{ (github.event_name == 'push' || \
+    startsWith(github.head_ref, 'release-plz-')) && 'release-plz-pr' || \
+    format('release-plz-{0}', github.run_id) }}";
+
 // AC: CE-08R.1
 // AC: CE-08R.2
 #[test]
@@ -3302,13 +3307,17 @@ fn release_plz_runs_release_then_the_release_pr_on_main() -> TestResult {
         changelog.node["if"].as_str(),
         Some(
             "github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-plz-') \
-             && github.event.pull_request.head.repo.full_name == github.repository"
+             && github.event.pull_request.head.repo.full_name == github.repository \
+             && endsWith(github.event.pull_request.user.login, '[bot]')"
         )
     );
     for job in [&release_pr, &changelog] {
         assert_eq!(
             string_map(&job.node["concurrency"])?,
-            map(&[("group", "release-plz-pr"), ("cancel-in-progress", "false")]),
+            map(&[
+                ("group", RELEASE_PLZ_GROUP),
+                ("cancel-in-progress", "false")
+            ]),
             "the concurrency of {}",
             job.id
         );

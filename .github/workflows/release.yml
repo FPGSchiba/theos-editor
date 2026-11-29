@@ -128,7 +128,7 @@ jobs:
       - id: plan
         shell: bash
         run: |
-          version=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name=="theos") | .version')
+          version=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name=="theos") | .version' | tr -d '\r')
           echo "version=${version}" >> "$GITHUB_OUTPUT"
       - shell: bash
         env:

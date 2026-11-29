@@ -32,7 +32,9 @@ tag vX.Y.Z   ──► release.yml: tests on windows-latest, ubuntu-latest, maco
    opens or updates one pull request with the next version, from the commit types since the last
    tag. Then git-cliff writes the new `CHANGELOG.md` section in a second commit on the PR's
    branch. When a commit lands on that branch (Jann's, for example), the job `changelog` writes
-   the section again, so it follows a version Jann changed. The PR touches protected paths, so the
+   the section again, so it follows a version Jann changed. The job runs only for a pull request opened by a bot (the
+   App that opens the release PR), so the code of any other `release-plz-*` branch never runs with
+   the App token. The PR touches protected paths, so the
    gate keeps it waiting; Claude never merges it. Jann can change the proposed version (for example
    to reach a milestone or cut `-rc.1`) before merging: edit it in `Cargo.toml`
    `[workspace.package]`, let `Cargo.lock` follow (`cargo update -w`), and push both together. The
