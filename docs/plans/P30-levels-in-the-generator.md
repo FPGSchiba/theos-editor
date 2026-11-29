@@ -75,7 +75,8 @@ Project rules every task keeps (CLAUDE.md):
 
 ## Before Task 1: the build gate (spec §7)
 
-- [ ] P29 is on `main` (#79, merged). Check that P31's build PR is merged, or that P31's spec (PR #83) is merged and names its changes to `World`, `LayerSpec`, `Stage`, `StageContext`, `Plan` and the runner. Until then no build task starts; stop and report.
+- [x] Gate passed 29 Nov 2026: P29 merged (#79) and P31's spec merged (#83, §6.1 names every change to the shared types: `Stage`/`TypedStage::implied_constraints`, `StageContext::walk_model()`, `Plan` merged constraints and `walk_model`, runner hands the walk model on; `World`, `MapFrame`, `LayerSpec` unchanged). P31's code is not on `main` yet; whichever build merges second merges `main` and keeps the other's additions (the walk model is map-scoped and the same for every level; implied constraints come once per stage, not per level). P31 takes format 1.3 and P30 1.2; if P31's build merges first, the two swap numbers in their build PRs.
+- [ ] (was) P29 is on `main` (#79, merged). Check that P31's build PR is merged, or that P31's spec (PR #83) is merged and names its changes to `World`, `LayerSpec`, `Stage`, `StageContext`, `Plan` and the runner. Until then no build task starts; stop and report.
 - [ ] P31's spec as proposed adds `Stage::implied_constraints` (a default method on `Stage` and `TypedStage`) and `StageContext::walk_model()`, both additive, plus `void`/`fixed` and `frame` value changes in `grid`. If they are on `main`, Task 2 and Task 4 keep them (the blanket impl forwards both; a child context hands on the walk model) and Task 1's byte check uses `main`'s golden version as it then is.
 - [ ] Branch state: `phase/P30-levels-in-the-generator` is reset only by merging current `origin/main` (merge, never rebase) right before Task 1. Merge nothing of another phase early; afterwards merge `main` only when the PR is next in line.
 
