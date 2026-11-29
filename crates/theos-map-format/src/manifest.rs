@@ -60,6 +60,40 @@ pub struct Level {
     pub name: Option<String>,
 }
 
+/// What a side of the floor is (`docs/map-package.md` §3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SideKind {
+    /// The edge of a floating floor: water or earth drains over it.
+    Rim,
+    /// A closed side.
+    Wall,
+    /// A side that continues beyond the map.
+    Open,
+}
+
+/// The kind of each side of the floor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sides {
+    /// The north side.
+    pub north: SideKind,
+    /// The east side.
+    pub east: SideKind,
+    /// The south side.
+    pub south: SideKind,
+    /// The west side.
+    pub west: SideKind,
+}
+
+/// A circle in the frame, in metres from the north-west corner.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Circle {
+    /// The centre, `[x, y]`.
+    pub centre_m: [f64; 2],
+    /// The radius.
+    pub radius_m: f64,
+}
+
 /// The map's frame: size, resolution and, for child maps, placement.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Frame {
@@ -78,6 +112,15 @@ pub struct Frame {
     /// Stacked levels of an indoor map.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub levels: Option<Vec<Level>>,
+    /// The kind of each side of the floor.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edges: Option<Sides>,
+    /// The circle outside which the floor is void.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outline: Option<Circle>,
+    /// The circle inside which the floor is void.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hole: Option<Circle>,
 }
 
 /// One entry of the layer index.
@@ -175,6 +218,9 @@ mod tests {
                 origin_m: None,
                 parent: None,
                 levels: None,
+                edges: None,
+                outline: None,
+                hole: None,
             },
             layers: vec![LayerEntry {
                 name: "height".to_owned(),

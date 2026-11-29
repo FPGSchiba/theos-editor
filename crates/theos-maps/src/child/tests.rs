@@ -61,6 +61,9 @@ fn package(features: Vec<Feature>) -> Package {
                 origin_m: None,
                 parent: None,
                 levels: None,
+                edges: None,
+                outline: None,
+                hole: None,
             },
             layers: vec![LayerEntry {
                 name: "height".to_owned(),
