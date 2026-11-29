@@ -29,8 +29,9 @@ export const frontField = StateField.define<FrontInfo | null>({
     if (front === null || !tr.docChanged) {
       return front;
     }
+    // Text typed at the closing fence's end (a record that is only front matter) stays outside.
     const from = tr.changes.mapPos(front.range.from, -1);
-    const to = tr.changes.mapPos(front.range.to, 1);
+    const to = tr.changes.mapPos(front.range.to, -1);
     return to > from ? { ...front, range: { from, to } } : null;
   },
 });

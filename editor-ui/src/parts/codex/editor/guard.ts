@@ -54,6 +54,51 @@ function guarded(tr: Transaction, from: number, body: number): ChangeSpec[] | nu
 }
 
 /**
+ * The start selection mapped through the kept `changes`: each range goes behind what was typed at
+ * it, and a range with an end inside `from`..`body` becomes a caret at the body (behind what was
+ * typed there).
+ */
+function selectionAfter(
+  start: EditorSelection,
+  changes: ChangeSet,
+  from: number,
+  body: number,
+): EditorSelection {
+  const inside = (pos: number): boolean => pos >= from && pos < body;
+  const atBody = changes.mapPos(body, 1);
+  return EditorSelection.create(
+    start.ranges.map((range) =>
+      inside(range.anchor) || inside(range.head)
+        ? EditorSelection.cursor(atBody)
+        : EditorSelection.range(changes.mapPos(range.anchor, 1), changes.mapPos(range.head, 1)),
+    ),
+    start.mainIndex,
+  );
+}
+
+/** What CodeMirror keeps of a transaction's annotations; the list itself has no public type. */
+interface Annotated {
+  annotations?: readonly Annotation<unknown>[];
+}
+
+/**
+ * Every annotation of `tr`, so a moved change keeps them all (user event, history, time, and the
+ * annotations of later tasks). CodeMirror keeps them in the transaction's `annotations` list, which
+ * its typings mark internal; without it, the user event and the history flag are carried.
+ */
+function annotationsOf(tr: Transaction): readonly Annotation<unknown>[] {
+  const all = (tr as unknown as Annotated).annotations;
+  if (all !== undefined) {
+    return all;
+  }
+  const userEvent = tr.annotation(Transaction.userEvent);
+  return [
+    ...(userEvent === undefined ? [] : [Transaction.userEvent.of(userEvent)]),
+    Transaction.addToHistory.of(tr.annotation(Transaction.addToHistory) ?? true),
+  ];
+}
+
+/**
  * The guard over the front matter that `front` names in the transaction's start state (`null`:
  * no front matter, no guard).
  */
@@ -74,17 +119,12 @@ export function frontGuard(front: () => Range | null): Extension {
       return { effects: tr.effects };
     }
     const changes = ChangeSet.of(kept, doc.length);
-    const userEvent = tr.annotation(Transaction.userEvent);
-    // The caret goes behind what was typed, as it would have without the cut.
     return {
       changes,
-      selection: EditorSelection.cursor(changes.mapPos(body, 1)),
+      selection: selectionAfter(tr.startState.selection, changes, range.from, body),
       effects: tr.effects,
       scrollIntoView: tr.scrollIntoView,
-      annotations: [
-        ...(userEvent === undefined ? [] : [Transaction.userEvent.of(userEvent)]),
-        Transaction.addToHistory.of(tr.annotation(Transaction.addToHistory) ?? true),
-      ],
+      annotations: annotationsOf(tr),
     };
   });
 }
