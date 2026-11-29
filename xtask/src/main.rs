@@ -27,7 +27,7 @@ use xtask::git::Git;
 use xtask::github::settings;
 use xtask::verdict::{Check, Verdict};
 use xtask::view::Shared;
-use xtask::{Error, ci, needs, report, tools};
+use xtask::{Error, ci, needs, platforms, report, tools};
 
 /// Gate tooling for the theos-editor workspace (`docs/gate.md`).
 #[derive(Parser)]
@@ -62,10 +62,11 @@ enum Command {
     /// Run the slow tests of every crate: the tests with a name segment that starts with `slow_`.
     ///
     /// On a pull request under GitHub Actions they run only when the pull request changes a crate
-    /// with slow tests, a crate it depends on, or a build input or file of the gate; otherwise
-    /// the check is reported as not needed, with the reason. Run as this subcommand anywhere else
-    /// they always run; `cargo xtask gate` can still report them as not needed for a change that
-    /// touches no code (`docs/gate.md` §1).
+    /// with slow tests, a crate it depends on, or the toolchain, cargo configuration or nextest
+    /// profiles; or when the build part of the root `Cargo.toml` or the build graph of a crate
+    /// with slow tests changes. Otherwise the check is reported as not needed, with the reason. Run
+    /// as this subcommand anywhere else they always run; `cargo xtask gate` can still report them
+    /// as not needed for a change that touches no code (`docs/gate.md` §1).
     SlowTests,
     /// Build the documentation of every crate with warnings denied.
     Docs,
@@ -115,6 +116,12 @@ enum Command {
         #[arg(required = true, value_delimiter = ',', value_parser = gate::parse_selectable)]
         checks: Vec<Check>,
     },
+    /// Pick the operating systems a `platforms` run tests and print them as a JSON matrix.
+    ///
+    /// Decided from the event: the schedule runs `windows` and `macos`, a manual run the ones it
+    /// asks for, and a pull request the one its label names. Under GitHub Actions the matrix is
+    /// also appended to the step outputs as `matrix=[...]`.
+    Platforms,
     /// Check that every commit of the branch is a Conventional Commit.
     ///
     /// Under GitHub Actions the commits and the branch come from the event. Any flag here
@@ -284,6 +291,7 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             let package = requires_package.as_deref();
             return Ok(needs::run(&root, ci.as_ref(), checks, package, &mut out)?);
         }
+        Command::Platforms => return run_platforms(&mut out),
         Command::CommitMsg {
             base: None,
             head: None,
@@ -337,6 +345,12 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
     };
     report::emit(&verdict, ci.is_some(), &mut out)?;
     Ok(verdict.passed())
+}
+
+/// `platforms` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`.
+fn run_platforms(out: &mut dyn Write) -> anyhow::Result<bool> {
+    let output_file = std::env::var_os(xtask::github_output::OUTPUT_FILE);
+    Ok(platforms::run(output_file.as_deref(), out)?)
 }
 
 /// The `ui` check with the scope of the run: the table, and under GitHub Actions the summary with

@@ -42,6 +42,9 @@
 //!   `commit-msg`.
 //! - [`needs`]: `cargo xtask needs`, whether a run needs any of some checks, which CI asks
 //!   before it installs what they need.
+//! - [`platforms`]: `cargo xtask platforms`, which picks the OS entries of a `platforms` run.
+//! - [`github_output`]: the step output file of GitHub Actions that `needs` and `platforms`
+//!   write their answers to.
 //! - [`gate`]: `cargo xtask gate`, which runs the checks above that need no pull request, in
 //!   order, and writes one verdict table.
 
@@ -56,9 +59,11 @@ pub mod files;
 pub mod gate;
 pub mod git;
 pub mod github;
+pub mod github_output;
 pub mod globs;
 pub mod markdown;
 pub mod needs;
+pub mod platforms;
 pub mod process;
 pub mod repo_path;
 pub mod report;
@@ -68,5 +73,6 @@ pub mod ui_tools;
 pub mod umbrella;
 pub mod verdict;
 pub mod view;
+pub mod worktree;
 
 pub use error::{Error, Result};
