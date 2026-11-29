@@ -20,7 +20,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
 | P12 | Manuscript editor | theos-editor | spec-pr | | spec PR on `spec/P12-manuscript-editor` |
 | P13 | Changes and Review screens | theos-editor | todo | | |
-| P14 | Start and Settings | theos-editor | todo | | |
+| P14 | Start and Settings | theos-editor | spec-pr | | spec on `spec/P14-start-and-settings` |
 | P15 | Lenses, Scripts, Graph | theos-editor | todo | | |
 | P16 | Generative screens | theos-editor | todo | | |
 | P17 | AI drafts and semantic search | theos-editor | todo | | |
@@ -159,14 +159,8 @@ umbrella version 9.
   released the day it was locked. Pinning an older 4.x is a one-line follow-up if Jann prefers a
   cool-down.
 - Theos UI with Grid Light (branch `docs/theos-ui-grid-light`, 27 Nov 2026):
-  - A user-facing theme setting is new scope. G13 makes the UI use `design/theos-ui/` and follow
-    `docs/ui/`, so the editor must render in both themes, but no AC lets the user choose the
-    theme. Proposed AC, under CE-42 as Jann asked: "CE-42.3 The user picks Grid Noir, Grid Light
-    or the system's preference; the choice is a user setting, applies to every window at once,
-    and 3D viewports and map stages stay Grid Noir." CE-42 is the Graph story of P15, settings
-    are CE-39 (P14, `10-settings.html`), and P11's spec already leaves the light theme switch to
-    P14, so CE-39 is the likelier home (as CE-39.5). Jann decides the place and the wording; no
-    phase builds it before that.
+  - The theme switch is settled: Jann placed it in P14 as CE-39.5 (umbrella version 10, P14's
+    spec PR, 29 Nov 2026).
   - Four component states in the design system's `bundle.css` put signal-coloured text on a
     tint of the same signal and miss 4.5:1: the active rail label (amber 4.30:1 in Grid Light),
     tinted chips (magenta 4.13 and cyan 4.27 in Grid Light), the review summary (amber 4.29 and
@@ -244,6 +238,12 @@ umbrella version 9.
   - P11 components still carry fixed pixel sizes outside the tokens: `Palette.svelte` (width),
     `Find.svelte` (two widths) and `LoreTable.svelte` (grid columns). P51 left them alone; a
     token pass would cover them.
+- P14 (spec PR, 29 Nov 2026):
+  - Erratum for `docs/ui/screens/09-start.html`: its "Writes theos.toml" preview uses
+    `[extensions] enabled` and ids such as `comfy-bridge`; data model §13 and the code use
+    `[parts] enabled` with the registry's part ids. P14 follows the data model (spec ruling 1).
+  - The Linux credential store (Secret Service) has no CI test: CI has no Secret Service. A
+    manual start on Linux that sets and clears the LLM API key closes it.
 
 ## Needs a private session (Confluence, Jira, plugin)
 
