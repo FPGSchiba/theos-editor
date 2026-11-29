@@ -212,7 +212,7 @@ enum Command {
         #[command(subcommand)]
         action: GithubAction,
     },
-    /// The steps of the release workflow: `plan`.
+    /// The steps of the release workflow: `plan`, `notes`.
     Release {
         #[command(subcommand)]
         command: release::Command,
