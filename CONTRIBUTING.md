@@ -113,7 +113,7 @@ branch history. On `main`, the squashed pull request is the unit.
   and Jann accepts the editor, 1.1.0 after S10, 1.2.0 after S11. Releases in between whenever
   useful.
 - **Tags** are `vMAJOR.MINOR.PATCH[-rc.N]`, annotated, on `main`, and created only by the release
-  pipeline. Nobody creates, moves or deletes a tag by hand. A bad release is fixed by a new
+  App, through the release pipeline (`docs/release.md`). Nobody creates, moves or deletes a tag by hand. A bad release is fixed by a new
   patch release, never by moving a tag.
 - **Separate version numbers** that are not the product version: `schema_version` of the data
   model (`docs/specs/data-model.md`), `protocol` of the generator protocol (`docs/generators.md`),

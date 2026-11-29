@@ -1,6 +1,9 @@
 # P49 · Releases and the check action — phase spec
 
 Status: proposed · 29 Nov 2026 · repo of the build: `theos-editor`
+Changes: 30 Nov 2026, gate PR, task review of G7: the concurrency group of `release.yml` (§5.4) is
+`release-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name }}`, so
+another label added to the pull request does not cancel a running dry run.
 Source: `docs/specs/00-umbrella.md` §3 P49, version 10. Scope and acceptance criteria come from
 there, and so does the plan Jann settled on 12 Nov 2026; this spec decides how.
 
@@ -256,8 +259,8 @@ Triggers:
 - `workflow_dispatch`: the dry run on demand, also when started at a tag. Only a `push` of a tag
   publishes.
 
-`concurrency: release-${{ github.event.pull_request.number || github.ref }}`, cancelling only on
-pull requests.
+`concurrency: release-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name }}`,
+cancelling only on pull requests.
 
 Jobs:
 

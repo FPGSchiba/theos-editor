@@ -133,6 +133,25 @@ commit, and every label starts a run, so each OS job also writes its result as t
 `platforms result / <os>` on the PR's head commit; that way no OS's result is hidden. The full test
 suite is `test` and `slow-tests` together; `release.yml` runs both on all four runners before every
 release (`docs/release.md`).
+### Release workflows
+
+Two workflows build the release (`docs/release.md`). Neither is a required check.
+
+| Workflow | Triggers | Cost |
+|---|---|---|
+| `release-plz.yml` | push to `main`; push to the branch of a release PR | Linux only, a few minutes per run; the release PR's jobs share one concurrency group |
+| `release.yml` | tag `v*`; label `release`; manual run | the test suite on four runners, then three builds; the dry run costs the same without `publish` |
+
+The label `release` on a PR runs the dry run of `release.yml`: everything but `publish`, with the
+files kept as a workflow artifact. Any other label skips at the job `plan` and costs nothing.
+`release.yml` runs `cargo xtask gate --every` on every OS through the action `os-checks`: `--every`
+runs each selected check whatever the change touches, so the rule for pull requests that change no
+code (below) never applies there. `ac-trace` on a tag ref (`refs/tags/v*`) checks the tags
+against the umbrella without a phase, because a tag has no `phase/` branch. The release PR's body
+is written by release-plz (`pr_body` in `release-plz.toml`) with the six sections of the PR
+template, so `pr-body` passes. Only the release App creates a `v*` tag (`gate/ruleset-tags.json`,
+`docs/release.md` §4).
+
 These runs are not required checks. A red run is fixed before the next release; it is listed in
 `docs/status.md` under "Needs Jann" until then. `lints` and `ac-trace` run there too because
 they read what the compiler builds on the machine they run on, and code behind `#[cfg(windows)]`

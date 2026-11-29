@@ -17,7 +17,7 @@ Versioning and tagging rules are in `CONTRIBUTING.md` §5.
 
 ```text
 push to main ──► release-plz updates the release PR "chore(release): vX.Y.Z"
-                 (version in [workspace.package], CHANGELOG.md section)
+                 (version in [workspace.package]), git-cliff adds the CHANGELOG.md section
 Jann merges the release PR
              ──► release-plz creates the annotated tag vX.Y.Z on main
 tag vX.Y.Z   ──► release.yml: tests on windows-latest, ubuntu-latest, macos-latest,
@@ -28,21 +28,38 @@ tag vX.Y.Z   ──► release.yml: tests on windows-latest, ubuntu-latest, maco
                      (pre-release for -rc.N)
 ```
 
-1. **Release PR.** On every push to `main`, release-plz opens or updates one pull request with the
-   next version (from the commit types since the last tag) and the new `CHANGELOG.md` section. The
-   PR touches protected paths, so the gate keeps it waiting; Claude never merges it. Jann can edit
-   the proposed version (for example to reach a milestone or cut `-rc.1`) before merging.
-2. **Tag.** Merging the release PR makes release-plz create the tag `vX.Y.Z`. Only the
-   `theos-editor` package creates a tag; all crates are in one version group.
+1. **Release PR.** On every push to `main`, release-plz (`release-plz.yml`, job `release-pr`)
+   opens or updates one pull request with the next version, from the commit types since the last
+   tag. Then git-cliff writes the new `CHANGELOG.md` section in a second commit on the PR's
+   branch. When a commit lands on that branch (Jann's, for example), the job `changelog` writes
+   the section again, so it follows a version Jann changed. The PR touches protected paths, so the
+   gate keeps it waiting; Claude never merges it. Jann can edit the proposed version (for example
+   to reach a milestone or cut `-rc.1`) before merging. The PR body is written by release-plz
+   (`pr_body`) with the sections of the PR template, so `pr-body` passes.
+2. **Tag.** Merging the release PR makes release-plz (job `release`) create the tag `vX.Y.Z`.
+   `release_always = false`, so it tags only the merge of a release PR and never an ordinary push.
+   Only the `theos-editor` package creates a tag; all crates are in one version group. The tag is
+   created with the token of the release App, so it starts `release.yml`.
 3. **Build and publish.** The tag starts `release.yml`. It first runs the full test suite on
-   Windows, Linux, macOS on Apple silicon and macOS on Intel (`macos-15-intel`). Windows and macOS
-   are not part of the per-PR gate, so this is where a break on one of them is caught before
-   anything ships. Then it builds, checksums and creates the GitHub Release; it attests the
-   artifacts once the repository is public (§8). If any platform fails, no release is created; the
-   fix goes to `main` and a new patch version is cut. Nothing is published to crates.io.
+   Windows, Linux, macOS on Apple silicon and macOS on Intel (`macos-15-intel`), every check
+   forced to run (`gate --every`). Windows and macOS are not part of the per-PR gate, so this is
+   where a break on one of them is caught before anything ships. Every job waits for the one
+   before it. Then it builds, checksums and creates the GitHub Release; it attests the artifacts
+   once the repository is public (§8). If any platform fails, no release is created; the fix goes
+   to `main` and a new patch version is cut. Nothing is published to crates.io.
 4. **Consumers.** tower-of-theos runs `theos check` through the check action of this repository
    (`actions/theos-check/`), used at a release tag, which selects the released binary; moving it
    to a new release is a normal pull request there.
+
+### Dry run
+
+The label `release` on a pull request and a manual run (`workflow_dispatch`) run `release.yml`
+without `publish`. The version is the one release-plz proposes, and the changelog action writes
+its section in the checkout. The archives, `SHA256SUMS` and the notes stay as the workflow
+artifact `release-<version>` for 7 days. Any other label on the pull request starts a run that
+skips at `plan`. The concurrency group of `release.yml` is
+`release-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name }}`,
+so another label added to the pull request does not cancel a running dry run.
 
 ## 3. Artifacts
 
@@ -59,28 +76,36 @@ tag vX.Y.Z   ──► release.yml: tests on windows-latest, ubuntu-latest, maco
 `theos --version`, `theos-mcp --version` and the editor's About page show the product version, the
 commit, the data model `schema_version` and the generator protocol version.
 
-## 4. Configuration sketch (written in P49)
+## 4. Configuration
 
-`release-plz.toml`:
+`release-plz.toml` (release-plz 0.4.3, pinned in `gate/tools.toml` `[release]`):
 
-```toml
-[workspace]
-publish = false                 # never publish to crates.io
-git_release_enable = false      # release.yml creates the GitHub Release
-changelog_config = "cliff.toml"
+- `git_only = true`: versions come from the `v*` tags; no registry is read.
+- `release_always = false`: a tag only when a release PR is merged.
+- `features_always_increment_minor = true`: a `feat` raises the minor version, also before 1.0.
+- `changelog_update = false`: git-cliff writes `CHANGELOG.md`.
+- `git_release_enable = false`: `release.yml` creates the GitHub Release.
+- `git_tag_enable = false`, `git_tag_name = "v{{ version }}"`; the package `theos-editor` sets
+  `git_tag_enable = true`, so it alone creates the tag. `xtask` has `release = false`.
+- `pr_name = "chore(release): v{{ version }}"`, `pr_branch_prefix = "release-plz-"`, and
+  `pr_body`, which has the six sections of the PR template plus a Release section.
 
-[[package]]
-name = "theos-editor"
-version_group = "theos"
-git_tag_enable = true
-git_tag_name = "v{{ version }}"
+`cliff.toml` (git-cliff 2.14.2, pinned in `gate/tools.toml` `[release]`): groups commits into
+Breaking changes, Features, Fixes, Performance, Documentation and Reverts, drops `refactor`,
+`test`, `build`, `ci` and `chore`, drops commits that are not Conventional Commits, and links
+each entry to its pull request. A `-rc.N` tag ends a section like any other tag. The action
+`.github/actions/changelog` prepends `git cliff --unreleased --tag v<version>` to the
+`CHANGELOG.md` of `main`.
 
-# every other crate: version_group = "theos", git_tag_enable = false
-```
+Workflows:
 
-`cliff.toml` groups commits into Breaking changes, Features, Fixes, Performance, Documentation and
-Reverts, drops `refactor`, `test`, `build`, `ci` and `chore`, and links each entry to its pull
-request. The exact keys are fixed in P49 against the release-plz version in use.
+| Workflow | Triggers | Jobs |
+|---|---|---|
+| `release-plz.yml` | push to `main`; push to a pull request | `release` (tag), `release-pr`, `changelog` |
+| `release.yml` | tag `v*`; label `release`; `workflow_dispatch` | `plan`, `test`, `build`, `assemble`, `publish` |
+
+The release App's token does every write of `release-plz.yml`; the workflows' own token only reads.
+The tag ruleset lets only the App create `v*` tags (`docs/gate.md` §6).
 
 ## 5. Branches and hotfixes
 
@@ -91,6 +116,11 @@ minor version; that decision is Jann's.
 ## 6. When something goes wrong
 
 - A failed `release.yml` run is re-run on the same tag; the tag never moves.
+- The PR jobs of `release-plz.yml` (`release-pr` and `changelog`) share one concurrency group, and
+  GitHub keeps only one pending run per group. A changelog run can therefore replace a queued
+  release-PR update. The release PR catches up on the next push to `main`.
+- A commit of Jann's on the release PR makes the next push to `main` close it and open a new one
+  from `main`. Edit the version or the section just before merging.
 - A broken release is followed by a fixed patch release; its GitHub Release notes say which
   version replaces it. Tags and releases are never deleted.
 
