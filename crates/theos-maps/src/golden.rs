@@ -70,6 +70,25 @@ pub const GOLDEN_RUNS: &[GoldenSpec] = &[
         inputs: &[("feature", "ruin-1")],
         from: Some(("fixture-small", 1)),
     },
+    GoldenSpec {
+        recipe: "village",
+        seed: 1,
+        inputs: &[],
+        from: None,
+    },
+    // `town-1` is the one town `fixture-small` seed 1 places; both child recipes start from it.
+    GoldenSpec {
+        recipe: "market-town",
+        seed: 1,
+        inputs: &[("feature", "town-1")],
+        from: Some(("fixture-small", 1)),
+    },
+    GoldenSpec {
+        recipe: "grid-town",
+        seed: 1,
+        inputs: &[("feature", "town-1")],
+        from: Some(("fixture-small", 1)),
+    },
 ];
 
 /// The golden hashes of one generator version (plan ruling L23): a `[[run]]` table per golden

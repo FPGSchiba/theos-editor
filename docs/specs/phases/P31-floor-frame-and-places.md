@@ -22,7 +22,7 @@ After P31, a terrain map in `theos-maps` knows that it shows a **region of a flo
   and a run that places fewer fails. A recipe can ask for a hub: one settlement marked `hub`, with
   a Chime within a walking time the recipe sets.
 
-The format gains the capability `void` (`docs/map-package.md` 1.2): a package with void cells
+The format gains the capability `void` (`docs/map-package.md` 1.3): a package with void cells
 names it in `requires`, so a reader that does not know it refuses the package instead of building
 land in the Bore.
 
@@ -50,10 +50,10 @@ In:
   lines at the void (§5.4); metrics and renders leave it out (§5.7, §5.8).
 - `pois` takes per-type counts and places the hub Chime; `settlements` marks the hub (§5.5).
 - Constraints a stage implies from its parameters, merged with the recipe's (§5.6).
-- Format 1.2: `frame.edges`, `frame.outline`, `frame.hole`, the `void` layer and capability, the
+- Format 1.3: `frame.edges`, `frame.outline`, `frame.hole`, the `void` layer and capability, the
   settlement property `hub`; `theos-map-format` implements the capability (§5.9).
 - The synthetic built-in recipe `ring-floor`; the built-in terrain recipes move to the new
-  parameters; golden hashes of `theos-maps` 1.3.0 (§5.10, §5.11).
+  parameters; golden hashes of the next `theos-maps` minor (§5.10, §5.11).
 
 Out (decision 0004 and umbrella §5):
 
@@ -76,7 +76,7 @@ Out (decision 0004 and umbrella §5):
 | What void cells are for water and erosion | Drained at the base level: they join `fixed`, so rivers fall off the rim or into the Bore and valleys grade toward it (probe 7b's approach) |
 | Does an `open` side drain | Yes: water leaves toward the next region, as P08's drained edge already means ("a map edge is a cut") |
 | How the hub Chime's walking time is measured | Off-road at placement with the `travel` cost model (an upper bound, since roads only speed walks up); `travel` reports the final time after roads and a constraint checks it |
-| How a recipe asks for place counts | Per-type counts (`chimes`, `gates_down`, `gates_up`) replace `gates`; each count implies the constraint `features.<type>`; built-ins are rewritten and the golden hashes re-recorded under 1.3.0 |
+| How a recipe asks for place counts | Per-type counts (`chimes`, `gates_down`, `gates_up`) replace `gates`; each count implies the constraint `features.<type>`; built-ins are rewritten and the golden hashes re-recorded under P31's version |
 
 ### 4.2 Sources read (29 Nov 2026)
 
@@ -90,8 +90,10 @@ Out (decision 0004 and umbrella §5):
 - P08 spec §5.3–§5.10, §5.14; the code of `grid`, `pois`, `settlements`, `travel`,
   `features::pick`, `kernels::distance`, `package`, `constraints` and `theos-map-format::read` on
   `main` (c5b9961).
-- P29 spec §5.2 (shared child-map plumbing) and its open build PR #79 (green, behind `main`). P31's
-  build starts only after #79 has merged, on top of its child plumbing and `theos-maps` 1.2.0.
+- P29 spec §5.2 (shared child-map plumbing); its build PR #79 merged on 29 Nov 2026
+  (`theos-maps` 1.2.0, format 1.1). P31's build starts from a `main` that holds it.
+- P30 spec (#80, merged 29 Nov 2026), §7: P30 leaves `MapFrame` alone for P31, takes format 1.2,
+  and adopts P31's changes to the shared types once this spec names them exactly (§6.1).
 
 ### 4.3 Probes
 
@@ -287,9 +289,11 @@ shade, vegetation or water shows in the void. `truth` lists "void" in its legend
 void cells and draws each side of kind `rim` or `wall` as a line in its own style. `base` stays
 frame-exact (format §8).
 
-### 5.9 Format 1.2 and `theos-map-format`
+### 5.9 Format 1.3 and `theos-map-format`
 
-`docs/map-package.md` becomes format 1.2:
+`docs/map-package.md` becomes format 1.3 (P30's spec holds 1.2). The format version, like the
+generator version, is the next free minor when P31's build merges; if P31's build merges before
+P30's, the two swap numbers in the build PRs, and the text of both additions stays the same.
 
 - **§3 `frame`** gains, for terrain maps:
   - `edges`: `{"north": …, "east": …, "south": …, "west": …}`, each `rim`, `wall` or `open`;
@@ -336,22 +340,20 @@ frame-exact (format §8).
 
 ### 5.11 Golden hashes (CE-77)
 
-`theos-maps` becomes 1.3.0 (`1.3.0.toml`).
+`theos-maps` takes the next free minor when P31's build merges (1.3.0 after P29's 1.2.0, unless
+P30's build merges first), with its own golden file.
 
-- **Package hashes change for every run:** the manifest carries `generator = theos-maps@1.3.0`
-  and `format_version = "1.2"`.
+- **Package hashes change for every run:** the manifest carries the new generator version and
+  format version.
 - **Terrain runs:** their layer hashes change from `grid` on (the world gains `void`; the `frame`
   value gains the side kinds), their `features` hashes change where the counts or rules changed,
   and the recipes in their manifests changed.
 - **Children of a terrain parent** change with their parent's hash.
-- **Standalone settlement and interior runs** keep 1.2.0's layer and `features` hashes; the golden
-  test asserts that.
+- **Standalone settlement and interior runs** keep the previous version's layer and `features`
+  hashes; the golden test asserts that.
 - A golden run `ring-floor` seed 1 is added.
 
 The PR names each changed hash group and its cause.
-
-If P30 merges first and takes 1.3.0, P31 takes the next minor; the rule is "the next free minor at
-merge time".
 
 ### 5.12 Child maps and the void
 
@@ -377,7 +379,7 @@ Supporting tests (no AC): `placeable_without_void_equals_the_p08_interior`, `roa
 
 ### 5.14 Document changes in this PR
 
-- `docs/map-package.md`: format 1.2 as §5.9 (frame, layer, property, capability).
+- `docs/map-package.md`: format 1.3 as §5.9 (frame, layer, property, capability).
 - `docs/status.md`: P31 → `spec-pr`, and the child-map limit under Needs Jann.
 
 The P08 spec is not amended: this spec states the changed `grid` and `pois` parameters, and the
@@ -394,6 +396,26 @@ P08 spec's §5.9 stays the record of what P08 built.
 | Format capability `void`; `IMPLEMENTED_CAPABILITIES` | The engine reader; P39 and later capabilities follow the same pattern |
 | The shared walk kernel and `ctx.walk_model()` | P32's placement, P33's metrics |
 
+### 6.1 Changes to the types P30 shares
+
+P30's spec (§7) asks P31 to name its changes to `World`, `LayerSpec`, `Stage`, `StageContext`,
+`Plan` and the runner exactly. These are all of them:
+
+| Type | Change |
+|---|---|
+| `World` | None. `void` is an ordinary map-scoped `Mask` layer; the `frame` world value of `grid` (`FrameValue`) gains the side kinds and the circles |
+| `MapFrame` | None |
+| `LayerSpec` | None |
+| `Stage` | `fn implied_constraints(&self, params: &dyn StageParams) -> Vec<(String, [f64; 2])>`, default empty |
+| `TypedStage` | `fn implied_constraints(&self, params: &Self::Params) -> Vec<(String, [f64; 2])>`, default empty; the adapter forwards it as it forwards `metric_names` |
+| `StageContext` | `fn walk_model(&self) -> Option<&WalkModel>`: the recipe's walk model, the same for every stage and level |
+| `Plan` | Its constraints are the merged ones (recipe ∩ implied, §5.6); it gains `walk_model: Option<WalkModel>`, built from the planned `travel` stage's parameters |
+| The runner | Hands `plan.walk_model` to every `StageContext`; evaluates the merged constraints; the package writer sets `requires` and the frame's `edges`, `outline` and `hole` |
+| Child plumbing (P29 §5.2) | One check before a child run: its window must not reach a void cell of the parent (§5.12) |
+
+Implied constraints and the walk model are map-scoped: an `EachLevel` stage of P30 implies its
+constraints once, from its parameters, not per level.
+
 ## 7. Risks
 
 | Risk | Mitigation |
@@ -401,8 +423,8 @@ P08 spec's §5.9 stays the record of what P08 built.
 | Large void areas at base level dominate the erosion budget or the solver's iteration counts | `ring-floor`'s seeds 1–8 run in the slow tests; time and iteration counts reported in the PR |
 | Valleys grading to 0 m around the Bore cut a deep moat on every floor | Accepted for P31 (probe 7b: rim heights −30 to 263 m); a rim height profile is research-track work |
 | Many golden hashes change at once and hide an unintended change | The golden test asserts the standalone settlement and interior hashes unchanged; the PR lists each changed group with its cause |
-| P30 runs in parallel and also changes the runner and the golden version | The next free minor at merge time; `docs/status.md` conflicts keep the newest row |
-| The hub Chime falls on a lake island or behind a ridge | Placement uses walking time, not distance; the implied constraint on `travel.hub_chime_min` fails the run otherwise |
+| P30 runs in parallel and also changes the runner and the golden version | §6.1 names every shared type P31 changes; versions are the next free minor at merge time; `docs/status.md` conflicts keep the newest row |
+| The hub Chime falls on a lake island or behind a ridge | Placement uses walking time, not distance; the implied constraint on `stages.travel.hub_chime_min` fails the run otherwise |
 
 ## 8. Review Focus — inputs most likely to break it
 

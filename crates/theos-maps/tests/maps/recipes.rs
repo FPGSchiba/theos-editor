@@ -10,15 +10,21 @@ use theos_maps::{CancelToken, RunError, RunRequest, describe, run};
 
 use crate::support::{TestResult, request};
 
-/// The ids of the recipes built into the crate.
-const BUILT_IN: [&str; 6] = [
+/// The ids of the recipes built into the crate, in the catalog's order.
+const BUILT_IN: [&str; 9] = [
     "choir-hall-ruin",
     "fixture-small",
+    "grid-town",
     "hearth-valley",
     "hearth-valley-omega",
+    "market-town",
     "ruin-undercroft",
+    "village",
     "works-halls",
 ];
+
+/// The built-in terrain recipes; the settlement ones are tested in `settlements`.
+const TERRAIN: [&str; 3] = ["fixture-small", "hearth-valley", "hearth-valley-omega"];
 
 /// The built-in interior recipes; their first stage is `envelope`, a terrain's is `grid`.
 const INTERIORS: [&str; 3] = ["choir-hall-ruin", "ruin-undercroft", "works-halls"];
@@ -86,14 +92,14 @@ fn refusal(outcome: (Result<(), RunError>, bool)) -> Result<RecipeError, String>
 
 // AC: CE-28.1
 #[test]
-fn describe_lists_the_three_built_in_recipes() -> TestResult {
+fn describe_lists_the_built_in_recipes() -> TestResult {
     let d = describe(&[])?;
     assert_eq!(d.name, "theos-maps");
-    assert_eq!(d.version, "1.1.0");
+    assert_eq!(d.version, "1.2.0");
     assert_eq!(d.produces, ["map"]);
     assert!(!d.accepts_notes);
     assert!(d.problems.is_empty(), "{:?}", d.problems);
-    for id in BUILT_IN {
+    for id in TERRAIN.into_iter().chain(INTERIORS) {
         let info = d
             .recipes
             .iter()

@@ -89,6 +89,10 @@ fn parent_features_are_those_touching_the_window_in_the_childs_frame() {
     let ids: Vec<&str> = features.features.iter().map(|f| f.id.as_str()).collect();
     assert_eq!(ids, ["town-1", "village-1"]);
     assert_eq!(
+        features.roads_in_parent, 0,
+        "the synthetic parent has no road"
+    );
+    assert_eq!(
         serde_json::to_value(&features.features[0].geometry).unwrap(),
         json!({ "Point": [400.0, 400.0] })
     );

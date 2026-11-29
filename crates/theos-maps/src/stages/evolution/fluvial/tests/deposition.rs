@@ -808,7 +808,7 @@ fn slope_adaptive_steady_state_is_one_plus_g(seed: u64) {
 ///   0.25 m bound (found in the review of Task 43d). The seed is natural, not picked to pass,
 ///   but the leg proves the law for one landscape, not for the partition on all of them.
 #[test]
-fn deposition_steepens_steady_state_by_one_plus_g() {
+fn slow_deposition_steepens_steady_state_by_one_plus_g() {
     // A natural seed, not one picked for the test.
     const SEED: u64 = 1;
     steepest_steady_state_is_one_plus_g(SEED);

@@ -6,6 +6,7 @@ mod model;
 mod names;
 pub(crate) mod output;
 mod pick;
+pub(crate) mod settlement;
 mod types;
 
 pub use model::{Feature, FeatureHandle, FeatureSet, Geometry, Prop};

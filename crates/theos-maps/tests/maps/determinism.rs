@@ -11,7 +11,7 @@ use theos_maps::golden::{GOLDEN_RUNS, compare};
 use crate::support::{TestResult, golden_run};
 
 #[test]
-fn two_runs_in_one_process_give_identical_packages_and_layers() -> TestResult {
+fn slow_two_runs_in_one_process_give_identical_packages_and_layers() -> TestResult {
     let first = golden_run(&GOLDEN_RUNS[1])?;
     let between = golden_run(&GOLDEN_RUNS[0])?;
     let second = golden_run(&GOLDEN_RUNS[1])?;
