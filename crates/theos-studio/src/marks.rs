@@ -150,9 +150,8 @@ impl Marks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{TestResult, codex_workspace};
-    use theos_content::kinds::IdRule;
-    use theos_content::{BodyGrammar, FieldSpec, FieldType, KindSpec, Placement, Project, parts};
+    use crate::test_support::{TestResult, codex_workspace, style_index};
+    use theos_content::{Project, parts};
 
     fn mark(never: bool, locked: &[LockReason]) -> MarkView {
         MarkView {
@@ -210,49 +209,7 @@ mod tests {
         );
 
         // No style kind is registered before P26, so the style lock has its own project.
-        let mut registry = parts::builtin()?;
-        registry.register(
-            "test",
-            KindSpec {
-                name: "style",
-                id: IdRule {
-                    pattern: "^[a-z0-9]+(-[a-z0-9]+)*$",
-                    says: "a slug",
-                },
-                placement: Placement::Flat("style"),
-                fields: vec![
-                    FieldSpec {
-                        key: "id",
-                        ty: FieldType::Id,
-                        required: true,
-                    },
-                    FieldSpec {
-                        key: "kind",
-                        ty: FieldType::KindName,
-                        required: true,
-                    },
-                    FieldSpec {
-                        key: "state",
-                        ty: FieldType::Enum(&["draft", "locked"]),
-                        required: true,
-                    },
-                ],
-                body: BodyGrammar::PROSE,
-                checks: Vec::new(),
-            },
-        )?;
-        let (_dir, project) = project(&[
-            (
-                "style/voice.md",
-                "---\nid: voice\nkind: style\nstate: locked\n---\nText\n",
-            ),
-            (
-                "style/draft.md",
-                "---\nid: draft\nkind: style\nstate: draft\n---\nText\n",
-            ),
-        ])?;
-        let mut index = Index::in_memory(&project, &registry)?;
-        index.sync()?;
+        let (_dir, _registry, index) = style_index()?;
         let marks = Marks::load(&index)?;
         assert_eq!(
             marks.of_path("style/voice.md"),

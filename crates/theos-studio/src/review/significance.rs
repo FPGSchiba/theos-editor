@@ -89,17 +89,9 @@ fn reveal_fields_differ(registry: &KindRegistry, old: &Fields, new: &Fields) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{TestResult, style_index};
+    use crate::test_support::{TestResult, style_index, touch};
 
     const P: &str = "lore/truths/T-1.md";
-
-    fn touch(path: &str, before: Option<&str>, after: Option<&str>) -> Touch {
-        Touch {
-            path: path.to_owned(),
-            before: before.map(str::to_owned),
-            after: after.map(str::to_owned),
-        }
-    }
 
     fn truth(status: &str, target: &str) -> String {
         format!("---\nid: T-1\nkind: truth\ntitle: t\nstatus: {status}\ntarget: {target}\n---\nB\n")
@@ -129,6 +121,17 @@ mod tests {
             P,
             Some(&truth("canon", "hinted")),
             Some(&truth("draft", "hinted")),
+        )];
+        assert_eq!(level(&t, false)?, Significance::High);
+        Ok(())
+    }
+
+    #[test]
+    fn draft_made_canon_is_high() -> TestResult {
+        let t = [touch(
+            P,
+            Some(&truth("draft", "hinted")),
+            Some(&truth("canon", "hinted")),
         )];
         assert_eq!(level(&t, false)?, Significance::High);
         Ok(())

@@ -15,6 +15,8 @@ pub struct LockedRecord {
     pub path: String,
     /// Why it is locked.
     pub reasons: Vec<LockReason>,
+    /// Whether the change locks or unlocks a style (not merely edits a locked one).
+    pub flips_style: bool,
 }
 
 impl fmt::Display for LockedRecord {
@@ -27,7 +29,7 @@ impl fmt::Display for LockedRecord {
             self.path,
             words.join(", ")
         )?;
-        if self.reasons.contains(&LockReason::Style) {
+        if self.flips_style {
             write!(f, "; {STYLE_NOTE}")?;
         }
         Ok(())
@@ -50,7 +52,9 @@ pub fn locked_touches(marks: &Marks, touches: &[Touch]) -> Vec<LockedRecord> {
             if touch.before.is_none() && touch.path.starts_with(&mirror) {
                 reasons.push(LockReason::Formalism);
             }
-            if is_locked_style(touch.before.as_deref()) != is_locked_style(touch.after.as_deref()) {
+            let flips_style =
+                is_locked_style(touch.before.as_deref()) != is_locked_style(touch.after.as_deref());
+            if flips_style {
                 reasons.push(LockReason::Style);
             }
             reasons.sort();
@@ -59,6 +63,7 @@ pub fn locked_touches(marks: &Marks, touches: &[Touch]) -> Vec<LockedRecord> {
                 id: id_of(touch),
                 path: touch.path.clone(),
                 reasons,
+                flips_style,
             })
         })
         .collect()
@@ -87,7 +92,7 @@ fn id_of(touch: &Touch) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{TestResult, review_workspace, style_index};
+    use crate::test_support::{TestResult, review_workspace, style_index, touch};
 
     const T001: &str =
         "---\nid: T-001\nkind: truth\ntitle: t\nstatus: draft\ntarget: hinted\n---\nB\n";
@@ -101,19 +106,19 @@ mod tests {
         "---\nid: T-003\nkind: truth\ntitle: t\nstatus: draft\ntarget: never\n---\nB\n";
     const E7: &str = "---\nid: E7\nkind: equation\ntitle: e\ngenerated: true\n---\nx\n";
 
-    fn touch(path: &str, before: Option<&str>, after: Option<&str>) -> Touch {
-        Touch {
-            path: path.to_owned(),
-            before: before.map(str::to_owned),
-            after: after.map(str::to_owned),
-        }
-    }
-
     fn locked(id: &str, path: &str, reasons: &[LockReason]) -> LockedRecord {
         LockedRecord {
             id: id.to_owned(),
             path: path.to_owned(),
             reasons: reasons.to_vec(),
+            flips_style: false,
+        }
+    }
+
+    fn flipped(id: &str, path: &str) -> LockedRecord {
+        LockedRecord {
+            flips_style: true,
+            ..locked(id, path, &[LockReason::Style])
         }
     }
 
@@ -200,9 +205,9 @@ mod tests {
         assert_eq!(
             found,
             [
-                locked("draft", "style/draft.md", &[LockReason::Style]),
-                locked("voice", "style/voice.md", &[LockReason::Style]),
-                locked("new", "style/new.md", &[LockReason::Style]),
+                flipped("draft", "style/draft.md"),
+                flipped("voice", "style/voice.md"),
+                flipped("new", "style/new.md"),
             ]
         );
         assert!(
@@ -212,6 +217,37 @@ mod tests {
             "{}",
             found[0]
         );
+        Ok(())
+    }
+
+    // AC: CE-26.2
+    #[test]
+    fn plain_edit_of_a_locked_style_is_locked_without_the_flip_note() -> TestResult {
+        let (_dir, _registry, index) = style_index()?;
+        let marks = Marks::load(&index)?;
+        let locked_style = "---
+id: voice
+kind: style
+state: locked
+---
+Text
+";
+        let edited = "---
+id: voice
+kind: style
+state: locked
+---
+Other
+";
+        let found = locked_touches(
+            &marks,
+            &[touch("style/voice.md", Some(locked_style), Some(edited))],
+        );
+        assert_eq!(
+            found,
+            [locked("voice", "style/voice.md", &[LockReason::Style])]
+        );
+        assert!(!found[0].to_string().contains("never done over MCP"));
         Ok(())
     }
 
