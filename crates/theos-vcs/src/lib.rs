@@ -21,6 +21,7 @@ mod git;
 pub mod history;
 pub mod housekeeping;
 pub mod index;
+pub mod init;
 pub mod merge;
 mod no_hooks;
 pub mod push;
