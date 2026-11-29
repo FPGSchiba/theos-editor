@@ -566,8 +566,11 @@ mod levels {
     #[test]
     fn order_check_refuses_scope_mismatch() {
         let msg = message(interior(&THREE, &["lw", "mr"]));
-        assert!(msg.contains("mr") && msg.contains("walkable"), "{msg}");
-        assert!(msg.contains("per level") || msg.contains("level"), "{msg}");
+        assert_eq!(
+            msg,
+            "stage `mr` reads `walkable` for the whole map, but an earlier stage writes it \
+             per level"
+        );
         assert!(interior(&THREE, &["lw", "lr"]).is_ok());
     }
 
