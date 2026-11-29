@@ -37,7 +37,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P28 | Workflow catalogue and asset guide | tower-of-theos | todo | | |
 | P29 | Settlements and child maps | theos-editor | in-progress | #54 | |
 | P30 | Levels in the generator | theos-editor | todo | | |
-| P31 | Floor frame and places | theos-editor | todo | | |
+| P31 | Floor frame and places | theos-editor | spec-pr | | |
 | P32 | Recipe families | theos-editor | todo | | |
 | P33 | Map metrics and batch tool | theos-editor | todo | | |
 | P34 | Interiors | theos-editor | done | #55 | #69 |
@@ -58,6 +58,11 @@ umbrella version 9.
 
 ## Needs Jann
 
+- P31 spec (`docs/specs/phases/P31-floor-frame-and-places.md`): a settlement or ruin near the rim
+  or the Bore can have its child map refused, because P31 has no void inside settlement and
+  interior maps (§5.12, ruling 8). The Hem's ring town needs that later work. Ruling 11 reads
+  the umbrella's "`void` and the frame's edges come as a format capability" as one capability,
+  `void`, listed only by packages with void cells.
 - P34 is merged (#69). Its spec erratum, `docs(spec): interiors as built (docs)`, waits for Jann:
   the drop check holds the start room's and the drop room's keys (§5.9 item 4, ruling 7; R54),
   `locked` is set for every room behind a lock (§5.4; R55), the leaf rule reads "non-locked"
