@@ -17,7 +17,7 @@ import {
   project,
   reloadProject,
 } from './state/project.svelte';
-import { openNewProject } from './state/start.svelte';
+import { openNewProject, openStartSettings } from './state/start.svelte';
 import {
   closeTab,
   codexTabs,
@@ -111,8 +111,8 @@ export const commands: Record<CommandId, Command> = {
   },
   'settings.open': {
     label: 'Settings…',
-    run: () => activate('settings'),
-    enabled: () => project.view?.rail.some((entry) => entry.id === 'settings') ?? false,
+    run: () => (project.view === null ? openStartSettings() : activate('settings')),
+    enabled: () => project.view === null || project.view.rail.some((entry) => entry.id === 'settings'),
   },
   'rail.1': railCommand(1),
   'rail.2': railCommand(2),

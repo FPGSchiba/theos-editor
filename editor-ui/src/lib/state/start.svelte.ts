@@ -14,10 +14,17 @@ export interface StartState {
   error: string | null;
   /** Whether the New project panel is open. */
   panelOpen: boolean;
+  /** What the main area shows: the projects, or Settings in the user scope (no project is open). */
+  screen: 'projects' | 'settings';
 }
 
 /** Start's state. */
-export const start = $state<StartState>({ view: null, error: null, panelOpen: false });
+export const start = $state<StartState>({
+  view: null,
+  error: null,
+  panelOpen: false,
+  screen: 'projects',
+});
 
 /** Reads the lists again; a failure is kept in `error` and the lists stay as they were. */
 export async function loadStart(): Promise<void> {
@@ -65,10 +72,21 @@ export async function openNewProject(): Promise<void> {
       return;
     }
   }
+  start.screen = 'projects';
   start.panelOpen = true;
 }
 
 /** Closes the New project panel. */
 export function closeNewProject(): void {
   start.panelOpen = false;
+}
+
+/** Shows the projects in Start's main area. */
+export function showStartProjects(): void {
+  start.screen = 'projects';
+}
+
+/** Shows Settings in Start's main area: the user scope, since no project is open. */
+export function openStartSettings(): void {
+  start.screen = 'settings';
 }

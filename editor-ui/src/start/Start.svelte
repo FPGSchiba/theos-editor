@@ -2,11 +2,12 @@
      the actions, the sections and this machine; the list has the pinned and recent projects; the
      New project panel is the right column while it is open. What is not built says "later". -->
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
 
   import { commands, runCommand } from '../lib/commands';
   import { keyLabel, type Os } from '../lib/keymap';
-  import { loadStart, start } from '../lib/state/start.svelte';
+  import { loadStart, openStartSettings, showStartProjects, start } from '../lib/state/start.svelte';
+  import Settings from '../settings/Settings.svelte';
   import MachinePanel from './MachinePanel.svelte';
   import NewProject from './NewProject.svelte';
   import ProjectList from './ProjectList.svelte';
@@ -23,6 +24,9 @@
   onMount(() => {
     void loadStart();
   });
+
+  // The next Start shows the projects again, not the Settings the last one left.
+  onDestroy(showStartProjects);
 </script>
 
 <div class="start" data-start>
@@ -58,19 +62,22 @@
         >
       </div>
       <nav class="sections" aria-label="Start sections">
-        <button class="nav tu-label is-active" type="button" aria-current="page"
-          ><span class="tu-mono" aria-hidden="true">◈</span>Projects</button
+        <button
+          class="nav tu-label"
+          class:is-active={start.screen === 'projects'}
+          type="button"
+          aria-current={start.screen === 'projects' ? 'page' : undefined}
+          onclick={showStartProjects}><span class="tu-mono" aria-hidden="true">◈</span>Projects</button
         >
         <button class="nav tu-label" type="button" disabled title="Extensions arrive later"
           ><span class="tu-mono" aria-hidden="true">⊞</span>Extensions <span class="tu-mute">later</span></button
         >
         <button
           class="nav tu-label"
+          class:is-active={start.screen === 'settings'}
           type="button"
-          disabled={!commands['settings.open'].enabled()}
-          title={commands['settings.open'].enabled() ? undefined : 'Settings open once a project is open'}
-          onclick={() => runCommand('settings.open')}
-          ><span class="tu-mono" aria-hidden="true">≡</span>Settings</button
+          aria-current={start.screen === 'settings' ? 'page' : undefined}
+          onclick={openStartSettings}><span class="tu-mono" aria-hidden="true">≡</span>Settings</button
         >
         <button class="nav tu-label" type="button" disabled title="Learn arrives later"
           ><span class="tu-mono" aria-hidden="true">¶</span>Learn <span class="tu-mute">later</span></button
@@ -79,9 +86,13 @@
       <MachinePanel machine={start.view?.machine ?? null} />
     </div>
   </section>
-  <ProjectList />
-  {#if start.panelOpen}
-    <NewProject />
+  {#if start.screen === 'settings'}
+    <Settings />
+  {:else}
+    <ProjectList />
+    {#if start.panelOpen}
+      <NewProject />
+    {/if}
   {/if}
 </div>
 

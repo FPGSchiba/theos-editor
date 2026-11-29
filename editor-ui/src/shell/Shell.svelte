@@ -16,6 +16,8 @@
   import { currentNativeModel } from '../lib/state/native-menu.svelte';
   import { palette } from '../lib/state/palette.svelte';
   import { notice } from '../lib/state/notice.svelte';
+  import { settings } from '../lib/state/settings.svelte';
+  import { start } from '../lib/state/start.svelte';
   import { activate, CODEX, dismissError, project } from '../lib/state/project.svelte';
   import About from './About.svelte';
   import Dock from './Dock.svelte';
@@ -36,6 +38,15 @@
     preset?.id === CODEX
       ? (pageOf(activeKey())?.header.record.path?.replace(/\.md$/, '') ?? null)
       : null,
+  );
+
+  /** Whether Settings is what the work area shows: its preset, or Start's Settings screen. */
+  const onSettings = $derived(
+    project.view === null ? start.screen === 'settings' : preset?.id === 'settings',
+  );
+  /** The status bar's words while Settings shows (P14 §5.10). */
+  const settingsStatus = $derived(
+    onSettings ? `${settings.view?.changed ?? 0} changed from default · saved on change` : null,
   );
 
   /** The menus the in-window menu bar draws (Windows and Linux), from the command table. */
@@ -132,6 +143,7 @@
     view={project.view}
     preset={entry?.label ?? null}
     notice={notice.text}
+    extra={settingsStatus}
   />
 </div>
 {#if palette.open}

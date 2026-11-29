@@ -396,11 +396,12 @@ test('the_parts_boxes_come_from_start_view', async ({ page }) => {
   await expect(panel(page).getByRole('checkbox', { name: 'Core part' })).toBeDisabled();
 });
 
-test('settings_is_disabled_on_start_and_says_when_it_opens', async ({ page }) => {
-  await start(page);
+test('settings_is_enabled_on_start_and_opens_the_user_scope', async ({ page }) => {
+  await start(page, { use: ['settings_view-no-project'] });
   const settings = page.getByRole('navigation', { name: 'Start sections' }).getByRole('button', { name: 'Settings' });
-  await expect(settings).toBeDisabled();
-  await expect(settings).toHaveAttribute('title', 'Settings open once a project is open');
+  await expect(settings).toBeEnabled();
+  await settings.click();
+  await expect(page.getByRole('navigation', { name: 'Settings pages' })).toBeVisible();
 });
 
 test('an_opened_project_leaves_the_panel_closed_for_the_next_start', async ({ page }) => {

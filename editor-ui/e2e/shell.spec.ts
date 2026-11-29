@@ -61,10 +61,6 @@ const LAYOUTS: Record<string, { tabs: string[][]; text?: string }> = {
     tabs: [['Source control'], ['Diff'], ['History', 'Who wrote what'], ['Branches']],
   },
   Code: { tabs: [['Files'], ['Code']] },
-  Settings: {
-    tabs: [['Settings'], ['Page'], ['Project file', 'User file'], ['How settings stack']],
-    text: 'the project file is shared through git',
-  },
 };
 
 // AC: CE-32.1

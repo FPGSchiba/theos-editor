@@ -160,7 +160,7 @@ async function open(page: Page, os: Os, size: { width: number; height: number })
   await page.setViewportSize(size);
   const ipc = await replay(page, {
     os,
-    use: ['project_last', 'codex_tree-where'],
+    use: ['project_last', 'codex_tree-where', 'settings_view'],
     answer: { project_open: projectWithEveryLayout() },
   });
   await page.goto('/');

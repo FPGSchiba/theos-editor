@@ -1,0 +1,42 @@
+<!-- A text field (`tu-input`): it saves on blur or Enter when the text changed, and shows the
+     saved text again when the write is refused. -->
+<script lang="ts">
+  import type { ControlProps } from './types';
+
+  let { entry, disabled, save }: ControlProps = $props();
+  const saved = $derived(typeof entry.value === 'string' ? entry.value : '');
+  /** What the field holds: the saved text until the user types, and again when the saved text changes. */
+  let draft = $derived(saved);
+
+  /** Saves the draft when it differs from the saved text; a refusal restores the saved text. */
+  async function commit(): Promise<void> {
+    if (draft === saved) {
+      return;
+    }
+    if (!(await save(draft))) {
+      draft = saved;
+    }
+  }
+</script>
+
+<label class="tu-input field">
+  <input
+    type="text"
+    aria-label={entry.label}
+    placeholder="not set"
+    {disabled}
+    bind:value={draft}
+    onblur={() => void commit()}
+    onkeydown={(event) => {
+      if (event.key === 'Enter') {
+        void commit();
+      }
+    }}
+  />
+</label>
+
+<style>
+  .field {
+    flex: 1;
+  }
+</style>
