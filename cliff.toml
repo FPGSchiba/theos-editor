@@ -1,0 +1,59 @@
+# git-cliff 2.14.2: the section of CHANGELOG.md for the next release (docs/release.md §4,
+# P49 spec §5.3). The changelog action prepends `git cliff --unreleased --tag v<version>` to the
+# CHANGELOG.md of `main` on the release PR's branch. The groups and the skipped types follow the
+# commit types of CONTRIBUTING.md §2; the `<!-- N -->` prefix only orders the groups and is
+# stripped from the headings.
+
+[changelog]
+# The header of CHANGELOG.md, word for word: `--prepend` takes it off the top of the file and
+# writes it back above the new section.
+header = """
+# Changelog
+
+Every release of the editor and its tools, written by git-cliff from the Conventional Commits on
+`main` (see `docs/release.md`).
+"""
+body = """
+## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}
+{%- for group, commits in commits | group_by(attribute="group") %}
+
+### {{ group | striptags | trim }}
+{% for commit in commits %}
+- {% if commit.scope %}**{{ commit.scope }}:** {% endif %}{{ commit.message | split(pat="\n") | first | trim }}
+{%- endfor %}
+{%- endfor %}
+"""
+footer = ""
+# The templates place every blank line themselves: one between the header, the sections and
+# the groups.
+trim = false
+
+[git]
+conventional_commits = true
+# A commit whose header does not parse is left out.
+filter_unconventional = true
+# A commit that no parser below names is left out.
+filter_commits = true
+split_commits = false
+# The release tags, `-rc.N` included: each one ends a section.
+tag_pattern = "v[0-9].*"
+sort_commits = "oldest"
+# The squash commit of a pull request ends its first line in `(#N)`: link it.
+commit_preprocessors = [
+  { pattern = '(?m)\(#([0-9]+)\)$', replace = "([#${1}](https://github.com/FPGSchiba/theos-editor/pull/${1}))" },
+]
+# The first parser that matches decides. A breaking change goes first, whatever its type.
+commit_parsers = [
+  { message = '^[a-z]+(\([^)]*\))?!:', group = "<!-- 0 -->Breaking changes" },
+  { footer = '^BREAKING[ -]CHANGE', group = "<!-- 0 -->Breaking changes" },
+  { message = '^feat', group = "<!-- 1 -->Features" },
+  { message = '^fix', group = "<!-- 2 -->Fixes" },
+  { message = '^perf', group = "<!-- 3 -->Performance" },
+  { message = '^docs', group = "<!-- 4 -->Documentation" },
+  { message = '^revert', group = "<!-- 5 -->Reverts" },
+  { message = '^refactor', skip = true },
+  { message = '^test', skip = true },
+  { message = '^build', skip = true },
+  { message = '^ci', skip = true },
+  { message = '^chore', skip = true },
+]

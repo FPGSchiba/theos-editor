@@ -52,6 +52,13 @@ enum Command {
         /// else.
         #[arg(long)]
         print_install_spec: bool,
+        /// The table of `gate/tools.toml` whose pins `--print-install-spec` prints: `tools`, the
+        /// tools of the gate, or `release`, the release tools.
+        #[arg(long, requires = "print_install_spec", default_value = "tools", value_parser = ["tools", "release"])]
+        table: String,
+        /// With `--table release`: print only the pin of this release tool, such as `git-cliff`.
+        #[arg(long, requires = "print_install_spec")]
+        tool: Option<String>,
     },
     /// Check the formatting of every crate.
     Fmt,
@@ -269,13 +276,10 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
     let verdict: Verdict = match &cli.command {
         Command::Tools {
             print_install_spec: true,
+            table,
+            tool,
             ..
-        } => {
-            // Only the spec line goes to stdout: the setup action captures it.
-            let pins = tools::load_pins(&root)?;
-            writeln!(out, "{}", tools::install_spec(&pins))?;
-            return Ok(true);
-        }
+        } => return print_install_spec(&root, table, tool.as_deref(), &mut out),
         Command::Tools { install, .. } => {
             if *install {
                 tools::install_missing(&root)?;
@@ -381,6 +385,26 @@ fn run_release(
 
 /// The `ui` check with the scope of the run: the table, and under GitHub Actions the summary with
 /// why every check ran, when the scope says so. Says whether it passed.
+/// `tools --print-install-spec`: the pins of the gate's table `tools`, or of the table `release`,
+/// all of it or one tool of it, as one line `name@version,…`. Only that line goes to stdout: the
+/// setup and changelog actions capture it.
+fn print_install_spec(
+    root: &Path,
+    table: &str,
+    tool: Option<&str>,
+    out: &mut dyn Write,
+) -> anyhow::Result<bool> {
+    let pins = if table == "release" {
+        release::config::release_tool_pins(root, tool)?
+    } else if let Some(tool) = tool {
+        anyhow::bail!("--tool {tool} needs --table release");
+    } else {
+        tools::load_pins(root)?
+    };
+    writeln!(out, "{}", tools::install_spec(&pins))?;
+    Ok(true)
+}
+
 fn run_ui(root: &Path, ci: Option<&ci::CiEvent>, out: &mut dyn Write) -> anyhow::Result<bool> {
     let (verdict, every_because) = ui::run_scoped(root, ci, out)?;
     report::emit_because(&verdict, every_because.as_deref(), ci.is_some(), out)?;

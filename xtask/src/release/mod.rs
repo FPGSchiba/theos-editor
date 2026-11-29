@@ -2,6 +2,7 @@
 //!
 //! Adding a step is one [`Command`] variant, one module and one arm in [`run`].
 
+pub mod config;
 pub mod notes;
 pub mod plan;
 

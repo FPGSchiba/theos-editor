@@ -90,3 +90,35 @@ fn gate_rejects_names_it_cannot_select() -> TestResult {
     assert_eq!(output.status.code(), Some(2), "--only and --skip conflict");
     Ok(())
 }
+
+#[test]
+fn the_release_table_prints_its_pins_for_the_install_action() -> TestResult {
+    // The changelog action installs git-cliff with exactly this line; the gate's own line stays
+    // the `[tools]` table.
+    let root = env!("CARGO_MANIFEST_DIR");
+    let root = std::path::Path::new(root).join("..");
+    let root = root.to_str().ok_or("the root is not UTF-8")?;
+    let spec = |args: &[&str]| -> TestResult<(Option<i32>, String)> {
+        let mut all = vec!["--root", root, "tools", "--print-install-spec"];
+        all.extend_from_slice(args);
+        let output = xtask(&all, |_| {})?;
+        Ok((output.status.code(), String::from_utf8(output.stdout)?))
+    };
+    let pins = xtask::release::config::release_pins(std::path::Path::new(root))?;
+    let cliff = pins.get("git-cliff").ok_or("no git-cliff pin")?;
+    let plz = pins.get("release-plz").ok_or("no release-plz pin")?;
+    assert_eq!(
+        spec(&["--table", "release", "--tool", "git-cliff"])?,
+        (Some(0), format!("git-cliff@{cliff}\n"))
+    );
+    assert_eq!(
+        spec(&["--table", "release"])?,
+        (Some(0), format!("git-cliff@{cliff},release-plz@{plz}\n"))
+    );
+    let (code, gate) = spec(&[])?;
+    assert_eq!(code, Some(0));
+    assert!(gate.starts_with("cargo-nextest@"), "{gate}");
+    assert_eq!(spec(&["--tool", "git-cliff"])?.0, Some(2));
+    assert_eq!(spec(&["--table", "other"])?.0, Some(2));
+    Ok(())
+}
