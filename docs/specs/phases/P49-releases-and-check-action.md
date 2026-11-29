@@ -4,6 +4,8 @@ Status: proposed · 29 Nov 2026 · repo of the build: `theos-editor`
 Changes: 30 Nov 2026, gate PR, task review of G7: the concurrency group of `release.yml` (§5.4) is
 `release-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name }}`, so
 another label added to the pull request does not cancel a running dry run.
+Changes: 30 Nov 2026, gate PR, final review round 1: �5.13 understated the cost of release-plz. Each
+push to `main` also re-runs the release PR's full PR checks, up to twice.
 Source: `docs/specs/00-umbrella.md` §3 P49, version 10. Scope and acceptance criteria come from
 there, and so does the plan Jann settled on 12 Nov 2026; this spec decides how.
 
@@ -519,7 +521,10 @@ of `CONTRIBUTING.md` §5 as a release candidate, since slice S2 is done with P49
 ### 5.13 CI minutes
 
 - `release-plz.yml`: one short Linux job per push to `main`. It needs no build: release-plz
-  reads `cargo metadata` and git.
+  reads `cargo metadata` and git. Its pushes cost more than the job: release-plz rebuilds the
+  release PR's branch and the changelog job pushes a commit, so every push to `main` re-runs the
+  release PR's `ci`, `pr` and `approval`, up to twice; `ci`'s concurrency cancels the first run,
+  but its minutes are billed.
 - `release.yml`: on the label `release`, on demand, and on a tag; never on a push to a pull
   request. A dry run costs one test run on four OSes, Intel macOS included (a macOS minute costs
   about ten Linux minutes), plus three build jobs. Claude labels the gate PR once, after its

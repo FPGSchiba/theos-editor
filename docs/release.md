@@ -33,9 +33,10 @@ tag vX.Y.Z   ──► release.yml: tests on windows-latest, ubuntu-latest, maco
    tag. Then git-cliff writes the new `CHANGELOG.md` section in a second commit on the PR's
    branch. When a commit lands on that branch (Jann's, for example), the job `changelog` writes
    the section again, so it follows a version Jann changed. The PR touches protected paths, so the
-   gate keeps it waiting; Claude never merges it. Jann can edit the proposed version (for example
-   to reach a milestone or cut `-rc.1`) before merging. The PR body is written by release-plz
-   (`pr_body`) with the sections of the PR template, so `pr-body` passes.
+   gate keeps it waiting; Claude never merges it. Jann can change the proposed version (for example
+   to reach a milestone or cut `-rc.1`) before merging: edit it in `Cargo.toml`
+   `[workspace.package]`, let `Cargo.lock` follow (`cargo update -w`), and push both together. The PR body
+   is written by release-plz (`pr_body`) with the sections of the PR template, so `pr-body` passes.
 2. **Tag.** Merging the release PR makes release-plz (job `release`) create the tag `vX.Y.Z`.
    `release_always = false`, so it tags only the merge of a release PR and never an ordinary push.
    Only the `theos-editor` package creates a tag; all crates are in one version group. The tag is
@@ -101,7 +102,7 @@ Workflows:
 
 | Workflow | Triggers | Jobs |
 |---|---|---|
-| `release-plz.yml` | push to `main`; push to a pull request | `release` (tag), `release-pr`, `changelog` |
+| `release-plz.yml` | push to `main`; push to the branch of a release PR (`release-plz-*`) | `release` (tag), `release-pr`, `changelog` |
 | `release.yml` | tag `v*`; label `release`; `workflow_dispatch` | `plan`, `test`, `build`, `assemble`, `publish` |
 
 The release App's token does every write of `release-plz.yml`; the workflows' own token only reads.
@@ -121,6 +122,11 @@ minor version; that decision is Jann's.
   release-PR update. The release PR catches up on the next push to `main`.
 - A commit of Jann's on the release PR makes the next push to `main` close it and open a new one
   from `main`. Edit the version or the section just before merging.
+- CI cost: `release-plz.yml` itself is one short Linux job, but every push to `main` also re-runs
+  the release PR's full PR checks (`ci` with gate, test, coverage and ui, plus `pr` and
+  `approval`). release-plz rebuilds the PR branch and the `changelog` job pushes a commit, so the
+  checks run up to twice per push to `main`; `ci`'s concurrency cancels the first run, but its
+  minutes are billed.
 - A broken release is followed by a fixed patch release; its GitHub Release notes say which
   version replaces it. Tags and releases are never deleted.
 

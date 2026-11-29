@@ -140,7 +140,7 @@ Two workflows build the release (`docs/release.md`). Neither is a required check
 
 | Workflow | Triggers | Cost |
 |---|---|---|
-| `release-plz.yml` | push to `main`; push to the branch of a release PR | Linux only, a few minutes per run; the release PR's jobs share one concurrency group |
+| `release-plz.yml` | push to `main`; push to the branch of a release PR | one short Linux job per run, but each push to `main` also re-runs the release PR's full PR checks (`ci`, `pr`, `approval`), up to twice, the first run cancelled but billed; the release PR's jobs share one concurrency group |
 | `release.yml` | tag `v*`; label `release`; manual run | the test suite on four runners, then three builds; the dry run costs the same without `publish` |
 
 The label `release` on a PR runs the dry run of `release.yml`: everything but `publish`, with the
