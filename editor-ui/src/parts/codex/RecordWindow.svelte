@@ -8,6 +8,7 @@
   import EmptyWindow from '../placeholder/EmptyWindow.svelte';
   import Body from './Body.svelte';
   import Editor from './editor/Editor.svelte';
+  import { draftOf } from './editor/draft.svelte';
   import { sessionOf } from './editor/session.svelte';
   import LoreTable from './LoreTable.svelte';
   import { pageOf, pages } from './pages.svelte';
@@ -20,6 +21,12 @@
   const session = $derived.by(() => {
     const key = activeKey();
     return key === null ? undefined : sessionOf(key);
+  });
+  /** The body to draw in Read mode: the draft's blocks over unsaved changes, else the page's. */
+  const body = $derived.by(() => {
+    const key = activeKey();
+    const draft = session?.dirty === true && key !== null ? draftOf(key) : null;
+    return draft?.blocks ?? page?.body ?? [];
   });
   /** The editor's view while the active tab is in Write or Source mode. */
   const editing = $derived(session !== undefined && session.mode !== 'read' ? session.view : null);
@@ -35,8 +42,8 @@
         <div class="content"><Editor view={editing} /></div>
       {:else}
         <div class="content">
-          {#if page.body.length > 0}
-            <div class="tu-prose"><Body nodes={page.body} onopen={open} /></div>
+          {#if body.length > 0}
+            <div class="tu-prose"><Body nodes={body} onopen={open} /></div>
           {/if}
           {#if page.lore.length > 0}
             <h2 class="ms-h2">Lore this {page.header.record.kind ?? 'record'} carries</h2>

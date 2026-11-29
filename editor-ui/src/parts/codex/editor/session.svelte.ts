@@ -8,13 +8,12 @@ import { Transaction } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
 import { call } from '../../../lib/ipc/client';
-import { commands, type OpenedView } from '../../../lib/ipc/bindings';
+import { commands } from '../../../lib/ipc/bindings';
 import { codexTabs, type RecordTab } from '../tabs.svelte';
-import { setFront } from './front';
+import { startDrafts } from './draft.svelte';
 import { passGuard } from './guard';
 import { switchMode, type Mode } from './modes';
 import { editorState } from './setup';
-import { noSpellOf, setNoSpell } from './spell';
 
 export type { Mode } from './modes';
 
@@ -43,6 +42,9 @@ export interface Session {
 /** The sessions by tab key. */
 const sessions = $state<Record<string, Session>>({});
 
+/** The functions that stop each session's draft client, by tab key. */
+const stops: Record<string, () => void> = {};
+
 /** The sessions still loading, by tab key, so two calls for one tab open one session. */
 const opening: Record<string, Promise<Session>> = {};
 
@@ -59,30 +61,6 @@ export function modeOf(key: string | null): Mode {
 /** Whether the tab `key` is still open. */
 function isOpen(key: string): boolean {
   return codexTabs.records.some((tab) => tab.key === key);
-}
-
-/**
- * Seeds the no-spell ranges and the front matter's field count from one draft check of the opened
- * text. Task 10's draft client replaces this with a check after every pause; until then a failed
- * or skipped check, or a text changed meanwhile, leaves the editor as it is.
- */
-async function seed(session: Session, opened: OpenedView): Promise<void> {
-  let draft;
-  try {
-    draft = await call(commands.recordDraft(session.path, opened.text));
-  } catch {
-    return;
-  }
-  const view = sessions[session.key]?.view ?? null;
-  if (draft === null || view === null || view.state.doc.toString() !== opened.text) {
-    return;
-  }
-  view.dispatch({
-    effects: [
-      setNoSpell.of(noSpellOf(draft)),
-      setFront.of(draft.front === null ? null : { range: draft.front, fields: draft.fields.length }),
-    ],
-  });
 }
 
 /** Opens the session of `tab`: reads its file with `record_open` and makes its editor. */
@@ -117,7 +95,7 @@ async function load(tab: RecordTab, path: string): Promise<Session> {
     mergeBase: opened.text,
   };
   const session = sessions[tab.key] as Session;
-  void seed(session, opened);
+  stops[tab.key] = startDrafts(session);
   return session;
 }
 
@@ -182,6 +160,8 @@ export function closeSession(key: string): void {
   if (session === undefined) {
     return;
   }
+  stops[key]?.();
+  delete stops[key];
   session.view?.destroy();
   session.view = null;
   delete sessions[key];

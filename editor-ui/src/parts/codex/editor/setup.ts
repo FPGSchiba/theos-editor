@@ -13,6 +13,8 @@ import { Compartment, EditorState, Text, type Extension } from '@codemirror/stat
 import { EditorView, keymap } from '@codemirror/view';
 
 import type { Range } from '../../../lib/ipc/bindings';
+import { draftField } from './context';
+import { findingMarks } from './findings';
 import { bodyStartOf, frontField, frontOf } from './front';
 import { frontGuard } from './guard';
 import { modeExtension, type Mode } from './modes';
@@ -56,6 +58,8 @@ function extensions(seed: EditorSeed): Extension {
     // embedded code, which the editor does not highlight.
     new LanguageSupport(markdownLanguage),
     spellcheck,
+    draftField,
+    findingMarks,
     theme,
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {
