@@ -96,7 +96,7 @@ export const commands: Record<CommandId, Command> = {
   },
   'project.new': {
     label: 'New project…',
-    run: openNewProject,
+    run: () => void openNewProject(),
     enabled: () => !project.opening,
   },
   'project.reload': {

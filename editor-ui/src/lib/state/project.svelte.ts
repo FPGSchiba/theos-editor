@@ -9,6 +9,7 @@ import { call, failureText } from '../ipc/client';
 import { commands, type ProjectView, type SyncReason } from '../ipc/bindings';
 import { resetFind } from './find.svelte';
 import { hush } from './notice.svelte';
+import { start } from './start.svelte';
 
 /** The id of the Codex's rail entry. */
 export const CODEX = 'codex';
@@ -47,6 +48,7 @@ export function showProject(view: ProjectView): void {
   project.view = view;
   project.active = FIRST_ENTRY;
   project.error = null;
+  start.panelOpen = false;
 }
 
 /** Opens the project in `path`. A failure keeps the open project and is kept in `error`. */

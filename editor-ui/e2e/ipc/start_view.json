@@ -10,6 +10,63 @@
       "git": "2.50.0",
       "llm": false
     },
+    "parts": [
+      {
+        "always": false,
+        "id": "codex",
+        "label": "Codex"
+      },
+      {
+        "always": false,
+        "id": "atlas",
+        "label": "Atlas"
+      },
+      {
+        "always": false,
+        "id": "graph",
+        "label": "Graph"
+      },
+      {
+        "always": false,
+        "id": "scripts",
+        "label": "Scripts"
+      },
+      {
+        "always": false,
+        "id": "concepts",
+        "label": "Concepts"
+      },
+      {
+        "always": false,
+        "id": "maps",
+        "label": "Maps"
+      },
+      {
+        "always": false,
+        "id": "review",
+        "label": "Review"
+      },
+      {
+        "always": false,
+        "id": "changes",
+        "label": "Changes"
+      },
+      {
+        "always": false,
+        "id": "mcp",
+        "label": "MCP server"
+      },
+      {
+        "always": true,
+        "id": "code",
+        "label": "Code"
+      },
+      {
+        "always": true,
+        "id": "settings",
+        "label": "Settings"
+      }
+    ],
     "pinned": [],
     "recent": [
       {

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use tauri::State;
 use theos_content::Project;
+use theos_studio::parts;
 use theos_studio::settings::{generators, resolve};
 use theos_studio::user_settings;
 use theos_vcs::Git;
@@ -62,6 +63,18 @@ pub struct MachineView {
     pub engine: bool,
 }
 
+/// A part the New project form lists.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub struct PartOption {
+    /// The name a project lists in `[parts] enabled`.
+    pub id: String,
+    /// The label of the part's box: its rail label.
+    pub label: String,
+    /// Whether the part is on in every project.
+    pub always: bool,
+}
+
 /// What Start shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "snake_case")]
@@ -72,6 +85,8 @@ pub struct StartView {
     pub recent: Vec<ProjectRow>,
     /// What the machine has.
     pub machine: MachineView,
+    /// The parts a new project can enable, in the registry's order.
+    pub parts: Vec<PartOption>,
 }
 
 /// The `theos` program that installs the git hook: next to this program when it is there, else
@@ -115,7 +130,27 @@ fn view(state: &AppState) -> StartView {
         pinned,
         recent,
         machine: machine(state),
+        parts: part_options(),
     }
+}
+
+/// The parts of the content build for the New project form. A part with a rail button is
+/// labelled as the rail is; one without (today only `mcp`) is named here.
+fn part_options() -> Vec<PartOption> {
+    parts::content()
+        .into_iter()
+        .map(|part| PartOption {
+            label: part.rail.map_or_else(
+                || match part.id {
+                    "mcp" => "MCP server".to_owned(),
+                    other => other.to_owned(),
+                },
+                |rail| rail.label.to_owned(),
+            ),
+            id: part.id.to_owned(),
+            always: part.always,
+        })
+        .collect()
 }
 
 /// Whether `path` is pinned, however either is spelled.

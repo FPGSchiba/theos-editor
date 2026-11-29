@@ -54,12 +54,18 @@ export const removeProject = (path: string): Promise<void> =>
 /** Empties the recent list; pinned projects stay. */
 export const clearRecent = (): Promise<void> => change(() => commands.recentClear());
 
-/** Opens the New project panel; an open project closes first, since Start is where the panel is. */
-export function openNewProject(): void {
-  start.panelOpen = true;
+/**
+ * Opens the New project panel; an open project closes first, since Start is where the panel is.
+ * When it does not close, the panel stays closed and `project.error` says why.
+ */
+export async function openNewProject(): Promise<void> {
   if (project.view !== null) {
-    void closeProject();
+    await closeProject();
+    if (project.view !== null) {
+      return;
+    }
   }
+  start.panelOpen = true;
 }
 
 /** Closes the New project panel. */

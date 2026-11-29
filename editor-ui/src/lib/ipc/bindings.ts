@@ -490,6 +490,16 @@ export type NewProjectSpec = {
 	remote: string | null,
 };
 
+/**  A part the New project form lists. */
+export type PartOption = {
+	/**  The name a project lists in `[parts] enabled`. */
+	id: string,
+	/**  The label of the part's box: its rail label. */
+	label: string,
+	/**  Whether the part is on in every project. */
+	always: boolean,
+};
+
 /**  A concept for the record. */
 export type PictureRow = {
 	/**  The concept. */
@@ -781,6 +791,8 @@ export type StartView = {
 	recent: ProjectRow[],
 	/**  What the machine has. */
 	machine: MachineView,
+	/**  The parts a new project can enable, in the registry's order. */
+	parts: PartOption[],
 };
 
 /**  Why the UI syncs: the window got the focus back, or the user asked (Reload, Ctrl+R). */

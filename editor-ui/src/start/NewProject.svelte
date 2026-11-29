@@ -7,8 +7,7 @@
   import { pickFolder } from '../lib/ipc/dialog';
   import { showProject } from '../lib/state/project.svelte';
   import { say } from '../lib/state/notice.svelte';
-  import { closeNewProject } from '../lib/state/start.svelte';
-  import { PARTS } from './parts';
+  import { closeNewProject, start } from '../lib/state/start.svelte';
   import { folderName } from './rows';
 
   /** How long the form is quiet before the preview asks for the manifest again. */
@@ -26,22 +25,26 @@
   let startWith = $state<StartKind>('skeleton');
   let git = $state(true);
   let remote = $state('');
-  let enabled = $state<Record<string, boolean>>(
-    Object.fromEntries(PARTS.map((part) => [part.id, true])),
-  );
+  /** The parts the user switched off; every other optional part is on. */
+  let off = $state<Record<string, boolean>>({});
   /** Whether the user typed the name, so a folder picked later does not replace it. */
   let named = false;
+  /** Whether the name was filled from the folder, not typed. */
+  let fromFolder = false;
   let busy = $state(false);
   let failure = $state<string | null>(null);
   let preview = $state<string | null>(null);
   let previewFailure = $state<string | null>(null);
 
+  /** The parts the backend lists for a new project. */
+  const parts = $derived(start.view?.parts ?? []);
+  const isOn = (id: string): boolean => off[id] !== true;
   const adopting = $derived(kind === 'existing');
   const ready = $derived(name.trim() !== '' && location.trim() !== '' && !busy);
 
   /** The parts that are checked and can change, in the form's order. */
   const chosenParts = $derived(
-    PARTS.filter((part) => !part.always && enabled[part.id] === true).map((part) => part.id),
+    parts.filter((part) => !part.always && isOn(part.id)).map((part) => part.id),
   );
 
   /** The form as `project_manifest` and `project_create` read it. */
@@ -90,6 +93,7 @@
     location = path;
     if (adopting && !named) {
       name = folderName(path);
+      fromFolder = true;
     }
   }
 
@@ -109,6 +113,10 @@
     failure = null;
     if (next === 'existing' && !named) {
       name = folderName(location);
+      fromFolder = name !== '';
+    } else if (next === 'content' && fromFolder && !named) {
+      name = '';
+      fromFolder = false;
     }
   }
 
@@ -248,16 +256,16 @@
     <div class="group">
       <span class="tu-label tu-label--xs">Parts</span>
       <div class="parts">
-        {#each PARTS as part (part.id)}
+        {#each parts as part (part.id)}
           <button
             class="tu-check flat"
-            class:is-on={part.always || enabled[part.id]}
+            class:is-on={part.always || isOn(part.id)}
             type="button"
             role="checkbox"
-            aria-checked={part.always || enabled[part.id] === true}
+            aria-checked={part.always || isOn(part.id)}
             aria-label={part.label}
             disabled={part.always}
-            onclick={() => (enabled[part.id] = enabled[part.id] !== true)}
+            onclick={() => (off[part.id] = isOn(part.id))}
           >
             <span class="tu-check__box" aria-hidden="true"></span>{part.label}
             {#if part.always}<span class="tu-mono tu-mute data-xs" aria-hidden="true">always</span>{/if}

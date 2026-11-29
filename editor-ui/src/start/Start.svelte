@@ -68,6 +68,7 @@
           class="nav tu-label"
           type="button"
           disabled={!commands['settings.open'].enabled()}
+          title={commands['settings.open'].enabled() ? undefined : 'Settings open once a project is open'}
           onclick={() => runCommand('settings.open')}
           ><span class="tu-mono" aria-hidden="true">≡</span>Settings</button
         >

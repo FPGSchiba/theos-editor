@@ -33,9 +33,9 @@ const row = (name: string, extra: Partial<Row> = {}): Row => ({
 /** A `start_view` answer with these rows. */
 function view(pinned: Row[], recent: Row[]): unknown {
   const recorded = loadRecordings().find((r) => r.name === 'start_view')?.value as
-    | { machine: unknown }
+    | { machine: unknown; parts: unknown }
     | undefined;
-  return { pinned, recent, machine: recorded?.machine };
+  return { pinned, recent, machine: recorded?.machine, parts: recorded?.parts };
 }
 
 /** A manifest text for the previews of forms the recording does not cover. */
@@ -379,4 +379,69 @@ test('start_view_failure_is_shown', async ({ page }) => {
   });
   await page.goto('/');
   await expect(page.getByRole('alert')).toContainText('the state file is unreadable');
+});
+
+// AC: CE-38.2
+test('the_parts_boxes_come_from_start_view', async ({ page }) => {
+  const parts = [
+    { id: 'codex', label: 'Codex', always: false },
+    { id: 'zeta', label: 'Zeta part', always: false },
+    { id: 'core', label: 'Core part', always: true },
+  ];
+  await start(page, { answer: { start_view: { ...(view([], []) as object), parts } } });
+  await page.getByRole('button', { name: 'New project', exact: true }).click();
+  const boxes = panel(page).getByRole('checkbox');
+  await expect(boxes).toHaveCount(3);
+  await expect(panel(page).getByRole('checkbox', { name: 'Zeta part' })).toBeChecked();
+  await expect(panel(page).getByRole('checkbox', { name: 'Core part' })).toBeDisabled();
+});
+
+test('settings_is_disabled_on_start_and_says_when_it_opens', async ({ page }) => {
+  await start(page);
+  const settings = page.getByRole('navigation', { name: 'Start sections' }).getByRole('button', { name: 'Settings' });
+  await expect(settings).toBeDisabled();
+  await expect(settings).toHaveAttribute('title', 'Settings open once a project is open');
+});
+
+test('an_opened_project_leaves_the_panel_closed_for_the_next_start', async ({ page }) => {
+  await start(page, { answer: { [DIALOG]: '<project>' }, use: ['project_open', 'project_close'] });
+  await page.keyboard.press('Control+Shift+N');
+  await expect(panel(page)).toBeVisible();
+  await page.keyboard.press('Control+O');
+  await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');
+  await page.getByRole('menubar', { name: 'Main menu' }).getByRole('menuitem', { name: 'File' }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: 'Close project' }).click();
+  await expect(page.getByRole('button', { name: /^Open folder…/ })).toBeVisible();
+  await expect(panel(page)).toHaveCount(0);
+});
+
+test('a_failed_close_keeps_the_project_and_the_panel_closed', async ({ page }) => {
+  await replay(page, {
+    os: 'windows',
+    use: ['project_last', 'codex_tree-who', 'start_view'],
+    answer: NO_REPLY,
+    fail: { project_close: { kind: 'io', message: 'the state file is locked' } },
+  });
+  await page.goto('/');
+  await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');
+  await page.keyboard.press('Control+Shift+N');
+  await expect(page.getByRole('alert')).toContainText('the state file is locked');
+  await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');
+  await expect(panel(page)).toHaveCount(0);
+});
+
+// AC: CE-38.3
+test('switching_back_to_content_clears_a_name_taken_from_the_folder', async ({ page }) => {
+  await start(page, { answer: { [DIALOG]: '<project>/plain', project_manifest: MANIFEST } });
+  await page.getByRole('button', { name: 'New project', exact: true }).click();
+  const form = panel(page);
+  await form.getByRole('radio', { name: /From an existing folder/ }).click();
+  await form.getByRole('button', { name: 'Browse' }).click();
+  const name = form.getByRole('textbox', { name: 'Project name' });
+  await expect(name).toHaveValue('plain');
+  await form.getByRole('radio', { name: /Content project/ }).click();
+  await expect(name).toHaveValue('');
+  await name.fill('Mine');
+  await form.getByRole('radio', { name: /From an existing folder/ }).click();
+  await expect(name).toHaveValue('Mine');
 });

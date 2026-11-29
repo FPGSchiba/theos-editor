@@ -35,6 +35,9 @@
   // The first folder dropped opens; the others are left alone.
   onMount(() => {
     const listening = onFolderDrop((event) => {
+      if (project.opening) {
+        return;
+      }
       hovering = event.type === 'enter' || event.type === 'over';
       if (event.type === 'drop') {
         const first = event.paths[0];

@@ -216,3 +216,35 @@ fn removed_project_is_not_auto_opened() -> TestResult {
     assert_eq!(last, Value::Null);
     Ok(())
 }
+
+// AC: CE-38.2
+#[test]
+fn start_view_lists_every_part_of_the_content_build_in_order() -> TestResult {
+    let (_app, window) = default_app()?;
+    let view = call(&window, "start_view", json!({})).map_err(|e| format!("{e}"))?;
+    let served: Vec<(String, bool)> = rows(&view, "parts")
+        .iter()
+        .map(|part| {
+            (
+                part["id"].as_str().unwrap_or_default().to_owned(),
+                part["always"].as_bool().unwrap_or_default(),
+            )
+        })
+        .collect();
+    let expected: Vec<(String, bool)> = theos_studio::parts::content()
+        .iter()
+        .map(|part| (part.id.to_owned(), part.always))
+        .collect();
+    assert_eq!(served, expected, "{view}");
+    for part in rows(&view, "parts") {
+        assert!(
+            part["label"]
+                .as_str()
+                .is_some_and(|label| !label.is_empty()),
+            "{part}"
+        );
+    }
+    let mcp = rows(&view, "parts").iter().find(|part| part["id"] == "mcp");
+    assert_eq!(mcp.map(|part| &part["label"]), Some(&json!("MCP server")));
+    Ok(())
+}
