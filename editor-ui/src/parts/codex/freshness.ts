@@ -10,6 +10,7 @@ import { commands, type FileMove, type SyncView } from '../../lib/ipc/bindings';
 import { call, failureText } from '../../lib/ipc/client';
 import { hush, say } from '../../lib/state/notice.svelte';
 import { recordKey } from '../../lib/record-key';
+import { closeAllSessions } from './editor/session.svelte';
 import { forgetPage, pages, storePage } from './pages.svelte';
 import { closeRecordTab, codexTabs, dropOpening, type RecordTab } from './tabs.svelte';
 import { tree } from './tree.svelte';
@@ -111,6 +112,7 @@ export function closeAllRecords(): void {
   codexTabs.records = [];
   codexTabs.active = -1;
   pages.byKey = {};
+  closeAllSessions();
   pages.error = null;
   tree.folded = [];
 }

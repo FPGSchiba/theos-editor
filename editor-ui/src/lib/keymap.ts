@@ -34,7 +34,9 @@ export type CommandId =
   | 'edit.redo'
   | 'edit.cut'
   | 'edit.copy'
-  | 'edit.paste';
+  | 'edit.paste'
+  | 'mode.write'
+  | 'mode.source';
 
 /** A command and its key combinations, such as `Mod+Shift+P`. */
 export interface Binding {
@@ -60,6 +62,8 @@ export const keymap: ReadonlyArray<Binding> = [
   { command: 'tree.things', keys: ['Mod+Shift+4'] },
   { command: 'file.save', keys: ['Mod+S'] },
   { command: 'app.quit', keys: ['Mod+Q'] },
+  { command: 'mode.write', keys: ['Mod+E'] },
+  { command: 'mode.source', keys: ['Mod+Shift+E'] },
   // `help.about` and `edit.*` have no keys: P12 gives the edit commands theirs, together with
   // their work (a key here would stop Ctrl+C and Ctrl+V in text fields).
 ];

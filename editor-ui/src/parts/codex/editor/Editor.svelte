@@ -1,0 +1,38 @@
+<!-- The editor of a record tab (spec §5.2): mounts the tab's CodeMirror view, which outlives this
+     component, so text, selection and history stay while the tab or the mode changes, and gives it
+     the app's keys for the app's OS. -->
+<script lang="ts">
+  import type { EditorView } from '@codemirror/view';
+
+  import { app } from '../../../lib/state/app.svelte';
+  import { appKeys } from './appkeys';
+  import { runFromEditor } from './run';
+  import { keysSlot } from './setup';
+
+  interface Props {
+    /** The tab's view, from its session. */
+    view: EditorView;
+  }
+
+  let { view }: Props = $props();
+
+  $effect(() => {
+    view.dispatch({ effects: keysSlot.reconfigure(appKeys(app.os, runFromEditor)) });
+  });
+
+  /** Puts the view into `host` while this component shows it; the view itself lives on. */
+  function mount(host: HTMLElement): () => void {
+    host.append(view.dom);
+    view.requestMeasure();
+    view.focus();
+    return () => view.dom.remove();
+  }
+</script>
+
+<div class="editor" {@attach mount}></div>
+
+<style>
+  .editor {
+    min-height: var(--sp-48);
+  }
+</style>

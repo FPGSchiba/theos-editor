@@ -1,0 +1,36 @@
+// Write and Source mode (spec §5.2, decision 0001): two sets of extensions in one compartment of
+// the same view, so text, history and selection carry over. Read mode is P11's Svelte view; the
+// editor keeps Write's set meanwhile, unseen.
+
+import { Compartment, type Extension } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+
+import { frontWidget, selectionInBody } from './frontwidget';
+import { frontLines } from './spell';
+
+/** A record tab's mode. */
+export type Mode = 'read' | 'write' | 'source';
+
+/** The compartment that holds the mode's extensions. */
+const slot = new Compartment();
+
+const write: Extension = [frontWidget, EditorView.editorAttributes.of({ class: 'cm-mode-write' })];
+const source: Extension = [frontLines, EditorView.editorAttributes.of({ class: 'cm-mode-source' })];
+
+/** The extensions of `mode`; Read keeps Write's. */
+function forMode(mode: Mode): Extension {
+  return mode === 'source' ? source : write;
+}
+
+/** The mode compartment, set to `mode`. */
+export function modeExtension(mode: Mode): Extension {
+  return slot.of(forMode(mode));
+}
+
+/** Switches `view` to `mode`; for Write and Read, a selection in the front matter moves to the body. */
+export function switchMode(view: EditorView, mode: Mode): void {
+  view.dispatch({
+    effects: slot.reconfigure(forMode(mode)),
+    selection: mode === 'source' ? undefined : selectionInBody(view.state),
+  });
+}

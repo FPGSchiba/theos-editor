@@ -74,6 +74,9 @@ export const menus: ReadonlyArray<Menu> = [
       command('tree.who'),
       command('tree.lore'),
       command('tree.things'),
+      separator,
+      command('mode.write'),
+      command('mode.source'),
     ],
   },
   {

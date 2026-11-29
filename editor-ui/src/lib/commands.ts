@@ -18,6 +18,7 @@ import {
   setTreeTab,
   TREE_TABS,
 } from '../parts/codex/tabs.svelte';
+import { canEdit, toggleMode } from '../parts/codex/editor/active.svelte';
 
 /** A command of the editor. */
 export interface Command {
@@ -127,6 +128,18 @@ export const commands: Record<CommandId, Command> = {
   'edit.cut': { label: 'Cut', run: nothing, enabled: never, phase: 'P12' },
   'edit.copy': { label: 'Copy', run: nothing, enabled: never, phase: 'P12' },
   'edit.paste': { label: 'Paste', run: nothing, enabled: never, phase: 'P12' },
+  'mode.write': {
+    label: 'Write mode',
+    menuLabel: 'Write',
+    run: () => toggleMode('write'),
+    enabled: () => codexShown() && canEdit(),
+  },
+  'mode.source': {
+    label: 'Source mode',
+    menuLabel: 'Source',
+    run: () => toggleMode('source'),
+    enabled: () => codexShown() && canEdit(),
+  },
 };
 
 /** Runs the command `id` when it is enabled; else does nothing. */

@@ -135,8 +135,8 @@ test('disabled_controls_name_their_phase', async ({ page }) => {
   await openProject(page);
   const toolbar = page.locator('.tu-toolbar');
   const expected: [RegExp, string][] = [
-    [/^Write$/, 'arrives with P12'],
-    [/^Source$/, 'arrives with P12'],
+    [/^Write$/, 'Open a record to edit it'],
+    [/^Source$/, 'Open a record to edit it'],
     [/Save/, 'arrives with P12'],
     [/New record/, 'arrives with P12'],
     [/Open in graph/, 'arrives with P15'],

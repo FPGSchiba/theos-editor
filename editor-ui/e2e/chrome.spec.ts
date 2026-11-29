@@ -406,8 +406,8 @@ for (const os of ['windows', 'linux'] as const) {
     await open(page, os);
     await page.keyboard.press('Control+k');
     const rows = page.getByRole('option');
-    await expect(rows).toHaveCount(28);
-    for (const name of ['Quit', 'About Theos Editor', 'Undo', 'Redo', 'Cut', 'Copy', 'Paste']) {
+    await expect(rows).toHaveCount(30);
+    for (const name of ['Quit', 'About Theos Editor', 'Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Write mode', 'Source mode']) {
       await expect(rows.filter({ hasText: new RegExp(`^${name}`) })).toHaveCount(1);
     }
     await expect(rows.filter({ hasText: /^Quit/ })).toContainText('Ctrl+Q');

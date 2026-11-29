@@ -8,6 +8,7 @@ import { commands, type TreeTab } from '../../lib/ipc/bindings';
 import { recordKey, type RecordTarget } from '../../lib/record-key';
 import type { RecordTabTitle, TabSelection } from '../layout';
 import { loadKinds, treeTabOf } from './kinds.svelte';
+import { closeSession } from './editor/session.svelte';
 import { forgetPage, pages, storePage } from './pages.svelte';
 import { expandTo, loadTree, tree } from './tree.svelte';
 
@@ -162,6 +163,7 @@ export function closeRecordTab(key: string): void {
     codexTabs.active = Math.min(codexTabs.active, codexTabs.records.length - 1);
   }
   forgetPage(key);
+  closeSession(key);
 }
 
 /** The tree window's tab selection, which the window draws and sets. */
