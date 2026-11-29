@@ -14,6 +14,7 @@ mod helper;
 mod history;
 mod hook;
 mod ids;
+mod lifecycle;
 mod lock;
 mod log;
 mod new;

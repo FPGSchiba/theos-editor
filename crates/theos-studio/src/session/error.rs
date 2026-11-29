@@ -52,12 +52,21 @@ pub enum SessionError {
     /// The workspace index failed.
     #[error(transparent)]
     Index(#[from] theos_content::IndexError),
+    /// The workspace of the session's worktree cannot be opened.
+    #[error(transparent)]
+    Workspace(Box<crate::error::StudioError>),
     /// Running git failed.
     #[error(transparent)]
     Git(#[from] GitError),
     /// The repo lock could not be taken.
     #[error(transparent)]
     Lock(#[from] LockError),
+}
+
+impl From<crate::error::StudioError> for SessionError {
+    fn from(error: crate::error::StudioError) -> Self {
+        SessionError::Workspace(Box::new(error))
+    }
 }
 
 impl SessionError {

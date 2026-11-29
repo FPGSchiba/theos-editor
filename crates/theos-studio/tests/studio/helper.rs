@@ -49,6 +49,16 @@ pub enum HelperTask {
         /// The helper lets go when this file exists.
         stop: PathBuf,
     },
+    /// Opens a session in the repository `root`, writes its id to the file `ready` and holds the
+    /// session until it is killed.
+    Session {
+        /// The project folder (the top of the repository).
+        root: PathBuf,
+        /// An empty git configuration file.
+        git_config: PathBuf,
+        /// Receives the session id once the session is open.
+        ready: PathBuf,
+    },
 }
 
 /// How long each of the two writers waits for the repo lock. The holder of the lock takes it
@@ -134,6 +144,21 @@ fn helper() -> TestResult {
                 std::thread::sleep(Duration::from_millis(10));
             }
             drop(alive);
+        }
+        HelperTask::Session {
+            root,
+            git_config,
+            ready,
+        } => {
+            let config = git_config.to_str().ok_or("config path")?;
+            let git = theos_vcs::Git::find()?
+                .with_env(&[("GIT_CONFIG_GLOBAL", config), ("GIT_CONFIG_NOSYSTEM", "1")]);
+            let session = session::Session::open(&root, &git, "synthetic-helper", "", &[])?;
+            let pending = ready.with_extension("tmp");
+            std::fs::write(&pending, session.id())?;
+            std::fs::rename(&pending, &ready)?;
+            std::thread::sleep(Duration::from_secs(60));
+            drop(session);
         }
     }
     Ok(())

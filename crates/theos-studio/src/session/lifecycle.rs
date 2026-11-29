@@ -1,0 +1,353 @@
+//! The life of an agent session (P07 §5.2): open, close, dead sessions and orphan worktrees,
+//! pause, close from outside, remove.
+
+use std::path::{Path, PathBuf};
+
+use theos_vcs::{CommitId, Git, repo, worktree};
+
+use super::alive::{Alive, hold, is_alive};
+use super::error::SessionError;
+use super::ids;
+use super::registry::{Registry, SessionFile};
+use super::time;
+use crate::lock::{COMMAND_WAIT, LockGuard, acquire};
+use crate::workspace::Workspace;
+
+/// The branch namespace of the sessions.
+const BRANCH_PREFIX: &str = "agent/";
+
+/// Where a session's worktree lives, relative to the project root.
+const WORKTREES: &str = ".theos/cache/worktrees";
+
+/// What `close_from_outside` did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Closed {
+    /// The session was dead; it is closed.
+    Now,
+    /// The session is running; it will close itself at its next call.
+    WhenIdle,
+}
+
+/// An open session: its registry file, its liveness lock and, once needed, a workspace on its
+/// worktree.
+pub struct Session {
+    /// The registry file as last read.
+    pub file: SessionFile,
+    project_root: PathBuf,
+    alive: Alive,
+    workspace: Option<Workspace>,
+}
+
+impl Session {
+    /// Opens a session: closes dead ones, picks the next id, holds its liveness lock, adds the
+    /// worktree on `agent/<id>`, reserves the id blocks and writes the registry file.
+    ///
+    /// # Errors
+    ///
+    /// [`SessionError::NoBranch`] when `HEAD` is unborn or detached; the errors of git, the lock,
+    /// the registry and the index. A failure after the worktree exists removes it again.
+    pub fn open(
+        project_root: &Path,
+        git: &Git,
+        client: &str,
+        brief: &str,
+        scope: &[String],
+    ) -> Result<Session, SessionError> {
+        cleanup_dead(project_root, git)?;
+        let base = head_on_branch(project_root, git)?;
+        let human = Workspace::open(project_root)?;
+        let prefixes = ids::numbered_prefixes(human.registry());
+        let held = acquire(project_root, "open session", COMMAND_WAIT)?;
+        let id = next_id(project_root, git)?;
+        let alive = hold(project_root, &id)?;
+        let branch = format!("{BRANCH_PREFIX}{id}");
+        let relative = format!("{WORKTREES}/{id}");
+        let path = project_root.join(&relative);
+        worktree::add(git, project_root, &path, &branch, "HEAD")?;
+        let mut file = SessionFile {
+            id: id.clone(),
+            branch,
+            worktree: relative,
+            client: client.to_owned(),
+            brief: brief.to_owned(),
+            scope: scope.to_vec(),
+            base: base.0,
+            opened_at: time::now(),
+            ..SessionFile::default()
+        };
+        let registry = Registry::at(project_root);
+        let finished = reserve_and_write(project_root, git, &human, &prefixes, &held, &mut file);
+        if let Err(error) = finished {
+            undo_open(project_root, git, &registry, &file);
+            return Err(error);
+        }
+        drop(held);
+        Ok(Session {
+            file,
+            project_root: project_root.to_path_buf(),
+            alive,
+            workspace: None,
+        })
+    }
+
+    /// The session id.
+    #[must_use]
+    pub fn id(&self) -> &str {
+        &self.file.id
+    }
+
+    /// The workspace on the session's worktree, opened on first use.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Workspace::open`].
+    pub fn workspace(&mut self) -> Result<&mut Workspace, SessionError> {
+        if self.workspace.is_none() {
+            let path = self.project_root.join(&self.file.worktree);
+            self.workspace = Some(Workspace::open(&path)?);
+        }
+        self.workspace.as_mut().ok_or(SessionError::NotFound {
+            id: self.file.id.clone(),
+        })
+    }
+
+    /// Reads the registry file again, so that a pause or a close from outside shows.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Registry::read`].
+    pub fn refresh(&mut self) -> Result<(), SessionError> {
+        self.file = Registry::at(&self.project_root).read(&self.file.id)?;
+        Ok(())
+    }
+
+    /// Closes the session: drops the workspace first (a Windows file open in the worktree blocks
+    /// its removal), removes the worktree, sets `closed_at`, releases the liveness lock. The
+    /// branch stays.
+    ///
+    /// # Errors
+    ///
+    /// The errors of git, the lock and the registry.
+    pub fn close(self, git: &Git) -> Result<(), SessionError> {
+        let Session {
+            file,
+            project_root,
+            alive,
+            workspace,
+        } = self;
+        drop(workspace);
+        let held = acquire(&project_root, "close session", COMMAND_WAIT)?;
+        let result = close_registered(&project_root, git, &file.id, &held);
+        drop(alive);
+        result
+    }
+}
+
+/// Closes every session that ended without closing, and removes worktrees under
+/// `.theos/cache/worktrees` that no registry file names. Returns the ids it closed.
+///
+/// # Errors
+///
+/// The errors of git, the lock and the registry.
+pub fn cleanup_dead(project_root: &Path, git: &Git) -> Result<Vec<String>, SessionError> {
+    let held = acquire(project_root, "clean up sessions", COMMAND_WAIT)?;
+    let registry = Registry::at(project_root);
+    let mut closed = Vec::new();
+    let mut named = Vec::new();
+    for file in registry.all()?.into_iter().flatten() {
+        named.push(key(&project_root.join(&file.worktree)));
+        if file.closed_at.is_none() && !is_alive(project_root, &file.id)? {
+            close_registered(project_root, git, &file.id, &held)?;
+            closed.push(file.id);
+        }
+    }
+    let folder = format!("{}/", key(&project_root.join(WORKTREES)));
+    for entry in worktree::list(git, project_root)? {
+        let at = key(&entry.path);
+        if at.starts_with(&folder) && !named.contains(&at) {
+            tracing::warn!(path = %entry.path.display(), "removing an orphan session worktree");
+            worktree::remove(git, project_root, &entry.path)?;
+        }
+    }
+    Ok(closed)
+}
+
+/// Sets or clears `paused` in the registry file of `id` (CE-23.3).
+///
+/// # Errors
+///
+/// [`SessionError::NotFound`] without such a session; the errors of the lock and the registry.
+pub fn pause(project_root: &Path, id: &str, paused: bool) -> Result<(), SessionError> {
+    let _held = acquire(project_root, "pause session", COMMAND_WAIT)?;
+    let registry = Registry::at(project_root);
+    let mut file = registry.read(id)?;
+    file.paused = paused;
+    registry.write(&file)
+}
+
+/// Closes the session `id` from another process: a running session gets `closing: true` and
+/// closes itself at its next call; a dead one is closed now.
+///
+/// # Errors
+///
+/// [`SessionError::NotFound`] without such a session; the errors of git, the lock and the
+/// registry.
+pub fn close_from_outside(
+    project_root: &Path,
+    git: &Git,
+    id: &str,
+) -> Result<Closed, SessionError> {
+    let held = acquire(project_root, "close session", COMMAND_WAIT)?;
+    let registry = Registry::at(project_root);
+    let mut file = registry.read(id)?;
+    if file.closed_at.is_some() {
+        return Ok(Closed::Now);
+    }
+    if is_alive(project_root, id)? {
+        file.closing = true;
+        registry.write(&file)?;
+        return Ok(Closed::WhenIdle);
+    }
+    close_registered(project_root, git, id, &held)?;
+    Ok(Closed::Now)
+}
+
+/// Deletes the branch and the registry file of a session. The review layer decides
+/// `all_reviewed`; an open session that is dead is closed first.
+///
+/// # Errors
+///
+/// [`SessionError::Live`] for a running session, [`SessionError::Pending`] when `all_reviewed`
+/// is false, [`SessionError::NotFound`] without such a session; the errors of git, the lock and
+/// the registry.
+pub fn remove(
+    project_root: &Path,
+    git: &Git,
+    id: &str,
+    all_reviewed: bool,
+) -> Result<(), SessionError> {
+    let held = acquire(project_root, "remove session", COMMAND_WAIT)?;
+    let registry = Registry::at(project_root);
+    let file = registry.read(id)?;
+    if file.closed_at.is_none() && is_alive(project_root, id)? {
+        return Err(SessionError::Live { id: id.to_owned() });
+    }
+    if !all_reviewed {
+        return Err(SessionError::Pending {
+            id: id.to_owned(),
+            entries: file.rejected.keys().cloned().collect(),
+        });
+    }
+    if file.closed_at.is_none() {
+        close_registered(project_root, git, id, &held)?;
+    }
+    delete_branch_if_present(project_root, git, &file.branch)?;
+    registry.remove(id)
+}
+
+/// Reserves a block for every prefix and writes the registry file.
+fn reserve_and_write(
+    project_root: &Path,
+    git: &Git,
+    human: &Workspace,
+    prefixes: &[String],
+    held: &LockGuard,
+    file: &mut SessionFile,
+) -> Result<(), SessionError> {
+    for prefix in prefixes {
+        let block = ids::reserve(project_root, git, human, prefix, held)?;
+        file.ids.insert(prefix.clone(), vec![block]);
+    }
+    Registry::at(project_root).write(file)
+}
+
+/// The commit `HEAD` points at, when `HEAD` is on a branch.
+fn head_on_branch(project_root: &Path, git: &Git) -> Result<CommitId, SessionError> {
+    let on_branch = worktree::list(git, project_root)?
+        .first()
+        .is_some_and(|main| main.branch.is_some());
+    match repo::head(git, project_root)? {
+        Some(head) if on_branch => Ok(head),
+        _ => Err(SessionError::NoBranch),
+    }
+}
+
+/// `s-` and the next number after every registry file and every `agent/s-*` branch.
+fn next_id(project_root: &Path, git: &Git) -> Result<String, SessionError> {
+    let mut highest = 0_u64;
+    let mut see = |id: &str| {
+        let number = id.strip_prefix("s-").and_then(|n| n.parse::<u64>().ok());
+        highest = highest.max(number.unwrap_or(0));
+    };
+    for file in Registry::at(project_root).all()?.into_iter().flatten() {
+        see(&file.id);
+    }
+    for branch in worktree::branches(git, project_root, BRANCH_PREFIX)? {
+        see(branch.strip_prefix(BRANCH_PREFIX).unwrap_or(&branch));
+    }
+    Ok(format!("s-{:04}", highest + 1))
+}
+
+/// Removes the worktree (when git lists it) and sets `closed_at`, under the repo lock.
+fn close_registered(
+    project_root: &Path,
+    git: &Git,
+    id: &str,
+    _held: &LockGuard,
+) -> Result<(), SessionError> {
+    let registry = Registry::at(project_root);
+    let mut file = registry.read(id)?;
+    let path = key(&project_root.join(&file.worktree));
+    for entry in worktree::list(git, project_root)? {
+        if key(&entry.path) == path {
+            worktree::remove(git, project_root, &entry.path)?;
+        }
+    }
+    if file.closed_at.is_none() {
+        file.closed_at = Some(time::now());
+    }
+    registry.write(&file)
+}
+
+/// Puts back what a failed `open` made: worktree, branch, registry file. Failures are logged;
+/// the error that caused the undo is the one the caller gets.
+fn undo_open(project_root: &Path, git: &Git, registry: &Registry, file: &SessionFile) {
+    let path = project_root.join(&file.worktree);
+    if let Err(error) = worktree::remove(git, project_root, &path) {
+        tracing::warn!(%error, "cannot remove the worktree of a failed session open");
+    }
+    if let Err(error) = worktree::delete_branch(git, project_root, &file.branch) {
+        tracing::warn!(%error, "cannot delete the branch of a failed session open");
+    }
+    match registry.remove(&file.id) {
+        Ok(()) | Err(SessionError::NotFound { .. }) => {}
+        Err(error) => tracing::warn!(%error, "cannot remove the file of a failed session open"),
+    }
+}
+
+fn delete_branch_if_present(
+    project_root: &Path,
+    git: &Git,
+    branch: &str,
+) -> Result<(), SessionError> {
+    if worktree::branches(git, project_root, BRANCH_PREFIX)?
+        .iter()
+        .any(|name| name == branch)
+    {
+        worktree::delete_branch(git, project_root, branch)?;
+    }
+    Ok(())
+}
+
+/// A path as one comparable text: canonical when it exists, `/` separators, no `\\?\` prefix,
+/// lower case on Windows (git and the file system disagree on the case of the drive letter).
+fn key(path: &Path) -> String {
+    let path = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let text = path.to_string_lossy().replace('\\', "/");
+    let text = text.strip_prefix("//?/").unwrap_or(&text).to_owned();
+    if cfg!(windows) {
+        text.to_lowercase()
+    } else {
+        text
+    }
+}

@@ -79,6 +79,11 @@ impl Repo {
         &self.top
     }
 
+    /// The git configuration file of the repository's isolation (empty).
+    pub fn config_path(&self) -> &Path {
+        &self.config
+    }
+
     /// A runner that ignores the user and system git configuration.
     pub fn git(&self) -> Result<Git, Error> {
         Ok(Git::find()?.with_env(&[
