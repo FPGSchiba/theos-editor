@@ -17,7 +17,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P08 | Map format and terrain generator | theos-editor | done | #27 | #44 |
 | P09 | Generator layer and generator tools | theos-editor | todo | | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
-| P11 | Editor shell and Codex | theos-editor | pr-open | #56 | build PR, branch `phase/P11-editor-shell-and-codex` |
+| P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
 | P12 | Manuscript editor | theos-editor | todo | | |
 | P13 | Changes and Review screens | theos-editor | todo | | |
 | P14 | Start and Settings | theos-editor | todo | | |
@@ -35,27 +35,39 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P26 | Style bible and briefs | theos-editor | todo | | |
 | P27 | Asset pipelines | theos-editor | todo | | |
 | P28 | Workflow catalogue and asset guide | tower-of-theos | todo | | |
-| P29 | Settlements and child maps | theos-editor | spec-approved | #54 | |
+| P29 | Settlements and child maps | theos-editor | in-progress | #54 | |
 | P30 | Levels in the generator | theos-editor | todo | | |
 | P31 | Floor frame and places | theos-editor | todo | | |
 | P32 | Recipe families | theos-editor | todo | | |
 | P33 | Map metrics and batch tool | theos-editor | todo | | |
-| P34 | Interiors | theos-editor | spec-approved | #55 | |
+| P34 | Interiors | theos-editor | done | #55 | #69 |
 | P45 | Atlas level switcher | theos-editor | todo | | |
 | P46 | Git read | theos-editor | done | #52, #58 | #62 |
-| P47 | Git write | theos-editor | todo | | |
+| P47 | Git write | theos-editor | spec-pr | | |
 | P48 | MCP read | theos-editor | done | #53 | #61 |
 | P49 | Releases and the check action | theos-editor | todo | | |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
+| P51 | Window chrome | theos-editor | spec-pr | | |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
 (decision 0003, #24). Rows P31–P34 and P45, and the new P29 and P30, come from umbrella version 4
 (decision 0004, #31). Rows P46 and P47 and the new P06 come from umbrella version 5 (the split of
 P06, #33). Rows P48 and P49 and the new P05 come from umbrella version 6 (the split of P05,
-#34). Row P50 comes from umbrella version 7 (#45), amended by version 8.
+#34). Row P50 comes from umbrella version 7 (#45), amended by version 8. Row P51 comes from
+umbrella version 9.
 
 ## Needs Jann
 
+- P34 is merged (#69). Its spec erratum, `docs(spec): interiors as built (docs)`, waits for Jann:
+  the drop check holds the start room's and the drop room's keys (§5.9 item 4, ruling 7; R54),
+  `locked` is set for every room behind a lock (§5.4; R55), the leaf rule reads "non-locked"
+  as the program's flag (§5.6; R57), and §5.12 shows the recipe values as built (R45, R48,
+  R50). P29 records its golden hashes as `theos-maps` 1.2.0, since #69 recorded 1.1.0.
+- P48 follow-up, seen on macOS in P34's PR run (28 Nov 2026): `theos-mcp`'s
+  `project_info_over_stdio` fails there. The project root is reported as
+  `/private/var/folders/…` while the test expects `/var/folders/…`, the same folder through
+  macOS's `/var` link. Comparing canonical paths in the test fixes it. P34 leaves it to P48
+  (Jann, 28 Nov).
 - P48 is merged (#61). Open:
   - The recorded Claude Code session that spec §5.14 asks for as CE-18.1/CE-18.2 evidence is
     blocked: "MCP server blocked by enterprise policy: theos". Jann allows the server in the
