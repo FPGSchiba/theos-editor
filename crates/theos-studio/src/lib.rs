@@ -44,6 +44,7 @@ pub mod hook;
 pub mod introduced;
 pub mod lock;
 pub mod marks;
+pub mod new_project;
 pub mod parts;
 pub mod project;
 mod repo_path;

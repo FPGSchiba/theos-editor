@@ -16,6 +16,7 @@ mod hook;
 mod lock;
 mod log;
 mod new;
+mod new_project;
 mod pipeline;
 mod pull;
 mod push;
