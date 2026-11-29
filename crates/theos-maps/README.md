@@ -45,8 +45,8 @@ recipe. All street geometry is on the integer lattice below.
 
 - Positions are `i32` in units of 1/16 m from the child frame's north-west corner (x east, y
   south), `kernels::geometry::lattice`. A float becomes a lattice point once, through `snap`, the
-  moment a vertex is created; after that every decision is integer (orientation tests in `i64`,
-  areas in `i128`).
+  moment a vertex is created; after that every decision is integer (orientation and crossing
+  tests in `i128`, areas in `i128`).
 - Booleans, offsets and slicing go through the one wrapper over `i_overlay` in
   `kernels::geometry`, which fixes the solver, fill rule and offset mode. Its feature
   `allow_multithreading` stays off (`cargo tree -e features -i i_overlay` shows it).

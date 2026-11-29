@@ -3,10 +3,8 @@
 use serde_json::Value;
 
 use super::LocalTerrainError;
-use crate::child::ParentFeatureValue;
-use crate::features::Geometry;
+use crate::child::{ParentFeatureValue, anchor_of};
 use crate::kernels::geometry::lattice::{Point, snap};
-use crate::kernels::num::{max, min};
 use crate::stages::settlement::values::{SettlementClass, Site};
 
 /// The site of `feature`: its anchor in the child frame (a point, or the centre of the bounding
@@ -25,7 +23,7 @@ pub(super) fn site(
         id: feature.id.clone(),
         what: what.to_owned(),
     };
-    let anchor = anchor(&feature.geometry).ok_or_else(|| refuse("has no point or area"))?;
+    let anchor = anchor_of(&feature.geometry).ok_or_else(|| refuse("has no point or area"))?;
     let class = SettlementClass::from_name(&feature.ty)
         .ok_or_else(|| refuse(&format!("is a `{}`, not a settlement class", feature.ty)))?;
     let name = feature
@@ -41,24 +39,4 @@ pub(super) fn site(
         r_built_m,
         feature: Some(feature.id.clone()),
     })
-}
-
-/// A point, or the centre of the bounding box of the outline of a polygon.
-fn anchor(geometry: &Geometry) -> Option<[f64; 2]> {
-    match geometry {
-        Geometry::Point(p) => Some(*p),
-        Geometry::Polygon(rings) => {
-            let ring = rings.first()?;
-            let first = ring.first()?;
-            let (mut lo, mut hi) = (*first, *first);
-            for p in ring {
-                for axis in 0..2 {
-                    lo[axis] = min(lo[axis], p[axis]);
-                    hi[axis] = max(hi[axis], p[axis]);
-                }
-            }
-            Some([f64::midpoint(lo[0], hi[0]), f64::midpoint(lo[1], hi[1])])
-        }
-        Geometry::Line(_) | Geometry::None => None,
-    }
 }
