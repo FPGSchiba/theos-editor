@@ -1,15 +1,16 @@
 //! The developer example (spec §5.15): runs recipes over a range of seeds.
 //!
 //! ```text
-//! cargo run -p theos-maps --release --example run -- <recipe>… --seeds 1..8 --out <dir> //!     [--recipes <dir>] [--from <package> --input <name>=<value>…]
+//! cargo run -p theos-maps --release --example run -- <recipe>… --seeds 1..8 --out <dir>
+//!     [--recipes <dir>] [--from <package> --input <name>=<value>…] [--keep-going]
 //! ```
 //!
 //! For each recipe and seed it writes the run's outputs and its `manifest.json` (canonical JSON)
 //! into `<out>/<recipe>/s<seed>/`, and for each recipe a contact sheet of the seeds' `truth`
 //! renders (`plan` for a settlement) as `<out>/<recipe>/contact-sheet.png`. `--from` runs every
 //! recipe as a child map of that parent package, with the inputs of `--input` (a settlement's
-//! `feature`, for one). On stdout it writes a Markdown table of the
-//! parity metrics per seed, their medians and the number of seeds that pass the recipe's
+//! `feature`, for one). On stdout it writes a Markdown table of the parity metrics (and the
+//! settlement metrics) per seed, their medians and the number of seeds that pass the recipe's
 //! constraints. `--seeds` includes both ends; the runs go in `--jobs` threads, one world each.
 
 use std::fs::File;

@@ -195,7 +195,8 @@ fn find(request: &RunRequest, recipe_dirs: &[PathBuf]) -> Result<LoadedRecipe, R
 ///
 /// A request with `from` needs a recipe with a `feature` input; the parent is opened and the
 /// feature checked. A request without `from` for such a recipe runs standalone only when its
-/// plan has a `Runs::Standalone` stage and the request gives no feature input.
+/// stage list names a registered `Runs::Standalone` stage and the request gives no feature
+/// input; otherwise it is refused for its missing `from`.
 fn open_parent(
     loaded: &LoadedRecipe,
     registry: &Registry,

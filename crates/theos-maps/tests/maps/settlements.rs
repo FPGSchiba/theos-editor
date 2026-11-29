@@ -39,13 +39,14 @@ fn kinds(package: &Package) -> BTreeSet<String> {
         .collect()
 }
 
-/// Checks what CE-78.1 asks of one settlement run.
+/// Checks what CE-78.1 asks of one settlement run, whose outputs are in `dir`.
 fn check_settlement(
     label: &str,
     recipe: &str,
+    dir: &Path,
     manifest: &theos_maps::RunManifest,
     package: &Package,
-) {
+) -> TestResult {
     assert_eq!(package.manifest.kind, "settlement", "{label}");
     let names: Vec<&str> = package
         .manifest
@@ -66,8 +67,14 @@ fn check_settlement(
         );
     }
     for role in ["base", "plan"] {
-        assert!(manifest.outputs.contains_key(role), "{label}: no `{role}`");
+        let file = manifest
+            .outputs
+            .get(role)
+            .ok_or_else(|| format!("{label}: no `{role}`"))?;
+        let len = std::fs::metadata(dir.join(file))?.len();
+        assert!(len > 0, "{label}: `{role}` is empty");
     }
+    Ok(())
 }
 
 // AC: CE-78.1
@@ -78,12 +85,24 @@ fn slow_each_built_in_settlement_recipe_runs_standalone_and_as_a_child() -> Test
     for (recipe, feature) in SETTLEMENT_RECIPES {
         let dir = tempfile::tempdir()?;
         let (manifest, package) = run_into(&request(recipe, 1), dir.path())?;
-        check_settlement(&format!("{recipe} standalone"), recipe, &manifest, &package);
+        check_settlement(
+            &format!("{recipe} standalone"),
+            recipe,
+            dir.path(),
+            &manifest,
+            &package,
+        )?;
         assert_eq!(package.manifest.frame.parent, None, "{recipe} standalone");
         let dir = tempfile::tempdir()?;
         let (manifest, package) =
             run_into(&child_request(recipe, 1, &parent, feature), dir.path())?;
-        check_settlement(&format!("{recipe} child"), recipe, &manifest, &package);
+        check_settlement(
+            &format!("{recipe} child"),
+            recipe,
+            dir.path(),
+            &manifest,
+            &package,
+        )?;
         let parent_of = package.manifest.frame.parent.as_ref().ok_or("no parent")?;
         assert_eq!(parent_of.feature, feature, "{recipe} child");
     }
@@ -202,18 +221,56 @@ fn slow_the_same_parent_feature_seed_and_inputs_give_the_same_child() -> TestRes
     assert!(first == again, "two runs gave different package bytes");
     let seed_2 = package_bytes(&child_request("market-town", 2, &parent, "town-1"))?;
     assert!(first != seed_2, "seed 2 gave the same bytes");
-    let village = package_bytes(&child_request("village", 1, &parent, "village-1"))?;
-    assert!(first != village, "another feature gave the same bytes");
     Ok(())
 }
 
-/// A layer entry of the synthetic parent: `[4, 4]` cells, hashes filled in by the writer.
+/// A child's package bytes with its frame's `origin_m`.
+type BytesAndOrigin = (Vec<u8>, Option<[f64; 2]>);
+
+/// The package bytes and origin of `market-town` seed 1 from `parent` on `feature`.
+fn child_bytes_and_origin(
+    parent: &Path,
+    feature: &str,
+) -> Result<BytesAndOrigin, Box<dyn std::error::Error>> {
+    let dir = tempfile::tempdir()?;
+    let (manifest, package) = run_into(
+        &child_request("market-town", 1, parent, feature),
+        dir.path(),
+    )?;
+    let bytes = std::fs::read(dir.path().join(&manifest.outputs["package"]))?;
+    Ok((bytes, package.manifest.frame.origin_m))
+}
+
+// AC: CE-78.2
+#[test]
+fn slow_another_feature_of_the_same_parent_gives_another_child() -> TestResult {
+    let parent_dir = tempfile::tempdir()?;
+    let parent = synthetic_parent(parent_dir.path())?;
+    let run = |feature: &str| child_bytes_and_origin(&parent, feature);
+    let (first, first_origin) = run("town-1")?;
+    let (again, _) = run("town-1")?;
+    assert!(
+        first == again,
+        "the same feature twice gave different bytes"
+    );
+    let (other, other_origin) = run("town-2")?;
+    assert!(first != other, "town-2 gave the bytes of town-1");
+    assert_ne!(first_origin, other_origin);
+    Ok(())
+}
+
+/// The cells along each side of the synthetic parent.
+const SIDE: u32 = 16;
+/// The cell edge of the synthetic parent, m: 16 cells of 250 m make 4 km.
+const PARENT_CELL_M: f64 = 250.0;
+
+/// A layer entry of the synthetic parent: `SIDE` x `SIDE` cells, hashes filled in by the writer.
 fn entry(name: &str, dtype: DType) -> LayerEntry {
     LayerEntry {
         name: name.to_owned(),
         file: String::new(),
         dtype,
-        shape: [4, 4],
+        shape: [SIDE, SIDE],
         sha256: String::new(),
         description: "synthetic".to_owned(),
         units: None,
@@ -228,27 +285,37 @@ fn entry(name: &str, dtype: DType) -> LayerEntry {
 
 /// A point feature of the synthetic parent.
 fn feature(id: &str, kind: &str, ty: &str, at: [f64; 2]) -> geojson::Feature {
+    shaped(id, kind, ty, geojson::GeometryValue::new_point(at.to_vec()))
+}
+
+/// A feature of the synthetic parent with the geometry `value`.
+fn shaped(id: &str, kind: &str, ty: &str, value: geojson::GeometryValue) -> geojson::Feature {
     let mut props = geojson::JsonObject::new();
     props.insert("kind".to_owned(), kind.into());
     props.insert("type".to_owned(), ty.into());
     geojson::Feature {
         bbox: None,
-        geometry: Some(geojson::Geometry::new(geojson::GeometryValue::new_point(
-            at.to_vec(),
-        ))),
+        geometry: Some(geojson::Geometry::new(value)),
         id: Some(geojson::feature::Id::String(id.to_owned())),
         properties: Some(props),
         foreign_members: None,
     }
 }
 
-/// A synthetic 4 km parent package (not canon) with a town `town-1` and a ruin `ruin-1`,
-/// written into `dir`; the refusals happen before any of its layers are read.
+/// A synthetic 4 km parent package (not canon), written into `dir`: dry ground rising gently
+/// to the east, two towns `town-1` (x 1,100 m) and `town-2` (x 2,900 m) on one east-west road
+/// `road-1` (y 2,000 m), and a ruin `ruin-1`. Both towns' windows lie inside the parent.
 fn synthetic_parent(dir: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let layer = |name: &str| LayerKey {
         level: None,
         name: name.to_owned(),
     };
+    let side = usize::try_from(SIDE)?;
+    let cells = side * side;
+    // 100 m at the west edge, rising 1 m per 250 m cell (0.4 %) to the east
+    let height: Vec<f32> = (0..cells)
+        .map(|i| 100.0 + f32::from(u16::try_from(i % side).unwrap_or(0)))
+        .collect();
     let package = Package {
         manifest: Manifest {
             format: FORMAT.to_owned(),
@@ -262,8 +329,8 @@ fn synthetic_parent(dir: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
             inputs: serde_json::Map::new(),
             frame: Frame {
                 size_m: [4000.0, 4000.0],
-                cell_m: 1000.0,
-                grid: [4, 4],
+                cell_m: PARENT_CELL_M,
+                grid: [SIDE, SIDE],
                 origin_m: None,
                 parent: None,
                 levels: None,
@@ -276,14 +343,24 @@ fn synthetic_parent(dir: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
         features: geojson::FeatureCollection {
             bbox: None,
             features: vec![
-                feature("town-1", "settlement", "town", [2000.0, 2000.0]),
+                feature("town-1", "settlement", "town", [1100.0, 2000.0]),
+                feature("town-2", "settlement", "town", [2900.0, 2000.0]),
                 feature("ruin-1", "poi", "ruin", [1000.0, 3000.0]),
+                shaped(
+                    "road-1",
+                    "road",
+                    "road",
+                    geojson::GeometryValue::new_line_string(vec![
+                        vec![0.0, 2000.0],
+                        vec![4000.0, 2000.0],
+                    ]),
+                ),
             ],
             foreign_members: None,
         },
         layers: [
-            (layer("height"), LayerData::F32(vec![10.0; 16])),
-            (layer("water"), LayerData::U8(vec![0; 16])),
+            (layer("height"), LayerData::F32(height)),
+            (layer("water"), LayerData::U8(vec![0; cells])),
         ]
         .into(),
     };
