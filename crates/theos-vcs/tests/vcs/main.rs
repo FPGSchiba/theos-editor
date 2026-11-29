@@ -16,3 +16,4 @@ mod settings;
 mod stage;
 mod staged;
 mod status;
+mod worktree;

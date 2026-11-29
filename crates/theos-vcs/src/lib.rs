@@ -34,6 +34,7 @@ pub mod status;
 mod tree;
 mod version;
 mod wait;
+pub mod worktree;
 mod write_args;
 
 pub use cancel::Cancel;
