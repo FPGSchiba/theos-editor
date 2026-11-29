@@ -1,6 +1,7 @@
 //! Behaviour tests of the git runner and the repository queries.
 
 mod apply;
+mod branch_files;
 mod cancel;
 mod commit;
 mod commit_tree;

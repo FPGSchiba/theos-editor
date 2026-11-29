@@ -49,6 +49,9 @@ pub enum SessionError {
         /// The entries.
         entries: Vec<String>,
     },
+    /// The workspace index failed.
+    #[error(transparent)]
+    Index(#[from] theos_content::IndexError),
     /// Running git failed.
     #[error(transparent)]
     Git(#[from] GitError),

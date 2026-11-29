@@ -3,6 +3,7 @@
 
 mod alive;
 mod error;
+pub mod ids;
 mod registry;
 mod time;
 

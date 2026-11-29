@@ -14,6 +14,7 @@
 //! (commit, worktrees, merge, pull and push) arrive in P47.
 
 pub mod apply;
+pub mod branch_files;
 mod cancel;
 pub mod commit;
 mod commit_id;

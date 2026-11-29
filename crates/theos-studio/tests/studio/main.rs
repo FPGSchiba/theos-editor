@@ -13,6 +13,7 @@ mod git_write;
 mod helper;
 mod history;
 mod hook;
+mod ids;
 mod lock;
 mod log;
 mod new;

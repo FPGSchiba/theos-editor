@@ -53,7 +53,14 @@ impl NewRecord {
                 .ok_or_else(|| CreateError::UnknownKind {
                     kind: self.request.kind.clone(),
                 })?;
-        let id = choose_id(ctx.registry(), ctx.index(), spec, &self.request, self.ids)?;
+        let id = choose_id(
+            ctx.root(),
+            ctx.registry(),
+            ctx.index(),
+            spec,
+            &self.request,
+            self.ids,
+        )?;
         let drafted = draft(ctx.root(), ctx.registry(), ctx.index(), &self.request, &id)?;
         let create = Create {
             path: drafted.path.clone(),

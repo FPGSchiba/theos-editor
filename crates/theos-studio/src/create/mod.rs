@@ -123,6 +123,9 @@ pub enum CreateError {
     /// The index failed.
     #[error(transparent)]
     Index(#[from] IndexError),
+    /// The session registry cannot be read, so the reserved ids are unknown.
+    #[error(transparent)]
+    Reserved(#[from] crate::session::SessionError),
     /// The file exists; a record is never replaced.
     #[error("`{path}` exists already; `theos new` never replaces a file")]
     Exists {

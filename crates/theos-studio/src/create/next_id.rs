@@ -1,8 +1,11 @@
 //! The id of a new record: the given one when it fits, else the next number of a numbered kind.
 
 use std::ops::RangeInclusive;
+use std::path::Path;
 
 use theos_content::{Index, KindRegistry, KindSpec};
+
+use crate::session::ids;
 
 use super::{CreateError, IdSource, RecordRequest};
 
@@ -13,6 +16,7 @@ use super::{CreateError, IdSource, RecordRequest};
 /// [`CreateError::IdDoesNotFit`] when a given id breaks the id rule, [`CreateError::NeedsId`] when
 /// there is nothing to count on, [`CreateError::Index`] when the index fails.
 pub(super) fn choose_id(
+    root: &Path,
     registry: &KindRegistry,
     index: &Index,
     spec: &KindSpec,
@@ -40,16 +44,21 @@ pub(super) fn choose_id(
             Ok(next_id(
                 records.iter().map(|r| r.id.as_str()),
                 prefix,
-                &skipped(prefix),
+                &skipped(root, prefix)?,
             ))
         }
     }
 }
 
-/// The numbers of `prefix` that nobody may take, as ranges. The seam for reserved id blocks:
-/// none yet.
-fn skipped(_prefix: &str) -> Vec<RangeInclusive<u64>> {
-    Vec::new()
+/// The numbers of `prefix` (`T-`) that nobody may take, as ranges: the blocks sessions hold and
+/// everything up to the high-water mark of sessions' reservations.
+fn skipped(root: &Path, prefix: &str) -> Result<Vec<RangeInclusive<u64>>, CreateError> {
+    let key = prefix.trim_end_matches('-');
+    Ok(ids::reserved(root)?
+        .into_iter()
+        .filter(|(held, _)| held == key)
+        .map(|(_, [first, last])| first..=last)
+        .collect())
 }
 
 /// One above the highest number among `ids` that are `prefix` and digits, padded to the widest of
