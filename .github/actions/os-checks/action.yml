@@ -40,7 +40,8 @@ inputs:
   every-check:
     description: >-
       Whether xtask runs every selected check even for a change that touches no code
-      (`gate --every`): `true` or `false`. A label, a manual run or a release asks for it.
+      (`gate --every`): `true` or `false`. Only the release workflow sets it; a label or manual run already gets
+      every check from the event's scope.
     required: false
     default: 'false'
   gui-packages:

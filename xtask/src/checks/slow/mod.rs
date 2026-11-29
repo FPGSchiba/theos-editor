@@ -20,8 +20,8 @@
 //! manual or scheduled run always run them; so does
 //! `cargo xtask gate` outside CI, unless the change touches no code (`docs/gate.md` §1) and the
 //! gate reports every check as not needed first. Inside a CI job the gate hands this check the
-//! event, so a pull request decides as above, except that a run started by a label and a run with
-//! `--every` run them without asking ([`narrowed_by_event`]).
+//! event, so a pull request decides as above, except that a run with `--every` (the release
+//! workflow's) runs them without asking ([`narrowed_by_event`]).
 //!
 //! Rule 1 also watches the files a member with slow tests (or one it depends on) includes by
 //! literal path, found with `syn` (`includes_of`): `include_bytes!`, `include_str!`, `include!`
@@ -105,15 +105,13 @@ pub fn run(root: &Path, ci: Option<&CiEvent>, every: bool, out: &mut dyn Write) 
 }
 
 /// The pull request whose changes decide whether the slow tests run ([`needed_by`]), or `None`
-/// when they run without asking: outside a pull request, with `every` (`--every`), and on a run
-/// started by a label (`labeled`), which the scope treats as "every check" too. Every uncertain
+/// when they run without asking: outside a pull request and with `every` (`--every`, which only
+/// the release workflow sets). A run started by a label is narrowed like any other. Every uncertain
 /// case adds the slow tests, none removes them.
 #[must_use]
 pub fn narrowed_by_event(ci: Option<&CiEvent>, every: bool) -> Option<&PullRequestEvent> {
     match ci {
-        Some(CiEvent::PullRequest(pull_request)) if !every && pull_request.action != "labeled" => {
-            Some(pull_request)
-        }
+        Some(CiEvent::PullRequest(pull_request)) if !every => Some(pull_request),
         _ => None,
     }
 }
@@ -390,10 +388,9 @@ mod tests {
         assert!(narrowed_by_event(Some(&event("synchronize")), true).is_none());
     }
 
-    // AC: CE-08R.6
     #[test]
-    fn a_label_run_runs_the_slow_tests_on_a_docs_only_pull_request() {
-        assert!(narrowed_by_event(Some(&event("labeled")), false).is_none());
+    fn a_label_run_still_narrows_the_slow_tests() {
+        assert!(narrowed_by_event(Some(&event("labeled")), false).is_some());
     }
 
     #[test]

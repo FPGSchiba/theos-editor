@@ -111,9 +111,9 @@ with the reason, without building anything. The job `gate` runs and reports on e
 request either way, so the required check is never missing. A push to `main`, a manual run and
 the `platforms` schedule always run the slow tests; so does `cargo xtask gate` outside CI, unless
 the change touches no code (the rule below). Inside a CI job, `cargo xtask gate` hands
-`slow-tests` the event, so on a pull request the rule above decides, with one exception: a run
-started by a label (`labeled`, as the `platforms` runs for `windows` and `macos`) and a run with
-`--every` run the slow tests whatever the change touches, as they run every check.
+`slow-tests` the event, so on a pull request, a `platforms` run started by a label included, the
+rule above decides, with one exception: a run with `--every` (only `release.yml` sets it) runs
+the slow tests whatever the change touches, as it runs every check.
 
 **Windows and macOS** are not in the per-PR checks, because their runner minutes cost about 1.7
 and about 10 times as much as Linux on a private repository (GitHub's prices of November 2026:
