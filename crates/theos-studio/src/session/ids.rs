@@ -89,8 +89,12 @@ pub fn next_in_block(file: &mut SessionFile, prefix: &str) -> Option<String> {
         .filter(|block| block[1] >= wanted)
         .map(|block| block[0].max(wanted))
         .min()?;
+    // `next_id`'s width rule: as wide as the widest id, at least three digits. No id of the
+    // prefix is above its blocks' ends, so the widest end stands for the widest id.
+    let widest = blocks.iter().map(|block| block[1]).max().unwrap_or(0);
+    let width = widest.to_string().len().max(3);
     file.next_numbers.insert(prefix.to_owned(), number + 1);
-    Some(format!("{prefix}-{number:03}"))
+    Some(format!("{prefix}-{number:0width$}"))
 }
 
 /// Every range of numbers that sessions hold: the blocks of every registry file, and per prefix

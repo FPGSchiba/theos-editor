@@ -109,5 +109,8 @@ mod tests {
         assert_eq!(next(&["T-004"], &[5..=104, 300..=310]), "T-105");
         assert_eq!(next(&["T-004"], &[5..=104, 105..=110]), "T-111");
         assert_eq!(next(&["T-004"], &[50..=60, 70..=80]), "T-005");
+        // The high-water mark `[1, mark]` with overlapping and adjacent blocks, in any order.
+        let ranges = [301..=400, 1..=100, 50..=300];
+        assert_eq!(next(&["T-004"], &ranges), "T-401");
     }
 }

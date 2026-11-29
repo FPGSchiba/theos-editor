@@ -38,26 +38,86 @@ fn new_truth(workspace: &mut Workspace) -> Result<String, Error> {
     Ok(create(workspace, &request)?.id)
 }
 
+/// A synthetic truth record with `id`.
+fn truth_file(id: &str) -> Vec<u8> {
+    format!(
+        "---
+id: {id}
+kind: truth
+title: Synthetic truth
+status: draft
+target: hinted
+---
+Synthetic.
+"
+    )
+    .into_bytes()
+}
+
+/// Puts `T-<number>` on a new branch `agent/<id>`, then goes back to `main`.
+fn branch_with(repo: &Repo, id: &str, number: u64) -> TestResult {
+    repo.run(&["checkout", "-q", "-b", &format!("agent/{id}")])?;
+    put(
+        repo.top(),
+        &format!("lore/truths/T-{number}.md"),
+        b"# synthetic
+",
+    )?;
+    repo.commit("branch id")?;
+    repo.run(&["checkout", "-q", "main"])?;
+    Ok(())
+}
+
+/// Reserves one block of `T` in `repo`, opening the workspace after the caller's setup.
+fn reserve_one(repo: &Repo) -> Result<[u64; 2], Error> {
+    let workspace = Workspace::open(repo.top())?;
+    let git = repo.git()?;
+    let held = lock::acquire(repo.top(), "test", Duration::ZERO)?;
+    Ok(ids::reserve(repo.top(), &git, &workspace, "T", &held)?)
+}
+
 // AC: CE-23.2
 #[test]
 fn blocks_are_disjoint_and_above_everything() -> TestResult {
+    // Every source in turn is the unique maximum; the others lie below it.
+    // The index alone (T-901 in the fixture).
+    let (repo, _) = project()?;
+    assert_eq!(reserve_one(&repo)?, [902, 1001]);
+
+    // A registry block alone.
+    let (repo, _) = project()?;
+    Registry::at(repo.top()).write(&session("s-0001", &[[2000, 2099]]))?;
+    assert_eq!(reserve_one(&repo)?, [2100, 2199]);
+
+    // A branch id alone.
+    let (repo, _) = project()?;
+    branch_with(&repo, "s-0009", 3000)?;
+    assert_eq!(reserve_one(&repo)?, [3001, 3100]);
+
+    // The high-water mark alone.
+    let (repo, _) = project()?;
+    Registry::at(repo.top()).raise_high_water("T", 4000)?;
+    assert_eq!(reserve_one(&repo)?, [4001, 4100]);
+
+    // The index above a block, a branch and a mark.
+    let (repo, _) = project()?;
+    Registry::at(repo.top()).write(&session("s-0001", &[[2000, 2099]]))?;
+    branch_with(&repo, "s-0009", 3000)?;
+    Registry::at(repo.top()).raise_high_water("T", 4000)?;
+    put(repo.top(), "lore/truths/T-5000.md", &truth_file("T-5000"))?;
+    assert_eq!(reserve_one(&repo)?, [5001, 5100]);
+
+    // Two reservations never overlap, and the mark follows.
     let (repo, workspace) = project()?;
-    let registry = Registry::at(repo.top());
-    registry.write(&session("s-0001", &[[1000, 1099]]))?;
-    repo.run(&["checkout", "-q", "-b", "agent/s-0009"])?;
-    put(repo.top(), "lore/truths/T-1250.md", b"# synthetic\n")?;
-    repo.commit("branch id")?;
-    repo.run(&["checkout", "-q", "main"])?;
-    registry.raise_high_water("T", 1260)?;
     let git = repo.git()?;
     let held = lock::acquire(repo.top(), "test", Duration::ZERO)?;
-
     let first = ids::reserve(repo.top(), &git, &workspace, "T", &held)?;
     let second = ids::reserve(repo.top(), &git, &workspace, "T", &held)?;
-
-    assert_eq!(first, [1261, 1360]);
-    assert_eq!(second, [1361, 1460]);
-    assert_eq!(registry.high_water()?.get("T"), Some(&1460));
+    assert_eq!(second[0], first[1] + 1);
+    assert_eq!(
+        Registry::at(repo.top()).high_water()?.get("T"),
+        Some(&second[1])
+    );
     Ok(())
 }
 
@@ -81,6 +141,9 @@ fn next_in_block_never_repeats() {
     assert_eq!(next(), None);
     assert_eq!(file.next_numbers.get("T"), Some(&21));
     assert_eq!(ids::next_in_block(&mut file, "B"), None);
+    let mut wide = session("s-0002", &[[998, 1001]]);
+    let mut next = || ids::next_in_block(&mut wide, "T");
+    assert_eq!(next().as_deref(), Some("T-0998"));
 }
 
 #[test]
