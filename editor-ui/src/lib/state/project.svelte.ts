@@ -39,17 +39,21 @@ export const project = $state<ProjectState>({
   opening: true,
 });
 
+/** Shows `view` as the open project, on the first rail entry, with nothing of the one before. */
+export function showProject(view: ProjectView): void {
+  closeAllRecords();
+  resetFind();
+  hush();
+  project.view = view;
+  project.active = FIRST_ENTRY;
+  project.error = null;
+}
+
 /** Opens the project in `path`. A failure keeps the open project and is kept in `error`. */
 export async function openProject(path: string): Promise<void> {
   project.opening = true;
   try {
-    const view = await call(commands.projectOpen(path));
-    closeAllRecords();
-    resetFind();
-    hush();
-    project.view = view;
-    project.active = FIRST_ENTRY;
-    project.error = null;
+    showProject(await call(commands.projectOpen(path)));
   } catch (failure) {
     project.error = failureText(failure);
   } finally {
@@ -160,6 +164,21 @@ async function syncOnce(reason: SyncReason): Promise<void> {
 /** Whether `view` differs from the open project's view, so the shell redraws only on news. */
 function differs(view: ProjectView): boolean {
   return JSON.stringify(view) !== JSON.stringify(project.view);
+}
+
+/** Closes the open project, which shows Start. A failure keeps the project and is kept in `error`. */
+export async function closeProject(): Promise<void> {
+  try {
+    await commands.projectClose();
+  } catch (failure) {
+    project.error = `The project could not be closed: ${failureText(failure)}`;
+    return;
+  }
+  closeAllRecords();
+  resetFind();
+  project.view = null;
+  project.active = FIRST_ENTRY;
+  project.error = null;
 }
 
 /** Dismisses the error the banner shows. */

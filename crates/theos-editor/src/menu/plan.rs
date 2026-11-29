@@ -8,6 +8,8 @@ use super::model::{MenuItemView, MenuModel, MenuView};
 const ABOUT: &str = "help.about";
 /// The command the app menu's Quit runs.
 const QUIT: &str = "app.quit";
+/// The command the app menu's Settings… runs (macOS apps keep it there, not in File).
+const SETTINGS: &str = "settings.open";
 /// The id of the Edit menu, which Tauri's built-in items replace.
 const EDIT: &str = "edit";
 /// The title of the app menu; macOS shows the app's name for it whatever it says.
@@ -112,24 +114,28 @@ pub fn plan(model: &MenuModel) -> MenuPlan {
     MenuPlan { menus }
 }
 
-/// The app menu: About, Services, Hide, Hide Others, Show All and Quit.
+/// The app menu: About, Settings… (when the model has it), Services, Hide, Hide Others, Show All
+/// and Quit.
 fn app_menu(model: &MenuModel) -> PlanMenu {
     let about =
         find_command(&model.menus, ABOUT).unwrap_or(PlanItem::Predefined(Predefined::About));
     let quit = find_command(&model.menus, QUIT).unwrap_or(PlanItem::Predefined(Predefined::Quit));
+    let mut items = vec![about, PlanItem::Separator];
+    if let Some(settings) = find_command(&model.menus, SETTINGS) {
+        items.extend([settings, PlanItem::Separator]);
+    }
+    items.extend([
+        PlanItem::Predefined(Predefined::Services),
+        PlanItem::Predefined(Predefined::Hide),
+        PlanItem::Predefined(Predefined::HideOthers),
+        PlanItem::Predefined(Predefined::ShowAll),
+        PlanItem::Separator,
+        quit,
+    ]);
     PlanMenu {
         id: "app".to_owned(),
         label: APP_TITLE.to_owned(),
-        items: vec![
-            about,
-            PlanItem::Separator,
-            PlanItem::Predefined(Predefined::Services),
-            PlanItem::Predefined(Predefined::Hide),
-            PlanItem::Predefined(Predefined::HideOthers),
-            PlanItem::Predefined(Predefined::ShowAll),
-            PlanItem::Separator,
-            quit,
-        ],
+        items,
     }
 }
 
@@ -164,7 +170,7 @@ fn model_menu(view: &MenuView) -> Option<PlanMenu> {
 
 /// Whether the native menu carries the command `id` elsewhere or builds none of it.
 fn left_out(id: &str) -> bool {
-    id == ABOUT || id == QUIT || id.starts_with("edit.")
+    id == ABOUT || id == QUIT || id == SETTINGS || id.starts_with("edit.")
 }
 
 /// `items` as planned, without the commands [`left_out`] and without a separator that would

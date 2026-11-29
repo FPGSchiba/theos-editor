@@ -19,13 +19,13 @@
   import { activate, CODEX, dismissError, project } from '../lib/state/project.svelte';
   import About from './About.svelte';
   import Dock from './Dock.svelte';
-  import EmptyWork from './EmptyWork.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
   import Palette from './Palette.svelte';
   import Rail from './Rail.svelte';
   import StatusBar from './StatusBar.svelte';
   import TitleBar from './TitleBar.svelte';
   import Toolbar from './Toolbar.svelte';
+  import Start from '../start/Start.svelte';
 
   const entry = $derived(
     project.view === null ? null : activeEntry(project.view.rail, project.active),
@@ -107,18 +107,16 @@
 
 <svelte:window {onkeydown} {onkeyup} onpointerdown={() => alt.cancel()} onblur={() => alt.cancel()} />
 
-<div class="tu-shell" data-os={app.os}>
+<div class="tu-shell" class:start={project.view === null} data-os={app.os}>
   <TitleBar os={app.os} menus={resolved} view={project.view} preset={entry?.label ?? null} path={recordPath} />
-  <Toolbar os={app.os} />
-  {#if project.view === null}
-    <div class="no-rail"></div>
-  {:else}
+  {#if project.view !== null}
+    <Toolbar os={app.os} />
     <Rail entries={project.view.rail} active={entry?.id ?? project.active} onselect={activate} />
   {/if}
   <main class="tu-shell__work" class:stacked={project.view !== null && project.error !== null}>
     {#if project.view === null || preset === null}
       {#if !project.opening}
-        <EmptyWork os={app.os} error={project.error} onopen={() => runCommand('project.open')} />
+        <Start os={app.os} version={app.version} />
       {/if}
     {:else}
       {#if project.error !== null}
@@ -152,9 +150,9 @@
     flex-direction: column;
   }
 
-  .no-rail {
-    width: var(--w-rail);
-    background: var(--bg);
-    border-right: 1px solid var(--border);
+  /* Start has no toolbar and no rail: its work area fills the window under the title bar. */
+  .tu-shell.start {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--h-titlebar) minmax(0, 1fr) var(--h-statusbar);
   }
 </style>

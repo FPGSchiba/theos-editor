@@ -30,12 +30,12 @@ function invoke(page: Page, cmd: string, args?: unknown): Promise<unknown> {
 const recording = (name: string): unknown =>
   loadRecordings().find((r) => r.name === name)?.value;
 
-/** The recording the app's start needs here: no last project, so it opens nothing. */
-const START = ['project_last-none'];
+/** The recordings the app's start needs here: no last project, so Start shows and reads its lists. */
+const START = ['project_last-none', 'start_view'];
 
 /** Waits until the app has made its start calls (`app_info`, `project_last`). */
 async function started(page: Page): Promise<void> {
-  await expect(page.locator('.tu-shell__work')).toContainText('Open a content project');
+  await expect(page.getByRole('button', { name: /^Open folder…/ })).toBeVisible();
   await expect(page.locator('.tu-statusbar')).toContainText('v<version>');
 }
 

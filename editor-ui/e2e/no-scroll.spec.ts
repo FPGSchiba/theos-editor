@@ -140,6 +140,21 @@ function projectWithEveryLayout(): unknown {
   return { ...view, rail: [...view.rail, ...added] };
 }
 
+/** A `start_view` with a long list of projects, so the list has to scroll inside its window. */
+function longStart(): unknown {
+  const recorded = loadRecordings().find((r) => r.name === 'start_view')?.value as { machine: unknown };
+  const row = (i: number): unknown => ({
+    path: `D:\\dev\\project-${i}`,
+    name: `project-${i}`,
+    kind: 'content',
+    records: i,
+    opened_at: 1700000000,
+    state: 'openable',
+  });
+  const rows = Array.from({ length: 30 }, (_, i) => row(i));
+  return { pinned: rows.slice(0, 5), recent: rows.slice(5), machine: recorded.machine };
+}
+
 /** Opens the app on `os` at `size`, on the Codex. */
 async function open(page: Page, os: Os, size: { width: number; height: number }): Promise<Replay> {
   await page.setViewportSize(size);
@@ -185,6 +200,19 @@ for (const size of SIZES) {
       await expect(button).toHaveAttribute('aria-current', 'true');
       await expectFits(page, `the layout ${id}`);
     }
+  });
+
+  // AC: CE-84.3
+  test(`${at}_start_fills_the_window`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await replay(page, { os: 'windows', use: ['project_last-none'], answer: { start_view: longStart() } });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: /^Open folder…/ })).toBeVisible();
+    await expect(page.locator('[data-project-row]')).toHaveCount(30);
+    await expectFits(page, 'Start with a long list');
+    await page.keyboard.press('Control+Shift+N');
+    await expect(page.getByRole('region', { name: 'New project' })).toBeVisible();
+    await expectFits(page, 'Start with the New project panel');
   });
 
   // AC: CE-84.3

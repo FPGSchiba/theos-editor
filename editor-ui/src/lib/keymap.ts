@@ -18,7 +18,10 @@ export type CommandId =
   | 'palette.open'
   | 'record.find'
   | 'project.open'
+  | 'project.new'
   | 'project.reload'
+  | 'project.close'
+  | 'settings.open'
   | `rail.${RailSlot}`
   | 'tab.next'
   | 'tab.previous'
@@ -49,7 +52,9 @@ export const keymap: ReadonlyArray<Binding> = [
   { command: 'palette.open', keys: ['Mod+K', 'Mod+Shift+P'] },
   { command: 'record.find', keys: ['Mod+P'] },
   { command: 'project.open', keys: ['Mod+O'] },
+  { command: 'project.new', keys: ['Mod+Shift+N'] },
   { command: 'project.reload', keys: ['Mod+R'] },
+  { command: 'settings.open', keys: ['Mod+,'] },
   ...RAIL_SLOTS.map((slot): Binding => ({ command: `rail.${slot}`, keys: [`Mod+${slot}`] })),
   { command: 'tab.next', keys: ['Ctrl+Tab'] },
   { command: 'tab.previous', keys: ['Ctrl+Shift+Tab'] },
@@ -60,7 +65,7 @@ export const keymap: ReadonlyArray<Binding> = [
   { command: 'tree.things', keys: ['Mod+Shift+4'] },
   { command: 'file.save', keys: ['Mod+S'] },
   { command: 'app.quit', keys: ['Mod+Q'] },
-  // `help.about` and `edit.*` have no keys: P12 gives the edit commands theirs, together with
+  // `project.close`, `help.about` and `edit.*` have no keys: P12 gives the edit commands theirs, together with
   // their work (a key here would stop Ctrl+C and Ctrl+V in text fields).
 ];
 

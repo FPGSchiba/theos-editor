@@ -96,19 +96,19 @@ test('unbuilt_entries_show_their_layout', async ({ page }) => {
 
 // AC: CE-32.1
 test('no_project_offers_open', async ({ page }) => {
-  await replay(page, { os: 'windows', use: ['project_last-none'] });
+  await replay(page, { os: 'windows', use: ['project_last-none', 'start_view'] });
   await page.goto('/');
   const work = page.locator('.tu-shell__work');
-  await expect(work).toContainText('Open a content project: Ctrl+O');
+  await expect(work.getByRole('button', { name: /^Open folder…/ })).toContainText('Ctrl+O');
   await expect(page.getByRole('navigation', { name: 'Layout presets' })).toBeHidden();
 });
 
 test('a_failing_project_last_shows_its_error', async ({ page }) => {
   const fail = { project_last: { kind: 'io', message: 'the state file cannot be read' } };
-  await replay(page, { os: 'windows', fail });
+  await replay(page, { os: 'windows', use: ['start_view'], fail });
   await page.goto('/');
   const work = page.locator('.tu-shell__work');
-  await expect(work).toContainText('Open a content project: Ctrl+O');
+  await expect(work.getByRole('button', { name: /^Open folder…/ })).toContainText('Ctrl+O');
   await expect(work.getByRole('alert')).toHaveText(
     'The last project could not be read: the state file cannot be read',
   );
@@ -116,19 +116,19 @@ test('a_failing_project_last_shows_its_error', async ({ page }) => {
 
 test('a_failing_app_info_keeps_the_defaults_and_says_so', async ({ page }) => {
   const fail = { app_info: { kind: 'io', message: 'no answer' } };
-  await replay(page, { os: 'macos', use: ['project_last-none'], fail });
+  await replay(page, { os: 'macos', use: ['project_last-none', 'start_view'], fail });
   await page.goto('/');
   const work = page.locator('.tu-shell__work');
-  await expect(work).toContainText('Open a content project: Ctrl+O');
+  await expect(work.getByRole('button', { name: /^Open folder…/ })).toContainText('Ctrl+O');
   await expect(work.getByRole('alert')).toHaveText(
     'The app did not say its version and OS: no answer',
   );
 });
 
 test('no_project_offers_open_with_the_macos_key', async ({ page }) => {
-  await replay(page, { os: 'macos', use: ['project_last-none'] });
+  await replay(page, { os: 'macos', use: ['project_last-none', 'start_view'] });
   await page.goto('/');
-  await expect(page.locator('.tu-shell__work')).toContainText('Open a content project: ⌘O');
+  await expect(page.getByRole('button', { name: /^Open folder…/ })).toContainText('⌘O');
 });
 
 test('disabled_controls_name_their_phase', async ({ page }) => {
