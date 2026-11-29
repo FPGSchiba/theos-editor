@@ -492,3 +492,96 @@ lake_pct = {range}
 fn a_kind_is_printed_in_the_recipe_spelling() {
     assert_eq!(crate::stage::MapKind::Terrain.to_string(), "terrain");
 }
+
+/// Plans stages `ids` with `constraints` as the lines of a `[constraints]` table (none when empty).
+fn plan_with(ids: &[&str], constraints: &str) -> Result<Plan, RecipeError> {
+    let extra = if constraints.is_empty() {
+        String::new()
+    } else {
+        format!("[constraints]\n{constraints}\n")
+    };
+    plan(
+        &recipe(&extra, ids),
+        &registry(),
+        &no_inputs(),
+        Planning::Standalone,
+    )
+}
+
+// AC: CE-81.3
+#[test]
+fn implied_and_recipe_ranges_intersect() {
+    for (recipe, merged) in [
+        ([0.0, 9.0], [1.0, 3.0]),
+        ([2.0, 2.0], [2.0, 2.0]),
+        ([2.0, 5.0], [2.0, 3.0]),
+    ] {
+        let p = plan_with(
+            &["m", "i"],
+            &format!("\"stages.m.hits\" = [{}, {}]", recipe[0], recipe[1]),
+        )
+        .unwrap();
+        assert_eq!(p.constraints["stages.m.hits"], merged);
+        assert_eq!(p.recipe.constraints["stages.m.hits"], recipe);
+    }
+    let p = plan_with(&["m", "i"], "").unwrap();
+    assert_eq!(p.constraints["stages.m.hits"], [1.0, 3.0]);
+}
+
+// AC: CE-81.3
+#[test]
+fn disjoint_ranges_are_a_validation_error() {
+    let err = plan_with(&["m", "i"], "\"stages.m.hits\" = [4, 5]").unwrap_err();
+    let (stage, _, parameter, message) = fields(&err);
+    assert_eq!((stage, parameter), (Some("i"), Some("stages.m.hits")));
+    assert!(
+        message.contains("[1, 3]") && message.contains("[4, 5]"),
+        "{message}"
+    );
+    assert_eq!(
+        message,
+        "stage `i` implies `stages.m.hits` = [1, 3], which does not meet [4, 5]"
+    );
+}
+
+// AC: CE-81.3
+#[test]
+fn two_stages_implying_one_path_intersect() {
+    let two = |second_lo: u32| {
+        let text = format!(
+            "{}[[stage]]\nid = \"i\"\nlo = {second_lo}\n",
+            text("", &["m", "i"])
+        );
+        let loaded = parse(&text, RecipeOrigin::Builtin).unwrap();
+        plan(&loaded, &registry(), &no_inputs(), Planning::Standalone)
+    };
+    assert_eq!(two(2).unwrap().constraints["stages.m.hits"], [2.0, 3.0]);
+    let err = two(4).unwrap_err();
+    let (stage, _, parameter, _) = fields(&err);
+    assert_eq!((stage, parameter), (Some("i"), Some("stages.m.hits")));
+}
+
+// AC: CE-81.3
+#[test]
+fn an_implied_path_must_be_known() {
+    let err = plan_with(&["i"], "").unwrap_err();
+    let (stage, _, parameter, message) = fields(&err);
+    assert_eq!((stage, parameter), (Some("i"), Some("stages.m.hits")));
+    assert_eq!(
+        message,
+        "constraint path `stages.m.hits` is not a known summary path of this recipe"
+    );
+}
+
+// AC: CE-81.3
+#[test]
+fn typed_stages_forward_implied_constraints() {
+    use crate::recipe::test_stages::I;
+    use crate::stage::Stage;
+    let p = plan_with(&["m", "i"], "").unwrap();
+    let own = <I as Stage>::implied_constraints(&I, p.stages[1].params.as_ref());
+    assert_eq!(own, vec![("stages.m.hits".to_owned(), [1.0, 3.0])]);
+    assert_eq!(p.stages[1].implied, own);
+    let foreign = <I as Stage>::implied_constraints(&I, p.stages[0].params.as_ref());
+    assert_eq!(foreign.len(), 0, "{foreign:?}");
+}
