@@ -13,7 +13,7 @@
 use super::LocalTerrainError;
 use crate::child::ParentFeatureValue;
 use crate::features::Geometry;
-use crate::kernels::geometry::lattice::{LatticeError, Point, snap};
+use crate::kernels::geometry::lattice::{LatticeError, Point, from_m, snap};
 use crate::stages::settlement::clip::{at, clip, inward};
 use crate::stages::settlement::values::Entry;
 
@@ -66,7 +66,7 @@ fn inside_pieces(line: &[[f64; 3]], size: [f64; 2]) -> Result<Vec<Vec<Point>>, L
             close(&mut open, &mut pieces);
             continue;
         };
-        let (from, to) = (lattice(at(a, b, t0))?, lattice(at(a, b, t1))?);
+        let (from, to) = (from_m(at(a, b, t0))?, from_m(at(a, b, t1))?);
         if open.last() != Some(&from) {
             close(&mut open, &mut pieces);
             open.push(from);
@@ -92,9 +92,4 @@ fn close(open: &mut Vec<Point>, pieces: &mut Vec<Vec<Point>>) {
 /// Whether two points are the same bit for bit.
 fn same(a: [f64; 2], b: [f64; 2]) -> bool {
     a[0].total_cmp(&b[0]).is_eq() && a[1].total_cmp(&b[1]).is_eq()
-}
-
-/// `m` metres on the lattice.
-fn lattice(m: [f64; 2]) -> Result<Point, LatticeError> {
-    Ok(Point::new(snap(m[0])?, snap(m[1])?))
 }

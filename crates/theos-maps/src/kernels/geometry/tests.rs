@@ -192,3 +192,27 @@ fn contains_handles_vertices_and_rays_through_vertices() {
     assert_eq!(contains(&diamond, p(8, 8)), Containment::Inside);
     assert_eq!(contains(&diamond, p(0, 8)), Containment::Boundary);
 }
+
+#[test]
+fn from_m_snaps_both_coordinates_and_rejects_out_of_range() {
+    assert_eq!(from_m([1.0, -0.5]), Ok(Point::new(16, -8)));
+    assert!(from_m([0.0, f64::NAN]).is_err());
+    assert!(from_m([1.0e12, 0.0]).is_err());
+}
+
+#[test]
+fn dist2_is_exact_and_symmetric() {
+    let (a, b) = (Point::new(i32::MIN, 3), Point::new(i32::MAX, -4));
+    let dx = i128::from(i32::MAX) - i128::from(i32::MIN);
+    assert_eq!(dist2(a, b), dx * dx + 49);
+    assert_eq!(dist2(a, b), dist2(b, a));
+    assert_eq!(dist2(a, a), 0);
+}
+
+#[test]
+fn length_m_sums_segments_in_order() {
+    let line = [Point::new(0, 0), Point::new(48, 0), Point::new(48, 64)];
+    assert!((length_m(&line) - 7.0).abs() < 1e-12);
+    assert!(length_m(&line[..1]).abs() < 1e-12);
+    assert!(length_m(&[]).abs() < 1e-12);
+}

@@ -16,15 +16,6 @@ pub(super) fn middle(polygon: &Polygon) -> Option<Point> {
     Some(Point::new(span(|p| p.x)?, span(|p| p.y)?))
 }
 
-/// The squared distance between `a` and `b`, exact.
-pub(super) fn dist2(a: Point, b: Point) -> i128 {
-    let (dx, dy) = (
-        i128::from(a.x) - i128::from(b.x),
-        i128::from(a.y) - i128::from(b.y),
-    );
-    dx * dx + dy * dy
-}
-
 /// A lattice point inside `polygon` or on its boundary: the box middle when it lies there,
 /// else the middle of the first stretch of the box's middle row that lies inside, else the
 /// first point of the outer ring.

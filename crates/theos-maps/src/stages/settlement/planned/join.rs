@@ -6,11 +6,9 @@
 //! The crossing of the ray and a street is exact ([`segments`]) and rounded to the nearest
 //! lattice point; noding then joins the end to the street.
 
-use crate::kernels::geometry::lattice::{Point, point_m, snap};
+use crate::kernels::geometry::lattice::{Point, dist2, point_m, snap};
 use crate::kernels::geometry::predicates::{Crossing, PointQ, segments};
 use crate::stages::settlement::graph::StreetGraph;
-
-use super::seeds::points_dist2;
 
 /// A rational point rounded to the nearest lattice point (halves up); `None` off `i32`.
 fn round(q: PointQ) -> Option<Point> {
@@ -34,7 +32,7 @@ pub(super) fn ahead(graph: &StreetGraph, end: Point, dir: [f64; 2], reach_m: f64
         if q == end {
             return None;
         }
-        if points_dist2(end, q) <= 2 {
+        if dist2(end, q) <= 2 {
             return Some(q);
         }
     }
@@ -54,7 +52,7 @@ pub(super) fn ahead(graph: &StreetGraph, end: Point, dir: [f64; 2], reach_m: f64
             if p == end {
                 return None;
             }
-            let key = (points_dist2(end, p), p);
+            let key = (dist2(end, p), p);
             if best.is_none_or(|b| key < b) {
                 best = Some(key);
             }

@@ -18,7 +18,7 @@
 //! merged plot without a footprint is split back into its house plots.
 //! The market and the well take a parcel as it is and have no building.
 
-use crate::kernels::geometry::lattice::{Point, Polygon, snap, twice_area_units};
+use crate::kernels::geometry::lattice::{Point, Polygon, dist2, snap, twice_area_units};
 use crate::kernels::geometry::predicates::{Containment, contains};
 use crate::kernels::geometry::raster::cells_of;
 use crate::stages::settlement::local_terrain::LAKE;
@@ -26,7 +26,7 @@ use crate::stages::settlement::values::{AbsentLandmark, Parcel, ParcelUse, Wall}
 
 use super::grow::Plots;
 use super::params::LandmarkSpec;
-use super::plots::{dist2, middle};
+use super::plots::middle;
 use super::town::Town;
 
 /// The share of the built-up radius within which a shrine or a temple stands.

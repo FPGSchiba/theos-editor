@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::features::{FeatureSet, Geometry};
 use crate::kernels::diff::slope;
-use crate::kernels::geometry::lattice::{Point, Polygon, point_m, snap, twice_area_of};
+use crate::kernels::geometry::lattice::{Point, Polygon, snap, twice_area_of};
 use crate::kernels::geometry::raster::cells_of;
 use crate::kernels::num;
 use crate::stage::{
@@ -27,7 +27,7 @@ use crate::stage::{
 };
 use crate::stages::settlement::barrier::walk;
 use crate::stages::settlement::graph::{StreetClass, StreetGraph};
-use crate::stages::settlement::route::is_lake;
+use crate::stages::settlement::route::{cell_of, is_lake};
 use crate::stages::settlement::values::{
     Centre, Entries, GateKind, LandmarkPlan, Wall as WallValue,
 };
@@ -150,11 +150,6 @@ fn footprints(set: &FeatureSet) -> Result<Vec<Polygon>, String> {
     Ok(out)
 }
 
-/// The cell holding the lattice point `p`, clamped into the frame.
-fn cell_at(frame: &MapFrame, p: Point) -> usize {
-    frame.index_at_m(point_m(p))
-}
-
 /// The lake cells the closed `ring` passes.
 fn lake_cells(frame: &MapFrame, ring: &[Point], water: &[u8]) -> usize {
     let mut cells = BTreeSet::new();
@@ -267,10 +262,10 @@ impl TypedStage for SettlementMetrics {
             .value::<Entries>("entries")?
             .entries
             .iter()
-            .map(|e| cell_at(&frame, e.at))
+            .map(|e| cell_of(&frame, e.at))
             .collect();
         let joined =
-            parts.joined_share(cell_at(&frame, ctx.value::<Centre>("centre")?.at), &entries);
+            parts.joined_share(cell_of(&frame, ctx.value::<Centre>("centre")?.at), &entries);
 
         let graph = ctx.value::<StreetGraph>("street_graph")?;
         let wall = ctx.value_opt::<WallValue>("wall")?;

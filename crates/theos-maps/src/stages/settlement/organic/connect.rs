@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 
 use crate::grid::Grid;
 use crate::kernels::KernelError;
-use crate::kernels::geometry::lattice::{Point, point_m};
+use crate::kernels::geometry::lattice::{Point, dist2, point_m};
 use crate::stages::settlement::barrier::Barrier;
 use crate::stages::settlement::graph::{StreetClass, StreetGraph};
 use crate::stages::settlement::route;
@@ -103,13 +103,6 @@ impl<'a> Network<'a> {
     pub(super) fn clear(&self, a: Point, b: Point) -> bool {
         self.barrier.clear(a, b)
     }
-}
-
-/// The squared distance between two lattice points, in units².
-fn dist2(a: Point, b: Point) -> i128 {
-    let dx = i128::from(a.x) - i128::from(b.x);
-    let dy = i128::from(a.y) - i128::from(b.y);
-    dx * dx + dy * dy
 }
 
 /// The node of `graph` nearest to `p` within `snap_m`, ties to the smaller point.

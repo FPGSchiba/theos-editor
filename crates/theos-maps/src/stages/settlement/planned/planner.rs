@@ -8,7 +8,7 @@
 //! `street`) come first, then minor ones (class `lane`), whose first seeds lie on every street
 //! laid so far.
 
-use crate::kernels::geometry::lattice::{Point, point_m, snap};
+use crate::kernels::geometry::lattice::{Point, dist2, from_m, point_m};
 use crate::stages::settlement::graph::{GraphError, Line, StreetClass, StreetGraph};
 
 use super::field::TensorField;
@@ -56,11 +56,6 @@ fn unit(a: Point, b: Point) -> [f64; 2] {
     } else {
         [0.0, 0.0]
     }
-}
-
-/// `[x, y]` m on the lattice; `None` off it.
-fn lattice(m: [f64; 2]) -> Option<Point> {
-    Some(Point::new(snap(m[0]).ok()?, snap(m[1]).ok()?))
 }
 
 impl<'a> Planner<'a> {
@@ -144,7 +139,7 @@ impl<'a> Planner<'a> {
         if self.ground.seed_ok(p) {
             queue.push(Seed {
                 tier,
-                centre_d2: seeds::points_dist2(p, self.centre),
+                centre_d2: dist2(p, self.centre),
                 clearance: seeds::clearance_units(self.ground.clearance_m(p)),
                 at: p,
             });
@@ -170,11 +165,11 @@ impl<'a> Planner<'a> {
                 let n = [-u[1], u[0]];
                 for side in [-1.0, 1.0] {
                     let off = side * SEED_OFFSET * d;
-                    if let Some(q) = lattice([p[0] + off * n[0], p[1] + off * n[1]]) {
+                    if let Ok(q) = from_m([p[0] + off * n[0], p[1] + off * n[1]]) {
                         self.push(queue, q, tier);
                     }
                 }
-            } else if let Some(q) = lattice(p) {
+            } else if let Ok(q) = from_m(p) {
                 self.push(queue, q, tier);
             }
         }

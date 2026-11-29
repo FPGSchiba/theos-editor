@@ -25,7 +25,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::kernels::geometry::lattice::{Point, to_m};
+use crate::kernels::geometry::lattice::{Point, dist2, to_m};
 use crate::kernels::num;
 use crate::world::world_value;
 
@@ -236,7 +236,7 @@ fn nearest_of<'a>(lines: impl Iterator<Item = &'a Laid>, p: Point) -> Option<(u3
     for line in lines {
         for pair in line.points.windows(2) {
             let q = pixel::nearest_on_segment(p, pair[0], pair[1]);
-            let d = pixel::dist2(p, q);
+            let d = dist2(p, q);
             if best.is_none_or(|(bd, bq, _)| (d, q) < (bd, bq)) {
                 best = Some((d, q, line.id));
             }

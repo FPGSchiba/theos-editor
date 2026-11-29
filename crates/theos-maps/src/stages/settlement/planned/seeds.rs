@@ -88,13 +88,6 @@ pub(super) fn along(line: &[Point], spacing_m: f64) -> Vec<([f64; 2], [f64; 2])>
     out
 }
 
-/// The squared distance of two lattice points, square units.
-pub(super) fn points_dist2(a: Point, b: Point) -> i128 {
-    let dx = i128::from(a.x) - i128::from(b.x);
-    let dy = i128::from(a.y) - i128::from(b.y);
-    dx * dx + dy * dy
-}
-
 /// A clearance in metres as the queue's units (an infinite one as the largest).
 pub(super) fn clearance_units(m: f64) -> Reverse<i32> {
     Reverse(snap(num::min(m, 1.0e7)).unwrap_or(i32::MAX))

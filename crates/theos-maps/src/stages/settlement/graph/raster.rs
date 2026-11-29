@@ -4,9 +4,9 @@
 //! of an edge's centreline. The test is exact in `i128`; floats only pick the candidate cells
 //! around each segment, with a margin of one cell.
 
-use super::{StreetGraph, pixel};
+use super::StreetGraph;
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{Point, UNITS_PER_M, snap};
+use crate::kernels::geometry::lattice::{Point, UNITS_PER_M, dist2, snap};
 use crate::kernels::num;
 use crate::world::MapFrame;
 
@@ -72,10 +72,10 @@ fn within(p: Point, a: Point, b: Point, radius: i32) -> bool {
     );
     let (dot, len2) = (px * dx + py * dy, dx * dx + dy * dy);
     if dot <= 0 {
-        return pixel::dist2(p, a) <= r2;
+        return dist2(p, a) <= r2;
     }
     if dot >= len2 {
-        return pixel::dist2(p, b) <= r2;
+        return dist2(p, b) <= r2;
     }
     // Over the segment's span the squared distance is cross^2 / len^2.
     let cross = dx * py - dy * px;

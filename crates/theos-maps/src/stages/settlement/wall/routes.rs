@@ -8,22 +8,13 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use crate::kernels::geometry::lattice::Point;
+use crate::kernels::geometry::lattice::{Point, dist2};
 use crate::stages::settlement::graph::{StreetClass, StreetGraph};
 
 use super::sides::Street;
 
 /// The polylines of a way in order along it, each with its line id.
 pub(super) type Way = Vec<(Vec<Point>, u32)>;
-
-/// The squared distance of two lattice points.
-fn dist2(a: Point, b: Point) -> i128 {
-    let (dx, dy) = (
-        i128::from(a.x) - i128::from(b.x),
-        i128::from(a.y) - i128::from(b.y),
-    );
-    dx * dx + dy * dy
-}
 
 /// Each main street of `graph` with its way to the main-street node nearest `centre`; `None`
 /// when that node is out of its reach.

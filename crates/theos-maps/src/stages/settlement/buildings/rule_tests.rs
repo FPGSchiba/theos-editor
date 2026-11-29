@@ -7,7 +7,7 @@ use super::plots::middle;
 use super::tests::{features, item, organic, parcels, plan, planned, warnings};
 use crate::features::{FeatureHandle, Prop};
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{Point, Polygon, point_m};
+use crate::kernels::geometry::lattice::{Point, Polygon, dist2, point_m};
 use crate::kernels::geometry::raster::cells_of;
 use crate::kernels::num::to_f64;
 use crate::stages::settlement::graph::{StreetClass, StreetGraph};
@@ -28,14 +28,6 @@ fn landmark_parcel(world: &World, ty: &str) -> usize {
         Some(Prop::Ref(FeatureHandle(h))) => item(&all[*h as usize], "parcel").unwrap(),
         _ => item(landmark, "parcel").unwrap(),
     }
-}
-
-fn dist2(a: Point, b: Point) -> i128 {
-    let (dx, dy) = (
-        i128::from(a.x) - i128::from(b.x),
-        i128::from(a.y) - i128::from(b.y),
-    );
-    dx * dx + dy * dy
 }
 
 /// The house plots of `world` facing a main street.

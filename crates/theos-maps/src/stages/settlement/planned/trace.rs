@@ -7,7 +7,7 @@
 //! Each stage of a step takes the eigenvector whose sign agrees with the stage before it, and
 //! a step's direction becomes the `prev` of the next step, so the sign stays continuous.
 
-use crate::kernels::geometry::lattice::{Point, point_m, snap};
+use crate::kernels::geometry::lattice::{Point, from_m, length_m, point_m};
 use crate::kernels::num;
 
 use super::field::{TensorField, align};
@@ -65,7 +65,7 @@ pub fn trace(
     max_len_m: f64,
     stop: &mut dyn FnMut(Point, Point) -> Stop,
 ) -> Vec<Point> {
-    let Some(start) = to_lattice(seed) else {
+    let Some(start) = from_m(seed).ok() else {
         return Vec::new();
     };
     let mut line = vec![start];
@@ -90,7 +90,7 @@ pub fn trace(
             break;
         }
         prev = [d[0] / l, d[1] / l];
-        let Some(q) = to_lattice(next) else {
+        let Some(q) = from_m(next).ok() else {
             break;
         };
         p = next;
@@ -139,7 +139,7 @@ pub fn trace_both_ways(
     stop: &mut dyn FnMut(Way, Point, Point) -> Stop,
 ) -> Vec<Point> {
     let Some(dir) = initial_direction(field, seed, centre, major) else {
-        return to_lattice(seed).into_iter().collect();
+        return from_m(seed).ok().into_iter().collect();
     };
     let half = 0.5 * max_len_m;
     let mut ruled_out = false;
@@ -202,19 +202,4 @@ fn rk4(field: &TensorField, p: [f64; 2], prev: [f64; 2], major: bool, h: f64) ->
     let k4 = eigen(field, at(k3, h), major, k3)?;
     let sum = |i: usize| k1[i] + 2.0 * k2[i] + 2.0 * k3[i] + k4[i];
     Some([p[0] + h / 6.0 * sum(0), p[1] + h / 6.0 * sum(1)])
-}
-
-/// `[x, y]` m on the lattice; `None` off it.
-fn to_lattice(m: [f64; 2]) -> Option<Point> {
-    Some(Point::new(snap(m[0]).ok()?, snap(m[1]).ok()?))
-}
-
-/// The length of a lattice polyline, m.
-fn length_m(line: &[Point]) -> f64 {
-    line.windows(2)
-        .map(|w| {
-            let (a, b) = (point_m(w[0]), point_m(w[1]));
-            libm::hypot(b[0] - a[0], b[1] - a[1])
-        })
-        .sum()
 }

@@ -5,11 +5,11 @@
 //! its members dead and appends the merged plot; [`Plots::finish`] puts each merged plot where
 //! its first member stood, so the list keeps the order of `parcels`.
 
-use crate::kernels::geometry::lattice::twice_area_of;
+use crate::kernels::geometry::lattice::{dist2, twice_area_of};
 use crate::kernels::geometry::overlay;
 use crate::stages::settlement::values::{Parcel, ParcelUse};
 
-use super::plots::{dist2, middle, touch};
+use super::plots::{middle, touch};
 
 /// The parcels while landmarks are placed.
 pub(super) struct Plots {

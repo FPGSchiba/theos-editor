@@ -137,15 +137,6 @@ pub(super) fn nearest_on_segment(p: Point, a: Point, b: Point) -> Point {
     })
 }
 
-/// The squared distance of two lattice points, in square units.
-pub(super) fn dist2(p: Point, q: Point) -> i128 {
-    let (dx, dy) = (
-        i128::from(p.x) - i128::from(q.x),
-        i128::from(p.y) - i128::from(q.y),
-    );
-    dx * dx + dy * dy
-}
-
 /// The buckets (row, column) a segment may touch, widened by `pad` units on every side. A point
 /// within `pad` units (per axis) of the segment lies in one of them.
 fn buckets_along(a: Point, b: Point, pad: i128) -> Vec<(i128, i128)> {

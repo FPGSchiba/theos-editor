@@ -13,7 +13,7 @@
 //! is the overlay's, on the lattice.
 
 use crate::kernels::geometry::lattice::{
-    Point, Polygon, edges, point_m, snap, twice_area, twice_area_of, twice_area_units,
+    Point, Polygon, dist2, edges, point_m, snap, twice_area, twice_area_of, twice_area_units,
 };
 use crate::kernels::geometry::overlay;
 use crate::kernels::num;
@@ -62,15 +62,6 @@ impl Shape {
     }
 }
 
-/// The squared length of `a`-`b`.
-fn len2(a: Point, b: Point) -> i128 {
-    let (dx, dy) = (
-        i128::from(b.x) - i128::from(a.x),
-        i128::from(b.y) - i128::from(a.y),
-    );
-    dx * dx + dy * dy
-}
-
 /// The longest edge of `parcel` that faces one of `segments` (the first of equals), from its
 /// start to its end: the parcel lies on its left (L17 winding).
 pub(super) fn front(parcel: &Polygon, segments: &[Segment]) -> Option<(Point, Point)> {
@@ -84,7 +75,7 @@ pub(super) fn front(parcel: &Polygon, segments: &[Segment]) -> Option<(Point, Po
     };
     let mut best: Option<(i128, (Point, Point))> = None;
     for (a, b) in edges(parcel).filter(|&(a, b)| faces(a, b)) {
-        let length = len2(a, b);
+        let length = dist2(a, b);
         if best.is_none_or(|(l, _)| length > l) {
             best = Some((length, (a, b)));
         }

@@ -80,6 +80,35 @@ pub fn point_m(p: Point) -> [f64; 2] {
     [to_m(p.x), to_m(p.y)]
 }
 
+/// Metres `[x, y]` snapped to the lattice, both coordinates as [`snap`] does.
+///
+/// # Errors
+/// [`LatticeError::OutOfRange`] when either coordinate is not finite or out of range.
+pub fn from_m(m: [f64; 2]) -> Result<Point, LatticeError> {
+    Ok(Point::new(snap(m[0])?, snap(m[1])?))
+}
+
+/// The squared distance between two lattice points in square units; exact in `i128`.
+#[must_use]
+pub fn dist2(a: Point, b: Point) -> i128 {
+    let dx = i128::from(a.x) - i128::from(b.x);
+    let dy = i128::from(a.y) - i128::from(b.y);
+    dx * dx + dy * dy
+}
+
+/// The length of a lattice polyline in metres: the segment lengths (`hypot` of the metre
+/// differences) summed in order.
+#[must_use]
+pub fn length_m(points: &[Point]) -> f64 {
+    points
+        .windows(2)
+        .map(|w| {
+            let (a, b) = (point_m(w[0]), point_m(w[1]));
+            libm::hypot(b[0] - a[0], b[1] - a[1])
+        })
+        .sum()
+}
+
 /// Twice the signed area of a ring (shoelace) in square units, positive when wound with
 /// positive area in (x east, y south). Exact in `i128` for any `i32` coordinates.
 #[must_use]
