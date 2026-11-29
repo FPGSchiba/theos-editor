@@ -55,7 +55,14 @@ impl SessionView {
             .filter(|entry| entry.session == file.id)
             .map(|entry| &entry.state)
             .collect();
-        let count = |word: &str| states.iter().filter(|s| s.word() == word).count();
+        let pending = states
+            .iter()
+            .filter(|s| ***s == EntryState::Pending)
+            .count();
+        let rejected = states
+            .iter()
+            .filter(|s| matches!(***s, EntryState::Rejected { .. }))
+            .count();
         SessionView {
             id: file.id.clone(),
             branch: file.branch.clone(),
@@ -67,8 +74,8 @@ impl SessionView {
             alive,
             paused: file.paused,
             closing: file.closing,
-            pending: count("pending"),
-            rejected: count("rejected"),
+            pending,
+            rejected,
         }
     }
 }

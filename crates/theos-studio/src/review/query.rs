@@ -2,8 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use theos_vcs::Git;
 use theos_vcs::range::{self, RangeCommit};
+use theos_vcs::{Git, worktree};
 
 use super::build::Reader;
 use super::entries::{ContentEntry, EntryState, ReviewPayload};
@@ -13,11 +13,12 @@ use crate::workspace::Workspace;
 
 /// Every entry of every session in the registry, open and closed, newest first: the newest
 /// session first, and within a session the newest commit first. Dead sessions are closed first.
+/// A session whose branch is gone, or whose branch names an entry twice, is skipped with a
+/// warning.
 ///
 /// # Errors
 ///
-/// [`ReviewError::DuplicateEntry`] when a branch names an entry twice, and the errors of git,
-/// the registry and the lock.
+/// The errors of git, the registry and the lock.
 pub fn list(workspace: &Workspace, git: &Git) -> Result<Vec<ReviewPayload>, ReviewError> {
     let root = workspace.project().root();
     cleanup_dead(root, git)?;
@@ -29,11 +30,24 @@ pub fn list(workspace: &Workspace, git: &Git) -> Result<Vec<ReviewPayload>, Revi
             Err(error) => tracing::warn!(%error, "skipping an unreadable session file"),
         }
     }
+    let branches = worktree::branches(git, &reader.top, "agent/")?;
     let mut payloads = Vec::new();
     for file in files.iter().rev() {
+        if !branches.contains(&file.branch) {
+            tracing::warn!(session = %file.id, branch = %file.branch, "the session's branch is gone; no entries");
+            continue;
+        }
         let log = session_log(git, &reader, file)?;
+        let found = match by_entry(&log) {
+            Ok(found) => found,
+            Err(error @ ReviewError::DuplicateEntry { .. }) => {
+                tracing::warn!(session = %file.id, %error, "skipping a session with an ambiguous entry");
+                continue;
+            }
+            Err(error) => return Err(error),
+        };
         let approved = approved_entries(git, &reader, file)?;
-        for (id, commit) in by_entry(&log)? {
+        for (id, commit) in found {
             let state = state_of(file, &approved, &id);
             let entry = reader.entry(&file.id, &id, commit, state)?;
             payloads.push(ReviewPayload::Content(entry));

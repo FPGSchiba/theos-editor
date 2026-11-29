@@ -101,7 +101,6 @@ fn approved_state_is_read_from_the_human_branch() -> TestResult {
     let listed = entries(&repo)?;
 
     assert_eq!(listed[0].state, EntryState::Approved);
-    // A `Proposal` trailer without `Approved-by` approves nothing.
     session.close(&git)?;
     Ok(())
 }
@@ -238,5 +237,63 @@ fn views_carry_every_key() -> TestResult {
     assert_eq!(one["pending"], 0);
     assert!(one["closed_at"].is_null());
     session.close(&git)?;
+    Ok(())
+}
+
+#[test]
+fn proposal_trailer_without_approved_by_stays_pending() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    let first = request(
+        "Synthetic retitle",
+        json!([set_title("T-001", "Synthetic one")]),
+    )?;
+    theos_studio::propose::propose(&mut session, &git, &first)?;
+    repo.run(&[
+        "-c",
+        "user.name=Synthetic",
+        "-c",
+        "user.email=synthetic@example.invalid",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "--no-verify",
+        "-m",
+        "Synthetic mention",
+        "-m",
+        "Proposal: s-0001.1",
+    ])?;
+
+    assert_eq!(entries(&repo)?[0].state, EntryState::Pending);
+    session.close(&git)?;
+    Ok(())
+}
+
+#[test]
+fn a_session_without_its_branch_is_skipped() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut gone = open(&repo, &git, &[])?;
+    let mut kept = open(&repo, &git, &[])?;
+    let first = request(
+        "Synthetic retitle",
+        json!([set_title("T-001", "Synthetic one")]),
+    )?;
+    theos_studio::propose::propose(&mut gone, &git, &first)?;
+    let second = request(
+        "Synthetic other",
+        json!([set_title("T-001", "Synthetic two")]),
+    )?;
+    theos_studio::propose::propose(&mut kept, &git, &second)?;
+    let gone_id = gone.id().to_owned();
+    gone.close(&git)?;
+    repo.run(&["branch", "-D", &format!("agent/{gone_id}")])?;
+
+    let listed = entries(&repo)?;
+
+    assert_eq!(listed.len(), 1, "{listed:?}");
+    assert_eq!(listed[0].session, kept.id());
+    kept.close(&git)?;
     Ok(())
 }
