@@ -13,6 +13,7 @@ mod layer_spec;
 mod params;
 mod registry;
 mod report;
+mod scope;
 #[cfg(test)]
 mod test_support;
 mod typed;
@@ -28,6 +29,7 @@ pub use params::{Check, MAX_COUNT, MAX_MAGNITUDE, MIN_MAGNITUDE, StageParams};
 pub(crate) use params::{parse_table, too_large_count};
 pub use registry::Registry;
 pub use report::{Finding, Metrics, Severity, StageReport};
+pub use scope::{LevelRuns, Scope};
 pub use typed::TypedStage;
 
 use crate::world::{MapFrame, World};
@@ -81,6 +83,9 @@ pub trait Stage: Send + Sync {
 
     /// Which runs the stage takes part in.
     fn runs(&self) -> Runs;
+
+    /// How often the stage runs in a map with levels: once for the map, or once per level.
+    fn levels(&self) -> LevelRuns;
 
     /// Parses and checks the stage's parameters from its recipe table; unknown keys are errors.
     ///
