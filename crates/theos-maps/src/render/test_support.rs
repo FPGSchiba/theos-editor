@@ -184,6 +184,7 @@ impl TestWorld {
             options: None,
             cancel,
             title: String::new(),
+            level: None,
         }
     }
 

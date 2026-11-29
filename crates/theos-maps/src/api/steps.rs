@@ -178,7 +178,7 @@ pub(super) fn features_bytes(collection: &FeatureCollection) -> Result<Vec<u8>, 
         .map_err(|e| output_error(super::outputs::FEATURES, &e))
 }
 
-/// The render `name` of `world` as PNG bytes, with the recipe's `[render.<name>]` options
+/// The render `name` of `world` (of `level` for a per-level render) as PNG bytes, with the recipe's `[render.<name>]` options
 /// (plan ruling L9) and the title line.
 ///
 /// # Errors
@@ -186,6 +186,7 @@ pub(super) fn features_bytes(collection: &FeatureCollection) -> Result<Vec<u8>, 
 /// the render for any other failure.
 pub(super) fn draw(
     name: &str,
+    level: Option<&str>,
     world: &World,
     plan: &Plan,
     title: &str,
@@ -211,6 +212,7 @@ pub(super) fn draw(
         options: plan.render_options.get(name),
         cancel,
         title: title.to_owned(),
+        level,
     };
     let pixmap = draw(&input).map_err(failed)?;
     render::encode_png(&pixmap).map_err(failed)

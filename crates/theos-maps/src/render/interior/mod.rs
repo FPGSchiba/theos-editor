@@ -30,24 +30,28 @@ pub(crate) const RENDERS: &[Render] = &[
         role: Role::Standard,
         draw: base::base,
         needs: base::NEEDS,
+        per_level: true,
     },
     Render {
         name: "blueprint",
         role: Role::Standard,
         draw: blueprint::blueprint,
         needs: blueprint::NEEDS,
+        per_level: true,
     },
     Render {
         name: "graph",
         role: Role::Standard,
         draw: graph::graph,
         needs: graph::NEEDS,
+        per_level: false,
     },
     Render {
         name: "blueprint-ruin",
         role: Role::Extra,
         draw: blueprint::blueprint_ruin,
         needs: blueprint::NEEDS,
+        per_level: false,
     },
 ];
 

@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 
 use geojson::FeatureCollection;
 
-use super::output::{Assembly, FeaturesError, assemble};
+use super::output::{Assembly, FeaturesError, assemble, require_levels};
 use super::{Feature, FeatureHandle, Geometry, Prop};
 use crate::grid::Grid;
 use crate::kernels::num::{to_f64, to_f64_i64, to_u32, to_usize};
@@ -38,12 +38,15 @@ use crate::world::{MapFrame, ValueType, World};
 /// type has.
 ///
 /// # Errors
-/// [`FeaturesError`] as [`interior_features`] and [`assemble`] give it.
+/// [`FeaturesError`] as [`interior_features`] and [`assemble`] give it, and
+/// [`FeaturesError::LevelMissing`] for a feature without `properties.level` on a map with levels.
 pub(crate) fn build(
     world: &World,
     scheme: IdScheme,
 ) -> Result<(FeatureCollection, BTreeMap<String, usize>), FeaturesError> {
-    assemble(&interior_features(world)?, scheme)
+    let built = assemble(&interior_features(world)?, scheme)?;
+    require_levels(&built.0, world.levels())?;
+    Ok(built)
 }
 
 /// The rooms, doors, connections and route of an interior `world`, in output order.

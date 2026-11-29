@@ -419,3 +419,92 @@ fn slow_town_1_package_holds_the_five_settlement_layers() -> TestResult {
     );
     Ok(())
 }
+
+fn level(id: &str, elevation_m: f64) -> theos_map_format::Level {
+    theos_map_format::Level {
+        id: id.to_owned(),
+        elevation_m,
+        name: None,
+    }
+}
+
+// AC: CE-79.1
+#[test]
+fn package_with_levels_writes_each_layer_per_level() -> TestResult {
+    let loaded = parse(
+        include_str!("../../tests/fixtures/recipes/fixture-interior.toml"),
+        RecipeOrigin::Builtin,
+    )?;
+    let mut planned = plan(
+        &loaded,
+        &Registry::builtin(),
+        &serde_json::Map::new(),
+        crate::recipe::Planning::Standalone,
+    )?;
+    planned.levels = vec![level("ground", 0.0), level("upper", 3.0)];
+    let frame = MapFrame {
+        rows: 2,
+        cols: 3,
+        cell_m: 1.0,
+    };
+    let mut world = World::with_levels(frame, planned.levels.clone());
+    for (n, id) in ["ground", "upper"].into_iter().enumerate() {
+        let on = n == 1;
+        for name in ["walkable", "corridors", "cover", "walls"] {
+            world.insert_at(Some(id), name, Layer::Mask(Grid::filled(2, 3, on)))?;
+        }
+        world.insert_at(
+            Some(id),
+            "rooms",
+            Layer::U32(Grid::filled(2, 3, if on { 2 } else { 1 })),
+        )?;
+    }
+    let package = package_of(&world, &planned, &loaded)?;
+    let levels = package
+        .manifest
+        .frame
+        .levels
+        .clone()
+        .ok_or("no frame.levels")?;
+    assert_eq!(levels, planned.levels);
+    // every layer once per level, each entry carrying its level
+    let listed: Vec<(Option<&str>, &str)> = package
+        .manifest
+        .layers
+        .iter()
+        .map(|l| (l.level.as_deref(), l.name.as_str()))
+        .collect();
+    let per_level = ["walkable", "rooms", "corridors", "cover", "walls"];
+    assert_eq!(listed.len(), 2 * per_level.len());
+    for id in ["ground", "upper"] {
+        for name in per_level {
+            assert!(listed.contains(&(Some(id), name)), "{id}/{name}");
+        }
+    }
+    // the format writes the files under `layers/<level>/` and reads them back
+    let mut bytes = Vec::new();
+    theos_map_format::write(&package, Cursor::new(&mut bytes))?;
+    let back = theos_map_format::read(Cursor::new(bytes))?;
+    assert_eq!(back.manifest.frame.levels, Some(planned.levels.clone()));
+    assert!(back.manifest.layers.iter().all(|l| {
+        l.file
+            .starts_with(&format!("layers/{}/", l.level.clone().unwrap_or_default()))
+    }));
+    let key = |id: &str, name: &str| LayerKey {
+        level: Some(id.to_owned()),
+        name: name.to_owned(),
+    };
+    assert_eq!(
+        back.layers.get(&key("ground", "walkable")),
+        Some(&LayerData::U8(vec![0; 6]))
+    );
+    assert_eq!(
+        back.layers.get(&key("upper", "walkable")),
+        Some(&LayerData::U8(vec![1; 6]))
+    );
+    assert_eq!(
+        back.layers.get(&key("upper", "rooms")),
+        Some(&LayerData::U16(vec![2; 6]))
+    );
+    Ok(())
+}

@@ -131,6 +131,8 @@ pub(crate) struct RenderInput<'a> {
     pub cancel: &'a CancelToken,
     /// The title line (recipe, seed, relief, lakes, Chime walk).
     pub title: String,
+    /// The level a per-level render draws (`None`: the map's layers).
+    pub level: Option<&'a str>,
 }
 
 impl<'a> RenderInput<'a> {
@@ -146,6 +148,7 @@ impl<'a> RenderInput<'a> {
     /// The float raster `layer`.
     pub(crate) fn f64(&self, layer: &'static str) -> Result<&'a Grid<f64>, RenderError> {
         self.world
+            .at(self.level)
             .f64(layer)
             .ok_or(RenderError::MissingLayer { layer })
     }
@@ -153,6 +156,7 @@ impl<'a> RenderInput<'a> {
     /// The byte raster `layer`.
     pub(crate) fn u8(&self, layer: &'static str) -> Result<&'a Grid<u8>, RenderError> {
         self.world
+            .at(self.level)
             .u8(layer)
             .ok_or(RenderError::MissingLayer { layer })
     }
@@ -160,6 +164,7 @@ impl<'a> RenderInput<'a> {
     /// The mask `layer`.
     pub(crate) fn mask(&self, layer: &'static str) -> Result<&'a Grid<bool>, RenderError> {
         self.world
+            .at(self.level)
             .mask(layer)
             .ok_or(RenderError::MissingLayer { layer })
     }
@@ -167,6 +172,7 @@ impl<'a> RenderInput<'a> {
     /// The world value `layer` as a `T`.
     pub(crate) fn value<T: ValueType>(&self, layer: &'static str) -> Result<&'a T, RenderError> {
         self.world
+            .at(self.level)
             .value::<T>(layer)
             .ok_or(RenderError::MissingLayer { layer })
     }
@@ -203,6 +209,9 @@ pub(crate) struct Render {
     /// The layers it reads: `run` and `describe` refuse a recipe whose stages do not write them
     /// (ledger ruling P3). Features and roads are optional and not listed.
     pub needs: &'static [LayerSpec],
+    /// Whether a map with levels gets one picture per level, named `<name>-<level id>`, drawn
+    /// from that level's layers; a map without levels, and any other render, gets one.
+    pub per_level: bool,
 }
 
 /// Every render, the standard ones in the order a run draws them. A new render is one module
@@ -214,36 +223,42 @@ pub(crate) const RENDERS: &[Render] = &[
         role: Role::Standard,
         draw: base::base,
         needs: base::NEEDS,
+        per_level: false,
     },
     Render {
         name: "truth",
         role: Role::Standard,
         draw: truth::truth,
         needs: truth::NEEDS,
+        per_level: false,
     },
     Render {
         name: "geology",
         role: Role::Standard,
         draw: geology::geology,
         needs: geology::NEEDS,
+        per_level: false,
     },
     Render {
         name: "resources",
         role: Role::Standard,
         draw: resources::resources,
         needs: resources::NEEDS,
+        per_level: false,
     },
     Render {
         name: "inworld",
         role: Role::Standard,
         draw: inworld::inworld,
         needs: inworld::NEEDS,
+        per_level: false,
     },
     Render {
         name: "omega",
         role: Role::Extra,
         draw: omega::omega,
         needs: omega::NEEDS,
+        per_level: false,
     },
 ];
 
@@ -266,4 +281,27 @@ pub(crate) fn render(kind: MapKind, name: &str) -> Option<RenderFn> {
 pub(crate) fn needs(kind: MapKind, name: &str) -> Option<&'static [LayerSpec]> {
     let renders = kind::table(kind).renders;
     renders.iter().find(|r| r.name == name).map(|r| r.needs)
+}
+
+/// Whether the render `name` of `kind` is drawn once per level on a map with levels.
+pub(crate) fn per_level(kind: MapKind, name: &str) -> bool {
+    let renders = kind::table(kind).renders;
+    renders.iter().any(|r| r.name == name && r.per_level)
+}
+
+/// The pictures of the render `name` of `kind` on a map with `levels`, each as its output name and
+/// the level it draws: `<name>-<level id>` per level for a per-level render, else `name` once
+/// with no level.
+pub(crate) fn pictures<'l>(
+    kind: MapKind,
+    name: &str,
+    levels: &'l [theos_map_format::Level],
+) -> Vec<(String, Option<&'l str>)> {
+    if levels.is_empty() || !per_level(kind, name) {
+        return vec![(name.to_owned(), None)];
+    }
+    levels
+        .iter()
+        .map(|l| (format!("{name}-{}", l.id), Some(l.id.as_str())))
+        .collect()
 }

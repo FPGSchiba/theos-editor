@@ -7,7 +7,7 @@ use super::palette::Rgb;
 use super::test_support::Image;
 use super::test_support::{TestResult, TestWorld, decode};
 use super::truth::{MARGIN, TRUTH_BOTTOM_PX, TRUTH_TOP_PX};
-use super::{RENDERS, RenderError, canvas, render, styles};
+use super::{RENDERS, RenderError, Role, canvas, render, styles};
 use crate::features::{FeatureSet, Prop};
 use crate::kernels::num::{to_f64, to_index};
 use crate::progress::CancelToken;
@@ -424,4 +424,41 @@ fn every_render_stops_on_cancel() {
         let result = draw(&w.input(&cancel));
         assert!(matches!(result, Err(RenderError::Cancelled)), "{name}");
     }
+}
+
+// AC: CE-79.1
+#[test]
+fn per_level_render_names() {
+    let level = |id: &str, elevation_m: f64| theos_map_format::Level {
+        id: id.to_owned(),
+        elevation_m,
+        name: None,
+    };
+    let levels = [level("ground", 0.0), level("upper", 3.0)];
+    let names = |levels: &[theos_map_format::Level]| -> Vec<String> {
+        super::names(MapKind::Interior, Role::Standard)
+            .flat_map(|name| super::pictures(MapKind::Interior, name, levels))
+            .map(|(name, _)| name)
+            .collect()
+    };
+    assert_eq!(
+        names(&levels),
+        [
+            "base-ground",
+            "base-upper",
+            "blueprint-ground",
+            "blueprint-upper",
+            "graph"
+        ]
+    );
+    // without levels the names are today's
+    assert_eq!(names(&[]), ["base", "blueprint", "graph"]);
+    // the level each picture draws
+    let base = super::pictures(MapKind::Interior, "base", &levels);
+    assert_eq!(base[1].1, Some("upper"));
+    // the other kinds have no per-level render
+    assert_eq!(
+        super::pictures(MapKind::Terrain, "base", &levels),
+        [("base".to_owned(), None)]
+    );
 }

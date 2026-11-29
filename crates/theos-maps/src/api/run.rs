@@ -23,6 +23,7 @@ use crate::golden::GoldenRun;
 use crate::package::RunRecord;
 use crate::progress::{CancelToken, Progress};
 use crate::recipe::{self, LoadedRecipe, Planning, RecipeError};
+use crate::render;
 use crate::runner::execute;
 use crate::stage::{Registry, Runs};
 
@@ -100,7 +101,16 @@ pub(crate) fn run_inner(
     let plan = recipe::plan(&loaded, registry, &request.inputs, planning)?;
     needs::check(&plan)?;
     let renders = needs::render_names(&plan);
-    let mut roles: Vec<String> = renders.iter().map(|r| (*r).to_owned()).collect();
+    // One picture per level for a per-level render on a map with levels, named `<name>-<level>`.
+    let drawn: Vec<(&str, Option<&str>, String)> = renders
+        .iter()
+        .flat_map(|&name| {
+            render::pictures(plan.kind, name, &plan.levels)
+                .into_iter()
+                .map(move |(role, level)| (name, level, role))
+        })
+        .collect();
+    let mut roles: Vec<String> = drawn.iter().map(|(_, _, role)| role.clone()).collect();
     roles.extend([FEATURES.to_owned(), PACKAGE.to_owned()]);
     let mut outputs = Outputs::claim(out_dir, request.seed, &roles)?;
     let seed = request.seed;
@@ -127,10 +137,10 @@ pub(crate) fn run_inner(
         Ok(sha256_hex(&bytes))
     })?;
     post.timed("renders", |s| {
-        for (done, name) in renders.iter().enumerate() {
-            s.report("renders", done, renders.len())?;
-            let png = steps::draw(name, world, &plan, &checked.title, s.cancel())?;
-            outputs.write(name, &png)?;
+        for (done, (name, level, role)) in drawn.iter().enumerate() {
+            s.report("renders", done, drawn.len())?;
+            let png = steps::draw(name, *level, world, &plan, &checked.title, s.cancel())?;
+            outputs.write(role, &png)?;
         }
         Ok(())
     })?;
