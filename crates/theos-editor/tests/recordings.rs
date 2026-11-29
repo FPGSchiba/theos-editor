@@ -442,6 +442,135 @@ fn duplicate_id(recordings: &mut Recordings) -> Result<(), Error> {
     )
 }
 
+/// The Start screen's commands. The state file is in a temporary folder. The machine card and the
+/// time of the last open depend on the computer and the clock, so they are set, and the files
+/// say so.
+fn start(recordings: &mut Recordings) -> Result<(), Error> {
+    const GIT: &str = "2.50.0";
+    const OPENED_AT: u64 = 1_700_000_000;
+    let how = format!(
+        "start_view with the machine as git {GIT}, no ComfyUI, no LLM endpoint and the engine off, and the last open at {OPENED_AT}, since those depend on the computer"
+    );
+    let steady = |mut view: Value| {
+        view["machine"] = json!({ "git": GIT, "comfyui": null, "llm": false, "engine": false });
+        for list in ["pinned", "recent"] {
+            for row in view[list].as_array_mut().into_iter().flatten() {
+                row["opened_at"] = json!(OPENED_AT);
+            }
+        }
+        view
+    };
+    let data = tempfile::tempdir()?;
+    let project = Project::copy(MAIN)?;
+    let (_app, window) = support::app_with(AppState::new(Some(data.path().to_path_buf())))?;
+    ok(&window, "project_open", project.args())?;
+    recordings.call(
+        &project,
+        &window,
+        "project_close",
+        "project_close",
+        json!({}),
+    )?;
+    let view = steady(ok(&window, "start_view", json!({}))?);
+    recordings.insert(
+        "start_view",
+        &entry(
+            "start_view",
+            json!({}),
+            Ok(project.portable(view)),
+            Some(&how),
+            project.other_fixture(),
+        ),
+    )?;
+    // The same list after the folder is gone: a real answer, with the time set.
+    let gone = Project::copy(MAIN)?;
+    ok(&window, "project_open", gone.args())?;
+    ok(&window, "recent_remove", project.args())?;
+    ok(&window, "project_close", json!({}))?;
+    std::fs::remove_dir_all(gone.path())?;
+    let view = steady(ok(&window, "start_view", json!({}))?);
+    recordings.insert(
+        "start_view-missing",
+        &entry(
+            "start_view",
+            json!({}),
+            Ok(gone.portable(view)),
+            Some(&how),
+            gone.other_fixture(),
+        ),
+    )?;
+    Ok(())
+}
+
+/// New project, adopt a folder and a game project that does not open, in scratch folders.
+fn new_projects(recordings: &mut Recordings) -> Result<(), Error> {
+    let data = tempfile::tempdir()?;
+    let (_app, window) = support::app_with(AppState::new(Some(data.path().to_path_buf())))?;
+    let scratch = Project::copy("empty")?;
+    let spec = json!({ "name": "Fresh", "kind": "content", "parts": ["maps"],
+        "start": "skeleton", "git": false, "remote": null });
+    recordings.call(
+        &scratch,
+        &window,
+        "project_manifest",
+        "project_manifest",
+        json!({ "spec": spec }),
+    )?;
+    let mut created = ok(
+        &window,
+        "project_create",
+        json!({ "location": scratch.path(), "spec": spec }),
+    )?;
+    // Whether the hook was installed depends on whether `theos` is built beside the tests.
+    created["hook_installed"] = json!(false);
+    let how_created = "project_create with `hook_installed` false: git is off in this call, so no hook is installed";
+    recordings.insert(
+        "project_create",
+        &entry(
+            "project_create",
+            scratch.portable(json!({ "location": scratch.path(), "spec": spec })),
+            Ok(scratch.portable(created)),
+            Some(how_created),
+            scratch.other_fixture(),
+        ),
+    )?;
+    let plain = scratch.path().join("plain");
+    std::fs::create_dir(&plain)?;
+    recordings.call(
+        &scratch,
+        &window,
+        "project_adopt",
+        "project_adopt",
+        json!({ "folder": plain, "name": "Plain", "parts": [] }),
+    )?;
+
+    // A game project does not open.
+    let game = Project::copy("empty")?;
+    std::fs::write(
+        game.path().join("theos.toml"),
+        "[project]
+name = \"synthetic-game\"
+kind = \"game\"
+schema_version = 1
+",
+    )?;
+    let error = call(&window, "project_open", game.args())
+        .err()
+        .ok_or("a game project opened")?;
+    let how_game =
+        "project_open on a copy of the `empty` fixture whose theos.toml says `kind = \"game\"`";
+    recordings.insert(
+        "project_open-needs-engine",
+        &entry(
+            "project_open",
+            game.portable(game.args()),
+            Err(game.portable(error)),
+            Some(how_game),
+            game.other_fixture(),
+        ),
+    )
+}
+
 #[test]
 fn ipc_recordings_are_current() -> TestResult {
     let mut recordings = Recordings::default();
@@ -449,5 +578,7 @@ fn ipc_recordings_are_current() -> TestResult {
     codex(&mut recordings)?;
     edges(&mut recordings)?;
     duplicate_id(&mut recordings)?;
+    start(&mut recordings)?;
+    new_projects(&mut recordings)?;
     recordings.check()
 }

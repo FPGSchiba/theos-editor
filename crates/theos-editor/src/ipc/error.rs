@@ -5,6 +5,7 @@ use std::path::Path;
 use serde::Serialize;
 use theos_content::{IndexError, ProjectError, ReadError};
 use theos_studio::StudioError;
+use theos_studio::new_project::NewProjectError;
 
 /// Why a command failed. It is serialised flat as `{ "kind": …, "message": … }`: `kind` is the
 /// variant in `snake_case` and `message` its text, which names the path or id. The UI shows the
@@ -43,6 +44,20 @@ pub enum IpcError {
         /// What went wrong.
         message: String,
     },
+    /// The project's kind needs the engine extension, which is not built (CE-38.4).
+    #[error("{message}")]
+    NeedsEngine {
+        /// The project's `kind`, `game` or `tool`.
+        kind: String,
+        /// What is wrong, naming the folder.
+        message: String,
+    },
+    /// A new project or an adoption was refused or failed.
+    #[error("{message}")]
+    NewProject {
+        /// The studio's message.
+        message: String,
+    },
 }
 
 /// The shape the UI receives, which the bindings type.
@@ -72,6 +87,10 @@ pub mod wire {
         Index,
         /// See [`crate::IpcError::Io`].
         Io,
+        /// See [`crate::IpcError::NeedsEngine`].
+        NeedsEngine,
+        /// See [`crate::IpcError::NewProject`].
+        NewProject,
     }
 }
 
@@ -85,6 +104,8 @@ impl IpcError {
             IpcError::NotFound { .. } => wire::IpcErrorKind::NotFound,
             IpcError::Index { .. } => wire::IpcErrorKind::Index,
             IpcError::Io { .. } => wire::IpcErrorKind::Io,
+            IpcError::NeedsEngine { .. } => wire::IpcErrorKind::NeedsEngine,
+            IpcError::NewProject { .. } => wire::IpcErrorKind::NewProject,
         }
     }
 
@@ -163,6 +184,14 @@ impl From<StudioError> for IpcError {
     }
 }
 
+impl From<NewProjectError> for IpcError {
+    fn from(error: NewProjectError) -> IpcError {
+        IpcError::NewProject {
+            message: error.to_string(),
+        }
+    }
+}
+
 impl From<IndexError> for IpcError {
     fn from(error: IndexError) -> IpcError {
         IpcError::Index {
@@ -177,7 +206,7 @@ mod tests {
 
     use super::*;
 
-    fn every_variant() -> [IpcError; 5] {
+    fn every_variant() -> [IpcError; 7] {
         [
             IpcError::NoProject,
             IpcError::NotAProject {
@@ -193,6 +222,13 @@ mod tests {
             IpcError::Io {
                 path: "synthetic.md".to_owned(),
                 message: "synthetic failure".to_owned(),
+            },
+            IpcError::NeedsEngine {
+                kind: "game".to_owned(),
+                message: "synthetic game project needs the engine extension".to_owned(),
+            },
+            IpcError::NewProject {
+                message: "synthetic refusal".to_owned(),
             },
         ]
     }
@@ -218,7 +254,15 @@ mod tests {
 
     #[test]
     fn every_variant_has_a_kind_and_a_non_empty_message() -> Result<(), serde_json::Error> {
-        let kinds = ["no_project", "not_a_project", "not_found", "index", "io"];
+        let kinds = [
+            "no_project",
+            "not_a_project",
+            "not_found",
+            "index",
+            "io",
+            "needs_engine",
+            "new_project",
+        ];
         for (error, kind) in every_variant().into_iter().zip(kinds) {
             let value = serde_json::to_value(&error)?;
             let object = value.as_object().map(serde_json::Map::len);

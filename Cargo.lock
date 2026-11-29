@@ -4724,9 +4724,11 @@ dependencies = [
  "tempfile",
  "theos-content",
  "theos-studio",
+ "theos-vcs",
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
+ "which",
  "windows-native-keyring-store",
 ]
 

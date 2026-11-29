@@ -76,6 +76,43 @@ export const commands = {
 	 *  the command has answered.
 	 */
 	menuSet: (model: MenuModel, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("menu_set", { model }, options)),
+	/**  The pinned and the recent projects, each checked against the disk, and the machine. */
+	startView: (options?: InvokeOptions) => __TAURI_INVOKE<StartView>("start_view", undefined, options),
+	/**  Pins the project in `path`. */
+	projectPin: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("project_pin", { path }, options),
+	/**  Unpins the project in `path`. */
+	projectUnpin: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("project_unpin", { path }, options),
+	/**  Takes the project in `path` off the pinned and the recent list. The folder stays. */
+	recentRemove: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("recent_remove", { path }, options),
+	/**  Empties the recent list; pinned projects stay. */
+	recentClear: (options?: InvokeOptions) => __TAURI_INVOKE<void>("recent_clear", undefined, options),
+	/**  Drops the open project; the window shows Start. */
+	projectClose: (options?: InvokeOptions) => __TAURI_INVOKE<void>("project_close", undefined, options),
+	/**
+	 *  The exact `theos.toml` that [`project_create`] would write for `spec`.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NewProject`] when the form is refused.
+	 */
+	projectManifest: (spec: NewProjectSpec, options?: InvokeOptions) => typedError<string, IpcError>(__TAURI_INVOKE("project_manifest", { spec }, options)),
+	/**
+	 *  Creates the project `<location>/<spec.name>` and opens it.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NewProject`] when the form is refused or writing fails, else as `project_open`.
+	 */
+	projectCreate: (location: string, spec: NewProjectSpec, options?: InvokeOptions) => typedError<ProjectCreated, IpcError>(__TAURI_INVOKE("project_create", { location, spec }, options)),
+	/**
+	 *  Adopts the folder as a project, which writes only the files a project needs and never
+	 *  changes an existing one, and opens it. A folder that has a `theos.toml` just opens.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NewProject`] when adopting fails, else as `project_open`.
+	 */
+	projectAdopt: (folder: string, name: string, parts: string[], options?: InvokeOptions) => typedError<ProjectView, IpcError>(__TAURI_INVOKE("project_adopt", { folder, name, parts }, options)),
 };
 
 /* Types */
@@ -189,7 +226,11 @@ export type IpcErrorKind =
 /**  See [`crate::IpcError::Index`]. */
 "index" | 
 /**  See [`crate::IpcError::Io`]. */
-"io";
+"io" | 
+/**  See [`crate::IpcError::NeedsEngine`]. */
+"needs_engine" | 
+/**  See [`crate::IpcError::NewProject`]. */
+"new_project";
 
 /**  One link with both ends. */
 export type LinkRef = {
@@ -228,6 +269,18 @@ export type LoreRow = {
 	touches: RecordRef | null,
 	/**  Its tier. */
 	tier: string | null,
+};
+
+/**  What the machine has, for the "this machine" card of Start. */
+export type MachineView = {
+	/**  The version of git, or `null` when git is not found. */
+	git: string | null,
+	/**  The `url` of the first `comfyui` generator of the open project, or `null`. */
+	comfyui: string | null,
+	/**  Whether `llm.endpoint` has a value. */
+	llm: boolean,
+	/**  Whether the engine extension is built in; it is not. */
+	engine: boolean,
 };
 
 /**  The marks of one record. */
@@ -289,12 +342,58 @@ export type MenuView = {
 	items: MenuItemView[],
 };
 
+/**  The form of the New project panel. */
+export type NewProjectSpec = {
+	/**  The project name, also the folder name below the location. */
+	name: string,
+	/**  The kind; only `content` is built. */
+	kind: string,
+	/**  The parts to enable. */
+	parts: string[],
+	/**  What to start with. */
+	start: StartKind,
+	/**  Whether to make a repository with a first commit. */
+	git: boolean,
+	/**  A remote URL, added as `origin`. */
+	remote: string | null,
+};
+
 /**  A concept for the record. */
 export type PictureRow = {
 	/**  The concept. */
 	concept: RecordRef,
 	/**  Its picked version. */
 	picked: string | null,
+};
+
+/**
+ *  The answer of `project_create`: the project, now open, and whether git's pre-commit hook was
+ *  installed in it (it needs git and the `theos` program).
+ */
+export type ProjectCreated = {
+	/**  The new project, open. */
+	project: ProjectView,
+	/**  Whether the hook was installed. */
+	hook_installed: boolean,
+};
+
+/**  One project of the pinned or the recent list. */
+export type ProjectRow = {
+	/**  The project folder. */
+	path: string,
+	/**  The name; the folder's name for a pinned project that was never opened. */
+	name: string,
+	/**  `[project] kind`, when known. */
+	kind: string | null,
+	/**  How many records the index held at the last open; 0 when never opened. */
+	records: number,
+	/**
+	 *  The last open, in seconds since the Unix epoch (the UI's numbers are 32-bit here, good
+	 *  until 2106); 0 when never opened.
+	 */
+	opened_at: number,
+	/**  Whether the row opens. */
+	state: RowState,
 };
 
 /**  The open project as the shell shows it. */
@@ -383,6 +482,15 @@ export type RecordRef = {
 	status: string | null,
 } & Mark;
 
+/**  Whether a row can be opened. */
+export type RowState = 
+/**  The folder is a project that opens. */
+"openable" | 
+/**  The folder does not exist or has no `theos.toml`: the row offers Remove, not Open. */
+"missing" | 
+/**  A `game` or `tool` project: it shows its tag and "needs the engine extension". */
+"needs_engine";
+
 /**  How bad a finding is. */
 export type Severity = 
 /**  The record is wrong. */
@@ -396,6 +504,23 @@ export type Span = {
 	start: number,
 	/**  One past the last byte. */
 	end: number,
+};
+
+/**  What a new project starts with. */
+export type StartKind = 
+/**  Only the manifest files. */
+"empty" | 
+/**  The manifest files and the Tower skeleton's folders. */
+"skeleton";
+
+/**  What Start shows. */
+export type StartView = {
+	/**  The pinned projects, in the order they were pinned. */
+	pinned: ProjectRow[],
+	/**  The recent projects that are not pinned, the latest first. */
+	recent: ProjectRow[],
+	/**  What the machine has. */
+	machine: MachineView,
 };
 
 /**  Why the UI syncs: the window got the focus back, or the user asked (Reload, Ctrl+R). */

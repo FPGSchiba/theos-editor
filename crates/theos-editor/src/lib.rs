@@ -45,6 +45,15 @@ pub fn specta_builder<R: Runtime>() -> tauri_specta::Builder<R> {
             ipc::codex::record_view,
             ipc::codex::codex_search,
             ipc::menu::menu_set,
+            ipc::start::start_view,
+            ipc::start::project_pin,
+            ipc::start::project_unpin,
+            ipc::start::recent_remove,
+            ipc::start::recent_clear,
+            ipc::start::project_close,
+            ipc::new_project::project_manifest,
+            ipc::new_project::project_create,
+            ipc::new_project::project_adopt,
         ])
 }
 

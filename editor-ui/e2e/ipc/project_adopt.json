@@ -1,0 +1,35 @@
+{
+  "args": {
+    "folder": "<project>/plain",
+    "name": "Plain",
+    "parts": []
+  },
+  "cmd": "project_adopt",
+  "fixture": "empty",
+  "result": "ok",
+  "value": {
+    "errors": 0,
+    "in_memory": false,
+    "kind": "content",
+    "name": "Plain",
+    "rail": [
+      {
+        "glyph": "</>",
+        "id": "code",
+        "label": "Code",
+        "order": 90,
+        "phase": "P18"
+      },
+      {
+        "glyph": "⚙",
+        "id": "settings",
+        "label": "Settings",
+        "order": 100,
+        "phase": "P14"
+      }
+    ],
+    "records": 0,
+    "root": "<project>/plain",
+    "warnings": 0
+  }
+}

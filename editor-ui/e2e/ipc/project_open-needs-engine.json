@@ -1,0 +1,13 @@
+{
+  "args": {
+    "path": "<project>"
+  },
+  "cmd": "project_open",
+  "derived": "project_open on a copy of the `empty` fixture whose theos.toml says `kind = \"game\"`",
+  "fixture": "empty",
+  "result": "error",
+  "value": {
+    "kind": "needs_engine",
+    "message": "<project> is a game project, which needs the engine extension to open"
+  }
+}

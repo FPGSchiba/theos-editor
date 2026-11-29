@@ -1,0 +1,25 @@
+{
+  "args": {},
+  "cmd": "start_view",
+  "derived": "start_view with the machine as git 2.50.0, no ComfyUI, no LLM endpoint and the engine off, and the last open at 1700000000, since those depend on the computer",
+  "result": "ok",
+  "value": {
+    "machine": {
+      "comfyui": null,
+      "engine": false,
+      "git": "2.50.0",
+      "llm": false
+    },
+    "pinned": [],
+    "recent": [
+      {
+        "kind": "content",
+        "name": "synthetic-codex",
+        "opened_at": 1700000000,
+        "path": "<project>",
+        "records": 22,
+        "state": "openable"
+      }
+    ]
+  }
+}
