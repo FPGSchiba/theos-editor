@@ -279,7 +279,7 @@ fn every_feature_kind_and_type_is_one_of_the_types() -> TestResult {
 
 // AC: CE-28.4
 #[test]
-fn cancelling_from_an_evolution_event_returns_within_one_second() -> TestResult {
+fn slow_cancelling_from_an_evolution_event_returns_within_one_second() -> TestResult {
     let dir = tempfile::tempdir()?;
     let token = CancelToken::new();
     let trigger = token.clone();

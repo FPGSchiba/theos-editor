@@ -88,7 +88,7 @@ impl Brute<'_> {
 }
 
 #[test]
-fn the_ring_is_the_cheapest_simple_loop_round_the_centre() {
+fn slow_the_ring_is_the_cheapest_simple_loop_round_the_centre() {
     let frame = MapFrame {
         rows: N,
         cols: N,

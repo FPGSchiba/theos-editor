@@ -28,8 +28,9 @@
 //! number of times goes round the cut's start, which lies within a cell of the centre (inside the
 //! zone's inner edge for a zone whose inner radius is over a cell). A step's cost depends on the
 //! cell it enters, its length and the angle to a street, so a loop costs the same both ways
-//! round: one direction suffices. The test `the_ring_is_the_cheapest_simple_loop_round_the_centre`
-//! holds this against an exhaustive search.
+//! round: one direction suffices. The test
+//! `slow_the_ring_is_the_cheapest_simple_loop_round_the_centre` holds this against an exhaustive
+//! search.
 
 use crate::grid::Grid;
 use crate::kernels::KernelError;
