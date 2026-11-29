@@ -543,16 +543,7 @@ fn manuscript(recordings: &mut Recordings) -> Result<(), Error> {
     let args = json!({ "path": floor_path });
     recordings.call(&project, &window, "record_undo", "record_undo", args)?;
 
-    let args = json!({ "base": "a
-b
-c
-", "mine": "A
-b
-c
-", "theirs": "a
-b
-C
-" });
+    let args = json!({ "base": "a\nb\nc\n", "mine": "A\nb\nc\n", "theirs": "a\nb\nC\n" });
     recordings.call(
         &project,
         &window,
@@ -560,10 +551,7 @@ C
         "record_merge",
         args,
     )?;
-    let args = json!({ "base": "a
-", "mine": "x
-", "theirs": "y
-" });
+    let args = json!({ "base": "a\n", "mine": "x\n", "theirs": "y\n" });
     recordings.call(
         &project,
         &window,

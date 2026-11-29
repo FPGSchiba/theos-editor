@@ -62,7 +62,7 @@ pub enum IpcError {
     },
     /// The file changed after the command that undo or redo would play back.
     #[error(
-        "`{path}` changed after that command; undoing or redoing it would overwrite the later          change"
+        "`{path}` changed after that command; undoing or redoing it would overwrite the later change"
     )]
     Changed {
         /// The file.

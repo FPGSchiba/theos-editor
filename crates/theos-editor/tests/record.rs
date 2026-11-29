@@ -192,10 +192,7 @@ fn record_save_stale_and_rejected_errors_have_their_kinds() -> TestResult {
     )
     .err()
     .ok_or("a save of a deleted file went through")?;
-    assert!(
-        ["deleted", "stale"].contains(&gone["kind"].as_str().unwrap_or_default()),
-        "{gone}"
-    );
+    assert_eq!(gone["kind"], "deleted", "{gone}");
     Ok(())
 }
 
