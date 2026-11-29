@@ -2,14 +2,23 @@
 //! pipeline and what hangs on them, the staged check, new records and the hook.
 
 mod boundary;
+mod changes;
 mod check;
+mod commit;
 mod common;
+mod diff;
+mod discard;
+mod git_settings;
+mod git_write;
 mod helper;
+mod history;
 mod hook;
 mod lock;
 mod log;
 mod new;
 mod pipeline;
+mod pull;
+mod push;
 mod rename;
 mod repo;
 mod staged;

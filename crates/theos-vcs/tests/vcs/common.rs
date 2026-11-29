@@ -1,7 +1,8 @@
 //! A sandbox for tests: a temp folder, an isolated git configuration and small git helpers.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use tempfile::TempDir;
 use theos_vcs::Git;
@@ -59,6 +60,37 @@ impl Sandbox {
         self.run_env(cwd, args, &[])
     }
 
+    /// Like [`Sandbox::run`], with `input` on git's stdin.
+    pub fn run_input(
+        &self,
+        cwd: &Path,
+        args: &[&str],
+        input: &[u8],
+    ) -> Result<String, Box<dyn std::error::Error>> {
+        let mut child = Command::new("git")
+            .args(args)
+            .current_dir(cwd)
+            .env("GIT_CONFIG_GLOBAL", &self.config)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_WORK_TREE")
+            .env_remove("GIT_INDEX_FILE")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()?;
+        child.stdin.take().ok_or("git stdin")?.write_all(input)?;
+        let output = child.wait_with_output()?;
+        if !output.status.success() {
+            return Err(format!(
+                "git {args:?} failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            )
+            .into());
+        }
+        Ok(String::from_utf8(output.stdout)?)
+    }
+
     /// Like [`Sandbox::run`], with more variables set after the isolation.
     pub fn run_env(
         &self,
@@ -84,6 +116,23 @@ impl Sandbox {
             .into());
         }
         Ok(String::from_utf8(output.stdout)?)
+    }
+
+    /// Runs a git command that must fail and returns its trimmed stderr.
+    pub fn failing_stderr(
+        &self,
+        cwd: &Path,
+        args: &[&str],
+        env: &[(&str, &str)],
+    ) -> Result<String, Box<dyn std::error::Error>> {
+        let error = self
+            .run_env(cwd, args, env)
+            .err()
+            .ok_or("the command succeeded")?
+            .to_string();
+        // `run_env` words its error "git [...] failed: <stderr>".
+        let (_, stderr) = error.split_once("failed: ").ok_or("error text")?;
+        Ok(stderr.trim().to_owned())
     }
 
     /// Stages everything and commits it with a synthetic identity.

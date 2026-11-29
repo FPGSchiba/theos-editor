@@ -3,6 +3,7 @@
 use crate::stage::Registry;
 
 pub mod evolution;
+pub mod interior;
 pub mod settlement;
 pub mod terrain;
 #[cfg(test)]
@@ -37,6 +38,11 @@ pub fn register(registry: &mut Registry) {
     registry.add(Box::new(settlement::buildings::Buildings));
     registry.add(Box::new(settlement::fields::Fields));
     registry.add(Box::new(settlement::metrics::SettlementMetrics));
+    registry.add(Box::new(interior::envelope::Envelope));
+    registry.add(Box::new(interior::mission::Mission));
+    registry.add(Box::new(interior::space::Space));
+    registry.add(Box::new(interior::cover::Cover));
+    registry.add(Box::new(interior::playability::Playability));
 }
 
 #[cfg(test)]
@@ -50,6 +56,7 @@ mod tests {
             "site_terrain" => {
                 "class = \"hamlet\"\nentries = [{ at = [0.0, 0.5], class = \"main\" }]"
             }
+            "envelope" => "pitch_m = 8.0",
             _ => "",
         };
         toml::from_str(text).unwrap()

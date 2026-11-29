@@ -46,7 +46,7 @@ pub(crate) fn plan(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
     draw_landmarks(&mut pixmap, input, &view, face)?;
     draw_town_name(&mut pixmap, input, face)?;
     truth::draw_title(&mut pixmap, face, &input.title)?;
-    truth::draw_scale_bar(&mut pixmap, face, &view)?;
+    truth::draw_scale_bar(&mut pixmap, face, &view, &truth::SCALE_STEPS_M)?;
     legend::draw(&mut pixmap, face, &entries(input))?;
     Ok(pixmap)
 }

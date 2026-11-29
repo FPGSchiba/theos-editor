@@ -166,7 +166,7 @@ fn encloses_running_tests(attributes: &[Attribute]) -> bool {
 }
 
 /// Whether the last segment of the attribute's path is `test`, `rstest` or `test_case`.
-fn is_test_attribute(attribute: &Attribute) -> bool {
+pub(crate) fn is_test_attribute(attribute: &Attribute) -> bool {
     attribute.path().segments.last().is_some_and(|segment| {
         matches!(
             segment.ident.to_string().as_str(),

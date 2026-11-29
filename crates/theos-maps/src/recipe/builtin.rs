@@ -2,6 +2,10 @@
 
 pub(crate) const BUILTIN: &[(&str, &str)] = &[
     (
+        "choir-hall-ruin.toml",
+        include_str!("../../recipes/choir-hall-ruin.toml"),
+    ),
+    (
         "fixture-small.toml",
         include_str!("../../recipes/fixture-small.toml"),
     ),
@@ -22,5 +26,13 @@ pub(crate) const BUILTIN: &[(&str, &str)] = &[
     (
         "grid-town.toml",
         include_str!("../../recipes/grid-town.toml"),
+    ),
+    (
+        "ruin-undercroft.toml",
+        include_str!("../../recipes/ruin-undercroft.toml"),
+    ),
+    (
+        "works-halls.toml",
+        include_str!("../../recipes/works-halls.toml"),
     ),
 ];

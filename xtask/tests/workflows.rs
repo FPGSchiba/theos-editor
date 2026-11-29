@@ -13,6 +13,7 @@ use std::path::PathBuf;
 use xtask::gate::{PR_CHECKS, Selection};
 use xtask::github::settings::required_contexts_from_gate_md;
 use xtask::markdown;
+use xtask::platforms::{self, PLATFORMS, Platform};
 use xtask::verdict::{Check, GATE_ORDER, PR_ONLY};
 use yaml_rust2::{Yaml, YamlLoader};
 
@@ -102,6 +103,13 @@ impl Job {
     /// The `run:` values of the job, one per `run:` step.
     fn commands(&self) -> TestResult<Vec<String>> {
         Ok(run_values(self.steps()?))
+    }
+
+    /// The `cargo xtask gate` command of the job: its last `run:` step.
+    fn gate_command(&self) -> TestResult<String> {
+        self.commands()?
+            .pop()
+            .ok_or_else(|| format!("job {} runs no command", self.name).into())
     }
 }
 
@@ -199,60 +207,86 @@ fn map(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// One job of `platforms.yml`: one per OS, which runs its checks through `cargo xtask gate
-/// --only`, so an OS is set up and built once.
-struct PlatformJob {
-    name: &'static str,
-    runner: &'static str,
-    command: &'static str,
-    timeout: i64,
-    /// The label of a pull request that starts the job, if any.
-    label: Option<&'static str>,
-    /// The `workflow_dispatch` input that starts the job.
-    input: &'static str,
-    /// The condition the job spells.
-    condition: &'static str,
-}
+/// What `platforms.yml` is made of: the job `select`, which asks `xtask platforms` which OS jobs
+/// this run runs, and the one matrix job `platform`, which has an entry per OS of that answer. A
+/// run creates only the jobs it runs, so no skipped job covers the real job of another run.
+const SELECT_NAME: &str = "select";
 
-/// The jobs of `platforms.yml`.
-const PLATFORM_JOBS: [PlatformJob; 3] = [
-    PlatformJob {
-        name: "windows",
-        runner: "windows-latest",
-        command: "cargo xtask gate --only clippy,test,slow-tests,lints,ac-trace",
-        timeout: 150,
-        label: Some("windows"),
-        input: "windows",
-        condition: "github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' \
-                    && inputs.windows) || (github.event_name == 'pull_request' && \
-                    github.event.label.name == 'windows')",
-    },
-    PlatformJob {
-        name: "macos",
-        runner: "macos-latest",
-        command: "cargo xtask gate --only clippy,test,slow-tests,lints,ac-trace",
-        timeout: 150,
-        label: Some("macos"),
-        input: "macos",
-        condition: "github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' \
-                    && inputs.macos) || (github.event_name == 'pull_request' && \
-                    github.event.label.name == 'macos')",
-    },
-    PlatformJob {
-        name: "macos-intel",
-        runner: "macos-15-intel",
-        command: "cargo xtask gate --only test,slow-tests",
-        timeout: 150,
-        label: None,
-        input: "macos_intel",
-        condition: "github.event_name == 'workflow_dispatch' && inputs.macos_intel",
-    },
+/// The name of the matrix job, which is the name of the status check of each OS.
+const PLATFORM_NAME: &str = "${{ matrix.name }}";
+
+/// The condition of `select`: every event except a pull request label other than `windows` and
+/// `macos`, so `approved` or `needs-jann` start no job and no xtask build.
+const SELECT_IF: &str = "github.event_name != 'pull_request' || github.event.label.name == 'windows' || github.event.label.name == 'macos'";
+
+/// The condition of the matrix job: a run that selected no OS creates nothing.
+const PLATFORM_IF: &str = "needs.select.outputs.matrix != '[]'";
+
+/// The step of `select` that writes the matrix, and the matrix the job reads.
+const SELECT_COMMAND: &str = "target/xtask-bin/debug/xtask --root . platforms";
+const PLATFORM_MATRIX: &str = "${{ fromJSON(needs.select.outputs.matrix) }}";
+
+/// The gate step of the matrix job: the checks come from the matrix, through `env`.
+const PLATFORM_GATE: &str = "cargo xtask gate --only \"$CHECKS\"";
+const PLATFORM_CHECKS_ENV: &str = "${{ matrix.checks }}";
+
+/// The condition of the step that sets up the UI in the matrix job: the platform has `ui`, the run
+/// needs it and `editor-ui/` exists.
+const PLATFORM_UI_IF: &str = "matrix.ui && steps.needs.outputs.needed == 'true' && \
+                              hashFiles('editor-ui/package.json') != ''";
+
+/// What `xtask::platforms::PLATFORMS` says, spelled out here so a changed runner, check list,
+/// browsers folder or UI flag is a changed test: name, runner, checks, `ui`, browsers path.
+const EXPECTED_PLATFORMS: [(&str, &str, &str, bool, &str); 3] = [
+    (
+        "windows",
+        "windows-latest",
+        "clippy,test,slow-tests,lints,ac-trace,ui",
+        true,
+        "~/AppData/Local/ms-playwright",
+    ),
+    (
+        "macos",
+        "macos-latest",
+        "clippy,test,slow-tests,lints,ac-trace,ui",
+        true,
+        "~/Library/Caches/ms-playwright",
+    ),
+    (
+        "macos-intel",
+        "macos-15-intel",
+        "test,slow-tests",
+        false,
+        "",
+    ),
 ];
 
-/// The `platforms.yml` job of this name in [`PLATFORM_JOBS`].
-fn platform_job(name: &str) -> Option<&'static PlatformJob> {
-    PLATFORM_JOBS.iter().find(|job| job.name == name)
-}
+/// The set-up action of the UI: pnpm, Node, the packages and Chromium, with the pnpm store and the
+/// browsers cached.
+const UI_USES: &str = "./.github/actions/ui";
+const UI_ACTION: &str = ".github/actions/ui/action.yml";
+
+/// The condition of the step that sets up the UI: the run needs `ui` (`xtask needs ui`, which is
+/// the scope of `gate`) and `editor-ui/` exists, so a pull request that changes no code pays
+/// nothing and the jobs stay green until the folder does.
+const UI_EXISTS_IF: &str =
+    "steps.needs.outputs.needed == 'true' && hashFiles('editor-ui/package.json') != ''";
+
+/// The conditions inside the set-up action of the UI: the browser with or without its system
+/// libraries, and the save of the caches after a miss when the job saves.
+const UI_DEPS_IF: &str = "inputs.browser-deps == 'true'";
+const UI_NO_DEPS_IF: &str = "inputs.browser-deps != 'true'";
+const UI_SAVE_IF: &str = "inputs.save-cache == 'true' && steps.cache.outputs.cache-hit != 'true'";
+
+/// The step that asks xtask whether the run needs `ui`, and leaves the answer as the step output
+/// `needed`. The `ui` job asks the cached binary; the platform jobs have built xtask already.
+const NEEDS_UI_CACHED: &str = "target/xtask-bin/debug/xtask --root . needs ui";
+const NEEDS_UI_CARGO: &str = "cargo xtask needs ui";
+
+/// The check of the `ui` job: the `ui` subcommand of the cached binary. Not `gate --only ui`,
+/// because `gate` always runs `tools` first, which fails in a job that installed none of the
+/// pinned Rust tools, and `cargo xtask` would rebuild xtask on a toolchain the job never set up.
+const UI_CACHED: &str = "target/xtask-bin/debug/xtask --root . ui";
 
 /// The expression that is true on the schedule only: the one case where `platforms` saves a build
 /// cache.
@@ -261,7 +295,11 @@ const ON_SCHEDULE: &str = "${{ github.event_name == 'schedule' }}";
 /// The runner of a job of `file`.
 fn runner_for(file: &str, name: &str) -> &'static str {
     if file == "platforms.yml" {
-        platform_job(name).map_or("", |job| job.runner)
+        if name == SELECT_NAME {
+            "ubuntu-latest"
+        } else {
+            "${{ matrix.runner }}"
+        }
     } else {
         ci_job(name)
             .filter(|_| file == "ci.yml")
@@ -275,46 +313,87 @@ struct CiJob {
     name: &'static str,
     runner: &'static str,
     command: &'static str,
+    /// The commands that run before `command`.
+    prelude: &'static [&'static str],
     timeout: i64,
 }
 
-/// The jobs of `ci.yml`, side by side: the gate without the two long checks, and each long check
-/// on a runner of its own.
-const CI_JOBS: [CiJob; 3] = [
+/// The jobs of `ci.yml`, side by side: the gate without the two long checks and `ui`, and each of
+/// those on a runner of its own.
+const CI_JOBS: [CiJob; 4] = [
     CiJob {
         name: "gate",
         runner: "ubuntu-latest",
-        command: "cargo xtask gate --skip test,coverage",
+        command: "cargo xtask gate --skip test,coverage,ui",
+        prelude: &[],
         timeout: 150,
     },
     CiJob {
         name: "test",
         runner: "ubuntu-latest",
         command: "cargo xtask gate --only test",
+        prelude: &[],
         timeout: 60,
     },
     CiJob {
         name: "coverage",
         runner: "ubuntu-latest",
         command: "cargo xtask gate --only coverage",
+        prelude: &[],
         timeout: 60,
     },
+    CiJob {
+        name: "ui",
+        runner: "ubuntu-latest",
+        command: UI_CACHED,
+        prelude: &[NEEDS_UI_CACHED],
+        timeout: 30,
+    },
 ];
+
+/// The jobs that build Rust with the Tauri crates, which need the Linux packages of
+/// `gate/linux-packages.txt`, and the checks of each that build: the value of `gui-packages`,
+/// which the setup action asks `xtask needs` about.
+const GUI_JOBS: [(&str, &str); 3] = [
+    ("gate", "clippy,docs,slow-tests,lints,ac-trace"),
+    ("test", "test"),
+    ("coverage", "coverage"),
+];
+
+/// The value of the setup input `gui-packages` of a job: its checks that need the packages.
+fn gui_packages_of(job: &str) -> Option<&'static str> {
+    GUI_JOBS
+        .iter()
+        .find(|(name, _)| *name == job)
+        .map(|(_, checks)| *checks)
+}
 
 /// The `ci.yml` job of this name in [`CI_JOBS`].
 fn ci_job(name: &str) -> Option<&'static CiJob> {
     CI_JOBS.iter().find(|job| job.name == name)
 }
 
-/// The command a job runs: the one of [`CI_JOBS`] for `ci.yml`, of [`PLATFORM_JOBS`] for
-/// `platforms.yml`, for `pr`, `approval` and `settings` the cached xtask binary.
-fn command_of(file: &str, name: &str) -> String {
+/// The commands a job runs, in order: the prelude and the one gate command of [`CI_JOBS`] for
+/// `ci.yml`, of the platform constants for `platforms.yml`, for `pr`, `approval` and `settings` the
+/// cached xtask binary.
+fn commands_of(file: &str, name: &str) -> Vec<String> {
+    let with_prelude = |prelude: &[&str], command: &str| {
+        prelude
+            .iter()
+            .chain([&command])
+            .map(|command| (*command).to_owned())
+            .collect()
+    };
     if file == "ci.yml" {
-        ci_job(name).map_or_else(String::new, |job| job.command.to_owned())
+        ci_job(name).map_or_else(Vec::new, |job| with_prelude(job.prelude, job.command))
     } else if file == "platforms.yml" {
-        platform_job(name).map_or_else(String::new, |job| job.command.to_owned())
+        match name {
+            SELECT_NAME => vec![SELECT_COMMAND.to_owned()],
+            PLATFORM_NAME => with_prelude(&[NEEDS_UI_CARGO], PLATFORM_GATE),
+            _ => Vec::new(),
+        }
     } else {
-        cached_xtask_command(name).map_or_else(String::new, str::to_owned)
+        cached_xtask_command(name).map_or_else(Vec::new, |command| vec![command.to_owned()])
     }
 }
 
@@ -331,6 +410,12 @@ fn cached_xtask_command(name: &str) -> Option<&'static str> {
 /// The selection a `cargo xtask gate` command spells with `--only` and `--skip`, read from the
 /// command itself so the test does not repeat what the workflow says.
 fn selection_of(command: &str) -> TestResult<Selection> {
+    if command == UI_CACHED {
+        return Ok(Selection {
+            only: vec![Check::Ui],
+            skip: Vec::new(),
+        });
+    }
     let rest = command
         .strip_prefix("cargo xtask gate")
         .ok_or_else(|| format!("`{command}` is not `cargo xtask gate`"))?;
@@ -359,12 +444,8 @@ fn selection_of(command: &str) -> TestResult<Selection> {
 fn ci_checks() -> TestResult<Vec<Check>> {
     let mut checks = Vec::new();
     for job in jobs(&workflow("ci.yml")?)? {
-        let [command] = job
-            .commands()?
-            .try_into()
-            .map_err(|_| format!("job {} does not run exactly one command", job.name))?;
         checks.extend(
-            selection_of(&command)?
+            selection_of(&job.gate_command()?)?
                 .checks()
                 .into_iter()
                 .filter(|check| *check != Check::Tools),
@@ -382,6 +463,8 @@ fn step_kind(step: &Yaml) -> TestResult<&'static str> {
             Ok("setup")
         } else if uses == XTASK_USES {
             Ok("xtask")
+        } else if uses == UI_USES {
+            Ok("ui")
         } else if uses.starts_with("actions/cache@") {
             Ok("cache")
         } else if uses.starts_with("actions/cache/save@") {
@@ -414,7 +497,7 @@ fn ci_builds_and_tests_on_linux() -> TestResult {
 
 // AC: CE-08C.1
 #[test]
-fn ci_runs_three_jobs_side_by_side() -> TestResult {
+fn ci_runs_four_jobs_side_by_side() -> TestResult {
     let jobs = jobs(&workflow("ci.yml")?)?;
     let found: Vec<(&str, &str)> = jobs
         .iter()
@@ -422,12 +505,23 @@ fn ci_runs_three_jobs_side_by_side() -> TestResult {
         .collect();
     assert_eq!(
         found,
-        [("gate", "gate"), ("test", "test"), ("coverage", "coverage")]
+        [
+            ("gate", "gate"),
+            ("test", "test"),
+            ("coverage", "coverage"),
+            ("ui", "ui")
+        ]
     );
     for job in &jobs {
         let expected = ci_job(&job.name).ok_or("an unexpected job")?;
         assert_eq!(job.runs_on()?, expected.runner, "{}", job.name);
-        assert_eq!(job.commands()?, [expected.command], "{}", job.name);
+        assert_eq!(
+            job.commands()?,
+            commands_of("ci.yml", &job.name),
+            "{}",
+            job.name
+        );
+        assert_eq!(job.gate_command()?, expected.command, "{}", job.name);
         // Side by side: no job waits for another, so the wall time is the slowest job.
         assert_eq!(job.node["needs"], Yaml::BadValue, "{} has needs", job.name);
     }
@@ -474,81 +568,40 @@ fn ci_jobs_run_the_gate_runner() -> TestResult {
     Ok(())
 }
 
-// AC: CE-08.1
-#[test]
-fn platforms_builds_and_tests_on_windows_and_macos() -> TestResult {
-    // The Windows and the Apple silicon job build with clippy and run the tests and the slow
-    // tests; each runs them in the one gate command of its job.
-    let jobs = jobs(&workflow("platforms.yml")?)?;
-    for (name, runner) in [("windows", "windows-latest"), ("macos", "macos-latest")] {
-        let job = &jobs[index_of(&jobs, name)?];
-        assert_eq!(job.runs_on()?, runner, "{name}");
-        let [command] = job
-            .commands()?
-            .try_into()
-            .map_err(|_| format!("job {name} does not run exactly one command"))?;
-        let checks = selection_of(&command)?.checks();
-        for check in [Check::Clippy, Check::Test, Check::SlowTests] {
-            assert!(
-                checks.contains(&check),
-                "{name} does not run {}",
-                check.name()
-            );
-        }
-    }
-    Ok(())
+/// The job of `platforms.yml` with this key.
+fn platform_workflow_job(id: &str) -> TestResult<Job> {
+    jobs(&workflow("platforms.yml")?)?
+        .into_iter()
+        .find(|job| job.id == id)
+        .ok_or_else(|| format!("platforms.yml has no job {id}").into())
 }
 
-// AC: CE-08C.6
-#[test]
-fn platforms_runs_one_job_per_os() -> TestResult {
-    let jobs = jobs(&workflow("platforms.yml")?)?;
-    let found: Vec<(&str, &str)> = jobs
-        .iter()
-        .map(|job| (job.id.as_str(), job.name.as_str()))
-        .collect();
-    assert_eq!(
-        found,
-        [
-            ("windows", "windows"),
-            ("macos", "macos"),
-            ("macos-intel", "macos-intel")
-        ]
-    );
-    for job in &jobs {
-        let expected = platform_job(&job.name).ok_or("an unexpected job")?;
-        assert_eq!(job.runs_on()?, expected.runner, "{}", job.name);
-        assert_eq!(job.commands()?, [expected.command], "{}", job.name);
-        assert_eq!(job.node["needs"], Yaml::BadValue, "{} has needs", job.name);
-    }
-    Ok(())
-}
-
-/// What starts a run of `platforms`: the event, the label of a `labeled` pull request, and the
+/// The names of the platforms a run of `event` selects: the answer of `xtask platforms`, which the
+/// workflow turns into jobs. `label` is the label of a `labeled` pull request, `inputs` the
 /// `workflow_dispatch` inputs that are on.
-struct Event {
-    name: &'static str,
-    label: &'static str,
-    inputs: &'static [&'static str],
+fn selected(event: &str, label: &str, inputs: &[&str]) -> Vec<&'static str> {
+    let on = |input: &str| inputs.contains(&input);
+    let payload = serde_json::json!({
+        "label": {"name": label},
+        "inputs": {
+            "windows": on("windows"),
+            "macos": on("macos"),
+            "macos_intel": on("macos_intel"),
+        },
+    });
+    platforms::select(event, &payload)
+        .into_iter()
+        .map(|platform| platform.name)
+        .collect()
 }
 
-/// Whether a job runs for an event, by its condition. Only the conditions of [`PLATFORM_JOBS`]
-/// are known, and an unknown one fails the test, so a changed condition is a changed test.
-fn runs(job: &PlatformJob, condition: &str, event: &Event) -> TestResult<bool> {
-    if condition != job.condition {
-        return Err(format!("job {} has the unknown condition `{condition}`", job.name).into());
-    }
-    let on_demand = event.name == "workflow_dispatch" && event.inputs.contains(&job.input);
-    Ok(match job.label {
-        // The scheduled run, the manual run that asks for it, and its own label.
-        Some(label) => {
-            event.name == "schedule"
-                || on_demand
-                || (event.name == "pull_request" && event.label == label)
-        }
-        // Only on demand: the Intel runner is dear and its tests rarely differ.
-        None => on_demand,
-    })
+/// The checks of a platform, as the gate names them.
+fn platform_checks(platform: &Platform) -> TestResult<Vec<Check>> {
+    platform
+        .checks
+        .split(',')
+        .map(|name| Check::from_name(name).ok_or_else(|| format!("{name} is no check").into()))
+        .collect()
 }
 
 /// The condition of a job as the workflow spells it.
@@ -558,8 +611,8 @@ fn condition_of(job: &Job) -> TestResult<&str> {
         .ok_or_else(|| format!("job {} has no `if:`", job.name).into())
 }
 
-/// What follows each occurrence of `marker` in `text` up to the closing `quote` or the end of the
-/// identifier: the labels after `label.name == '` and the inputs after `inputs.`.
+/// What follows each occurrence of `marker` in `text` up to the first character for which `stop`
+/// is true: the labels after `label.name == '` and the matrix fields after `matrix.`.
 fn after_marker(text: &str, marker: &str, stop: fn(char) -> bool) -> Vec<String> {
     text.split(marker)
         .skip(1)
@@ -567,47 +620,162 @@ fn after_marker(text: &str, marker: &str, stop: fn(char) -> bool) -> Vec<String>
         .collect()
 }
 
-/// Pins the text of the condition of a job as the workflow spells it, independent of the table's
-/// model of it: the labels and inputs it names, and the events it mentions. A condition that
-/// names another job's label or input, or an event it should not start on, fails here.
-fn assert_condition_text(job: &Job) -> TestResult {
-    let expected = platform_job(&job.name).ok_or("an unexpected job")?;
-    let condition = condition_of(job)?;
-    let labels = after_marker(condition, "github.event.label.name == '", |c| c == '\'');
-    let inputs = after_marker(condition, "inputs.", |c| {
-        !(c.is_ascii_alphanumeric() || c == '_')
-    });
-    let name = &job.name;
-    assert_eq!(
-        inputs,
-        [expected.input],
-        "{name}: the inputs its condition names"
-    );
-    let events = |event: &str| condition.contains(&format!("github.event_name == '{event}'"));
-    if let Some(label) = expected.label {
-        // The schedule, its own manual input and its own label, and no other.
-        assert_eq!(labels, [label], "{name}: the labels its condition names");
-        assert!(events("schedule"), "{name}: not run by the schedule");
-        assert!(events("workflow_dispatch"), "{name}: not run on demand");
-        assert!(events("pull_request"), "{name}: not run by its label");
-    } else {
-        // On demand only: no schedule, no label, no pull request.
-        assert!(events("workflow_dispatch"), "{name}: not run on demand");
-        for word in ["schedule", "label", "pull_request"] {
+// AC: CE-08C.6
+#[test]
+fn the_platform_table_is_windows_macos_and_intel() {
+    let found: Vec<(&str, &str, &str, bool, &str)> = PLATFORMS
+        .iter()
+        .map(|p| (p.name, p.runner, p.checks, p.ui, p.browsers_path))
+        .collect();
+    assert_eq!(found, EXPECTED_PLATFORMS);
+}
+
+// AC: CE-08.1
+#[test]
+fn platforms_builds_and_tests_on_windows_and_macos() -> TestResult {
+    // The Windows and the Apple silicon entries build with clippy and run the tests and the slow
+    // tests; the matrix job runs the checks of its entry in the one gate command.
+    for platform in PLATFORMS.iter().filter(|p| p.name != "macos-intel") {
+        let checks = platform_checks(platform)?;
+        for check in [Check::Clippy, Check::Test, Check::SlowTests] {
             assert!(
-                !condition.contains(word),
-                "{name}: the condition mentions {word}, but the job runs only on demand"
+                checks.contains(&check),
+                "{} does not run {}",
+                platform.name,
+                check.name()
             );
         }
     }
+    let job = platform_workflow_job("platform")?;
+    assert_eq!(job.gate_command()?, PLATFORM_GATE);
+    let gate = &job.steps()?[4];
+    assert_eq!(
+        string_map(&gate["env"])?,
+        map(&[("CHECKS", PLATFORM_CHECKS_ENV)])
+    );
+    // The same shell on every OS: the default of a Windows runner is not bash.
+    assert_eq!(gate["shell"].as_str(), Some("bash"));
+    Ok(())
+}
+
+// AC: CE-08C.6
+#[test]
+fn platforms_runs_a_select_job_and_one_matrix_job() -> TestResult {
+    let jobs = jobs(&workflow("platforms.yml")?)?;
+    let found: Vec<(&str, &str)> = jobs
+        .iter()
+        .map(|job| (job.id.as_str(), job.name.as_str()))
+        .collect();
+    assert_eq!(
+        found,
+        [("select", SELECT_NAME), ("platform", PLATFORM_NAME)]
+    );
+    for job in &jobs {
+        assert_eq!(
+            job.commands()?,
+            commands_of("platforms.yml", &job.name),
+            "{}",
+            job.name
+        );
+    }
+
+    let select = &jobs[0];
+    assert_eq!(select.runs_on()?, "ubuntu-latest");
+    assert_eq!(select.node["needs"], Yaml::BadValue);
+    assert_eq!(select.node["concurrency"], Yaml::BadValue);
+    let steps = select.steps()?;
+    assert_eq!(steps[1]["uses"].as_str(), Some(XTASK_USES));
+    assert_eq!(steps[2]["id"].as_str(), Some("select"));
+    assert_eq!(steps[2]["run"].as_str(), Some(SELECT_COMMAND));
+    assert_eq!(
+        string_map(&select.node["outputs"])?,
+        map(&[("matrix", "${{ steps.select.outputs.matrix }}")])
+    );
+
+    let platform = &jobs[1];
+    assert_eq!(platform.runs_on()?, "${{ matrix.runner }}");
+    assert_eq!(platform.node["needs"].as_str(), Some("select"));
+    assert_eq!(condition_of(platform)?, PLATFORM_IF);
+    let strategy = &platform.node["strategy"];
+    assert_eq!(keys(strategy)?, set(&["fail-fast", "matrix"]));
+    assert_eq!(strategy["fail-fast"].as_bool(), Some(false));
+    assert_eq!(keys(&strategy["matrix"])?, set(&["include"]));
+    assert_eq!(
+        strategy["matrix"]["include"].as_str(),
+        Some(PLATFORM_MATRIX)
+    );
+    Ok(())
+}
+
+// AC: CE-08C.6
+#[test]
+fn the_matrix_carries_every_property_of_a_platform() -> TestResult {
+    // The matrix job reads exactly the fields a platform entry has, and each of them from the
+    // matrix: the runner, the cache key, the checks and the UI folders cannot be spelled in the
+    // workflow, so they cannot differ from `PLATFORMS`.
+    let entry = serde_json::to_value(&PLATFORMS[0])?;
+    let fields: BTreeSet<String> = entry
+        .as_object()
+        .ok_or("a platform is not an object")?
+        .keys()
+        .cloned()
+        .collect();
+    let text = read(&workflow_path("platforms.yml"))?;
+    let used: BTreeSet<String> = after_marker(&text, "matrix.", |c| {
+        !(c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    })
+    .into_iter()
+    .collect();
+    assert_eq!(used, fields, "the matrix fields the workflow reads");
+
+    let job = platform_workflow_job("platform")?;
+    let steps = job.steps()?;
+    let setup = &steps[1]["with"];
+    assert_eq!(setup["cache-key"].as_str(), Some(PLATFORM_NAME));
+    assert_eq!(setup["save-cache"].as_str(), Some(ON_SCHEDULE));
+    // A UI step on an OS without `ui` would install Node and a browser for nothing.
+    assert_eq!(steps[2]["if"].as_str(), Some("matrix.ui"));
+    assert_eq!(steps[3]["if"].as_str(), Some(PLATFORM_UI_IF));
+    assert_eq!(
+        steps[3]["with"]["browsers-path"].as_str(),
+        Some("${{ matrix.browsers-path }}")
+    );
+    Ok(())
+}
+
+// AC: CE-08C.6
+#[test]
+fn select_starts_no_job_for_another_label() -> TestResult {
+    let select = platform_workflow_job("select")?;
+    let condition = condition_of(&select)?;
+    assert_eq!(condition, SELECT_IF);
+    // Pin the text independent of the constant: the labels and the event it names.
+    assert_eq!(
+        after_marker(condition, "github.event.label.name == '", |c| c == '\''),
+        ["windows", "macos"]
+    );
+    assert!(condition.starts_with("github.event_name != 'pull_request' || "));
+    // A label that starts no OS job starts no job at all, not even the xtask build.
+    let runs = |event: &str, label: &str| {
+        event != "pull_request" || label == "windows" || label == "macos"
+    };
+    for label in ["windows", "macos", "macos-intel", "needs-jann", "approved"] {
+        let expected = label == "windows" || label == "macos";
+        assert_eq!(runs("pull_request", label), expected, "label {label}");
+        assert_eq!(
+            !selected("pull_request", label, &[]).is_empty(),
+            expected,
+            "label {label}"
+        );
+    }
+    assert!(runs("schedule", "") && runs("workflow_dispatch", ""));
     Ok(())
 }
 
 // AC: CE-08C.6, CE-08.12
 #[test]
 fn macos_runs_weekly_on_demand_and_by_label_on_apple_silicon() -> TestResult {
-    let platforms = workflow("platforms.yml")?;
-    let on = &platforms["on"];
+    let on = &workflow("platforms.yml")?["on"];
     assert_eq!(
         keys(on)?,
         set(&["schedule", "workflow_dispatch", "pull_request"])
@@ -633,116 +801,25 @@ fn macos_runs_weekly_on_demand_and_by_label_on_apple_silicon() -> TestResult {
         );
     }
 
-    let jobs = jobs(&platforms)?;
-    let macos = &jobs[index_of(&jobs, "macos")?];
-    assert_eq!(macos.runs_on()?, "macos-latest");
-    assert_condition_text(macos)?;
-    let job = platform_job("macos").ok_or("no macos job")?;
-    for (event, expected) in [
-        (
-            Event {
-                name: "schedule",
-                label: "",
-                inputs: &[],
-            },
-            true,
-        ),
-        (
-            Event {
-                name: "workflow_dispatch",
-                label: "",
-                inputs: &["macos"],
-            },
-            true,
-        ),
-        (
-            Event {
-                name: "workflow_dispatch",
-                label: "",
-                inputs: &["windows"],
-            },
-            false,
-        ),
-        (
-            Event {
-                name: "pull_request",
-                label: "macos",
-                inputs: &[],
-            },
-            true,
-        ),
-    ] {
-        assert_eq!(
-            runs(job, condition_of(macos)?, &event)?,
-            expected,
-            "{} {} {:?}",
-            event.name,
-            event.label,
-            event.inputs
-        );
-    }
+    assert_eq!(selected("schedule", "", &[]), ["windows", "macos"]);
+    assert_eq!(selected("workflow_dispatch", "", &["macos"]), ["macos"]);
+    assert_eq!(selected("workflow_dispatch", "", &["windows"]), ["windows"]);
+    assert_eq!(selected("pull_request", "macos", &[]), ["macos"]);
+    assert_eq!(selected("pull_request", "windows", &[]), ["windows"]);
     Ok(())
 }
 
 // AC: CE-08C.6
 #[test]
 fn intel_runs_only_on_demand() -> TestResult {
-    let jobs = jobs(&workflow("platforms.yml")?)?;
-    let intel = &jobs[index_of(&jobs, "macos-intel")?];
-    assert_eq!(intel.runs_on()?, "macos-15-intel");
-    assert_condition_text(intel)?;
-    let job = platform_job("macos-intel").ok_or("no macos-intel job")?;
-    for (event, expected) in [
-        (
-            Event {
-                name: "schedule",
-                label: "",
-                inputs: &[],
-            },
-            false,
-        ),
-        (
-            Event {
-                name: "pull_request",
-                label: "macos",
-                inputs: &[],
-            },
-            false,
-        ),
-        (
-            Event {
-                name: "pull_request",
-                label: "macos-intel",
-                inputs: &[],
-            },
-            false,
-        ),
-        (
-            Event {
-                name: "workflow_dispatch",
-                label: "",
-                inputs: &["macos"],
-            },
-            false,
-        ),
-        (
-            Event {
-                name: "workflow_dispatch",
-                label: "",
-                inputs: &["macos_intel"],
-            },
-            true,
-        ),
-    ] {
-        assert_eq!(
-            runs(job, condition_of(intel)?, &event)?,
-            expected,
-            "{} {} {:?}",
-            event.name,
-            event.label,
-            event.inputs
-        );
-    }
+    let intel = |event: &str, label: &str, inputs: &[&str]| {
+        selected(event, label, inputs).contains(&"macos-intel")
+    };
+    assert!(!intel("schedule", "", &[]));
+    assert!(!intel("pull_request", "macos", &[]));
+    assert!(!intel("pull_request", "macos-intel", &[]));
+    assert!(!intel("workflow_dispatch", "", &["macos"]));
+    assert!(intel("workflow_dispatch", "", &["macos_intel"]));
     // Its input is off unless asked for.
     let on = &workflow("platforms.yml")?["on"];
     assert_eq!(
@@ -755,53 +832,20 @@ fn intel_runs_only_on_demand() -> TestResult {
 // AC: CE-08C.6
 #[test]
 fn a_newer_label_run_cancels_the_older_one() -> TestResult {
-    for job in jobs(&workflow("platforms.yml")?)? {
-        let concurrency = &job.node["concurrency"];
-        // Per pull request and per job, so labels of two OSes do not cancel each other.
-        assert_eq!(
-            concurrency["group"].as_str(),
-            Some(
-                format!(
-                    "platforms-${{{{ github.event.pull_request.number || github.run_id }}}}-{}",
-                    job.id
-                )
-                .as_str()
-            ),
-            "{}",
-            job.name
-        );
-        // Only a pull request run is cancelled: a schedule or manual run has its own run id.
-        assert_eq!(
-            concurrency["cancel-in-progress"].as_str(),
-            Some("${{ github.event_name == 'pull_request' }}"),
-            "{}",
-            job.name
-        );
-    }
-    Ok(())
-}
-
-// AC: CE-08C.6
-#[test]
-fn platforms_starts_no_job_for_another_label() -> TestResult {
-    let labels = ["windows", "macos", "macos-intel", "needs-jann", "approved"];
-    for job in jobs(&workflow("platforms.yml")?)? {
-        let expected = platform_job(&job.name).ok_or("an unexpected job")?;
-        assert_condition_text(&job)?;
-        for label in labels {
-            let event = Event {
-                name: "pull_request",
-                label,
-                inputs: &[],
-            };
-            assert_eq!(
-                runs(expected, condition_of(&job)?, &event)?,
-                expected.label == Some(label),
-                "{}: label {label}",
-                job.name
-            );
-        }
-    }
+    let job = platform_workflow_job("platform")?;
+    let concurrency = &job.node["concurrency"];
+    // Per pull request and per OS, so labels of two OSes do not cancel each other.
+    assert_eq!(
+        concurrency["group"].as_str(),
+        Some(
+            "platforms-${{ github.event.pull_request.number || github.run_id }}-${{ matrix.name }}"
+        )
+    );
+    // Only a pull request run is cancelled: a schedule or manual run has its own run id.
+    assert_eq!(
+        concurrency["cancel-in-progress"].as_str(),
+        Some("${{ github.event_name == 'pull_request' }}")
+    );
     Ok(())
 }
 
@@ -900,12 +944,8 @@ fn gate_md_names_the_job_that_runs_each_check() -> TestResult {
     let rows = gate_md_check_rows()?;
 
     // The table lists every check of the gate and every pull-request check once, and nothing
-    // else; `ui` joins from P11.
-    let mut listed: Vec<String> = rows
-        .iter()
-        .map(|(check, _)| check.clone())
-        .filter(|check| check != "ui")
-        .collect();
+    // else.
+    let mut listed: Vec<String> = rows.iter().map(|(check, _)| check.clone()).collect();
     let mut expected: Vec<String> = GATE_ORDER
         .iter()
         .filter(|check| **check != Check::Tools)
@@ -922,18 +962,16 @@ fn gate_md_names_the_job_that_runs_each_check() -> TestResult {
     // The job of each row runs that check: a `ci.yml` job by the selection of its command, `pr`
     // by the checks of `cargo xtask pr`, `approval` only the approval.
     let ci = jobs(&workflow("ci.yml")?)?;
-    for (name, job_name) in rows.iter().filter(|(check, _)| check != "ui") {
+    for (name, job_name) in &rows {
         let check = Check::from_name(name).ok_or_else(|| format!("`{name}` is no check"))?;
         let runs = match job_name.as_str() {
             "pr" => PR_CHECKS.contains(&check),
             "approval" => check == Check::Approval,
             _ => {
                 let job = &ci[index_of(&ci, job_name)?];
-                let [command] = job
-                    .commands()?
-                    .try_into()
-                    .map_err(|_| format!("job {job_name} does not run exactly one command"))?;
-                selection_of(&command)?.checks().contains(&check)
+                selection_of(&job.gate_command()?)?
+                    .checks()
+                    .contains(&check)
             }
         };
         assert!(
@@ -951,7 +989,7 @@ fn every_job_runs_only_its_command_on_its_runner() -> TestResult {
         let name = &job.name;
         assert_eq!(
             job.commands()?,
-            [command_of(file, name)],
+            commands_of(file, name),
             "{file}: job {name} runs more or other than its check"
         );
         let runner = match cached_xtask_command(name) {
@@ -965,10 +1003,15 @@ fn every_job_runs_only_its_command_on_its_runner() -> TestResult {
             .iter()
             .map(step_kind)
             .collect::<TestResult<Vec<_>>>()?;
-        let expected: &[&str] = match name.as_str() {
-            "approval" => &["checkout", "checkout", "xtask", "setup", "run"],
-            "pr" | "settings" => &["checkout", "xtask", "run"],
-            "coverage" if file == "ci.yml" => &["checkout", "setup", "cache", "run"],
+        let expected: &[&str] = match (file, name.as_str()) {
+            (_, "approval") => &["checkout", "checkout", "xtask", "setup", "run"],
+            (_, "pr" | "settings") | ("platforms.yml", SELECT_NAME) => {
+                &["checkout", "xtask", "run"]
+            }
+            ("ci.yml", "coverage") => &["checkout", "setup", "cache", "run"],
+            // The question whether `ui` is needed, then the set-up of the UI, then the check.
+            ("ci.yml", "ui") => &["checkout", "xtask", "run", "ui", "run"],
+            ("platforms.yml", PLATFORM_NAME) => &["checkout", "setup", "run", "ui", "run"],
             _ => &["checkout", "setup", "run"],
         };
         assert_eq!(kinds, expected, "{file}: the steps of job {name}");
@@ -1030,10 +1073,11 @@ const JOB_KEYS: [&str; 6] = [
     "steps",
 ];
 
-/// What a job of `platforms.yml` may spell: the keys of [`JOB_KEYS`] and `concurrency`, the
-/// cancelling of an older label run, which `a_newer_label_run_cancels_the_older_one` pins. Those
-/// jobs are not required checks.
-const PLATFORM_JOB_KEYS: [&str; 7] = [
+/// What a job of `platforms.yml` may spell: the keys of [`JOB_KEYS`] and `concurrency` (the
+/// cancelling of an older label run), `needs`, `strategy` (the matrix) and `outputs` (the matrix
+/// that `select` hands on), which `a_newer_label_run_cancels_the_older_one` and
+/// `platforms_runs_a_select_job_and_one_matrix_job` pin. Those jobs are not required checks.
+const PLATFORM_JOB_KEYS: [&str; 10] = [
     "name",
     "runs-on",
     "timeout-minutes",
@@ -1041,18 +1085,45 @@ const PLATFORM_JOB_KEYS: [&str; 7] = [
     "if",
     "steps",
     "concurrency",
+    "needs",
+    "strategy",
+    "outputs",
 ];
 
 /// What a step of a job may spell. `env` is the token of the two steps that call GitHub, which
-/// `token_reaches_only_the_steps_that_call_github` pins. Left out on purpose:
-/// `continue-on-error`, `working-directory`, `shell`, `timeout-minutes` and `id`.
-const STEP_KEYS: [&str; 5] = ["uses", "with", "run", "if", "env"];
+/// `token_reaches_only_the_steps_that_call_github` pins. `id` names the step whose output the
+/// conditions of the `ui` steps read. Left out on purpose: `continue-on-error`,
+/// `working-directory` and `timeout-minutes`. `shell` is only for the gate step of the matrix
+/// job (see [`step_has_shell`]).
+const STEP_KEYS: [&str; 7] = ["uses", "with", "run", "if", "env", "id", "shell"];
 
-/// What a step of the setup action may spell on top of the keys of a job's step.
-const SETUP_STEP_KEYS: [&str; 7] = ["name", "id", "uses", "with", "run", "shell", "if"];
+/// Whether a step may spell `shell`: the gate step of the matrix job, which runs `bash` on every
+/// OS so `"$CHECKS"` reads the same everywhere.
+fn step_has_shell(file: &str, job: &str, position: usize) -> bool {
+    (file, job, position) == ("platforms.yml", PLATFORM_NAME, 4)
+}
 
-/// The one condition of the setup action: the step that saves the built xtask.
+/// What a step of the setup action may spell on top of the keys of a job's step. `env` hands the
+/// `gui-packages` input to the step that asks `xtask needs`, which `setup_installs_packages_from_the_list`
+/// pins.
+const SETUP_STEP_KEYS: [&str; 8] = ["name", "id", "uses", "with", "run", "shell", "if", "env"];
+
+/// The condition of the step of the setup action that saves the built xtask.
 const SAVE_XTASK_IF: &str = "inputs.save-xtask == 'true'";
+
+/// The condition of the step of the setup action that asks whether the run needs the packages:
+/// the job passes the checks that build.
+const ASK_IF: &str = "inputs.gui-packages != 'false'";
+
+/// The condition of the steps of the setup action that install the Linux packages of the GUI: the
+/// job asks for them and `xtask needs` says the run needs its checks.
+const GUI_IF: &str = "inputs.gui-packages != 'false' && steps.needs.outputs.needed == 'true'";
+
+/// The condition of the step that saves the packages: the job saves its build cache, and the
+/// restore found nothing.
+const GUI_SAVE_IF: &str = "inputs.gui-packages != 'false' && steps.needs.outputs.needed == 'true' \
+                           && inputs.save-cache == 'true' && steps.packages.outputs.cache-hit != \
+                           'true'";
 
 /// The condition of the checkout of the head of the pull request in `approval`, which runs only
 /// while the base commit has no xtask.
@@ -1066,17 +1137,24 @@ const APPROVAL_XTASK_IF: &str = "hashFiles('.github/actions/xtask/action.yml') !
 /// instead: bases older than P50 have no cached-xtask action.
 const APPROVAL_BUILD_IF: &str = "hashFiles('.github/actions/xtask/action.yml') == ''";
 
-/// The conditions of the steps of the workflows that have an `if:`, all in `approval`, by the
-/// position of the step: the head checkout, then exactly one of the two ways to get xtask.
-/// Every other step of every job has none, so no condition can skip a check.
+/// The conditions of the steps of the workflows that have an `if:`, by the position of the step.
+/// Two kinds of step may carry one: the head checkout of `approval` and its two ways to get
+/// xtask; and the step that sets up the UI in the jobs that run `ui`, which waits for the answer
+/// of `xtask needs ui` and for `editor-ui/`. The check step of the `ui` job has none: `xtask ui`
+/// applies the scope itself and writes "not needed" for a change that touches no code, so the
+/// job always reports its verdict. Every other step of every job has none, so no condition can
+/// skip a check.
 fn step_condition(file: &str, job: &str, position: usize) -> Option<&'static str> {
-    if file != "approval.yml" || job != "approval" {
-        return None;
-    }
-    match position {
-        1 => Some(APPROVAL_FALLBACK_IF),
-        2 => Some(APPROVAL_XTASK_IF),
-        3 => Some(APPROVAL_BUILD_IF),
+    match (file, job, position) {
+        ("approval.yml", "approval", 1) => Some(APPROVAL_FALLBACK_IF),
+        ("approval.yml", "approval", 2) => Some(APPROVAL_XTASK_IF),
+        ("approval.yml", "approval", 3) => Some(APPROVAL_BUILD_IF),
+        // The set-up of the UI after the question. The check step of the `ui` job has no
+        // condition: it always runs and reports its verdict.
+        ("ci.yml", "ui", 3) => Some(UI_EXISTS_IF),
+        // The matrix job asks and sets up only for a platform with `ui`.
+        ("platforms.yml", PLATFORM_NAME, 2) => Some("matrix.ui"),
+        ("platforms.yml", PLATFORM_NAME, 3) => Some(PLATFORM_UI_IF),
         _ => None,
     }
 }
@@ -1128,10 +1206,17 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
                      xtask fails, or run it somewhere else than the root of the repository"
                 );
                 assert_eq!(
+                    !step["shell"].is_badvalue(),
+                    step_has_shell(file, name, position),
+                    "{file}: job {name}, step {position}: only the gate step of the matrix job 
+                     has a `shell:`"
+                );
+                assert_eq!(
                     step["if"].as_str(),
                     step_condition(file, name, position),
-                    "{file}: job {name}, step {position}: only the head checkout of approval and \
-                     its two ways to get xtask have an `if:`"
+                    "{file}: job {name}, step {position}: only the head checkout of approval and its \
+                     two ways to get xtask, and the set-up of the UI have an `if:`; the check \
+                     step of the ui job always runs"
                 );
             }
         }
@@ -1139,24 +1224,32 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
     Ok(())
 }
 
-/// The local actions, the action whose step may carry a condition in each, and that condition.
-/// Every other step of them runs always: a condition anywhere else could skip a check.
-const LOCAL_ACTIONS: [(&str, &str, &str); 2] = [
-    (SETUP_ACTION, "actions/cache/save", SAVE_XTASK_IF),
-    (XTASK_ACTION, SETUP_USES, BUILD_ON_MISS_IF),
+/// The local actions, and the steps of each that carry a condition, by position, with that
+/// condition. Every other step of them runs always: a condition anywhere else could skip a check.
+const LOCAL_ACTIONS: [(&str, &[(usize, &str)]); 3] = [
+    (
+        SETUP_ACTION,
+        &[
+            (4, SAVE_XTASK_IF),
+            (5, ASK_IF),
+            (6, GUI_IF),
+            (7, GUI_IF),
+            (8, GUI_IF),
+            (9, GUI_IF),
+            (10, GUI_SAVE_IF),
+        ],
+    ),
+    (XTASK_ACTION, &[(1, BUILD_ON_MISS_IF)]),
+    (
+        UI_ACTION,
+        &[(5, UI_DEPS_IF), (6, UI_NO_DEPS_IF), (7, UI_SAVE_IF)],
+    ),
 ];
-
-/// Whether a step uses `action`, with or without a version.
-fn step_uses(step: &Yaml, action: &str) -> bool {
-    step["uses"]
-        .as_str()
-        .is_some_and(|uses| uses == action || action_name(step) == Some(action))
-}
 
 // AC: CE-08.3, CE-08.4
 #[test]
 fn no_key_lets_a_step_of_a_local_action_fail_silently() -> TestResult {
-    for (file, _, _) in LOCAL_ACTIONS {
+    for (file, _) in LOCAL_ACTIONS {
         let action = parse(file)?;
         // The inputs of the setup action are pinned by
         // `setup_action_passes_the_cache_inputs_to_rust_cache`; the xtask action has none.
@@ -1190,22 +1283,29 @@ fn no_key_lets_a_step_of_a_local_action_fail_silently() -> TestResult {
 // AC: CE-08.3
 #[test]
 fn no_step_condition_except_the_cache_ones() -> TestResult {
-    for (file, action, condition) in LOCAL_ACTIONS {
+    for (file, conditions) in LOCAL_ACTIONS {
         let parsed = parse(file)?;
         let steps = parsed["runs"]["steps"]
             .as_vec()
             .ok_or_else(|| format!("{file} has no steps"))?;
         for (position, step) in steps.iter().enumerate() {
+            let expected = conditions
+                .iter()
+                .find(|(at, _)| *at == position)
+                .map(|(_, condition)| *condition);
             assert_eq!(
                 step["if"].as_str(),
-                step_uses(step, action).then_some(condition),
-                "{file}, step {position}: only the step that uses {action} has an `if:`"
+                expected,
+                "{file}, step {position}: only the steps that save the xtask, build it on a miss \
+                 or install the Linux packages have an `if:`"
             );
         }
-        assert!(
-            steps.iter().any(|step| step_uses(step, action)),
-            "{file} has no step that uses {action}"
-        );
+        for (position, _) in conditions {
+            assert!(
+                position < &steps.len(),
+                "{file} has no step {position} for its condition"
+            );
+        }
     }
     Ok(())
 }
@@ -1216,9 +1316,12 @@ fn no_step_condition_except_the_cache_ones() -> TestResult {
 fn timeout_of(file: &str, name: &str) -> TestResult<i64> {
     let known = match (file, name) {
         ("ci.yml", _) => ci_job(name).map(|job| job.timeout),
-        ("platforms.yml", _) => platform_job(name).map(|job| job.timeout),
+        ("platforms.yml", PLATFORM_NAME) => Some(150),
         // These run a binary `main` cached, so a label change is checked in seconds.
-        ("pr.yml", "pr") | ("approval.yml", "approval") | ("settings.yml", "settings") => Some(15),
+        ("pr.yml", "pr")
+        | ("approval.yml", "approval")
+        | ("settings.yml", "settings")
+        | ("platforms.yml", SELECT_NAME) => Some(15),
         _ => None,
     };
     known.ok_or_else(|| format!("{file}: job {name} has no expected timeout").into())
@@ -1354,6 +1457,15 @@ fn token_reaches_only_the_steps_that_call_github() -> TestResult {
             job.name
         );
         for (position, step) in job.steps()?.iter().enumerate() {
+            if (file, job.name.as_str(), position) == ("platforms.yml", PLATFORM_NAME, 4) {
+                // The gate step gets the checks of its matrix entry, and no token.
+                assert_eq!(
+                    string_map(&step["env"])?,
+                    map(&[("CHECKS", PLATFORM_CHECKS_ENV)]),
+                    "{file}: the env of the gate step of the matrix job"
+                );
+                continue;
+            }
             let calls_github = TOKEN_STEPS
                 .iter()
                 .any(|(name, run)| job.name == *name && step["run"].as_str() == Some(run));
@@ -1417,6 +1529,7 @@ fn uses_lines() -> TestResult<Vec<(String, String)>> {
         .collect();
     files.push(SETUP_ACTION.to_owned());
     files.push(XTASK_ACTION.to_owned());
+    files.push(UI_ACTION.to_owned());
     let mut found = Vec::new();
     for file in files {
         for line in read(&file)?.lines() {
@@ -1443,7 +1556,7 @@ fn actions_pinned_by_sha() -> TestResult {
             .filter(|step| step["uses"].as_str().is_some())
             .count();
     }
-    for (file, _, _) in LOCAL_ACTIONS {
+    for (file, _) in LOCAL_ACTIONS {
         for step in parse(file)?["runs"]["steps"]
             .as_vec()
             .ok_or_else(|| format!("{file} has no steps"))?
@@ -1494,7 +1607,7 @@ fn no_expressions_in_run_steps() -> TestResult {
             );
         }
     }
-    for (file, _, _) in LOCAL_ACTIONS {
+    for (file, _) in LOCAL_ACTIONS {
         let action = parse(file)?;
         let steps = action["runs"]["steps"].as_vec().ok_or("no steps")?;
         for command in run_values(steps) {
@@ -1527,14 +1640,15 @@ fn history_is_fetched_where_commits_or_the_merge_base_are_read() -> TestResult {
     }
     for job in jobs(&workflow("platforms.yml")?)? {
         let depth = &job.steps()?[0]["with"]["fetch-depth"];
-        let [command] = job
-            .commands()?
-            .try_into()
-            .map_err(|_| format!("job {} does not run exactly one command", job.name))?;
-        let reads_history = selection_of(&command)?
-            .checks()
-            .iter()
-            .any(|check| READ_HISTORY.contains(check));
+        // `select` runs no check; the matrix job runs the checks of every platform.
+        let mut reads_history = false;
+        if job.name == PLATFORM_NAME {
+            for platform in &PLATFORMS {
+                reads_history |= platform_checks(platform)?
+                    .iter()
+                    .any(|check| READ_HISTORY.contains(check));
+            }
+        }
         if reads_history {
             assert_eq!(
                 depth.as_i64(),
@@ -1667,7 +1781,9 @@ fn setup_action_installs_the_toolchain_the_cache_and_the_pinned_tools() -> TestR
     let steps = action["runs"]["steps"]
         .as_vec()
         .ok_or("the action has no steps")?;
-    assert_eq!(steps.len(), 5);
+    // The five steps below, then the six of the Linux packages (see
+    // `setup_installs_packages_from_the_list`).
+    assert_eq!(steps.len(), 11);
 
     // Every command step names its shell: a composite action has no default.
     for step in steps.iter().filter(|step| step["run"].as_str().is_some()) {
@@ -1731,12 +1847,13 @@ fn setup_action_passes_the_cache_inputs_to_rust_cache() -> TestResult {
     let inputs = &action["inputs"];
     assert_eq!(
         keys(inputs)?,
-        set(&["cache-key", "save-cache", "save-xtask"])
+        set(&["cache-key", "save-cache", "save-xtask", "gui-packages"])
     );
     for (input, default) in [
         ("cache-key", ""),
         ("save-cache", "true"),
         ("save-xtask", "false"),
+        ("gui-packages", "false"),
     ] {
         assert_eq!(
             scalar(&inputs[input]["default"]).as_deref(),
@@ -1854,17 +1971,21 @@ fn only_gate_on_main_saves_the_cached_xtask() -> TestResult {
 /// there as the action's fallback does: restoring `main`'s `gate` cache and saving nothing.
 #[test]
 fn setup_inputs_of_every_job() -> TestResult {
-    let long = |key: &str| map(&[("cache-key", key), ("save-cache", ON_MAIN)]);
+    let long = |key: &str| {
+        let mut with = map(&[("cache-key", key), ("save-cache", ON_MAIN)]);
+        if let Some(checks) = gui_packages_of(key) {
+            with.insert("gui-packages".to_owned(), checks.to_owned());
+        }
+        with
+    };
     let mut gate = long("gate");
     gate.insert("save-xtask".to_owned(), ON_MAIN.to_owned());
-    let platform = |key: &str| map(&[("cache-key", key), ("save-cache", ON_SCHEDULE)]);
+    let platform = map(&[("cache-key", PLATFORM_NAME), ("save-cache", ON_SCHEDULE)]);
     let shared = [
         ("ci.yml", "gate", gate),
         ("ci.yml", "test", long("test")),
         ("ci.yml", "coverage", long("coverage")),
-        ("platforms.yml", "windows", platform("windows")),
-        ("platforms.yml", "macos", platform("macos")),
-        ("platforms.yml", "macos-intel", platform("macos-intel")),
+        ("platforms.yml", PLATFORM_NAME, platform),
         (
             "approval.yml",
             "approval",
@@ -1873,7 +1994,10 @@ fn setup_inputs_of_every_job() -> TestResult {
     ];
     for (file, job) in all_jobs()? {
         let name = &job.name;
-        let expected = if cached_xtask_command(name).is_some() && name != "approval" {
+        let xtask_only = (cached_xtask_command(name).is_some() && name != "approval")
+            || (file == "ci.yml" && name == "ui")
+            || (file == "platforms.yml" && name == SELECT_NAME);
+        let expected = if xtask_only {
             None
         } else {
             Some(
@@ -2018,7 +2142,315 @@ fn pr_runs_both_checks_in_one_job() -> TestResult {
     assert_eq!(jobs.len(), 1, "pr.yml has more than the one job `pr`");
     let job = &jobs[0];
     assert_eq!((job.id.as_str(), job.name.as_str()), ("pr", "pr"));
-    assert_eq!(job.commands()?, [command_of("pr.yml", "pr")]);
+    assert_eq!(job.commands()?, commands_of("pr.yml", "pr"));
     assert_eq!(job.node["timeout-minutes"].as_i64(), Some(15));
+    Ok(())
+}
+
+/// The package list the setup action installs, as `gate/linux-packages.txt` writes it.
+const LINUX_PACKAGES: [&str; 3] = ["build-essential", "pkg-config", "libwebkit2gtk-4.1-dev"];
+
+/// A job of `ci.yml`, by name.
+fn ci_named(name: &str) -> TestResult<Job> {
+    let all = jobs(&workflow("ci.yml")?)?;
+    let at = index_of(&all, name)?;
+    all.into_iter()
+        .nth(at)
+        .ok_or_else(|| format!("no job named {name}").into())
+}
+
+/// The steps of the set-up action of the UI.
+fn ui_action_steps() -> TestResult<Vec<Yaml>> {
+    Ok(parse(UI_ACTION)?["runs"]["steps"]
+        .as_vec()
+        .ok_or("the ui action has no steps")?
+        .clone())
+}
+
+/// The set-up of the UI, as the action spells it: pnpm at the version of `editor-ui/package.json`
+/// first, then Node 24 with no cache of its own (setup-node would save one on every run, a pull
+/// request's included), then the store path, the restore of the caches, the installs, the save.
+#[test]
+fn the_ui_action_installs_pnpm_node_and_the_browser_and_caches_them_without_saving_on_prs()
+-> TestResult {
+    let steps = ui_action_steps()?;
+    assert_eq!(steps.len(), 8);
+    assert_eq!(action_name(&steps[0]), Some("pnpm/action-setup"));
+    assert_eq!(
+        string_map(&steps[0]["with"])?,
+        map(&[("package_json_file", "editor-ui/package.json")]),
+        "pnpm takes its version from packageManager in editor-ui"
+    );
+    assert_eq!(action_name(&steps[1]), Some("actions/setup-node"));
+    assert_eq!(
+        string_map(&steps[1]["with"])?,
+        map(&[("node-version", "24")]),
+        "setup-node has no `cache:`, which saves on every run"
+    );
+
+    // The caches: the store and the browsers, keyed by the lockfile, restored on every run and
+    // saved only by a job that asks, after a miss. No step of the action or of a job that
+    // uses it is the combined `actions/cache`, which saves on every miss.
+    assert_eq!(steps[2]["id"].as_str(), Some("store"));
+    let find = steps[2]["run"].as_str().ok_or("no store step")?;
+    assert!(find.contains("pnpm --dir editor-ui store path"), "{find}");
+    assert!(find.contains("$GITHUB_OUTPUT"), "{find}");
+    let paths = "${{ steps.store.outputs.path }}\n${{ inputs.browsers-path }}\n";
+    let key = "ui-${{ runner.os }}-${{ hashFiles('editor-ui/pnpm-lock.yaml') }}";
+    let restore = &steps[3];
+    assert_eq!(action_name(restore), Some("actions/cache/restore"));
+    assert_eq!(restore["id"].as_str(), Some("cache"));
+    assert_eq!(
+        string_map(&restore["with"])?,
+        map(&[("path", paths), ("key", key)])
+    );
+    let save = &steps[7];
+    assert_eq!(action_name(save), Some("actions/cache/save"));
+    assert_eq!(string_map(&save["with"])?, string_map(&restore["with"])?);
+
+    // The installs: the packages first (`playwright` is one of them), then the browser, with the
+    // system libraries only where the job asks for them.
+    let install = steps[4]["run"].as_str().ok_or("no install step")?;
+    assert_eq!(install, "pnpm --dir editor-ui install --frozen-lockfile");
+    assert_eq!(
+        steps[5]["run"].as_str(),
+        Some("pnpm --dir editor-ui exec playwright install --with-deps chromium")
+    );
+    assert_eq!(
+        steps[6]["run"].as_str(),
+        Some("pnpm --dir editor-ui exec playwright install chromium")
+    );
+    for (file, job) in all_jobs()? {
+        if (file == "ci.yml" && job.name == "ui") || file == "platforms.yml" {
+            for step in job.steps()? {
+                assert_ne!(
+                    action_name(step),
+                    Some("actions/cache"),
+                    "{file}: {}: the combined cache action saves on every miss",
+                    job.name
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+// AC: CE-08C.5
+/// Who saves the caches of the UI: the `ui` job on `main` only, and the platform jobs on the
+/// schedule only, as the Rust caches are saved. Every other run only restores.
+#[test]
+fn ui_caches_are_saved_on_main_or_the_schedule_only() -> TestResult {
+    let ci = ci_named("ui")?;
+    let step = step_of_uses(&ci, UI_USES)?;
+    assert_eq!(step["with"]["save-cache"].as_str(), Some(ON_MAIN));
+    assert_eq!(
+        scalar(&step["with"]["browser-deps"]).as_deref(),
+        Some("true")
+    );
+    let job = platform_workflow_job("platform")?;
+    let step = step_of_uses(&job, UI_USES)?;
+    assert_eq!(step["with"]["save-cache"].as_str(), Some(ON_SCHEDULE));
+    assert_eq!(
+        step["with"]["browsers-path"].as_str(),
+        Some("${{ matrix.browsers-path }}")
+    );
+    assert!(
+        step["with"]["browser-deps"].is_badvalue(),
+        "no root, no system libraries"
+    );
+    // The browsers folder of each OS comes from its platform.
+    for (name, _, _, ui, browsers) in EXPECTED_PLATFORMS {
+        assert_eq!(
+            !browsers.is_empty(),
+            ui,
+            "{name}: a browsers folder only with ui"
+        );
+    }
+    // The action saves only when asked to, and only after a miss; its defaults save nothing.
+    let action = parse(UI_ACTION)?;
+    assert_eq!(
+        scalar(&action["inputs"]["save-cache"]["default"]).as_deref(),
+        Some("false")
+    );
+    Ok(())
+}
+
+/// The step of a job that uses the local action `action`.
+fn step_of_uses<'a>(job: &'a Job, action: &str) -> TestResult<&'a Yaml> {
+    job.steps()?
+        .iter()
+        .find(|step| step["uses"].as_str() == Some(action))
+        .ok_or_else(|| format!("job {} has no step that uses {action}", job.name).into())
+}
+
+#[test]
+fn ci_has_a_ui_job() -> TestResult {
+    let job = ci_named("ui")?;
+    assert_eq!(job.id, "ui");
+    assert_eq!(job.runs_on()?, "ubuntu-latest");
+    let steps = job.steps()?;
+    assert_eq!(steps[1]["uses"].as_str(), Some(XTASK_USES));
+    // The cached binary answers whether the run needs `ui`, before anything is installed.
+    assert_eq!(steps[2]["id"].as_str(), Some("needs"));
+    assert_eq!(steps[2]["run"].as_str(), Some(NEEDS_UI_CACHED));
+    assert_eq!(
+        steps[2]["if"],
+        Yaml::BadValue,
+        "the question is always asked"
+    );
+    // The set-up waits for the answer; the check always runs and decides by itself (`xtask ui`
+    // applies the scope), so the job reports its verdict on every pull request.
+    assert_eq!(steps[3]["uses"].as_str(), Some(UI_USES));
+    assert_eq!(steps[3]["if"].as_str(), Some(UI_EXISTS_IF));
+    let last = steps.last().ok_or("the ui job has no steps")?;
+    assert_eq!(last["run"].as_str(), Some(UI_CACHED));
+    assert_eq!(
+        last["if"],
+        Yaml::BadValue,
+        "the check step of the ui job has a condition"
+    );
+    assert_eq!(job.commands()?, commands_of("ci.yml", "ui"));
+    Ok(())
+}
+
+#[test]
+fn rust_jobs_install_the_gui_packages() -> TestResult {
+    for (name, checks) in GUI_JOBS {
+        let job = ci_named(name)?;
+        let inputs = setup_inputs(&job)?.ok_or("no setup step")?;
+        assert_eq!(
+            inputs.get("gui-packages").map(String::as_str),
+            Some(checks),
+            "ci.yml: job {name} builds the Tauri crates without their Linux packages, or asks \
+             about other checks than the ones that build"
+        );
+    }
+    // Only the jobs that build the GUI install them: they cost time and the others do not need
+    // them.
+    for (file, job) in all_jobs()? {
+        if file == "ci.yml" && gui_packages_of(&job.name).is_some() {
+            continue;
+        }
+        let inputs = setup_inputs(&job)?.unwrap_or_default();
+        assert!(
+            !inputs.contains_key("gui-packages"),
+            "{file}: job {} installs the GUI packages",
+            job.name
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn setup_installs_packages_from_the_list() -> TestResult {
+    let list = read("gate/linux-packages.txt")?;
+    assert_eq!(list.lines().collect::<Vec<_>>(), LINUX_PACKAGES);
+    assert!(!list.contains('\r'), "the list has CRLF line ends");
+
+    let action = parse(SETUP_ACTION)?;
+    let steps = action["runs"]["steps"]
+        .as_vec()
+        .ok_or("the action has no steps")?;
+    // The tail of the action: the question, the image, the folder, the restore, the install and
+    // the save. The question is asked only for a job that passes checks, and answers through the
+    // step output `needed`, which every later step reads.
+    let ask = &steps[5];
+    assert_eq!(ask["id"].as_str(), Some("needs"));
+    assert_eq!(
+        string_map(&ask["env"])?,
+        map(&[("NEEDS", "${{ inputs.gui-packages }}")])
+    );
+    assert_eq!(
+        ask["run"].as_str(),
+        Some("cargo xtask needs --requires-package webkit2gtk \"$NEEDS\"")
+    );
+    let image = &steps[6];
+    assert_eq!(image["id"].as_str(), Some("image"));
+    let image_command = image["run"].as_str().ok_or("the image step runs nothing")?;
+    for variable in ["ImageOS", "ImageVersion"] {
+        assert!(image_command.contains(variable), "{image_command}");
+    }
+    assert!(image_command.contains("$GITHUB_OUTPUT"), "{image_command}");
+
+    // The apt cache folder belongs to root; the cache action runs as the runner user.
+    let folder = steps[7]["run"].as_str().ok_or("no folder step")?;
+    assert!(folder.contains("chown") && folder.contains("/var/cache/apt/archives"));
+
+    // The cache: the downloaded packages, by the runner image and the list.
+    let restore = &steps[8];
+    assert_eq!(action_name(restore), Some("actions/cache/restore"));
+    assert_eq!(restore["id"].as_str(), Some("packages"));
+    let key = "linux-packages-${{ runner.os }}-${{ steps.image.outputs.image }}-${{ \
+               hashFiles('gate/linux-packages.txt') }}";
+    assert_eq!(
+        string_map(&restore["with"])?,
+        map(&[("path", "/var/cache/apt/archives/*.deb"), ("key", key)])
+    );
+
+    // The install takes the packages from the file and no recommended ones.
+    let install = steps[9]["run"].as_str().ok_or("no install step")?;
+    assert!(
+        install.contains("apt-get install --no-install-recommends"),
+        "{install}"
+    );
+    assert!(install.contains("gate/linux-packages.txt"), "{install}");
+
+    // The save runs only when the job saves its caches, with the key and path of the restore.
+    let save = &steps[10];
+    // Only the step that asks has `env`.
+    assert_eq!(
+        steps
+            .iter()
+            .filter(|step| !step["env"].is_badvalue())
+            .count(),
+        1
+    );
+    assert_eq!(action_name(save), Some("actions/cache/save"));
+    assert_eq!(save["if"].as_str(), Some(GUI_SAVE_IF));
+    assert_eq!(string_map(&save["with"])?, string_map(&restore["with"])?);
+    Ok(())
+}
+
+// AC: CE-08C.6
+#[test]
+fn platforms_run_ui_on_windows_and_macos() -> TestResult {
+    for platform in &PLATFORMS {
+        assert_eq!(
+            platform_checks(platform)?.contains(&Check::Ui),
+            platform.ui,
+            "{}: ui in its checks and its ui flag",
+            platform.name
+        );
+    }
+    // Windows and macOS run `ui`; Intel macOS runs the tests only.
+    let with_ui: Vec<&str> = PLATFORMS.iter().filter(|p| p.ui).map(|p| p.name).collect();
+    assert_eq!(with_ui, ["windows", "macos"]);
+    // The question comes before the set-up of the UI, which waits for the answer; both are
+    // skipped by a platform without `ui`.
+    let job = platform_workflow_job("platform")?;
+    let steps = job.steps()?;
+    assert_eq!(steps[2]["id"].as_str(), Some("needs"));
+    assert_eq!(steps[2]["run"].as_str(), Some(NEEDS_UI_CARGO));
+    assert_eq!(steps[2]["if"].as_str(), Some("matrix.ui"));
+    assert_eq!(steps[3]["uses"].as_str(), Some(UI_USES));
+    assert_eq!(steps[3]["if"].as_str(), Some(PLATFORM_UI_IF));
+    Ok(())
+}
+
+#[test]
+fn ruleset_requires_ui() -> TestResult {
+    let ruleset: serde_json::Value = serde_json::from_str(&read("gate/ruleset-main.json")?)?;
+    let rules = ruleset["rules"].as_array().ok_or("no rules")?;
+    let status_checks = rules
+        .iter()
+        .find(|rule| rule["type"] == "required_status_checks")
+        .ok_or("no required_status_checks rule")?;
+    let checks = status_checks["parameters"]["required_status_checks"]
+        .as_array()
+        .ok_or("required_status_checks is not a list")?;
+    assert!(
+        checks.iter().any(|check| check["context"] == "ui"),
+        "the ruleset does not require ui"
+    );
     Ok(())
 }

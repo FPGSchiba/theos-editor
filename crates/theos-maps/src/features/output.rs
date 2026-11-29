@@ -98,6 +98,14 @@ pub enum FeaturesError {
         /// What holds the reference, as text.
         by: String,
     },
+    /// A room's cells make more than one outline, which a `Polygon` cannot hold.
+    #[error("room {room} has {outlines} separate outlines")]
+    SplitRoom {
+        /// The room's number.
+        room: usize,
+        /// How many exterior rings its cells make.
+        outlines: usize,
+    },
     /// A lake has no exterior ring.
     #[error("lake {lake} has no outline")]
     NoOutline {
@@ -319,6 +327,7 @@ fn prop_value(p: &Prop, id: &str, name: &str, named: &Named) -> Result<Value, Fe
         Prop::Num(x) => number(*x, id, name)?,
         Prop::Int(n) => Value::from(*n),
         Prop::Text(t) => Value::from(t.as_str()),
+        Prop::Texts(ts) => Value::Array(ts.iter().map(|t| Value::from(t.as_str())).collect()),
         Prop::Bool(b) => Value::from(*b),
         Prop::Nums(xs) => numbers(xs, id, name)?,
         Prop::At(at) => numbers(at, id, name)?,
@@ -375,28 +384,6 @@ pub(crate) fn build(
     scheme: IdScheme,
 ) -> Result<(FeatureCollection, BTreeMap<String, usize>), FeaturesError> {
     assemble_terrain(world, scheme)
-}
-
-/// The features of the set alone: the output of the kinds without roads and water.
-///
-/// # Errors
-/// [`FeaturesError`] for a reference that resolves to nothing or a reserved or non-finite
-/// property.
-pub(crate) fn build_set(
-    world: &World,
-    scheme: IdScheme,
-) -> Result<(FeatureCollection, BTreeMap<String, usize>), FeaturesError> {
-    let features = world
-        .value::<FeatureSet>(FeatureSet::NAME)
-        .map(|set| set.iter().map(|(_, f)| f.clone()).collect())
-        .unwrap_or_default();
-    assemble(
-        &Assembly {
-            features,
-            lists: BTreeMap::new(),
-        },
-        scheme,
-    )
 }
 
 /// The features of `assembly`, numbered by `ids`, and how many features each type has.

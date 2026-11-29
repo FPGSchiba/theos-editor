@@ -54,6 +54,11 @@ impl Sandbox {
         self.dir.path().join("config")
     }
 
+    /// The empty git configuration file (`GIT_CONFIG_GLOBAL`).
+    pub fn gitconfig(&self) -> PathBuf {
+        self.dir.path().join("gitconfig")
+    }
+
     /// A folder for projects and repositories.
     pub fn work(&self) -> PathBuf {
         self.dir.path().join("work")
@@ -62,6 +67,15 @@ impl Sandbox {
     /// Runs `theos` in `cwd` with `args` and the isolation.
     pub fn run(&self, args: &[&str], cwd: &Path) -> io::Result<Output> {
         self.run_binary(Path::new(env!("CARGO_BIN_EXE_theos")), args, cwd)
+    }
+
+    /// Runs `theos` in `cwd` with `args` and the isolation, with `PATH` replaced by `path`.
+    pub fn run_with_path(&self, args: &[&str], cwd: &Path, path: &OsStr) -> io::Result<Output> {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_theos"));
+        command.args(args).current_dir(cwd);
+        self.isolate(&mut command);
+        command.env("PATH", path);
+        command.output()
     }
 
     /// Runs the `theos` at `binary`, which may be a copy of the built one, like [`Sandbox::run`].

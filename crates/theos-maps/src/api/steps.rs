@@ -137,6 +137,7 @@ pub(super) fn constraints(
     );
     let summary = summary(
         plan.kind,
+        &plan.stages,
         metrics,
         &counts,
         &execution.stage_metrics,
