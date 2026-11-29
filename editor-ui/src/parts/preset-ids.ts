@@ -1,4 +1,4 @@
-// The ids of the layout presets, one per rail entry (P11 ง5.6). Plain data, so a page test (which
+// The ids of the layout presets, one per rail entry (P11 ยง5.6). Plain data, so a page test (which
 // cannot load Svelte components) can read it. A new preset adds its id here and its file to
 // `presets.ts`; `presets.test.ts` fails when the two lists differ.
 
