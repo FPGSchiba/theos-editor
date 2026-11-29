@@ -10,9 +10,15 @@
   let { children }: Props = $props();
 </script>
 
-<span class="spoken">{@render children()}</span>
+<span class="spoken-box"><span class="spoken">{@render children()}</span></span>
 
 <style>
+  /* The box is the span's containing block: inside a scrolling window body, so the body clips the
+     span and its place never stretches the page. */
+  .spoken-box {
+    position: relative;
+  }
+
   .spoken {
     position: absolute;
     width: 1px;

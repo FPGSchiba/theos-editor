@@ -5,7 +5,8 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { replay, type Os, type Replay } from './support/replay';
+import { PRESET_IDS } from '../src/parts/preset-ids';
+import { loadRecordings, replay, type Os, type Replay } from './support/replay';
 
 /** The window sizes: the minimum (also what a half-snapped window is clamped to), common sizes, a tall one. */
 const MINIMUM = { width: 1024, height: 640 };
@@ -35,7 +36,8 @@ interface Measure {
 
 /**
  * Measures the page (runs in the browser). An element is outside when its box, clipped by every
- * ancestor that clips (overflow other than `visible`, per axis), still crosses the viewport edge.
+ * ancestor that clips and contains it (overflow other than `visible`, per axis; an absolutely
+ * placed box is contained by its nearest positioned ancestor, a fixed box by none), still crosses the viewport edge.
  * A row scrolled out of view inside a window body is clipped by that body and so is not outside;
  * a popover that hangs past the window is. Elements without a box (`display: none`) are skipped.
  */
@@ -58,7 +60,20 @@ function measure(): Measure {
       continue;
     }
     let { left, right, top, bottom } = rect;
-    for (let a = el.parentElement; a !== null && a !== body; a = a.parentElement) {
+    // Walk up the containing-block chain: a box is clipped by the ancestors that contain it. An
+    // absolutely placed box skips to its nearest positioned ancestor, a fixed box has none.
+    for (let n: Element = el; ; ) {
+      const position = getComputedStyle(n).position;
+      if (position === 'fixed' || n === doc) {
+        break;
+      }
+      let a = n.parentElement;
+      while (position === 'absolute' && a !== null && a !== doc && getComputedStyle(a).position === 'static') {
+        a = a.parentElement;
+      }
+      if (a === null) {
+        break;
+      }
       const style = getComputedStyle(a);
       const r = a.getBoundingClientRect();
       if (style.overflowX !== 'visible') {
@@ -69,6 +84,7 @@ function measure(): Measure {
         top = Math.max(top, r.top);
         bottom = Math.min(bottom, r.bottom);
       }
+      n = a;
     }
     if (right <= left || bottom <= top) {
       continue;
@@ -100,10 +116,38 @@ async function expectFits(page: Page, what: string): Promise<void> {
   expect(m.body, `${what}: body`).toEqual(fits(m.body));
 }
 
+/** A rail entry as the recorded project names it. */
+interface Entry {
+  id: string;
+  label: string;
+  glyph: string;
+  order: number;
+  phase: string | null;
+}
+
+/**
+ * The recorded project with a rail entry for every preset: a part's entry appears only when the
+ * project has its data (the Atlas), and the test must visit every layout there is.
+ */
+function projectWithEveryLayout(): unknown {
+  const recorded = loadRecordings().find((r) => r.name === 'project_open');
+  const view = recorded?.value as { rail: Entry[] } | undefined;
+  if (view === undefined) {
+    throw new Error('no recording project_open');
+  }
+  const missing = PRESET_IDS.filter((id) => !view.rail.some((entry) => entry.id === id));
+  const added = missing.map((id, i): Entry => ({ id, label: id, glyph: '+', order: 5 + i, phase: null }));
+  return { ...view, rail: [...view.rail, ...added] };
+}
+
 /** Opens the app on `os` at `size`, on the Codex. */
 async function open(page: Page, os: Os, size: { width: number; height: number }): Promise<Replay> {
   await page.setViewportSize(size);
-  const ipc = await replay(page, { os, use: ['project_last', 'codex_tree-where'] });
+  const ipc = await replay(page, {
+    os,
+    use: ['project_last', 'codex_tree-where'],
+    answer: { project_open: projectWithEveryLayout() },
+  });
   await page.goto('/');
   await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');
   return ipc;
@@ -132,12 +176,14 @@ for (const size of SIZES) {
   // AC: CE-84.3
   test(`${at}_every_layout_fills_the_window`, async ({ page }) => {
     await open(page, 'windows', size);
-    const rail = page.getByRole('navigation', { name: 'Layout presets' }).getByRole('button');
-    const names = await rail.locator('.tu-rail__label').allTextContents();
-    expect(names.length, 'the rail offers layouts').toBeGreaterThan(1);
-    for (const name of names) {
-      await rail.filter({ has: page.locator('.tu-rail__label', { hasText: new RegExp(`^${name}$`) }) }).click();
-      await expectFits(page, `the layout ${name}`);
+    const rail = page.getByRole('navigation', { name: 'Layout presets' });
+    // One rail button per preset: the count is the number of presets, whatever it is.
+    await expect(rail.locator('[data-entry]')).toHaveCount(PRESET_IDS.length);
+    for (const id of PRESET_IDS) {
+      const button = rail.locator(`[data-entry="${id}"]`);
+      await button.click();
+      await expect(button).toHaveAttribute('aria-current', 'true');
+      await expectFits(page, `the layout ${id}`);
     }
   });
 
@@ -182,3 +228,24 @@ for (const os of ['macos', 'linux'] as const) {
     await expectFits(page, `${os} palette at the minimum size`);
   });
 }
+
+// AC: CE-84.3
+test('the measure follows the containing block', async ({ page }) => {
+  await page.setViewportSize({ width: 400, height: 300 });
+  const scene = (scrollerPosition: string, childPosition: string): string => `<body style="margin:0">
+    <div style="height:300px;overflow:auto;position:${scrollerPosition}">
+      <div style="height:800px"><span style="position:${childPosition};top:500px;left:0;width:10px;height:10px">x</span></div>
+    </div>`;
+  const outside = async (html: string): Promise<number> => {
+    await page.setContent(html);
+    return (await page.evaluate(measure)).outside.length;
+  };
+  // In flow, a box scrolled out of view inside a scroller is clipped by it.
+  expect(await outside(scene('static', 'static'))).toBe(0);
+  // An absolute box whose containing block is outside the scroller escapes its clip: outside.
+  expect(await outside(scene('static', 'absolute'))).toBeGreaterThan(0);
+  // With the scroller positioned it is the containing block, and clips.
+  expect(await outside(scene('relative', 'absolute'))).toBe(0);
+  // A fixed box is clipped by nothing.
+  expect(await outside(scene('static', 'fixed'))).toBeGreaterThan(0);
+});

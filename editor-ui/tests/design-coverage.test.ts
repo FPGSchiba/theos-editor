@@ -114,7 +114,7 @@ test('the parsers see classes, directives, expressions and style blocks', () => 
   const usage = svelteUsage(`<script lang="ts">
   const dynamic = \`tu-run--\${kind}\`;
 </script>
-<p class="tu-a b {on ? 'tu-c' : ''}" class:tu-d={on} style="color: var(--text); --q: var(--red)"
+<p title="tu-not-a-use" class="tu-a b {on ? 'tu-c' : ''}" class:tu-d={on} style="color: var(--text); --q: var(--red)"
   style:--sub-top="1px">x tu-prose-not-a-class</p>
 <style>
   button.tu-e { color: var(--panel); --own: var(--text); }

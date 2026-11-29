@@ -29,12 +29,3 @@
   <TabBar tabs={spec.tabs} {active} onselect={select} />
   <Body {...spec.props ?? {}} />
 </section>
-
-<style>
-  /* A window body scrolls, so it is also where absolutely placed children (the `Spoken` text for a
-     screen reader) belong: without a positioned body they sit against the page, outside the
-     scroller's clip, and a row near the bottom of a long record makes the page scroll. */
-  .tu-window :global(.tu-window__body) {
-    position: relative;
-  }
-</style>

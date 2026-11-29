@@ -52,10 +52,10 @@ function takeText(text: string, usage: Usage): void {
 }
 
 /** Walks a Svelte, ESTree or CSS tree, taking what each string-like node holds. */
-function walk(node: unknown, usage: Usage, inAttribute: boolean): void {
+function walk(node: unknown, usage: Usage, attribute: string | null): void {
   if (Array.isArray(node)) {
     for (const child of node) {
-      walk(child, usage, inAttribute);
+      walk(child, usage, attribute);
     }
     return;
   }
@@ -63,11 +63,11 @@ function walk(node: unknown, usage: Usage, inAttribute: boolean): void {
     return;
   }
   const n = node as Node;
-  const inside = inAttribute || n.type === 'Attribute';
+  const inside = n.type === 'Attribute' ? String(n['name']) : attribute;
   switch (n.type) {
     case 'Text':
-      // Text is a string only inside an attribute; between tags it is prose.
-      if (inAttribute && typeof n['data'] === 'string') {
+      // Text is a design use only in a `class` or `style` attribute; elsewhere it is prose or data.
+      if ((attribute === 'class' || attribute === 'style') && typeof n['data'] === 'string') {
         takeText(n['data'], usage);
         for (const [, name, value] of n['data'].matchAll(STYLE_SET)) {
           if (name !== undefined) {
@@ -132,7 +132,7 @@ function textOf(value: unknown): string | null {
 /** What the `.svelte` file `source` uses: its markup, its scripts and its `<style>` block. */
 export function svelteUsage(source: string): Usage {
   const usage = empty();
-  walk(parse(source, { modern: true }), usage, false);
+  walk(parse(source, { modern: true }), usage, null);
   return usage;
 }
 
