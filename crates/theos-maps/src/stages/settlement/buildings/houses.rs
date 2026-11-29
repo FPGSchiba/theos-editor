@@ -1,11 +1,12 @@
 //! The buildings of the plots (spec §5.11): a footprint on every house and landmark plot,
-//! dropped on water or on steep ground (a house plot then becomes a yard), with storeys by a
-//! density that falls off with the distance from the centre and from the main streets.
+//! dropped on water, on steep ground or when it covers no cell centre (a house plot then becomes a
+//! yard), with storeys by a density that falls off with the distance from the centre and from the
+//! main streets.
 
 use std::collections::BTreeMap;
 
 use crate::kernels::geometry::lattice::{Polygon, point_m};
-use crate::kernels::geometry::raster::{cell_of, cells_of};
+use crate::kernels::geometry::raster::cells_of;
 use crate::kernels::num;
 use crate::stages::settlement::values::{Parcel, ParcelUse};
 
@@ -45,19 +46,9 @@ pub(super) struct Rules {
     pub storeys_max: u32,
 }
 
-/// Whether the ground under `cells` (or under the cell of `polygon`'s inner point when it
-/// covers no centre) takes a building: no water, mean slope at most `max_slope`.
-fn fits(polygon: &Polygon, cells: &[usize], town: &Town, max_slope: f64) -> bool {
-    let fallback: Vec<usize>;
-    let cells = if cells.is_empty() {
-        fallback = inner_point(polygon)
-            .and_then(|p| cell_of(p, &town.frame))
-            .into_iter()
-            .collect();
-        &fallback
-    } else {
-        cells
-    };
+/// Whether the ground under `cells` takes a building: at least one cell (a footprint that covers
+/// no cell centre would fail street access), no water, mean slope at most `max_slope`.
+fn fits(cells: &[usize], town: &Town, max_slope: f64) -> bool {
     if cells.is_empty() || cells.iter().any(|&i| town.water.as_slice()[i] != 0) {
         return false;
     }
@@ -81,7 +72,7 @@ fn storeys(polygon: &Polygon, town: &Town, storeys_max: u32) -> u32 {
 }
 
 /// The footprint on `parcel` with the cells it covers, when one fits: a frontage on its street,
-/// a footprint of at least the least size, on dry ground no steeper than `max_slope`.
+/// a footprint of at least the least size that covers a cell centre, on dry ground no steeper than `max_slope`.
 pub(super) fn footprint_on(
     parcel: &Parcel,
     town: &Town,
@@ -97,7 +88,7 @@ pub(super) fn footprint_on(
             let cells = cells_of(&f, &town.frame);
             (f, cells)
         })
-        .filter(|(f, cells)| fits(f, cells, town, rules.max_slope))
+        .filter(|(_, cells)| fits(cells, town, rules.max_slope))
 }
 
 /// The buildings on `parcels`, in parcel order; `uses` names the landmark of a landmark plot.
@@ -128,4 +119,51 @@ pub(super) fn build(
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::grid::Grid;
+    use crate::stages::settlement::graph::StreetGraph;
+    use crate::stages::settlement::test_support::lattice;
+    use crate::world::MapFrame;
+
+    /// A footprint that covers no cell centre is not a building: it would fail street access
+    /// in the metrics, so its plot becomes a yard (spec §5.11).
+    #[test]
+    fn a_footprint_without_a_cell_centre_does_not_fit() {
+        let frame = MapFrame {
+            rows: 10,
+            cols: 10,
+            cell_m: 4.0,
+        };
+        let town = Town::new(
+            frame,
+            &StreetGraph::new(),
+            &Grid::filled(10, 10, 100.0),
+            Grid::filled(10, 10, 0),
+            lattice(20.0, 20.0),
+            30.0,
+        )
+        .unwrap();
+        let square = |x: f64, y: f64, side: f64| Polygon {
+            outer: vec![
+                lattice(x, y),
+                lattice(x + side, y),
+                lattice(x + side, y + side),
+                lattice(x, y + side),
+            ],
+            holes: Vec::new(),
+        };
+        // Cell centres lie at 2, 6, 10 ... m: this square (4.5..5.5) holds none.
+        let small = square(4.5, 4.5, 1.0);
+        assert_eq!(cells_of(&small, &frame).len(), 0);
+        assert!(!fits(&[], &town, 1.0));
+        // One that covers a centre fits on dry flat ground.
+        let big = square(1.0, 1.0, 3.0);
+        let cells = cells_of(&big, &frame);
+        assert_ne!(cells.len(), 0);
+        assert!(fits(&cells, &town, 1.0));
+    }
 }
