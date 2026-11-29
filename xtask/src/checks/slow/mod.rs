@@ -20,7 +20,8 @@
 //! manual or scheduled run always run them; so does
 //! `cargo xtask gate` outside CI, unless the change touches no code (`docs/gate.md` §1) and the
 //! gate reports every check as not needed first. Inside a CI job the gate hands this check the
-//! event, so a pull request decides as above.
+//! event, so a pull request decides as above, except that a run started by a label and a run with
+//! `--every` run them without asking ([`narrowed_by_event`]).
 //!
 //! Rule 1 also watches the files a member with slow tests (or one it depends on) includes by
 //! literal path, found with `syn` (`includes_of`): `include_bytes!`, `include_str!`, `include!`
@@ -90,8 +91,8 @@ pub const NOT_NEEDED: &str = "the slow tests did not run: the pull request chang
 /// Fails when git cannot read the commits of the pull request, cargo cannot give the metadata of
 /// the workspace, a source file cannot be read, or cargo cannot be started. Failing tests are a
 /// finding, not an error.
-pub fn run(root: &Path, ci: Option<&CiEvent>, out: &mut dyn Write) -> Result<Verdict> {
-    if let Some(CiEvent::PullRequest(pull_request)) = ci {
+pub fn run(root: &Path, ci: Option<&CiEvent>, every: bool, out: &mut dyn Write) -> Result<Verdict> {
+    if let Some(pull_request) = narrowed_by_event(ci, every) {
         let Some(reason) = needed_by(root, pull_request)? else {
             return Ok(Verdict::not_needed(Check::SlowTests, NOT_NEEDED));
         };
@@ -101,6 +102,20 @@ pub fn run(root: &Path, ci: Option<&CiEvent>, out: &mut dyn Write) -> Result<Ver
         })?;
     }
     cargo_cmds::run_cargo_check(root, Check::SlowTests, &cargo_cmds::slow_tests())
+}
+
+/// The pull request whose changes decide whether the slow tests run ([`needed_by`]), or `None`
+/// when they run without asking: outside a pull request, with `every` (`--every`), and on a run
+/// started by a label (`labeled`), which the scope treats as "every check" too. Every uncertain
+/// case adds the slow tests, none removes them.
+#[must_use]
+pub fn narrowed_by_event(ci: Option<&CiEvent>, every: bool) -> Option<&PullRequestEvent> {
+    match ci {
+        Some(CiEvent::PullRequest(pull_request)) if !every && pull_request.action != "labeled" => {
+            Some(pull_request)
+        }
+        _ => None,
+    }
 }
 
 /// Why `pull_request` can change the outcome of a slow test, or `None` when it cannot. The first
@@ -346,6 +361,39 @@ mod tests {
             includes: Vec::new(),
             has_slow_tests,
         }
+    }
+
+    fn event(action: &str) -> CiEvent {
+        CiEvent::PullRequest(PullRequestEvent {
+            action: action.to_owned(),
+            number: 1,
+            title: "docs: a".to_owned(),
+            body: None,
+            base_sha: "base".to_owned(),
+            head_sha: "head".to_owned(),
+            head_ref: "docs/x".to_owned(),
+            label: None,
+        })
+    }
+
+    #[test]
+    fn a_plain_pull_request_is_narrowed_by_its_changes() {
+        for action in ["opened", "synchronize", "reopened"] {
+            assert!(narrowed_by_event(Some(&event(action)), false).is_some());
+        }
+        assert!(narrowed_by_event(None, false).is_none());
+    }
+
+    // AC: CE-08R.6
+    #[test]
+    fn every_runs_the_slow_tests_on_a_docs_only_pull_request() {
+        assert!(narrowed_by_event(Some(&event("synchronize")), true).is_none());
+    }
+
+    // AC: CE-08R.6
+    #[test]
+    fn a_label_run_runs_the_slow_tests_on_a_docs_only_pull_request() {
+        assert!(narrowed_by_event(Some(&event("labeled")), false).is_none());
     }
 
     #[test]

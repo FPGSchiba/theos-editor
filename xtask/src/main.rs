@@ -289,7 +289,7 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
         Command::Fmt => cargo_cmds::run(Check::Fmt, &root, ci.as_ref(), &mut out)?,
         Command::Clippy => cargo_cmds::run(Check::Clippy, &root, ci.as_ref(), &mut out)?,
         Command::Test => cargo_cmds::run(Check::Test, &root, ci.as_ref(), &mut out)?,
-        Command::SlowTests => slow::run(&root, ci.as_ref(), &mut out)?,
+        Command::SlowTests => slow::run(&root, ci.as_ref(), false, &mut out)?,
         Command::Docs => cargo_cmds::run(Check::Docs, &root, ci.as_ref(), &mut out)?,
         Command::Deny => cargo_cmds::run(Check::Deny, &root, ci.as_ref(), &mut out)?,
         Command::EngineFree => engine_free::run(&root, ci.as_ref(), &mut out)?,

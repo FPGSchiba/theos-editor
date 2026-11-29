@@ -103,7 +103,7 @@ pub fn run(
     run_scoped(
         &selection.checks(),
         &scope::for_run(root, ci, selection.every),
-        |check, out| run_check(check, root, ci, &shared, out),
+        |check, out| run_check(check, root, ci, selection.every, &shared, out),
         out,
     )
 }
@@ -196,6 +196,7 @@ fn run_check(
     check: Check,
     root: &Path,
     ci: Option<&CiEvent>,
+    every: bool,
     shared: &Shared,
     out: &mut dyn Write,
 ) -> Result<Verdict> {
@@ -210,7 +211,7 @@ fn run_check(
         Check::Ui => ui::run(root, ci, out),
         Check::CommitMsg => commit_msg::run(root, ci, out),
         Check::Coverage => coverage::run(root, ci, out),
-        Check::SlowTests => slow::run(root, ci, out),
+        Check::SlowTests => slow::run(root, ci, every, out),
         Check::PrTitle | Check::PrBody | Check::Approval | Check::Github => Err(Error::Missing {
             what: format!(
                 "a way to run the `{}` check in the gate: it needs a pull request or GitHub",
@@ -519,7 +520,7 @@ mod tests {
     fn a_check_that_needs_a_pull_request_is_not_run_by_the_gate() {
         let mut out = Vec::new();
         for check in PR_ONLY.into_iter().chain([Check::Github]) {
-            let result = run_check(check, Path::new("."), None, &Shared::new(), &mut out);
+            let result = run_check(check, Path::new("."), None, false, &Shared::new(), &mut out);
             assert!(
                 matches!(result, Err(Error::Missing { .. })),
                 "{check:?}: {result:?}"
