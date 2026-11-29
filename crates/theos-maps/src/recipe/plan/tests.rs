@@ -585,3 +585,16 @@ fn typed_stages_forward_implied_constraints() {
     let foreign = <I as Stage>::implied_constraints(&I, p.stages[0].params.as_ref());
     assert_eq!(foreign.len(), 0, "{foreign:?}");
 }
+
+#[test]
+fn an_implied_pair_must_be_finite_and_ordered() {
+    let text = text("", &["m"]) + "[[stage]]\nid = \"i\"\nlo = 5\nhi = 1\n";
+    let loaded = parse(&text, RecipeOrigin::Builtin).unwrap();
+    let err = plan(&loaded, &registry(), &no_inputs(), Planning::Standalone).unwrap_err();
+    let (stage, _, parameter, message) = fields(&err);
+    assert_eq!((stage, parameter), (Some("i"), Some("stages.m.hits")));
+    assert_eq!(
+        message,
+        "constraint `stages.m.hits` needs finite bounds with min <= max, got [5, 1]"
+    );
+}

@@ -2,8 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{PlannedStage, Spot, invalid};
-use crate::constraints::is_known_path;
+use super::{PlannedStage, Spot, check_range, invalid};
 use crate::kernels::num::{max, min};
 use crate::recipe::{LoadedRecipe, RecipeError};
 
@@ -25,22 +24,7 @@ pub(super) fn merge(
                 layer: None,
                 parameter: Some(path),
             };
-            if !(lo.is_finite() && hi.is_finite() && lo <= hi) {
-                return Err(invalid(
-                    recipe,
-                    &spot,
-                    format!(
-                        "constraint `{path}` needs finite bounds with min <= max, got [{lo}, {hi}]"
-                    ),
-                ));
-            }
-            if !is_known_path(path, recipe.recipe.kind, stages) {
-                return Err(invalid(
-                    recipe,
-                    &spot,
-                    format!("constraint path `{path}` is not a known summary path of this recipe"),
-                ));
-            }
+            check_range(recipe, &spot, path, [*lo, *hi], stages)?;
             let held = merged.entry(path.clone()).or_insert([*lo, *hi]);
             let (from, to) = (max(held[0], *lo), min(held[1], *hi));
             if from > to {
