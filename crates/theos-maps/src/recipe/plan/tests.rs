@@ -664,4 +664,9 @@ fn two_travel_stages_with_other_models_are_refused() {
         (Some("travel"), Some("off_path_factor"))
     );
     assert!(message.contains("travel#1"), "{message}");
+    assert!(message.contains("off_path_factor"), "{message}");
+    let err = plan_travels(&["road_speedup = 1.3", "road_speedup = 1.5"]).unwrap_err();
+    let (stage, _, parameter, message) = fields(&err);
+    assert_eq!((stage, parameter), (Some("travel"), Some("road_speedup")));
+    assert!(message.contains("`road_speedup`"), "{message}");
 }
