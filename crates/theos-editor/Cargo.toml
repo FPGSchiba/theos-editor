@@ -32,6 +32,12 @@ tracing-subscriber.workspace = true
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-snap-layout.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+webkit2gtk.workspace = true
+
 [dev-dependencies]
 cargo_metadata.workspace = true
 specta-typescript.workspace = true

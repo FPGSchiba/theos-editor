@@ -13,6 +13,7 @@ pub mod presets;
 pub mod snap;
 pub mod state;
 pub mod watching;
+pub mod webview;
 pub mod window_show;
 pub mod window_state;
 
@@ -105,15 +106,19 @@ pub fn argument(args: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
 }
 
 /// Sets up the app on `builder` with the given state: the folder dialog, the window state
-/// ([`window_state`]), the show of the restored window ([`window_show`]), the snap-layout flyout
+/// ([`window_state`]), the show of the restored window ([`window_show`]), the spell check and substitutions per OS
+/// ([`webview`]), the snap-layout flyout
 /// on Windows (`snap`, built on Windows only), the native menu ([`menu`]) and the commands.
 #[must_use]
 pub fn builder_with<R: Runtime>(builder: tauri::Builder<R>, state: AppState) -> tauri::Builder<R> {
+    // Before any webview exists: macOS reads its editing defaults when the webview starts.
+    webview::prepare();
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(window_state::plugin())
         // After the state plugin: its hooks run in registration order (see `window_show`).
-        .plugin(window_show::plugin());
+        .plugin(window_show::plugin())
+        .plugin(webview::plugin());
     #[cfg(windows)]
     let builder = builder.plugin(snap::plugin());
     builder
