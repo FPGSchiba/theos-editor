@@ -74,7 +74,8 @@ storeys (one P34 mission per level, joined by a coarse level graph).
 
 ### 4.2 What exists, and what P30 builds on
 
-Read for this spec, on `main` at c5b9961 and on P29's branch at 59f8907:
+Read for this spec, on `main` at c5b9961, and checked again on `main` at cc8ca41 after P29's
+merge (#79):
 
 - `theos-map-format` already carries levels (format 1.0): `Frame::levels: Option<Vec<Level>>`
   (`id`, `elevation_m`, `name`), `LayerEntry::level`, `LayerKey { level, name }` ordered by level
@@ -84,7 +85,7 @@ Read for this spec, on `main` at c5b9961 and on P29's branch at 59f8907:
   `{ name, kind, optional }`; the runner runs each planned stage once; the package writes every
   entry with `level: None`; `rooms::Cell` is `{ row, col }` and P34 says it becomes
   `(level, row, col)` here (P34 §5.4, §6).
-- P29's build (#79) changes nothing of the world, the `Stage` contract or the runner. It adds the
+- P29's build (#79, merged) changes nothing of the world, the `Stage` contract or the runner. It adds the
   `world_value!` macro, the settlement package table and settlement features (§5.17).
 
 ## 5. Design
@@ -466,8 +467,8 @@ Further tests (no AC of their own):
 
 ## 7. Coordination with P29 and P31, and when the build starts
 
-- **P29** (build PR #79) changes none of §5.2's types. P30's build starts after #79 has merged and
-  merges nothing of P29 earlier (P34's lesson: no foreign-phase merges into a branch).
+- **P29** (#79, merged 29 Nov 2026) changes none of §5.2's types; its golden version is 1.2.0.
+  P30's build branches from a `main` that holds it.
 - **P31** (floor frame and places, spec in progress in a parallel session) adds a round outline, a
   hole, `frame.edges` and a `void` mask named in `requires`. That is frame and terrain work; P30
   leaves `MapFrame` alone (§5.2 item 6) for that reason. If P31's design changes `World`,
