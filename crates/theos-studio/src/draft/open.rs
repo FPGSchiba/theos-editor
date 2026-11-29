@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use theos_content::text::normalize;
 use theos_content::{Record, Span, decode};
 
-use super::offsets::{Range16, range16};
+use super::offsets::{Range16, range16, without_line_break};
 use crate::{Base, StudioError, Workspace};
 
 /// A record file as the editor opens it.
@@ -45,19 +45,20 @@ pub fn open(ws: &Workspace, path: &str) -> Result<Opened, StudioError> {
             front: None,
         });
     };
-    let body = record.body_span().start;
-    let closing_end = if record.text()[..body].ends_with('\n') {
-        body - 1
-    } else {
-        body
-    };
-    let front = range16(record.index(), Span::new(0, closing_end));
     Ok(Opened {
         text: record.text().to_owned(),
         base,
         was_crlf: record.was_normalized(),
-        front: Some(front),
+        front: Some(front_range(&record)),
     })
+}
+
+/// From the start of `record`'s text to the end of its closing `---` line, the line break
+/// excluded: the front matter's lines with both `---`.
+#[must_use]
+pub(crate) fn front_range(record: &Record) -> Range16 {
+    let front = Span::new(0, record.body_span().start);
+    range16(record.index(), without_line_break(record.text(), front))
 }
 
 #[cfg(test)]

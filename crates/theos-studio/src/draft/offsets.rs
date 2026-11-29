@@ -46,11 +46,32 @@ pub(crate) fn byte_offset(index: &TextIndex, utf16: u32) -> Result<usize, Studio
         .map_err(|_| StudioError::Offset { offset: utf16 })
 }
 
+/// `span` of `text` without its final line break, if it ends in one: the ranges the editor gets
+/// end on the last line of what they cover.
+#[must_use]
+pub(crate) fn without_line_break(text: &str, span: Span) -> Span {
+    if text
+        .get(span.start..span.end)
+        .is_some_and(|s| s.ends_with('\n'))
+    {
+        Span::new(span.start, span.end - 1)
+    } else {
+        span
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::TestResult;
     use theos_content::index::links_with_slots;
+
+    #[test]
+    fn without_line_break_drops_one_final_break() {
+        let text = "a\n\n";
+        assert_eq!(without_line_break(text, Span::new(0, 3)), Span::new(0, 2));
+        assert_eq!(without_line_break(text, Span::new(0, 1)), Span::new(0, 1));
+    }
 
     #[test]
     fn offsets_count_utf16() -> TestResult {
