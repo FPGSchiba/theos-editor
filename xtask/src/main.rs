@@ -120,8 +120,13 @@ enum Command {
     ///
     /// Decided from the event: the schedule runs `windows` and `macos`, a manual run the ones it
     /// asks for, and a pull request the one its label names. Under GitHub Actions the matrix is
-    /// also appended to the step outputs as `matrix=[...]`.
-    Platforms,
+    /// also appended to the step outputs as `matrix=[...]`. With `--all` the matrix lists every
+    /// entry of the table, `linux` included, whatever the event is (the release's tests).
+    Platforms {
+        /// List every operating system instead of the event's selection.
+        #[arg(long)]
+        all: bool,
+    },
     /// Check that every commit of the branch is a Conventional Commit.
     ///
     /// Under GitHub Actions the commits and the branch come from the event. Any flag here
@@ -291,7 +296,7 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             let package = requires_package.as_deref();
             return Ok(needs::run(&root, ci.as_ref(), checks, package, &mut out)?);
         }
-        Command::Platforms => return run_platforms(&mut out),
+        Command::Platforms { all } => return run_platforms(*all, &mut out),
         Command::CommitMsg {
             base: None,
             head: None,
@@ -348,9 +353,9 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
 }
 
 /// `platforms` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`.
-fn run_platforms(out: &mut dyn Write) -> anyhow::Result<bool> {
+fn run_platforms(all: bool, out: &mut dyn Write) -> anyhow::Result<bool> {
     let output_file = std::env::var_os(xtask::github_output::OUTPUT_FILE);
-    Ok(platforms::run(output_file.as_deref(), out)?)
+    Ok(platforms::run(all, output_file.as_deref(), out)?)
 }
 
 /// The `ui` check with the scope of the run: the table, and under GitHub Actions the summary with

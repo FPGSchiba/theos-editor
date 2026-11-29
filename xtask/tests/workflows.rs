@@ -269,7 +269,7 @@ const PLATFORM_UI_IF: &str = "matrix.ui && steps.needs.outputs.needed == 'true' 
 
 /// What `xtask::platforms::PLATFORMS` says, spelled out here so a changed runner, check list,
 /// browsers folder or UI flag is a changed test: name, runner, checks, `ui`, browsers path.
-const EXPECTED_PLATFORMS: [(&str, &str, &str, bool, &str); 3] = [
+const EXPECTED_PLATFORMS: [(&str, &str, &str, bool, &str); 4] = [
     (
         "windows",
         "windows-latest",
@@ -290,6 +290,13 @@ const EXPECTED_PLATFORMS: [(&str, &str, &str, bool, &str); 3] = [
         "test,slow-tests",
         false,
         "",
+    ),
+    (
+        "linux",
+        "ubuntu-latest",
+        "test,slow-tests,ui",
+        true,
+        "~/.cache/ms-playwright",
     ),
 ];
 
@@ -661,7 +668,7 @@ fn after_marker(text: &str, marker: &str, stop: fn(char) -> bool) -> Vec<String>
 
 // AC: CE-08C.6
 #[test]
-fn the_platform_table_is_windows_macos_and_intel() {
+fn the_platform_table_is_windows_macos_intel_and_linux() {
     let found: Vec<(&str, &str, &str, bool, &str)> = PLATFORMS
         .iter()
         .map(|p| (p.name, p.runner, p.checks, p.ui, p.browsers_path))
@@ -674,7 +681,10 @@ fn the_platform_table_is_windows_macos_and_intel() {
 fn platforms_builds_and_tests_on_windows_and_macos() -> TestResult {
     // The Windows and the Apple silicon entries build with clippy and run the tests and the slow
     // tests; the matrix job runs the checks of its entry in the one gate command.
-    for platform in PLATFORMS.iter().filter(|p| p.name != "macos-intel") {
+    for platform in PLATFORMS
+        .iter()
+        .filter(|p| !matches!(p.name, "macos-intel" | "linux"))
+    {
         let checks = platform_checks(platform)?;
         for check in [Check::Clippy, Check::Test, Check::SlowTests] {
             assert!(
@@ -2500,7 +2510,12 @@ fn platforms_run_ui_on_windows_and_macos() -> TestResult {
         );
     }
     // Windows and macOS run `ui`; Intel macOS runs the tests only.
-    let with_ui: Vec<&str> = PLATFORMS.iter().filter(|p| p.ui).map(|p| p.name).collect();
+    // `linux` belongs to the release workflow only, not to `platforms.yml`.
+    let with_ui: Vec<&str> = PLATFORMS
+        .iter()
+        .filter(|p| p.ui && p.name != "linux")
+        .map(|p| p.name)
+        .collect();
     assert_eq!(with_ui, ["windows", "macos"]);
     // The question comes before the set-up of the UI, which waits for the answer; both are
     // skipped by a platform without `ui`.

@@ -30,7 +30,7 @@ pub struct Platform {
 }
 
 /// Every platform, in the order a run lists them.
-pub const PLATFORMS: [Platform; 3] = [
+pub const PLATFORMS: [Platform; 4] = [
     Platform {
         name: "windows",
         runner: "windows-latest",
@@ -52,7 +52,20 @@ pub const PLATFORMS: [Platform; 3] = [
         ui: false,
         browsers_path: "",
     },
+    Platform {
+        name: "linux",
+        runner: "ubuntu-latest",
+        checks: "test,slow-tests,ui",
+        ui: true,
+        browsers_path: "~/.cache/ms-playwright",
+    },
 ];
+
+/// Every platform of a release, `linux` included, in the order of the table.
+#[must_use]
+pub fn all() -> Vec<&'static Platform> {
+    PLATFORMS.iter().collect()
+}
 
 /// Whether the manual-run input `name` of `payload` is true, as a JSON boolean or as the string
 /// `"true"` (inputs arrive as either).
@@ -67,10 +80,11 @@ fn input_is_true(payload: &Value, name: &str) -> bool {
 /// The platforms of the event called `event_name` with the payload `payload`: the schedule runs
 /// `windows` and `macos`; a manual run the ones whose input (`windows`, `macos`, `macos_intel`) is
 /// true; a pull request the one its label names, `windows` or `macos` only; anything else none.
+/// `linux` is never selected: it runs in the release workflow only (see [`all`]).
 #[must_use]
 pub fn select(event_name: &str, payload: &Value) -> Vec<&'static Platform> {
     let named = |name: &str| PLATFORMS.iter().find(|platform| platform.name == name);
-    match event_name {
+    let selected: Vec<&'static Platform> = match event_name {
         "schedule" => ["windows", "macos"].into_iter().filter_map(named).collect(),
         "workflow_dispatch" => PLATFORMS
             .iter()
@@ -84,22 +98,31 @@ pub fn select(event_name: &str, payload: &Value) -> Vec<&'static Platform> {
             .into_iter()
             .collect(),
         _ => Vec::new(),
-    }
+    };
+    selected
+        .into_iter()
+        .filter(|platform| platform.name != "linux")
+        .collect()
 }
 
 /// Picks the platforms of the current run and writes them as compact JSON to `out` and, when
 /// there is a step output file, as `matrix=<json>` to it. The event is read from
 /// `GITHUB_EVENT_NAME` and the file at `GITHUB_EVENT_PATH`; without them (outside GitHub Actions)
-/// the selection is the schedule's. Always succeeds, so returns `true`.
+/// the selection is the schedule's. With `all` every platform is written and the event is not
+/// read. Always succeeds, so returns `true`.
 ///
 /// # Errors
 ///
 /// Fails when the event file cannot be read or parsed, when `out` or the step output file cannot
 /// be written, and under GitHub Actions when there is no step output file: the jobs that wait
 /// for the matrix would not run, and the run would end green without testing anything.
-pub fn run(output_file: Option<&OsStr>, out: &mut dyn Write) -> Result<bool> {
+pub fn run(all: bool, output_file: Option<&OsStr>, out: &mut dyn Write) -> Result<bool> {
     if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") && output_file.is_none() {
         return Err(not_set());
+    }
+    if all {
+        write_matrix(&self::all(), output_file, out)?;
+        return Ok(true);
     }
     let (name, payload) = match (
         std::env::var("GITHUB_EVENT_NAME"),
@@ -118,23 +141,21 @@ pub fn run(output_file: Option<&OsStr>, out: &mut dyn Write) -> Result<bool> {
         }
         _ => ("schedule".to_owned(), Value::Null),
     };
-    write_matrix(&name, &payload, output_file, out)?;
+    write_matrix(&select(&name, &payload), output_file, out)?;
     Ok(true)
 }
 
-/// Writes the selection for the event as compact JSON to `out` and, when there is an
-/// `output_file`, as `matrix=<json>` to it.
+/// Writes `platforms` as compact JSON to `out` and, when there is an `output_file`, as
+/// `matrix=<json>` to it.
 fn write_matrix(
-    event_name: &str,
-    payload: &Value,
+    platforms: &[&'static Platform],
     output_file: Option<&OsStr>,
     out: &mut dyn Write,
 ) -> Result<()> {
-    let json =
-        serde_json::to_string(&select(event_name, payload)).map_err(|error| Error::Parse {
-            what: "the platform matrix".to_owned(),
-            message: error.to_string(),
-        })?;
+    let json = serde_json::to_string(platforms).map_err(|error| Error::Parse {
+        what: "the platform matrix".to_owned(),
+        message: error.to_string(),
+    })?;
     writeln!(out, "{json}").map_err(|source| Error::Io {
         path: "stdout".into(),
         source,
@@ -213,13 +234,56 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let file = dir.path().join("output");
         let mut out = Vec::new();
-        write_matrix("schedule", &Value::Null, Some(file.as_os_str()), &mut out)?;
+        write_matrix(
+            &select("schedule", &Value::Null),
+            Some(file.as_os_str()),
+            &mut out,
+        )?;
         let printed = String::from_utf8(out)?;
         assert!(printed.starts_with("[{\"name\":\"windows\""), "{printed}");
         let written = std::fs::read_to_string(&file)?;
         assert_eq!(written, format!("matrix={printed}"));
         assert_eq!(written.lines().count(), 1);
         assert!(written.starts_with("matrix=["));
+        Ok(())
+    }
+
+    // AC: CE-08R.6
+    #[test]
+    fn all_lists_every_os_of_a_release() {
+        let listed: Vec<&str> = all().into_iter().map(|platform| platform.name).collect();
+        assert_eq!(listed, ["windows", "macos", "macos-intel", "linux"]);
+        for platform in all() {
+            for check in ["test", "slow-tests"] {
+                assert!(
+                    platform.checks.split(',').any(|c| c == check),
+                    "{} does not run {check}",
+                    platform.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_platforms_run_selects_linux() {
+        let everything = json!({"inputs": {"windows": true, "macos": true, "macos_intel": true,
+            "linux": true}});
+        assert!(!names("schedule", &Value::Null).contains(&"linux"));
+        assert!(!names("workflow_dispatch", &everything).contains(&"linux"));
+        let label = json!({"action": "labeled", "label": {"name": "linux"}});
+        assert!(!names("pull_request", &label).contains(&"linux"));
+    }
+
+    #[test]
+    fn the_all_flag_writes_every_entry() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("output");
+        let mut out = Vec::new();
+        assert!(run(true, Some(file.as_os_str()), &mut out)?);
+        let written = std::fs::read_to_string(&file)?;
+        let json = written.strip_prefix("matrix=").ok_or("no matrix=")?;
+        let entries: Vec<Value> = serde_json::from_str(json.trim_end())?;
+        assert_eq!(entries.len(), 4);
         Ok(())
     }
 }
