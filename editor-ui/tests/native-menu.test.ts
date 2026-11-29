@@ -156,23 +156,6 @@ test('a key the native menu shows is skipped by the shell, so its command runs o
 });
 
 // AC: CE-84.2
-test('every key the keymap gives a command is native or the shell runs it, never both', () => {
-  project.view = viewOf(RAIL);
-  const model = nativeModel();
-  for (const row of allRows(model)) {
-    if (row.accelerator === null) {
-      continue;
-    }
-    const first = press(row.accelerator.split('+').pop() ?? '', {
-      metaKey: row.accelerator.includes('CmdOrCtrl'),
-      ctrlKey: row.accelerator.startsWith('Ctrl'),
-      shiftKey: row.accelerator.includes('Shift'),
-    });
-    expect(nativeOwns(model, first, 'macos'), row.id).toBe(true);
-  }
-});
-
-// AC: CE-84.2
 test('Cmd+W is not the native menus: the shell runs Close tab', () => {
   const model = nativeModel();
   const cmdW = press('w', { metaKey: true });

@@ -351,7 +351,7 @@ test('macos_alt_and_f10_do_not_focus_a_menu_bar', async ({ page }) => {
 });
 
 // AC: CE-84.2
-test('macos_sends_the_native_menu_model_and_other_systems_do_not', async ({ page }) => {
+test('macos_sends_the_native_menu_model', async ({ page }) => {
   const mac = await open(page, 'macos');
   await expect.poll(() => mac.calls.filter((c) => c.cmd === 'menu_set').length).toBeGreaterThan(0);
   const sent = mac.calls.find((c) => c.cmd === 'menu_set')?.args as { model: { menus: { id: string }[] } };
@@ -363,4 +363,30 @@ test('windows_sends_no_native_menu_model', async ({ page }) => {
   const run = await open(page, 'windows');
   await expect(page.getByRole('menubar')).toBeVisible();
   expect(run.calls.filter((c) => c.cmd === 'menu_set')).toEqual([]);
+});
+
+// AC: CE-84.2
+test('macos_native_keys_are_left_to_the_menu_and_the_others_run_once', async ({ page }) => {
+  await open(page, 'macos');
+  await page.evaluate(() => {
+    const seen: { key: string; prevented: boolean }[] = [];
+    (window as unknown as { seen: typeof seen }).seen = seen;
+    // Registered after the shell's listener, so it reads what the shell did to the event.
+    window.addEventListener('keydown', (e) => seen.push({ key: e.key, prevented: e.defaultPrevented }));
+  });
+  const seen = () =>
+    page.evaluate(() => (window as unknown as { seen: unknown[] }).seen.splice(0));
+  const palette = page.getByRole('dialog', { name: 'Command palette' });
+  // Cmd+K is the native menu's key: no command in the page, and the event is not prevented.
+  await page.keyboard.press('Meta+K');
+  await expect(palette).toBeHidden();
+  expect(await seen()).toContainEqual({ key: 'K', prevented: false });
+  // Cmd+Shift+P is a second key of the palette, not shown natively: the page runs it, once.
+  await page.keyboard.press('Meta+Shift+P');
+  await expect(palette).toBeVisible();
+  expect(await seen()).toContainEqual({ key: 'P', prevented: true });
+  await page.keyboard.press('Escape');
+  // Cmd+W is not native either: the page handles it (Close tab).
+  await page.keyboard.press('Meta+W');
+  expect(await seen()).toContainEqual({ key: 'W', prevented: true });
 });

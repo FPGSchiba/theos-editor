@@ -10,9 +10,6 @@ const ABOUT: &str = "help.about";
 const QUIT: &str = "app.quit";
 /// The id of the Edit menu, which Tauri's built-in items replace.
 const EDIT: &str = "edit";
-/// The commands with no native accelerator: Cmd+W stays with the webview and closes the tab, so
-/// the native menu never offers its own Close Window there (P11's ruling).
-const NO_ACCELERATOR: &[&str] = &["tab.close"];
 /// The title of the app menu; macOS shows the app's name for it whatever it says.
 const APP_TITLE: &str = "Theos";
 
@@ -177,7 +174,12 @@ fn convert(items: &[MenuItemView]) -> Vec<PlanItem> {
     for item in items {
         let planned = match item {
             MenuItemView::Command { id, .. } if left_out(id) => continue,
-            MenuItemView::Command { .. } => command(item),
+            MenuItemView::Command {
+                id,
+                label,
+                accelerator,
+                enabled,
+            } => command(id, label, accelerator.as_deref(), *enabled),
             MenuItemView::Separator => {
                 if matches!(out.last(), None | Some(PlanItem::Separator)) {
                     continue;
@@ -201,25 +203,14 @@ fn convert(items: &[MenuItemView]) -> Vec<PlanItem> {
     out
 }
 
-/// The command row `item` as planned, without the accelerator a command is not to have.
-fn command(item: &MenuItemView) -> PlanItem {
-    match item {
-        MenuItemView::Command {
-            id,
-            label,
-            accelerator,
-            enabled,
-        } => PlanItem::Command {
-            id: id.clone(),
-            label: label.clone(),
-            accelerator: if NO_ACCELERATOR.contains(&id.as_str()) {
-                None
-            } else {
-                accelerator.clone()
-            },
-            enabled: *enabled,
-        },
-        MenuItemView::Separator | MenuItemView::Submenu { .. } => PlanItem::Separator,
+/// The command row of the model as planned: its fields as the model has them (the UI decides which
+/// commands have no accelerator, such as Close tab).
+fn command(id: &str, label: &str, accelerator: Option<&str>, enabled: bool) -> PlanItem {
+    PlanItem::Command {
+        id: id.to_owned(),
+        label: label.to_owned(),
+        accelerator: accelerator.map(str::to_owned),
+        enabled,
     }
 }
 
@@ -227,7 +218,12 @@ fn command(item: &MenuItemView) -> PlanItem {
 fn find_command(menus: &[MenuView], id: &str) -> Option<PlanItem> {
     fn search(items: &[MenuItemView], id: &str) -> Option<PlanItem> {
         items.iter().find_map(|item| match item {
-            MenuItemView::Command { id: found, .. } if found == id => Some(command(item)),
+            MenuItemView::Command {
+                id: found,
+                label,
+                accelerator,
+                enabled,
+            } if found == id => Some(command(found, label, accelerator.as_deref(), *enabled)),
             MenuItemView::Submenu { items, .. } => search(items, id),
             _ => None,
         })

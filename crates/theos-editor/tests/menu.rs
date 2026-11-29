@@ -37,7 +37,7 @@ fn model() -> MenuModel {
                     command("project.open", "Open Project…", Some("CmdOrCtrl+O"), true),
                     command("file.save", "Save", Some("CmdOrCtrl+S"), false),
                     MenuItemView::Separator,
-                    command("tab.close", "Close Tab", Some("CmdOrCtrl+W"), true),
+                    command("tab.close", "Close Tab", None, true),
                     MenuItemView::Separator,
                     command("app.quit", "Quit", Some("CmdOrCtrl+Q"), true),
                 ],
@@ -218,7 +218,7 @@ fn ids_labels_accelerators_and_enabled_states_equal_the_model() {
 // AC: CE-84.2
 // AC: CE-32.2
 #[test]
-fn close_tab_has_no_accelerator_so_cmd_w_stays_with_the_webview() {
+fn the_plan_adds_no_accelerator_so_cmd_w_stays_with_the_webview() {
     let plan = menu::plan(&model());
     let file = find(&plan, "file");
     assert!(file.is_some_and(|m| m.items.contains(&PlanItem::Command {

@@ -79,7 +79,10 @@ const WINDOW_ANSWERS: Readonly<Record<string, unknown>> = {
   'plugin:window|toggle_maximize': null,
   'plugin:window|close': null,
   'plugin:window|is_maximized': false,
-  // The native macOS menu (P51 §5.4): the model changes with the project, so no recording holds it.
+};
+
+/** The app's own commands answered without a recording: the native menu's model changes with the project. */
+const APP_ANSWERS: Readonly<Record<string, unknown>> = {
   menu_set: null,
 };
 
@@ -168,7 +171,7 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
     preferred.push(...names);
   };
   use(...(options.use ?? []));
-  const answers: Record<string, unknown> = { ...WINDOW_ANSWERS, ...options.answer };
+  const answers: Record<string, unknown> = { ...WINDOW_ANSWERS, ...APP_ANSWERS, ...options.answer };
   const answer = (cmd: string, value: unknown): void => {
     answers[cmd] = value;
   };

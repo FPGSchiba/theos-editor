@@ -21,6 +21,14 @@ export function nativeModel(): MenuModel {
   );
 }
 
+/** The native menu's model while the app runs on macOS, else `null`; computed once for all readers. */
+const model = $derived(app.os === 'macos' ? nativeModel() : null);
+
+/** The model of the native menu now, or `null` off macOS. */
+export function currentNativeModel(): MenuModel | null {
+  return model;
+}
+
 /** Whether `id` is a command of the table. */
 function isCommand(id: string): id is CommandId {
   return Object.hasOwn(commands, id);
@@ -50,10 +58,10 @@ let sent: string | null = null;
  * project's error banner and the next call tries again.
  */
 export async function syncNativeMenu(): Promise<void> {
-  if (app.os !== 'macos') {
+  if (model === null) {
     return;
   }
-  const json = JSON.stringify(nativeModel());
+  const json = JSON.stringify(model);
   if (json === sent) {
     return;
   }

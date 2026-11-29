@@ -12,7 +12,7 @@
   import { about } from '../lib/state/about.svelte';
   import { app } from '../lib/state/app.svelte';
   import { bar, enterBar, leaveBar } from '../lib/state/menubar.svelte';
-  import { nativeModel } from '../lib/state/native-menu.svelte';
+  import { currentNativeModel } from '../lib/state/native-menu.svelte';
   import { palette } from '../lib/state/palette.svelte';
   import { notice } from '../lib/state/notice.svelte';
   import { activate, CODEX, dismissError, project } from '../lib/state/project.svelte';
@@ -44,7 +44,6 @@
       : resolve(menus, app.os, { view: project.view, active: project.active, tree: codexTabs.tree }),
   );
   /** The native menu (macOS) owns the keys it shows: the listener leaves them to it. */
-  const native = $derived(app.os === 'macos' ? nativeModel() : null);
   const accessKeys = menus.map((menu) => menu.accessKey);
   const alt = createAltTracker();
 
@@ -65,12 +64,14 @@
     if (action === null) {
       return;
     }
-    event.preventDefault();
-    // The native menu runs the command of a key it shows; a disabled item leaves the key unused,
-    // and it must still not reach the webview (reload, print).
+    // The native menu owns the keys it shows. The event is left alone, not defaultPrevented: the
+    // webview is the first responder in Cocoa and hands only unhandled keys on to the main menu,
+    // so a prevented key might never reach the menu item.
+    const native = currentNativeModel();
     if (native !== null && nativeOwns(native, event, app.os)) {
       return;
     }
+    event.preventDefault();
     if (event.repeat) {
       return;
     }
