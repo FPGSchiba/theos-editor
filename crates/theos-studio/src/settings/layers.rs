@@ -58,9 +58,13 @@ impl LayerFile {
 
     /// Sets the value at a dotted key. An existing item is edited in place (its spelling and
     /// comment stay); a missing one is created, with a normal `[table]` for each missing level.
-    pub fn set(&mut self, key: &str, value: Value) {
+    ///
+    /// # Errors
+    /// [`SettingsError::Type`] when a level of the key holds a value that is not a table; the
+    /// document is left unchanged.
+    pub fn set(&mut self, key: &str, value: Value) -> Result<(), SettingsError> {
         let parts: Vec<&str> = key.split('.').collect();
-        set_in(self.doc.as_table_mut(), &parts, value);
+        set_in(self.doc.as_table_mut(), &parts, value, key)
     }
 
     /// Removes the key and any table it leaves empty; whether it was there.
@@ -91,9 +95,14 @@ impl LayerFile {
     }
 }
 
-fn set_in(table: &mut dyn TableLike, parts: &[&str], value: Value) {
+fn set_in(
+    table: &mut dyn TableLike,
+    parts: &[&str],
+    value: Value,
+    key: &str,
+) -> Result<(), SettingsError> {
     let Some((first, rest)) = parts.split_first() else {
-        return;
+        return Ok(());
     };
     if rest.is_empty() {
         match table.get_mut(first) {
@@ -106,13 +115,26 @@ fn set_in(table: &mut dyn TableLike, parts: &[&str], value: Value) {
                 table.insert(first, Item::Value(value));
             }
         }
-        return;
+        return Ok(());
     }
-    if !table.get(first).is_some_and(Item::is_table_like) {
-        table.insert(first, Item::Table(Table::new()));
+    match table.get(first) {
+        Some(item) if item.is_table_like() => {}
+        Some(Item::None) | None => {
+            let mut new = Table::new();
+            // Only the table that holds the value gets a header of its own.
+            new.set_implicit(rest.len() > 1);
+            table.insert(first, Item::Table(new));
+        }
+        Some(_) => {
+            return Err(SettingsError::Type {
+                key: key.to_string(),
+                expected: format!("a table at `{first}`"),
+            });
+        }
     }
-    if let Some(child) = table.get_mut(first).and_then(Item::as_table_like_mut) {
-        set_in(child, rest, value);
+    match table.get_mut(first).and_then(Item::as_table_like_mut) {
+        Some(child) => set_in(child, rest, value, key),
+        None => Ok(()),
     }
 }
 

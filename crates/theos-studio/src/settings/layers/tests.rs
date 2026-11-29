@@ -5,6 +5,7 @@ use proptest::prelude::*;
 use toml_edit::Value;
 
 use super::{LayerFile, write_user};
+use crate::settings::SettingsError;
 
 const USER: &str = include_str!("../../../tests/fixtures/settings/user-crlf-bom.toml");
 const PROJECT: &str = include_str!("../../../tests/fixtures/settings/project-comments.toml");
@@ -32,7 +33,8 @@ fn get_finds_all_three_spellings() {
 #[test]
 fn set_changes_only_that_key() {
     let mut file = LayerFile::parse(PROJECT).unwrap();
-    file.set("validation.broken_link", Value::from("warning"));
+    file.set("validation.broken_link", Value::from("warning"))
+        .unwrap();
     let out = file.render();
     let (a, b): (Vec<_>, Vec<_>) = (PROJECT.lines().collect(), out.lines().collect());
     assert_eq!(a.len(), b.len());
@@ -44,14 +46,14 @@ fn set_changes_only_that_key() {
 #[test]
 fn set_creates_a_normal_table_when_absent() {
     let mut file = LayerFile::parse("x = 1\n").unwrap();
-    file.set("a.b", Value::from(2));
+    file.set("a.b", Value::from(2)).unwrap();
     assert_eq!(file.render(), "x = 1\n\n[a]\nb = 2\n");
 }
 
 #[test]
 fn set_keeps_crlf_and_bom() {
     let mut file = LayerFile::parse(&user_crlf()).unwrap();
-    file.set("appearance.theme", Value::from("light"));
+    file.set("appearance.theme", Value::from("light")).unwrap();
     let out = file.render();
     assert!(out.starts_with('\u{feff}'));
     assert!(!out.replace("\r\n", "").contains('\n'));
@@ -78,7 +80,7 @@ fn remove_drops_an_emptied_table() {
 #[test]
 fn set_inside_inline_table_stays_inline() {
     let mut file = LayerFile::parse("a = { b = 1, c = 2 }\n").unwrap();
-    file.set("a.b", Value::from(5));
+    file.set("a.b", Value::from(5)).unwrap();
     assert_eq!(file.render(), "a = { b = 5, c = 2 }\n");
 }
 
@@ -99,7 +101,7 @@ proptest! {
     ) {
         let text = fixture_text(&order, &comments);
         let mut file = LayerFile::parse(&text).unwrap();
-        file.set("k0", Value::from(99));
+        file.set("k0", Value::from(99)).unwrap();
         let out = file.render();
         prop_assert_eq!(text.lines().count(), out.lines().count());
         for (a, b) in text.lines().zip(out.lines()) {
@@ -141,4 +143,28 @@ fn a_failing_rename_leaves_the_old_file() {
 #[test]
 fn parse_reports_broken_toml() {
     assert!(LayerFile::parse("a = = 1").is_err());
+}
+
+#[test]
+fn set_through_a_scalar_is_refused() {
+    let mut file = LayerFile::parse("a = 1\n").unwrap();
+    let err = file.set("a.b", Value::from(2)).unwrap_err();
+    assert!(matches!(err, SettingsError::Type { ref key, .. } if key == "a.b"));
+    assert_eq!(file.render(), "a = 1\n");
+}
+
+#[test]
+fn set_three_levels_has_no_empty_header() {
+    let mut file = LayerFile::parse("").unwrap();
+    file.set("a.b.c", Value::from(1)).unwrap();
+    assert_eq!(file.render(), "[a.b]\nc = 1\n");
+}
+
+#[test]
+fn set_new_key_in_crlf_file_gets_crlf() {
+    let mut file = LayerFile::parse(&user_crlf()).unwrap();
+    file.set("editor.font", Value::from("mono")).unwrap();
+    let out = file.render();
+    assert!(out.contains("[editor]\r\nfont = \"mono\"\r\n"));
+    assert!(!out.replace("\r\n", "").contains('\n'));
 }
