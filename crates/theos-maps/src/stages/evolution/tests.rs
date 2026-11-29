@@ -1,3 +1,5 @@
+mod fixed_hole;
+
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
