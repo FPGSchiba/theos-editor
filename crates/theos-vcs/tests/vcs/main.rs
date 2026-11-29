@@ -1,7 +1,9 @@
 //! Behaviour tests of the git runner and the repository queries.
 
+mod apply;
 mod cancel;
 mod commit;
+mod commit_tree;
 mod common;
 mod credential;
 mod git;

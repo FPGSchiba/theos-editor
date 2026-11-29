@@ -123,7 +123,7 @@ fn parse(bytes: &[u8]) -> Vec<Worktree> {
 }
 
 /// A path git printed, byte for byte on Unix and as UTF-8 on Windows (where git prints UTF-8).
-fn os_string(bytes: &[u8]) -> OsString {
+pub(crate) fn os_string(bytes: &[u8]) -> OsString {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;

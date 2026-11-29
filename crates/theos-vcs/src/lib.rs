@@ -13,9 +13,11 @@
 //! [`index`], the paths of git's index in git's spelling, and [`repo::first_parent`]. The writes
 //! (commit, worktrees, merge, pull and push) arrive in P47.
 
+pub mod apply;
 mod cancel;
 pub mod commit;
 mod commit_id;
+pub mod commit_tree;
 mod folding;
 mod git;
 pub mod history;
