@@ -492,3 +492,108 @@ lake_pct = {range}
 fn a_kind_is_printed_in_the_recipe_spelling() {
     assert_eq!(crate::stage::MapKind::Terrain.to_string(), "terrain");
 }
+
+mod levels {
+    use super::*;
+    use crate::recipe::test_stages::{interior_text, levels_text};
+
+    const THREE: [(&str, &str); 3] = [("lower", "-6.0"), ("ground", "0.0"), ("upper", "6.0")];
+
+    fn plan_text(text: &str) -> Result<Plan, RecipeError> {
+        let loaded = parse(text, RecipeOrigin::Builtin).unwrap();
+        plan(&loaded, &registry(), &no_inputs(), Planning::Standalone)
+    }
+
+    fn interior(levels: &[(&str, &str)], stages: &[&str]) -> Result<Plan, RecipeError> {
+        plan_text(&interior_text(&levels_text(levels), stages))
+    }
+
+    fn message(result: Result<Plan, RecipeError>) -> String {
+        let err = result.unwrap_err();
+        fields(&err).3.to_owned()
+    }
+
+    #[test]
+    fn levels_parse_into_the_plan() {
+        // AC: CE-79.1
+        let planned = interior(&THREE, &[]).unwrap();
+        let ids: Vec<&str> = planned.levels.iter().map(|l| l.id.as_str()).collect();
+        assert_eq!(ids, ["lower", "ground", "upper"]);
+        assert!((planned.levels[0].elevation_m + 6.0).abs() < 1e-12);
+        assert_eq!(interior(&[], &[]).unwrap().levels.len(), 0);
+    }
+
+    #[test]
+    fn levels_refused_for_terrain_and_settlement() {
+        let terrain = text(&levels_text(&THREE), &[]);
+        assert!(message(plan_text(&terrain)).contains("terrain"));
+        let settlement = "id = \"t\"\ntitle = \"T\"\nkind = \"settlement\"\n".to_owned()
+            + "size_km = [0.5, 0.5]\n"
+            + &levels_text(&THREE);
+        let msg = message(plan_text(&settlement));
+        assert!(
+            msg.contains("settlement") && msg.contains("levels"),
+            "{msg}"
+        );
+    }
+
+    #[test]
+    fn levels_refuse_bad_ids() {
+        for (levels, needle) in [
+            (vec![("ground", "0.0"), ("Upper", "6.0")], "Upper"),
+            (vec![("ground", "0.0"), ("a/b", "6.0")], "a/b"),
+            (vec![("ground", "0.0"), ("ground", "6.0")], "ground"),
+            (vec![("ground", "0.0")], "at least two"),
+        ] {
+            let msg = message(interior(&levels, &[]));
+            assert!(msg.contains(needle), "{levels:?}: {msg}");
+        }
+    }
+
+    #[test]
+    fn levels_refuse_bad_elevations() {
+        for levels in [
+            vec![("a", "0.0"), ("b", "0.0")],
+            vec![("a", "6.0"), ("b", "0.0")],
+            vec![("a", "0.0"), ("b", "0.03")],
+            vec![("a", "0.0"), ("b", "nan")],
+        ] {
+            let msg = message(interior(&levels, &[]));
+            assert!(msg.contains("elevation"), "{levels:?}: {msg}");
+        }
+    }
+
+    #[test]
+    fn order_check_refuses_scope_mismatch() {
+        let msg = message(interior(&THREE, &["lw", "mr"]));
+        assert!(msg.contains("mr") && msg.contains("walkable"), "{msg}");
+        assert!(msg.contains("per level") || msg.contains("level"), "{msg}");
+        assert!(interior(&THREE, &["lw", "lr"]).is_ok());
+    }
+
+    #[test]
+    fn each_level_stage_may_not_write_a_map_layer() {
+        let err = interior(&THREE, &["emw"]).unwrap_err();
+        let (stage, layer, _, _) = fields(&err);
+        assert_eq!((stage, layer), (Some("emw"), Some("m")));
+    }
+
+    #[test]
+    fn per_level_summary_paths_are_known() {
+        let known = |levels: &[(&str, &str)], path: &str| {
+            let text = interior_text(
+                &format!(
+                    "{}[constraints]\n\"{path}\" = [0.0, 9.0]\n",
+                    levels_text(levels)
+                ),
+                &["each"],
+            );
+            plan_text(&text).is_ok()
+        };
+        assert!(known(&THREE, "stages.each.upper.rooms"));
+        assert!(!known(&THREE, "stages.each.rooms"));
+        assert!(!known(&THREE, "stages.each.attic.rooms"));
+        assert!(known(&[], "stages.each.rooms"));
+        assert!(!known(&[], "stages.each.upper.rooms"));
+    }
+}

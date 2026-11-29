@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use crate::recipe::Plan;
+use crate::stage::Scope;
 use crate::world::bytes_per_cell;
 
 /// The memory a run is allowed when the options name no budget: 3 GiB.
@@ -18,17 +19,25 @@ pub struct MemoryEstimate {
 }
 
 /// Every distinct layer name of the seeded values and every stage's reads and writes counts once at
-/// `cells x bytes_per_cell`; the sum is raised by half for working copies.
+/// `cells x bytes_per_cell` (a level-scoped layer once per level, at least once); the sum is raised by half for working copies.
 #[must_use]
 pub fn estimate(plan: &Plan) -> MemoryEstimate {
     let cells = u64::try_from(plan.frame.cells()).unwrap_or(u64::MAX);
+    let levels = u64::try_from(plan.levels.len().max(1)).unwrap_or(u64::MAX);
     let mut sizes: BTreeMap<&str, u64> = BTreeMap::new();
     let staged = plan
         .stages
         .iter()
         .flat_map(|stage| stage.reads.iter().chain(&stage.writes));
     for spec in plan.seeded.iter().chain(staged) {
-        let size = cells.saturating_mul(bytes_per_cell(spec.kind));
+        let copies = if spec.scope == Scope::Level {
+            levels
+        } else {
+            1
+        };
+        let size = cells
+            .saturating_mul(bytes_per_cell(spec.kind))
+            .saturating_mul(copies);
         let entry = sizes.entry(spec.name).or_insert(0);
         *entry = (*entry).max(size);
     }

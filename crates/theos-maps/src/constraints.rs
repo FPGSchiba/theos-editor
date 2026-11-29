@@ -3,11 +3,12 @@
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value};
+use theos_map_format::Level;
 
 use crate::kind;
 use crate::metrics::CHIME_WALK;
 use crate::recipe::PlannedStage;
-use crate::stage::{MapKind, TypedStage};
+use crate::stage::{LevelRuns, MapKind, TypedStage};
 use crate::stages::terrain::travel::Travel;
 use crate::summary;
 
@@ -62,7 +63,15 @@ pub(crate) fn evaluate(
 }
 
 /// Whether a constraint may name `path` in a recipe of `kind` with these planned stages.
-pub(crate) fn is_known_path(path: &str, kind: MapKind, stages: &[PlannedStage]) -> bool {
+///
+/// A stage that runs per level reports under `stages.<id>.<level>.<metric>` for each of the
+/// plan's `levels`; without levels, and for any other stage, under `stages.<id>.<metric>`.
+pub(crate) fn is_known_path(
+    path: &str,
+    kind: MapKind,
+    stages: &[PlannedStage],
+    levels: &[Level],
+) -> bool {
     let table = kind::table(kind);
     if path == CHIME_WALK {
         return stages.iter().any(|s| s.id == Travel::ID);
@@ -80,9 +89,19 @@ pub(crate) fn is_known_path(path: &str, kind: MapKind, stages: &[PlannedStage]) 
     if let Some((id, metric)) = under(summary::STAGES).and_then(|rest| rest.split_once('.')) {
         return stages
             .iter()
-            .any(|s| s.id == id && s.metric_names.contains(&metric));
+            .any(|s| s.id == id && has_metric(s, metric, levels));
     }
     false
+}
+
+/// Whether `stage` reports `metric` (`<metric>`, or `<level>.<metric>` for a per-level run).
+fn has_metric(stage: &PlannedStage, metric: &str, levels: &[Level]) -> bool {
+    if stage.levels == LevelRuns::EachLevel && !levels.is_empty() {
+        return metric.split_once('.').is_some_and(|(level, name)| {
+            levels.iter().any(|l| l.id == level) && stage.metric_names.contains(&name)
+        });
+    }
+    stage.metric_names.contains(&metric)
 }
 
 #[cfg(test)]

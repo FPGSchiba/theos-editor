@@ -2,14 +2,16 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::levels::check_levels;
 use super::{LoadedRecipe, Recipe, RecipeError};
 use crate::child::values::PARENT_PREFIX;
 use crate::child::{ParentContext, child_frame, describe_frame, standalone_frame};
 use crate::constraints::is_known_path;
 use crate::kind;
 use crate::render::{self, Role};
-use crate::stage::{LayerSpec, MapKind, ParamError, Registry, Runs, StageParams};
+use crate::stage::{LayerSpec, LevelRuns, MapKind, ParamError, Registry, Runs, Scope, StageParams};
 use crate::world::{LayerKind, MapFrame};
+use theos_map_format::Level;
 
 /// The smallest cell edge of a map, m: a centimetre, below any floor plan's need.
 pub const MIN_CELL_M: f64 = 0.01;
@@ -56,6 +58,8 @@ pub struct Plan {
     pub parent: Option<ParentRef>,
     /// The values the runner seeds before the first stage: those that some stage reads, by name.
     pub seeded: Vec<LayerSpec>,
+    /// The levels of the map, bottom to top; empty for a map without levels.
+    pub levels: Vec<Level>,
     /// The recipe the plan was made from; kinds build their own seeded values from it.
     pub recipe: Recipe,
     /// The stages in order.
@@ -79,6 +83,8 @@ pub struct PlannedStage {
     pub key: String,
     /// The parsed parameters.
     pub params: Box<dyn StageParams>,
+    /// Whether the stage runs once or once per level.
+    pub levels: LevelRuns,
     /// The layers the stage reads with these parameters.
     pub reads: Vec<LayerSpec>,
     /// The layers the stage writes with these parameters.
@@ -125,6 +131,7 @@ pub fn plan(
     planning: Planning<'_>,
 ) -> Result<Plan, RecipeError> {
     check_id(recipe)?;
+    check_levels_of(recipe)?;
     let placed = check_frame(recipe, planning)?;
     check_kind_frame(recipe, &placed.frame)?;
     check_renders(recipe)?;
@@ -140,6 +147,7 @@ pub fn plan(
         origin_m: placed.origin_m,
         parent: placed.parent,
         seeded,
+        levels: r.levels.clone(),
         recipe: r.clone(),
         stages,
         constraints: r.constraints.clone(),
@@ -177,7 +185,7 @@ fn check_constraints(recipe: &LoadedRecipe, stages: &[PlannedStage]) -> Result<(
                 ),
             ));
         }
-        if !is_known_path(path, recipe.recipe.kind, stages) {
+        if !is_known_path(path, recipe.recipe.kind, stages, &recipe.recipe.levels) {
             return Err(invalid(
                 recipe,
                 &at_parameter(path),
@@ -264,6 +272,12 @@ fn check_kind_plan(
     })
 }
 
+/// Check 0, the levels: `[[levels]]` fit the recipe's kind and each other.
+fn check_levels_of(recipe: &LoadedRecipe) -> Result<(), RecipeError> {
+    check_levels(&recipe.recipe.levels, kind::table(recipe.recipe.kind))
+        .map_err(|message| invalid(recipe, &at_parameter("levels"), message))
+}
+
 /// Check 2: the extra renders and the render options.
 fn check_renders(recipe: &LoadedRecipe) -> Result<(), RecipeError> {
     let r = &recipe.recipe;
@@ -316,7 +330,11 @@ fn plan_stages(
     frame: &MapFrame,
 ) -> Result<(Vec<PlannedStage>, Vec<LayerSpec>), RecipeError> {
     let offer = offered::Offered::of(&recipe.recipe, planning);
-    let mut available: BTreeMap<String, LayerKind> = offer.names.clone();
+    let mut available: BTreeMap<String, (LayerKind, Scope)> = offer
+        .names
+        .iter()
+        .map(|(name, kind)| (name.clone(), (*kind, Scope::Map)))
+        .collect();
     let mut seeded: BTreeMap<&'static str, LayerSpec> = BTreeMap::new();
     let mut seen: BTreeMap<&'static str, u32> = BTreeMap::new();
     let mut stages = Vec::new();
@@ -367,7 +385,9 @@ fn plan_stages(
         let reads = stage.reads(params.as_ref());
         for read in &reads {
             if offer.accepts(read) {
-                available.entry(read.name.to_owned()).or_insert(read.kind);
+                available
+                    .entry(read.name.to_owned())
+                    .or_insert((read.kind, read.scope));
             }
             if offer.names.contains_key(read.name) {
                 seeded.entry(read.name).or_insert(*read);
@@ -375,11 +395,12 @@ fn plan_stages(
             check_read(recipe, id, read, &available)?;
         }
         let writes = stage.writes(params.as_ref());
+        check_each_level_writes(recipe, id, stage.levels(), &writes)?;
         available.extend(
             writes
                 .iter()
                 .filter(|w| !w.optional)
-                .map(|w| (w.name.to_owned(), w.kind)),
+                .map(|w| (w.name.to_owned(), (w.kind, w.scope))),
         );
         let stage_id = stage.id();
         let occurrence = seen.entry(stage_id).or_insert(0);
@@ -389,6 +410,7 @@ fn plan_stages(
             id: stage_id,
             key,
             metric_names: stage.metric_names(params.as_ref()),
+            levels: stage.levels(),
             params,
             reads,
             writes,
@@ -404,7 +426,7 @@ fn check_read(
     recipe: &LoadedRecipe,
     id: &str,
     read: &LayerSpec,
-    available: &BTreeMap<String, LayerKind>,
+    available: &BTreeMap<String, (LayerKind, Scope)>,
 ) -> Result<(), RecipeError> {
     let on_layer = Spot {
         stage: Some(id),
@@ -412,7 +434,18 @@ fn check_read(
         parameter: None,
     };
     match available.get(read.name) {
-        Some(kind) if *kind != read.kind => {
+        Some((kind, scope)) if *scope != read.scope => {
+            let (reads, writes) = (scope_text(read.scope), scope_text(*scope));
+            Err(invalid(
+                recipe,
+                &on_layer,
+                format!(
+                    "stage `{id}` reads `{}` {reads}, but an earlier stage writes it {writes}",
+                    read.name
+                ),
+            ))
+        }
+        Some((kind, _)) if *kind != read.kind => {
             let who = if read.name.starts_with(PARENT_PREFIX) {
                 "the parent offers it"
             } else {
@@ -441,6 +474,40 @@ fn check_read(
                 format!("stage `{id}` reads `{}`, {what}", read.name),
             ))
         }
+    }
+}
+
+/// Check 4, the writes of stage `id`: a stage that runs once per level may not write a layer
+/// of the whole map, which it would write once per level.
+fn check_each_level_writes(
+    recipe: &LoadedRecipe,
+    id: &str,
+    runs: LevelRuns,
+    writes: &[LayerSpec],
+) -> Result<(), RecipeError> {
+    let map_write = writes.iter().find(|w| w.scope == Scope::Map);
+    match (runs, map_write) {
+        (LevelRuns::EachLevel, Some(write)) => Err(invalid(
+            recipe,
+            &Spot {
+                stage: Some(id),
+                layer: Some(write.name),
+                parameter: None,
+            },
+            format!(
+                "stage `{id}` runs once per level but writes `{}` for the whole map",
+                write.name
+            ),
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// A layer's scope in words.
+fn scope_text(scope: Scope) -> &'static str {
+    match scope {
+        Scope::Map => "for the whole map",
+        Scope::Level => "per level",
     }
 }
 

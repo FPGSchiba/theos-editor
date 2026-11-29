@@ -28,6 +28,7 @@ pub(super) const TABLE: KindTable = KindTable {
     title: render::title_line,
     frame: FrameRule::Recipe,
     own_seeds: &[],
+    levels: false,
     check_frame: None,
     check_plan: None,
 };

@@ -30,6 +30,7 @@ pub(super) const TABLE: KindTable = KindTable {
     title: plain_title,
     frame: FrameRule::RecipeChild,
     own_seeds: &[],
+    levels: true,
     check_frame: Some(crate::stages::interior::units::check_cell_size),
     check_plan: Some(crate::stages::interior::fit::check_plan),
 };

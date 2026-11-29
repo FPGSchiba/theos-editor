@@ -96,6 +96,8 @@ pub(crate) struct KindTable {
     /// Refuses a frame the kind cannot use, with the reason; the plan names `size_km`. `None`
     /// for a kind that takes every frame the recipe checks allow.
     pub check_frame: Option<FrameCheck>,
+    /// Whether the kind accepts `[[levels]]` in a recipe.
+    pub levels: bool,
     /// Refuses planned stages whose parameters do not fit together (an interior's walls and its
     /// lattice); `None` for a kind whose stages are checked one by one only.
     pub check_plan: Option<PlanCheck>,

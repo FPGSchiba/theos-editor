@@ -654,3 +654,53 @@ fn a_layer_updated_in_place_is_hashed_for_the_updating_stage() {
     let cell = run.world.f64("x").map_or(0.0, |g| g.as_slice()[0]);
     assert!((cell - 2.0).abs() < 1e-12);
 }
+
+/// A stage of an interior that writes one `walkable` mask per level.
+struct PerLevel;
+
+impl TypedStage for PerLevel {
+    type Params = Knob;
+    const ID: &'static str = "per_level";
+    const SUMMARY: &'static str = "Writes a mask per level.";
+    const KINDS: &'static [MapKind] = &[MapKind::Interior];
+    fn reads(&self, _: &Knob) -> Vec<LayerSpec> {
+        vec![]
+    }
+    fn writes(&self, _: &Knob) -> Vec<LayerSpec> {
+        vec![LayerSpec::mask("walkable").per_level()]
+    }
+    fn run(&self, _: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
+        Ok(StageReport::default())
+    }
+}
+
+#[test]
+fn memory_estimate_counts_level_layers_per_level() {
+    // AC: CE-79.1
+    let reg = registry(vec![Box::new(PerLevel)]);
+    let planned = |levels: &str| {
+        let text = format!(
+            "id = \"t\"\ntitle = \"T\"\nkind = \"interior\"\ngrid = [64, 64]\n\
+             size_km = [0.004, 0.004]\n{levels}[[stage]]\nid = \"per_level\"\n"
+        );
+        let loaded = parse(&text, RecipeOrigin::Builtin).unwrap();
+        plan(
+            &loaded,
+            &reg,
+            &serde_json::Map::new(),
+            crate::recipe::Planning::Standalone,
+        )
+        .unwrap()
+    };
+    let level = |id: &str, m: u32| format!("[[levels]]\nid = \"{id}\"\nelevation_m = {m}.0\n");
+    let none = estimate(&planned(""));
+    let three = estimate(&planned(&format!(
+        "{}{}{}",
+        level("a", 0),
+        level("b", 3),
+        level("c", 6)
+    )));
+    assert!(none.bytes > 0);
+    assert_eq!(three.bytes, none.bytes * 3);
+    assert_eq!(three.largest[0].1, none.largest[0].1 * 3);
+}

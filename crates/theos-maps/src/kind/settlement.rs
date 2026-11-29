@@ -31,6 +31,7 @@ pub(super) const TABLE: KindTable = KindTable {
         spec: LayerSpec::value(CLASS_FRAME, "class_frame"),
         build: class_frame,
     }],
+    levels: false,
     check_frame: None,
     check_plan: None,
 };
