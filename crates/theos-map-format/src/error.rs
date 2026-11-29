@@ -145,6 +145,15 @@ pub enum FormatError {
         /// The value found.
         value: u8,
     },
+    /// The package has a map-scoped layer `void` but does not require `void`.
+    #[error("the package has a layer void but does not list `void` in requires")]
+    VoidLayerWithoutCapability,
+    /// The package requires `void` but its `void` layer has no void cell.
+    #[error("the package requires `{capability}`, but its void layer has no void cell")]
+    CapabilityWithoutVoidCell {
+        /// The capability named in `requires`.
+        capability: String,
+    },
     /// A required capability needs a frame field the manifest lacks.
     #[error("the package requires `{capability}`, but the frame has no {field}")]
     CapabilityFrameMissing {
