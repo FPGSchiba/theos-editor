@@ -86,8 +86,8 @@ fn process_command_not_found() {
 fn relative_command_under_root() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(dir.path().join("tools")).unwrap();
-    std::fs::write(dir.path().join("tools/gen.cmd"), "").unwrap();
-    let text = "[generators.a]\nadapter = \"process\"\ncommand = [\"tools/gen.cmd\"]\n";
+    std::fs::write(dir.path().join("tools/run.cmd"), "").unwrap();
+    let text = "[generators.a]\nadapter = \"process\"\ncommand = [\"tools/run.cmd\"]\n";
     assert_eq!(one(text, Some(dir.path())).status, GeneratorStatus::Ready);
     assert!(matches!(
         one(text, None).status,
@@ -134,4 +134,50 @@ fn status_serializes_adjacently_tagged() {
         json,
         serde_json::json!({"kind": "command_not_found", "detail": "x"})
     );
+}
+
+// AC: CE-39.4
+#[test]
+fn empty_program_is_invalid() {
+    let r = one(
+        "[generators.a]
+adapter = \"process\"
+command = [\"\"]
+",
+        None,
+    );
+    assert_eq!(r.status, GeneratorStatus::Invalid("empty command".into()));
+}
+
+// AC: CE-39.4
+#[test]
+fn bare_name_in_root_is_not_found_unless_on_path() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("no-such-theos-tool"), "").unwrap();
+    let r = one(
+        "[generators.a]
+adapter = \"process\"
+command = [\"no-such-theos-tool\"]
+",
+        Some(dir.path()),
+    );
+    assert_eq!(
+        r.status,
+        GeneratorStatus::CommandNotFound("no-such-theos-tool".into())
+    );
+}
+
+// AC: CE-39.4
+#[test]
+fn relative_path_to_a_directory_is_not_found() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("tools/run.cmd")).unwrap();
+    let r = one(
+        "[generators.a]
+adapter = \"process\"
+command = [\"tools/run.cmd\"]
+",
+        Some(dir.path()),
+    );
+    assert!(matches!(r.status, GeneratorStatus::CommandNotFound(_)));
 }

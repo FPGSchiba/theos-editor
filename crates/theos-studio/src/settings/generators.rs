@@ -131,6 +131,7 @@ fn status(adapter: &str, entry: &dyn TableLike, root: Option<&Path>) -> Generato
         },
         "process" => match strings_of(entry, "command").as_deref() {
             None | Some([]) => invalid("missing or empty `command`"),
+            Some([program, ..]) if program.is_empty() => invalid("empty command"),
             Some([program, ..]) if found(program, root) => GeneratorStatus::Ready,
             Some([program, ..]) => GeneratorStatus::CommandNotFound(program.clone()),
         },
@@ -143,8 +144,13 @@ fn status(adapter: &str, entry: &dyn TableLike, root: Option<&Path>) -> Generato
     }
 }
 
+/// A path with a separator is looked up under the project root; a bare name only on `PATH`.
 fn found(program: &str, root: Option<&Path>) -> bool {
-    which::which(program).is_ok() || root.is_some_and(|root| root.join(program).exists())
+    if program.contains(['/', '\\']) {
+        root.is_some_and(|root| root.join(program).is_file())
+    } else {
+        which::which(program).is_ok()
+    }
 }
 
 fn text_of(entry: &dyn TableLike, key: &str) -> Option<String> {
