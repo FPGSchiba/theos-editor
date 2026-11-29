@@ -55,8 +55,8 @@
 
 <svelte:window {onkeydown} />
 
-<div class="tu-shell">
-  <TitleBar view={project.view} preset={entry?.label ?? null} path={recordPath} />
+<div class="tu-shell" data-os={app.os}>
+  <TitleBar os={app.os} view={project.view} preset={entry?.label ?? null} path={recordPath} />
   <Toolbar os={app.os} />
   {#if project.view === null}
     <div class="no-rail"></div>

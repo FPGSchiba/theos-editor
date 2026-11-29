@@ -14,6 +14,6 @@
   let { signal, label, glow = false }: Props = $props();
 </script>
 
-<span class="tu-statuspip"
+<span class="tu-statuspip" data-tauri-drag-region="false"
   ><span class="tu-pip is-{signal}" class:tu-pip--glow={glow} aria-hidden="true"></span>{label}</span
 >
