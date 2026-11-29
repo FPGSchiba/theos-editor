@@ -1,6 +1,6 @@
 # Theos content editor — umbrella spec
 
-Status: accepted when this file is merged by Jann · version 9 · 28 Nov 2026 (version 1: 31 Oct 2026;
+Status: accepted when this file is merged by Jann · version 10 · 29 Nov 2026 (version 1: 31 Oct 2026;
 version 2, 5 Nov 2026, adds the world atlas, quests and art from lore: G19, P20–P28, slices S8 and
 S9; version 3, 10 Nov 2026, moves the map generator to Rust in this repo, decision 0003: G1, G4,
 G11, G20, P08 rewritten, P09 (with `theos gen`), P22 and P23 adjusted, P29, P30 and slice S10;
@@ -17,7 +17,8 @@ Enterprise Cloud; version 7, 25 Nov 2026, adds P50 Leaner CI (CE-08C) after the 
 minutes ran out, and rewords G2, CE-08.3 and CE-08R.6 for it; version 8, the same day, runs
 P50's checks in three parallel jobs so CI reports as fast as before: CE-08C.1, CE-08C.2,
 CE-08C.5 and CE-08.3 reworded; version 9, 28 Nov 2026, adds P51 Window chrome (CE-84): the
-editor's own title bar and menu bar instead of the OS bar, and a page that never scrolls)
+editor's own title bar and menu bar instead of the OS bar, and a page that never scrolls;
+version 10, 29 Nov 2026, adds CE-39.5, the theme switch, to P14)
 Owner of architecture: Jann · Built by: Claude Code with superpowers
 
 This spec defines the whole build as phases. Each phase runs one superpowers cycle:
@@ -454,6 +455,8 @@ From this phase the gate includes `ui` (added by an approved gate PR inside this
 - CE-39.2 Guardrails have no Off.
 - CE-39.3 Secrets go to the OS credential store.
 - CE-39.4 The binaries folder is set per machine; generators are listed with their status.
+- CE-39.5 The user picks Grid Noir, Grid Light or the system's preference; the choice is a user
+  setting, applies to every window at once, and 3D viewports and map stages stay Grid Noir.
 
 ### P15 · Lenses, Scripts, Graph
 
