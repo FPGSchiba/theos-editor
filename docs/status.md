@@ -13,7 +13,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P04 | Validation, lore rules, ledger, formalism mirror | theos-editor | done | #21 | #28 |
 | P05 | CLI and hook | theos-editor | done | #35, #41 | #42 |
 | P06 | Command layer and repo lock | theos-editor | done | #36 | #39 |
-| P07 | Agent sessions, review, MCP propose | theos-editor | todo | | |
+| P07 | Agent sessions, review, MCP propose | theos-editor | spec-pr | #84 | |
 | P08 | Map format and terrain generator | theos-editor | done | #27 | #44 |
 | P09 | Generator layer and generator tools | theos-editor | todo | | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
@@ -43,7 +43,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P34 | Interiors | theos-editor | done | #55 | #69 |
 | P45 | Atlas level switcher | theos-editor | todo | | |
 | P46 | Git read | theos-editor | done | #52, #58 | #62 |
-| P47 | Git write | theos-editor | pr-open | #70 | build PR on `phase/P47-git-write` |
+| P47 | Git write | theos-editor | done | #70 | #76 |
 | P48 | MCP read | theos-editor | done | #53 | #61 |
 | P49 | Releases and the check action | theos-editor | todo | | |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
