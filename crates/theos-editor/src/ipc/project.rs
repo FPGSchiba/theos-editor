@@ -14,6 +14,7 @@ use super::sync_files::{self, FileMove, Files, RecordFile};
 use super::{logged, saturate, timed};
 use crate::app_state::{AppState, lock};
 use crate::state::EditorState;
+use crate::watching::{self, Notifier};
 
 /// One button of the rail.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -123,13 +124,18 @@ pub struct SyncView {
 #[specta::specta]
 pub async fn project_open(
     state: State<'_, AppState>,
+    notifier: State<'_, Notifier>,
     path: String,
 ) -> Result<ProjectView, IpcError> {
     let started = Instant::now();
-    logged("project_open", started, open(&state, Path::new(&path)))
+    logged(
+        "project_open",
+        started,
+        open(&state, &notifier, Path::new(&path)),
+    )
 }
 
-fn open(state: &AppState, path: &Path) -> Result<ProjectView, IpcError> {
+fn open(state: &AppState, notifier: &Notifier, path: &Path) -> Result<ProjectView, IpcError> {
     let root = std::path::absolute(path).map_err(|error| IpcError::Io {
         path: path.display().to_string(),
         message: error.to_string(),
@@ -157,11 +163,23 @@ fn open(state: &AppState, path: &Path) -> Result<ProjectView, IpcError> {
         "project opened"
     );
     *lock(&state.workspace) = Some(workspace);
+    watch(state, notifier, &root);
     // Opening synced the index; the first sync after it still reads the folder, so a focus event
     // right after a folder dialog never hides a change.
     *lock(&state.last_sync) = None;
     remember(state, root);
     Ok(view)
+}
+
+/// Watches `root` instead of the folder watched before. A watcher that cannot start only costs
+/// the live reload: the focus sync remains, so it is logged and the open goes on.
+fn watch(state: &AppState, notifier: &Notifier, root: &Path) {
+    let mut slot = lock(&state.watcher);
+    *slot = None;
+    match watching::start(root, notifier) {
+        Ok(watcher) => *slot = Some(watcher),
+        Err(error) => tracing::warn!(%error, "cannot watch the project folder"),
+    }
 }
 
 /// Writes `root` as the last project. A failure only costs the user a step next time, so it is

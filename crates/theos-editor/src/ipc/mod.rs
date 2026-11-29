@@ -10,6 +10,8 @@ pub mod codex;
 pub mod error;
 pub mod menu;
 pub mod project;
+pub mod record;
+pub mod record_views;
 pub mod sync_files;
 pub mod views;
 

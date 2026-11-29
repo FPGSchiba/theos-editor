@@ -2,6 +2,7 @@
 
 import { invoke as __TAURI_INVOKE } from "@tauri-apps/api/core";
 import type { InvokeOptions } from "@tauri-apps/api/core";
+import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
@@ -76,6 +77,80 @@ export const commands = {
 	 *  the command has answered.
 	 */
 	menuSet: (model: MenuModel, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("menu_set", { model }, options)),
+	/**
+	 *  Reads the record file `path` as LF text with the base a save hands back.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NoProject`] without an open project, [`IpcError::Io`] when the file cannot be
+	 *  read.
+	 */
+	recordOpen: (path: string, options?: InvokeOptions) => typedError<OpenedView, IpcError>(__TAURI_INVOKE("record_open", { path }, options)),
+	/**
+	 *  Checks the unsaved `text` of the record at `path`. `null` when the project is busy with
+	 *  another command or its index is held by another program: the editor asks again after the next
+	 *  change (spec ruling 8).
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NoProject`] without an open project, else as the index fails.
+	 */
+	recordDraft: (path: string, text: string, options?: InvokeOptions) => typedError<DraftView | null, IpcError>(__TAURI_INVOKE("record_draft", { path, text }, options)),
+	/**
+	 *  The records a `[[` at `offset` (UTF-16 code units of `text`) may name after the typed `query`.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NoProject`] without an open project, else as the offset or the index fails.
+	 */
+	recordSuggest: (path: string, text: string, offset: number, query: string, options?: InvokeOptions) => typedError<SuggestView, IpcError>(__TAURI_INVOKE("record_suggest", { path, text, offset, query }, options)),
+	/**
+	 *  Applies front-matter changes to `text` and returns the new text; nothing is written.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NoProject`] without an open project, [`IpcError::Patch`] when an op does not
+	 *  apply.
+	 */
+	recordPatch: (path: string, text: string, ops: PatchOpView[], options?: InvokeOptions) => typedError<string, IpcError>(__TAURI_INVOKE("record_patch", { path, text, ops }, options)),
+	/**
+	 *  Saves `text` as the record `path`, which the editor read with `base`.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::Stale`] when the file changed since `base`, [`IpcError::Rejected`] when the text
+	 *  introduces errors, [`IpcError::Deleted`] when the file is gone.
+	 */
+	recordSave: (path: string, base: string, text: string, options?: InvokeOptions) => typedError<SavedView, IpcError>(__TAURI_INVOKE("record_save", { path, base, text }, options)),
+	/**
+	 *  Takes back the newest command that changed the record `path`.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NothingToUndo`], [`IpcError::Changed`] when the file changed after that command.
+	 */
+	recordUndo: (path: string, options?: InvokeOptions) => typedError<UndoneView, IpcError>(__TAURI_INVOKE("record_undo", { path }, options)),
+	/**
+	 *  Applies the command most recently taken back for the record `path` again.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NothingToRedo`], [`IpcError::Changed`] when the file changed after the undo.
+	 */
+	recordRedo: (path: string, options?: InvokeOptions) => typedError<UndoneView, IpcError>(__TAURI_INVOKE("record_redo", { path }, options)),
+	/**
+	 *  Merges a dirty tab (`mine`) with the file on disk (`theirs`), which both changed `base`.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::Index`] when git is missing or `git merge-file` fails.
+	 */
+	recordMerge: (base: string, mine: string, theirs: string, options?: InvokeOptions) => typedError<MergedView, IpcError>(__TAURI_INVOKE("record_merge", { base, mine, theirs }, options)),
+};
+
+/** Events */
+export const events = {
+	filesChanged: makeEvent<FilesChanged, FilesChanged>("files-changed"),
 };
 
 /* Types */
@@ -91,6 +166,24 @@ export type AppInfo = {
 	engine: boolean,
 };
 
+/**  A beat of a script draft. */
+export type Beat = {
+	/**  The heading. */
+	heading: Range,
+	/**  The attribute lines that parse. */
+	lines: BeatLine[],
+};
+
+/**  One `key:: value` line of a beat. */
+export type BeatLine = {
+	/**  The whole line. */
+	range: Range,
+	/**  The key before `::`. */
+	key: string,
+	/**  The value. */
+	value: ViewInline[],
+};
+
 /**  One attribute line of a beat. */
 export type BeatRow = {
 	/**  The key before `::`. */
@@ -99,12 +192,125 @@ export type BeatRow = {
 	value: ViewInline[],
 };
 
+/**  A callout of a draft. */
+export type Callout = {
+	/**  The type in lower case. */
+	name: string,
+	/**  The whole block quote. */
+	range: Range,
+	/**  The head line. */
+	head: Range,
+	/**  The parsed head of a voice block. */
+	voice: VoiceHead | null,
+	/**  The state of a note as written. */
+	state: string | null,
+};
+
+/**  A front-matter field of a draft. */
+export type DraftField = {
+	/**  The key as written. */
+	key: string,
+	/**  The field's lines, without the final line break. */
+	range: Range,
+	/**  The value as the side column draws it. */
+	value: FieldValue,
+	/**  How the side panel edits it. */
+	editor: FieldEditorView,
+	/**  Whether the kind requires it. */
+	required: boolean,
+};
+
+/**  A finding of a draft. */
+export type DraftFinding = {
+	/**  The rule, `<group>/<name>`. */
+	rule: string,
+	/**  How bad it is. */
+	severity: Severity,
+	/**  What is wrong. */
+	message: string,
+	/**  Where; `null` for a finding on the whole record. */
+	range: Range | null,
+};
+
+/**  A link of a draft. */
+export type DraftLink = {
+	/**  The link, `[[` to `]]`. */
+	range: Range,
+	/**  The id it names. */
+	id: string,
+	/**  The text after `#`. */
+	fragment: string | null,
+	/**  The text after `|`. */
+	shown: string | null,
+	/**  The slot, as text. */
+	slot: string,
+	/**  The record it names; `null` when none has the id (a dangling link). */
+	target: RecordRef | null,
+};
+
+/**  Everything the editor draws over a draft. */
+export type DraftView = {
+	/**  The links, in file order. */
+	links: DraftLink[],
+	/**  The record's findings, errors first. */
+	findings: DraftFinding[],
+	/**  The front-matter fields. */
+	fields: DraftField[],
+	/**  The fields of the kind that the record lacks. */
+	missing: FieldSlot[],
+	/**  The block tree of the body. */
+	blocks: ViewNode[],
+	/**  The callouts. */
+	callouts: Callout[],
+	/**  The beats of a script. */
+	beats: Beat[],
+	/**  The front matter, `---` lines included. */
+	front: Range | null,
+};
+
+/**  How the side panel edits a field. */
+export type FieldEditorView = 
+/**  Not editable here. */
+{ type: "read_only" } | 
+/**  Raw text. */
+{ type: "text" } | 
+/**  An integer in `min..=max`. */
+{ type: "integer"; 
+/**  Smallest value; a bound beyond `i32` saturates. */
+min: number; 
+/**  Largest value; a bound beyond `i32` saturates. */
+max: number } | 
+/**  One of the listed values. */
+{ type: "enum"; 
+/**  The values. */
+values: string[] } | 
+/**  One link to a record of one of the kinds. */
+{ type: "link"; 
+/**  The kinds. */
+kinds: string[] } | 
+/**  A list of links. */
+{ type: "links"; 
+/**  The kinds. */
+kinds: string[] } | 
+/**  A list of texts. */
+{ type: "text_list" } | 
+/**  The entries of a map. */
+{ type: "entries" };
+
 /**  One front-matter field. */
 export type FieldRow = {
 	/**  The key. */
 	key: string,
 	/**  The typed value. */
 	value: FieldValue,
+};
+
+/**  A field of the record's kind that the record lacks. */
+export type FieldSlot = {
+	/**  The key. */
+	key: string,
+	/**  How the side panel edits it. */
+	editor: FieldEditorView,
 };
 
 /**  A front-matter value, typed by its field. */
@@ -129,6 +335,9 @@ export type FileMove = {
 	/**  The path after the sync. */
 	to: string,
 };
+
+/**  Record files of the open project changed on disk. The event is named `files-changed`. */
+export type FilesChanged = null;
 
 /**  A finding of a record's file. */
 export type Finding = {
@@ -176,6 +385,8 @@ export type IpcError = {
 	kind: IpcErrorKind,
 	/**  The text to show, naming the path or id. */
 	message: string,
+	/**  The errors a rejected save would introduce; `null` for every other kind. */
+	findings: Finding[] | null,
 };
 
 /**  The kinds of [`IpcError`], one per variant of [`crate::IpcError`]. */
@@ -189,7 +400,21 @@ export type IpcErrorKind =
 /**  See [`crate::IpcError::Index`]. */
 "index" | 
 /**  See [`crate::IpcError::Io`]. */
-"io";
+"io" | 
+/**  See [`crate::IpcError::Stale`]. */
+"stale" | 
+/**  See [`crate::IpcError::Rejected`]. */
+"rejected" | 
+/**  See [`crate::IpcError::Changed`]. */
+"changed" | 
+/**  See [`crate::IpcError::NothingToUndo`]. */
+"nothing_to_undo" | 
+/**  See [`crate::IpcError::NothingToRedo`]. */
+"nothing_to_redo" | 
+/**  See [`crate::IpcError::Patch`]. */
+"patch" | 
+/**  See [`crate::IpcError::Deleted`]. */
+"deleted";
 
 /**  One link with both ends. */
 export type LinkRef = {
@@ -289,6 +514,58 @@ export type MenuView = {
 	items: MenuItemView[],
 };
 
+/**  The merge of a dirty tab with a file that changed on disk. */
+export type MergedView = 
+/**  The changes did not overlap. */
+{ kind: "clean"; 
+/**  The merged text. */
+text: string } | 
+/**  Some changes overlap; each conflict holds the tab's own version. */
+{ kind: "conflicts"; 
+/**  The merged text. */
+text: string; 
+/**  The conflicts in `text`. */
+regions: Range[] };
+
+/**  A record file opened for editing. */
+export type OpenedView = {
+	/**  The file as LF text. */
+	text: string,
+	/**  The base of the bytes read, which a save hands back. */
+	base: string,
+	/**  Whether the file had CRLF line ends. */
+	was_crlf: boolean,
+	/**  The front matter, `---` lines included; `null` for a record without one. */
+	front: Range | null,
+};
+
+/**  A change of a front-matter field, as the side panel asks for it. */
+export type PatchOpView = 
+/**  Write the field. */
+{ op: "set"; 
+/**  The field. */
+key: string; 
+/**  The value. */
+value: RawValueView } | 
+/**  Delete the field. */
+{ op: "remove"; 
+/**  The field. */
+key: string } | 
+/**  Write one entry of a map field. */
+{ op: "set_entry"; 
+/**  The map field. */
+key: string; 
+/**  The entry. */
+entry: string; 
+/**  The value. */
+value: RawValueView } | 
+/**  Delete one entry of a map field. */
+{ op: "remove_entry"; 
+/**  The map field. */
+key: string; 
+/**  The entry. */
+entry: string };
+
 /**  A concept for the record. */
 export type PictureRow = {
 	/**  The concept. */
@@ -341,6 +618,21 @@ export type RailEntry = {
 	phase: string | null,
 };
 
+/**  A range of the text in UTF-16 code units. */
+export type Range = {
+	/**  First code unit. */
+	from: number,
+	/**  One past the last code unit. */
+	to: number,
+};
+
+/**  A raw front-matter value: text or a list of texts. A map goes through `set_entry`. */
+export type RawValueView = 
+/**  A scalar's text. */
+{ type: "text"; value: string } | 
+/**  The texts of a list's items. */
+{ type: "list"; value: string[] };
+
 /**  One record file: its id and its project-relative path with `/`. */
 export type RecordFile = {
 	/**  The record's id. */
@@ -383,6 +675,16 @@ export type RecordRef = {
 	status: string | null,
 } & Mark;
 
+/**  What a save did. */
+export type SavedView = {
+	/**  The base of the bytes now on disk. */
+	base: string,
+	/**  Every finding of the record after the write. */
+	findings: Finding[],
+	/**  The findings the save introduced. */
+	introduced: Finding[],
+};
+
 /**  How bad a finding is. */
 export type Severity = 
 /**  The record is wrong. */
@@ -396,6 +698,16 @@ export type Span = {
 	start: number,
 	/**  One past the last byte. */
 	end: number,
+};
+
+/**  What a `[[` may name at a place. */
+export type SuggestView = {
+	/**  The slot the link fills; empty outside a link. */
+	slot: string,
+	/**  The kinds the slot allows. */
+	kinds: string[],
+	/**  The records that fit, best first. */
+	hits: RecordRef[],
 };
 
 /**  Why the UI syncs: the window got the focus back, or the user asked (Reload, Ctrl+R). */
@@ -473,6 +785,16 @@ export type TreeTabInfo = {
 	id_first: string[],
 	/**  The kind at the top of a nested tab; `null` for a grouped tab. */
 	root: string | null,
+};
+
+/**  What an undo or redo did. */
+export type UndoneView = {
+	/**  The label of the entry taken back or applied again. */
+	label: string,
+	/**  The text of the file afterwards; `null` when the file is absent. */
+	text: string | null,
+	/**  The base of that text's bytes; `null` when the file is absent. */
+	base: string | null,
 };
 
 /**  One source that links a record. */
@@ -599,6 +921,16 @@ nodes: ViewNode[] } |
 /**  The characters as written. */
 text: string };
 
+/**  The head of a voice block. */
+export type VoiceHead = {
+	/**  Who speaks. */
+	speaker: ViewLink,
+	/**  The beliefs voiced. */
+	beliefs: ViewLink[],
+	/**  The tier, when the title names one. */
+	tier: string | null,
+};
+
 /* Tauri Specta runtime */
 async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; data: T } | { status: "error"; error: E }> {
     try {
@@ -607,4 +939,29 @@ async function typedError<T, E>(result: Promise<T>): Promise<{ status: "ok"; dat
         if (e instanceof Error) throw e;
         return { status: "error", error: e as any };
     }
+}
+
+type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;
+
+type EventEmitTo<T> = [T] extends [null] ? (target: __TAURI_EVENT.EventTarget | string) => Promise<void> : (target: __TAURI_EVENT.EventTarget | string, payload: T) => Promise<void>;
+
+function makeEvent<TListen, TEmit = TListen>(name: string, serialize?: (payload: TEmit) => unknown, deserialize?: (payload: any) => TListen) {
+    const mapEvent = (cb: __TAURI_EVENT.EventCallback<TListen>) => (event: __TAURI_EVENT.Event<any>) => cb({ ...event, payload: deserialize ? deserialize(event.payload) : event.payload });
+    const mapPayload = (payload: TEmit) => serialize ? serialize(payload) : payload;
+
+    const base = {
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => __TAURI_EVENT.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => __TAURI_EVENT.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => __TAURI_EVENT.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    };
+
+    const fn = (target: import("@tauri-apps/api/webview").Webview | import("@tauri-apps/api/window").Window) => ({
+        listen: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.listen(name, mapEvent(cb)),
+        once: (cb: __TAURI_EVENT.EventCallback<TListen>) => target.once(name, mapEvent(cb)),
+        emit: ((payload: TEmit) => target.emit(name, mapPayload(payload)) as unknown) as EventEmit<TEmit>,
+        emitTo: ((to: __TAURI_EVENT.EventTarget | string, payload: TEmit) => target.emitTo(to, name, mapPayload(payload)) as unknown) as EventEmitTo<TEmit>
+    });
+
+    return Object.assign(fn, base);
 }

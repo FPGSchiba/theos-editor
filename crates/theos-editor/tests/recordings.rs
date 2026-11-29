@@ -442,6 +442,137 @@ fn duplicate_id(recordings: &mut Recordings) -> Result<(), Error> {
     )
 }
 
+/// The files the manuscript editor opens: variant name and project-relative path.
+const OPENED: [(&str, &str); 3] = [
+    ("f04-choir-hall", "world/hearth/f04-choir-hall.md"),
+    ("S-004", "story/scripts/S-004.md"),
+    (
+        "mother-ilse",
+        "people/hearth-folk/fates-cult/mother-ilse.md",
+    ),
+];
+
+/// The UTF-16 offset of the end of the first `needle` in `text`.
+fn end_of(text: &str, needle: &str) -> Result<usize, Error> {
+    let at = text.find(needle).ok_or("the text lacks the needle")?;
+    Ok(text[..at + needle.len()].encode_utf16().count())
+}
+
+/// The text of `answer`, which a `record_open` gave.
+fn string_of<'a>(answer: &'a Value, key: &str) -> Result<&'a str, Error> {
+    answer[key]
+        .as_str()
+        .ok_or_else(|| format!("no `{key}` in {answer}").into())
+}
+
+/// The manuscript editor's commands: each opened file, its draft and the draft variants, the
+/// suggestions, a save with its undo, and the merge.
+fn manuscript(recordings: &mut Recordings) -> Result<(), Error> {
+    let project = Project::copy(MAIN)?;
+    let (_app, window, _) = project.open()?;
+    let mut texts = BTreeMap::new();
+    let mut bases = BTreeMap::new();
+    for (id, path) in OPENED {
+        let args = json!({ "path": path });
+        let answer = ok(&window, "record_open", args.clone())?;
+        texts.insert(id, string_of(&answer, "text")?.to_owned());
+        bases.insert(id, string_of(&answer, "base")?.to_owned());
+        recordings.call(
+            &project,
+            &window,
+            &format!("record_open-{id}"),
+            "record_open",
+            args,
+        )?;
+    }
+    for (id, path) in OPENED {
+        let args = json!({ "path": path, "text": texts[id] });
+        recordings.call(
+            &project,
+            &window,
+            &format!("record_draft-{id}"),
+            "record_draft",
+            args,
+        )?;
+    }
+    let (floor, floor_path) = (&texts["f04-choir-hall"], OPENED[0].1);
+    let dangling = floor.replacen("have turned", "have [[nowhere]] turned", 1);
+    let args = json!({ "path": floor_path, "text": dangling });
+    recordings.call(
+        &project,
+        &window,
+        "record_draft-dangling",
+        "record_draft",
+        args,
+    )?;
+    let devword = floor.replacen("Hum with me", "Do a playtest with me", 1);
+    let args = json!({ "path": floor_path, "text": devword });
+    recordings.call(
+        &project,
+        &window,
+        "record_draft-devword",
+        "record_draft",
+        args,
+    )?;
+
+    let (script, script_path) = (&texts["S-004"], OPENED[1].1);
+    let at = script.replacen("at:: [[f04-choir-hall]]", "at:: [[f0", 1);
+    let offset = end_of(&at, "at:: [[f0")?;
+    let args = json!({ "path": script_path, "text": at, "offset": offset, "query": "f0" });
+    recordings.call(
+        &project,
+        &window,
+        "record_suggest-at",
+        "record_suggest",
+        args,
+    )?;
+    let prose = floor.replacen("have turned", "have [[f0 turned", 1);
+    let offset = end_of(&prose, "have [[f0")?;
+    let args = json!({ "path": floor_path, "text": prose, "offset": offset, "query": "f0" });
+    recordings.call(
+        &project,
+        &window,
+        "record_suggest-prose",
+        "record_suggest",
+        args,
+    )?;
+
+    let word = floor.replacen("have turned", "have quietly turned", 1);
+    let args = json!({ "path": floor_path, "base": bases["f04-choir-hall"], "text": word });
+    recordings.call(&project, &window, "record_save-word", "record_save", args)?;
+    let args = json!({ "path": floor_path });
+    recordings.call(&project, &window, "record_undo", "record_undo", args)?;
+
+    let args = json!({ "base": "a
+b
+c
+", "mine": "A
+b
+c
+", "theirs": "a
+b
+C
+" });
+    recordings.call(
+        &project,
+        &window,
+        "record_merge-clean",
+        "record_merge",
+        args,
+    )?;
+    let args = json!({ "base": "a
+", "mine": "x
+", "theirs": "y
+" });
+    recordings.call(
+        &project,
+        &window,
+        "record_merge-conflicts",
+        "record_merge",
+        args,
+    )
+}
+
 #[test]
 fn ipc_recordings_are_current() -> TestResult {
     let mut recordings = Recordings::default();
@@ -449,5 +580,6 @@ fn ipc_recordings_are_current() -> TestResult {
     codex(&mut recordings)?;
     edges(&mut recordings)?;
     duplicate_id(&mut recordings)?;
+    manuscript(&mut recordings)?;
     recordings.check()
 }

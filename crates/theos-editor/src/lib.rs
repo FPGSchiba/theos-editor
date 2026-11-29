@@ -12,6 +12,7 @@ pub mod presets;
 #[cfg(windows)]
 pub mod snap;
 pub mod state;
+pub mod watching;
 pub mod window_show;
 pub mod window_state;
 
@@ -22,9 +23,9 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use tauri::Runtime;
-use tauri_specta::{ErrorHandlingMode, collect_commands};
+use tauri_specta::{ErrorHandlingMode, collect_commands, collect_events};
 
-/// Every command of the app, with the types they take and return.
+/// Every command and event of the app, with the types they take and return.
 ///
 /// Serde phases are off: the view types are only sent to the UI, so one type per name is exact,
 /// where the phases would add a `_Deserialize` twin with optional keys for every `Option` field.
@@ -44,7 +45,16 @@ pub fn specta_builder<R: Runtime>() -> tauri_specta::Builder<R> {
             ipc::codex::record_view,
             ipc::codex::codex_search,
             ipc::menu::menu_set,
+            ipc::record::record_open,
+            ipc::record::record_draft,
+            ipc::record::record_suggest,
+            ipc::record::record_patch,
+            ipc::record::record_save,
+            ipc::record::record_undo,
+            ipc::record::record_redo,
+            ipc::record::record_merge,
         ])
+        .events(collect_events![watching::FilesChanged])
 }
 
 /// Sets up the app on `builder`: the state, with the state file in [`state::folder`] and
@@ -108,6 +118,7 @@ pub fn builder_with<R: Runtime>(builder: tauri::Builder<R>, state: AppState) -> 
     let builder = builder.plugin(snap::plugin());
     builder
         .plugin(menu::plugin())
+        .plugin(watching::plugin())
         .manage(state)
         .invoke_handler(specta_builder::<R>().invoke_handler())
 }

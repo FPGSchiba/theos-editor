@@ -1,0 +1,13 @@
+{
+  "args": {
+    "base": "a\nb\nc\n",
+    "mine": "A\nb\nc\n",
+    "theirs": "a\nb\nC\n"
+  },
+  "cmd": "record_merge",
+  "result": "ok",
+  "value": {
+    "kind": "clean",
+    "text": "A\nb\nC\n"
+  }
+}

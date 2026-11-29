@@ -1,0 +1,595 @@
+{
+  "args": {
+    "path": "world/hearth/f04-choir-hall.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: f04-choir-hall\nkind: floor\ntitle: The Choir-Hall\nparent: hearth\nnumber: 4\nstatus: draft\n---\nA half-buried resonating chamber the Hearth folk have [[nowhere]] turned into their holiest place. Below the\nhall lies [[fates-shrine]]; beside it the [[reed-marsh|marsh]].\n\n## Synthetic heading\n\n- Synthetic list item: [[C-031]]\n\n> [!voice] [[mother-ilse]] · [[B-016]] · T1\n> The Fates spin for those who climb. Hum with me, stair-child, and they will hear you.\n> — a synthetic caption on the shrine stair\n\n> [!design]\n> Synthetic design note.\n\nA synthetic link that names no record: [[synthetic-dangling]]. A synthetic link left open:\n[[fates-shrine\n\n<div>Synthetic HTML block, shown as text.</div>\n\n> [!voice] T1 · a synthetic voice title that names no speaker\n> Synthetic words under a malformed title.\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "A half-buried resonating chamber the Hearth folk have ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "nowhere",
+            "shown": null,
+            "target": null,
+            "type": "link"
+          },
+          {
+            "text": " turned into their holiest place. Below the hall lies ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "fates-shrine",
+            "shown": null,
+            "target": {
+              "id": "fates-shrine",
+              "kind": "location",
+              "locked": [],
+              "never": false,
+              "path": "world/hearth/f04-choir-hall/fates-shrine.md",
+              "status": null,
+              "title": "The Fates' shrine"
+            },
+            "type": "link"
+          },
+          {
+            "text": "; beside it the ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "reed-marsh",
+            "shown": "marsh",
+            "target": {
+              "id": "reed-marsh",
+              "kind": "location",
+              "locked": [],
+              "never": false,
+              "path": "world/hearth/f04-choir-hall/reed-marsh.md",
+              "status": null,
+              "title": "Reed marsh"
+            },
+            "type": "link"
+          },
+          {
+            "text": ".",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Synthetic heading",
+            "type": "text"
+          }
+        ],
+        "level": 2,
+        "type": "heading"
+      },
+      {
+        "items": [
+          [
+            {
+              "inlines": [
+                {
+                  "text": "Synthetic list item: ",
+                  "type": "text"
+                },
+                {
+                  "fragment": null,
+                  "id": "C-031",
+                  "shown": null,
+                  "target": {
+                    "id": "C-031",
+                    "kind": "clue",
+                    "locked": [],
+                    "never": false,
+                    "path": "lore/clues/C-031.md",
+                    "status": "draft",
+                    "title": "A spirit murmurs a word in a dead tongue"
+                  },
+                  "type": "link"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ]
+        ],
+        "ordered": false,
+        "type": "list"
+      },
+      {
+        "beliefs": [
+          {
+            "fragment": null,
+            "id": "B-016",
+            "shown": null,
+            "target": {
+              "id": "B-016",
+              "kind": "belief",
+              "locked": [],
+              "never": false,
+              "path": "lore/beliefs/B-016.md",
+              "status": "draft",
+              "title": "The Fates spin for those who climb"
+            }
+          }
+        ],
+        "caption": [
+          {
+            "text": "a synthetic caption on the shrine stair",
+            "type": "text"
+          }
+        ],
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "The Fates spin for those who climb. Hum with me, stair-child, and they will hear you.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "speaker": {
+          "fragment": null,
+          "id": "mother-ilse",
+          "shown": null,
+          "target": {
+            "id": "mother-ilse",
+            "kind": "npc",
+            "locked": [],
+            "never": false,
+            "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+            "status": null,
+            "title": "Mother Ilse"
+          }
+        },
+        "tier": "T1",
+        "type": "voice"
+      },
+      {
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "Synthetic design note.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "design"
+      },
+      {
+        "inlines": [
+          {
+            "text": "A synthetic link that names no record: ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "synthetic-dangling",
+            "shown": null,
+            "target": null,
+            "type": "link"
+          },
+          {
+            "text": ". A synthetic link left open: [[fates-shrine",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "text": "<div>Synthetic HTML block, shown as text.</div>",
+        "type": "raw"
+      },
+      {
+        "nodes": [
+          {
+            "text": "[!voice] T1 · a synthetic voice title that names no speaker",
+            "type": "raw"
+          },
+          {
+            "inlines": [
+              {
+                "text": "Synthetic words under a malformed title.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "quote"
+      }
+    ],
+    "callouts": [
+      {
+        "head": {
+          "from": 367,
+          "to": 410
+        },
+        "name": "voice",
+        "range": {
+          "from": 367,
+          "to": 542
+        },
+        "state": null,
+        "voice": {
+          "beliefs": [
+            {
+              "fragment": null,
+              "id": "B-016",
+              "shown": null,
+              "target": {
+                "id": "B-016",
+                "kind": "belief",
+                "locked": [],
+                "never": false,
+                "path": "lore/beliefs/B-016.md",
+                "status": "draft",
+                "title": "The Fates spin for those who climb"
+              }
+            }
+          ],
+          "speaker": {
+            "fragment": null,
+            "id": "mother-ilse",
+            "shown": null,
+            "target": {
+              "id": "mother-ilse",
+              "kind": "npc",
+              "locked": [],
+              "never": false,
+              "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+              "status": null,
+              "title": "Mother Ilse"
+            }
+          },
+          "tier": "T1"
+        }
+      },
+      {
+        "head": {
+          "from": 544,
+          "to": 555
+        },
+        "name": "design",
+        "range": {
+          "from": 544,
+          "to": 580
+        },
+        "state": null,
+        "voice": null
+      },
+      {
+        "head": {
+          "from": 738,
+          "to": 799
+        },
+        "name": "voice",
+        "range": {
+          "from": 738,
+          "to": 842
+        },
+        "state": null,
+        "voice": null
+      }
+    ],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 59
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "f04-choir-hall"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 60,
+          "to": 71
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "floor"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 72,
+          "to": 93
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "The Choir-Hall"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "band"
+          ],
+          "type": "link"
+        },
+        "key": "parent",
+        "range": {
+          "from": 94,
+          "to": 108
+        },
+        "required": true,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "hearth",
+            "shown": null,
+            "target": {
+              "id": "hearth",
+              "kind": "band",
+              "locked": [],
+              "never": false,
+              "path": "world/hearth.md",
+              "status": "draft",
+              "title": "Hearth"
+            }
+          }
+        }
+      },
+      {
+        "editor": {
+          "max": 100,
+          "min": 1,
+          "type": "integer"
+        },
+        "key": "number",
+        "range": {
+          "from": 109,
+          "to": 118
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "4"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status",
+        "range": {
+          "from": 119,
+          "to": 132
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "draft"
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "`nowhere` names no record",
+        "range": {
+          "from": 191,
+          "to": 202
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`synthetic-dangling` names no record",
+        "range": {
+          "from": 621,
+          "to": 643
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`[[` does not start a link",
+        "range": {
+          "from": 673,
+          "to": 675
+        },
+        "rule": "body/link-unclosed",
+        "severity": "error"
+      },
+      {
+        "message": "a voice title starts with the speaker",
+        "range": {
+          "from": 749,
+          "to": 751
+        },
+        "rule": "body/callout-title",
+        "severity": "error"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 136
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "hearth",
+        "range": {
+          "from": 102,
+          "to": 108
+        },
+        "shown": null,
+        "slot": "`parent`",
+        "target": {
+          "id": "hearth",
+          "kind": "band",
+          "locked": [],
+          "never": false,
+          "path": "world/hearth.md",
+          "status": "draft",
+          "title": "Hearth"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "nowhere",
+        "range": {
+          "from": 191,
+          "to": 202
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "fates-shrine",
+        "range": {
+          "from": 256,
+          "to": 272
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": {
+          "id": "fates-shrine",
+          "kind": "location",
+          "locked": [],
+          "never": false,
+          "path": "world/hearth/f04-choir-hall/fates-shrine.md",
+          "status": null,
+          "title": "The Fates' shrine"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "reed-marsh",
+        "range": {
+          "from": 288,
+          "to": 308
+        },
+        "shown": "marsh",
+        "slot": "a mention",
+        "target": {
+          "id": "reed-marsh",
+          "kind": "location",
+          "locked": [],
+          "never": false,
+          "path": "world/hearth/f04-choir-hall/reed-marsh.md",
+          "status": null,
+          "title": "Reed marsh"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "C-031",
+        "range": {
+          "from": 356,
+          "to": 365
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": {
+          "id": "C-031",
+          "kind": "clue",
+          "locked": [],
+          "never": false,
+          "path": "lore/clues/C-031.md",
+          "status": "draft",
+          "title": "A spirit murmurs a word in a dead tongue"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "mother-ilse",
+        "range": {
+          "from": 378,
+          "to": 393
+        },
+        "shown": null,
+        "slot": "a voice speaker",
+        "target": {
+          "id": "mother-ilse",
+          "kind": "npc",
+          "locked": [],
+          "never": false,
+          "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+          "status": null,
+          "title": "Mother Ilse"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "B-016",
+        "range": {
+          "from": 396,
+          "to": 405
+        },
+        "shown": null,
+        "slot": "a voice belief",
+        "target": {
+          "id": "B-016",
+          "kind": "belief",
+          "locked": [],
+          "never": false,
+          "path": "lore/beliefs/B-016.md",
+          "status": "draft",
+          "title": "The Fates spin for those who climb"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "synthetic-dangling",
+        "range": {
+          "from": 621,
+          "to": 643
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": null
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      }
+    ]
+  }
+}

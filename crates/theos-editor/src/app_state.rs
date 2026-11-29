@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
-use theos_studio::Workspace;
+use theos_studio::{Watcher, Workspace};
 
 use crate::state::StateFile;
 
@@ -14,6 +14,8 @@ pub struct AppState {
     pub(crate) workspace: Mutex<Option<Workspace>>,
     /// When the index of the open project was last synced.
     pub(crate) last_sync: Mutex<Option<Instant>>,
+    /// The watcher of the open project's folder.
+    pub(crate) watcher: Mutex<Option<Watcher>>,
     /// Where the app remembers the last project.
     pub(crate) state_file: StateFile,
     /// The folder named on the command line (`theos-editor <path>`), if any.
@@ -27,6 +29,7 @@ impl AppState {
         AppState {
             workspace: Mutex::new(None),
             last_sync: Mutex::new(None),
+            watcher: Mutex::new(None),
             state_file: StateFile::in_folder(data_folder),
             argument: None,
         }
