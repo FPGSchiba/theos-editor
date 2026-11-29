@@ -3,6 +3,7 @@
 //! a `[[` may name at a place. Every offset on the wire counts UTF-16 code units of the LF text
 //! ([`offsets`]); the meaning of the text stays in `theos-content`.
 
+mod kind;
 pub mod offsets;
 pub mod open;
 pub mod patch;

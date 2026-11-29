@@ -20,9 +20,14 @@ pub struct Range16 {
 #[must_use]
 pub(crate) fn range16(index: &TextIndex, span: Span) -> Range16 {
     let end = |byte: usize| {
-        let at = index
-            .utf16_offset(byte)
-            .unwrap_or_else(|_| index.utf16_offset(index.text().len()).unwrap_or_default());
+        let at = index.utf16_offset(byte).unwrap_or_else(|_| {
+            tracing::warn!(
+                byte,
+                len = index.text().len(),
+                "span off the text; clamped to its end"
+            );
+            index.utf16_offset(index.text().len()).unwrap_or_default()
+        });
         u32::try_from(at).unwrap_or(u32::MAX)
     };
     Range16 {

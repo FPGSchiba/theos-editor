@@ -1,8 +1,8 @@
 //! Patches front-matter fields of an unsaved text, leaving every other byte as it is.
 
-use theos_content::yaml::Value;
 use theos_content::{Order, PatchError, PatchOp, Record, RecordEditError};
 
+use super::kind::kind_spec;
 use crate::{StudioError, Workspace};
 
 /// Applies `ops` to the record text `text` at `path` and returns the new LF text. New fields are
@@ -23,22 +23,10 @@ pub fn patch(
     };
     let record =
         Record::parse(text).map_err(|e| fail(PatchError::Edit(RecordEditError::Record(e))))?;
-    let order = order_of(&record, ws);
+    let order = kind_spec(&record, ws.registry())
+        .map_or_else(Order::default, theos_content::KindSpec::order);
     let patched = record.patch(ops, &order).map_err(fail)?;
     Ok(patched.text().to_owned())
-}
-
-/// The order of the kind named by the `kind` field, or the default order.
-fn order_of(record: &Record, ws: &Workspace) -> Order {
-    let kind = record
-        .front_matter()
-        .ok()
-        .and_then(|front| front.get("kind"))
-        .and_then(|field| match &field.value {
-            Value::Scalar(scalar) => ws.registry().kind(&scalar.text),
-            _ => None,
-        });
-    kind.map_or_else(Order::default, theos_content::KindSpec::order)
 }
 
 #[cfg(test)]

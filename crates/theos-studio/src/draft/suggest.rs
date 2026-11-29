@@ -2,9 +2,9 @@
 //! slot allows, and the records of those kinds that fit the query.
 
 use theos_content::index::{RecordSummary, links_with_slots};
-use theos_content::yaml::Value;
 use theos_content::{Record, TextIndex};
 
+use super::kind::kind_spec;
 use super::offsets::byte_offset;
 use crate::codex_view::resolve::Resolver;
 use crate::{RecordRef, StudioError, Workspace};
@@ -40,18 +40,17 @@ pub fn suggest(
     let caret = byte_offset(&TextIndex::new(text.to_owned()), offset16)?;
     let (closed, caret) = close_link(text, caret);
     let registry = ws.registry();
-    let spec = Record::parse(&closed).ok().and_then(|record| {
-        let front = record.front_matter().ok()?;
-        match &front.get("kind")?.value {
-            Value::Scalar(scalar) => registry.kind(&scalar.text).cloned(),
-            _ => None,
-        }
-    });
+    let record = Record::parse(&closed).ok();
+    let spec = record
+        .as_ref()
+        .and_then(|record| kind_spec(record, registry));
+    // The caret is in a link when it lies after the link's start and before its end: a caret
+    // right after a closed `]]` is not in it.
     let link = links_with_slots(path, &closed, registry)
         .into_iter()
-        .find(|link| link.span.start <= caret && caret <= link.span.end);
+        .find(|link| link.span.start < caret && caret < link.span.end);
     let (slot, targets) = match &link {
-        Some(link) => (link.slot.to_string(), link.slot.targets(spec.as_ref())),
+        Some(link) => (link.slot.to_string(), link.slot.targets(spec)),
         None => (String::new(), None),
     };
     let kinds: Vec<String> = match targets {
@@ -69,7 +68,9 @@ pub fn suggest(
 
 /// `text` with the link at `caret` closed, and the caret in that text. The closing `]]` goes in
 /// unless it follows already; a link in the front matter is also quoted, since a bare `[[` is
-/// not a YAML scalar.
+/// not a YAML scalar. The nearest `[[` before the caret on its line opens the link only when no
+/// `]]` lies between it and the caret; otherwise the caret is after a closed link and the text
+/// stays as it is.
 fn close_link(text: &str, caret: usize) -> (String, usize) {
     let line_start = text[..caret].rfind('\n').map_or(0, |at| at + 1);
     let Some(open) = text[line_start..caret]
@@ -78,6 +79,9 @@ fn close_link(text: &str, caret: usize) -> (String, usize) {
     else {
         return (text.to_owned(), caret);
     };
+    if text[open..caret].contains("]]") {
+        return (text.to_owned(), caret);
+    }
     let quote =
         in_front_matter(text, caret) && !text[line_start..open].trim_end().ends_with(['"', '\'']);
     let q = if quote { "\"" } else { "" };
@@ -179,13 +183,24 @@ mod tests {
         let text = format!("{head}\n");
         let got = suggest(&ws, S004, &text, at_end(head), "f0", 10)?;
         assert_eq!(got.slot, "the `at::` link");
-        assert!(got.kinds.contains(&"floor".to_owned()), "{:?}", got.kinds);
+        let at: Vec<&str> = ws
+            .registry()
+            .kind("script")
+            .and_then(|spec| spec.body.beats)
+            .and_then(|beats| beats.iter().find(|a| a.key == "at"))
+            .ok_or("no at:: attribute")?
+            .targets
+            .iter()
+            .map(|t| t.kind)
+            .collect();
+        assert_eq!(kinds(&got), at);
         // Prose: every kind, and the npc first for `Mot`.
         let head = "---\nid: S-004\nkind: script\ntitle: T\n---\nSome [[Mot";
         let text = format!("{head} and more\n");
         let got = suggest(&ws, S004, &text, at_end(head), "Mot", 10)?;
         assert_eq!(got.slot, "a mention");
-        assert!(got.kinds.len() > 5);
+        let every: Vec<&str> = ws.registry().kinds().map(|k| k.name).collect();
+        assert_eq!(kinds(&got), every);
         assert_eq!(got.hits.first().map(|h| h.id.as_str()), Some("mother-ilse"));
         Ok(())
     }
@@ -228,6 +243,26 @@ mod tests {
         let caret = at_end("---\nid: S-004\nkind: script\ntitle: T\n---\nSome [[Mot");
         let got = suggest(&ws, S004, text, caret, "Mot", 10)?;
         assert_eq!(got.slot, "a mention");
+        Ok(())
+    }
+
+    #[test]
+    fn closed_link_before_caret_is_not_reopened() -> TestResult {
+        let (_dir, ws) = editor_codex_workspace()?;
+        let head = "---
+id: S-004
+kind: script
+title: T
+---
+Some [[Mot]]";
+        let text = format!(
+            "{head} more
+"
+        );
+        let got = suggest(&ws, S004, &text, at_end(head), "", 10)?;
+        assert_eq!(got.slot, "");
+        let (closed, caret) = close_link(&text, head.len());
+        assert_eq!((closed.as_str(), caret), (text.as_str(), head.len()));
         Ok(())
     }
 
