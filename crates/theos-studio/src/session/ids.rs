@@ -97,6 +97,32 @@ pub fn next_in_block(file: &mut SessionFile, prefix: &str) -> Option<String> {
     Some(format!("{prefix}-{number:0width$}"))
 }
 
+/// Whether `id` is `<prefix>-<digits>` with its number inside a block of `file`.
+#[must_use]
+pub fn in_block(file: &SessionFile, prefix: &str, id: &str) -> bool {
+    let Some(number) = number_of(id, prefix) else {
+        return false;
+    };
+    file.ids.get(prefix).is_some_and(|blocks| {
+        blocks
+            .iter()
+            .any(|[first, last]| (*first..=*last).contains(&number))
+    })
+}
+
+/// How many numbers of `prefix` the blocks of `file` still hold for [`next_in_block`].
+#[must_use]
+pub fn left_in_blocks(file: &SessionFile, prefix: &str) -> u64 {
+    let wanted = file.next_numbers.get(prefix).copied().unwrap_or(0);
+    file.ids.get(prefix).map_or(0, |blocks| {
+        blocks
+            .iter()
+            .filter(|[_, last]| *last >= wanted)
+            .map(|[first, last]| last - first.max(&wanted) + 1)
+            .sum()
+    })
+}
+
 /// Every range of numbers that sessions hold: the blocks of every registry file, and per prefix
 /// everything up to the high-water mark (`[1, mark]`), as `(prefix, [first, last])`.
 ///
@@ -127,4 +153,38 @@ pub fn reserved(project_root: &Path) -> Result<Vec<(String, [u64; 2])>, SessionE
             .map(|(prefix, mark)| (prefix, [1, mark])),
     );
     Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file() -> SessionFile {
+        let mut file = SessionFile::default();
+        file.ids
+            .insert("T".to_owned(), vec![[300, 399], [500, 509]]);
+        file
+    }
+
+    #[test]
+    fn in_block_reads_the_number() {
+        let file = file();
+        assert!(in_block(&file, "T", "T-300"));
+        assert!(in_block(&file, "T", "T-0505"));
+        assert!(!in_block(&file, "T", "T-400"));
+        assert!(!in_block(&file, "T", "T-3x0"));
+        assert!(!in_block(&file, "C", "C-300"));
+    }
+
+    #[test]
+    fn left_in_blocks_counts_what_next_in_block_hands_out() {
+        let mut file = file();
+        assert_eq!(left_in_blocks(&file, "T"), 110);
+        file.next_numbers.insert("T".to_owned(), 398);
+        assert_eq!(left_in_blocks(&file, "T"), 12);
+        file.next_numbers.insert("T".to_owned(), 510);
+        assert_eq!(left_in_blocks(&file, "T"), 0);
+        assert_eq!(next_in_block(&mut file, "T"), None);
+        assert_eq!(left_in_blocks(&file, "C"), 0);
+    }
 }

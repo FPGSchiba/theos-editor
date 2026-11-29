@@ -12,6 +12,9 @@
 //! the status with unstaged renames paired, [`history`], a file's commits across renames,
 //! [`index`], the paths of git's index in git's spelling, and [`repo::first_parent`]. The writes
 //! (commit, worktrees, merge, pull and push) arrive in P47.
+//!
+//! P07 adds [`revert`], a revert staged without its commit, and [`reset`], which puts an agent
+//! session's worktree back to its last commit.
 
 pub mod apply;
 pub mod branch_files;
@@ -32,6 +35,8 @@ pub mod read;
 mod read_args;
 pub mod remote;
 pub mod repo;
+pub mod reset;
+pub mod revert;
 pub mod stage;
 pub mod staged;
 pub mod status;

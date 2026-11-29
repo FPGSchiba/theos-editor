@@ -21,6 +21,18 @@ pub enum Significance {
     High,
 }
 
+impl Significance {
+    /// The word of the level, as the `Significance` trailer and the JSON spell it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Significance::Low => "low",
+            Significance::Medium => "medium",
+            Significance::High => "high",
+        }
+    }
+}
+
 /// The significance of `touches`, the highest level any touched record reaches, before or after
 /// the change; `renamed` says the change renames a record. Front matter of a kind the registry
 /// does not know carries no kind-specific rule.

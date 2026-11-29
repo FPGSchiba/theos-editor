@@ -19,6 +19,7 @@ mod lock;
 mod log;
 mod new;
 mod pipeline;
+mod propose;
 mod pull;
 mod push;
 mod rename;

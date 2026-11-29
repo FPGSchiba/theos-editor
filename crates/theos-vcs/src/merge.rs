@@ -60,6 +60,27 @@ fn has_unmerged(git: &Git, top: &Path) -> Result<bool, GitError> {
     Ok(!out.is_empty())
 }
 
+/// The paths with unmerged entries in the index (git's bytes, relative to `top`), each once, in
+/// git's order.
+///
+/// # Errors
+///
+/// The errors of [`Git::run`].
+pub fn unmerged_paths(git: &Git, top: &Path) -> Result<Vec<Vec<u8>>, GitError> {
+    let args = read_args(
+        "diff",
+        &["--name-only", "--diff-filter=U", "-z", "--no-renames", "--"],
+    );
+    let out = git.run(&args, top, None, &[])?;
+    let mut paths: Vec<Vec<u8>> = Vec::new();
+    for path in out.split(|byte| *byte == 0).filter(|path| !path.is_empty()) {
+        if !paths.iter().any(|seen| seen == path) {
+            paths.push(path.to_vec());
+        }
+    }
+    Ok(paths)
+}
+
 /// The error for a state none of the outcomes of a command describes.
 fn unexpected(command: &str, flags: &[&str], message: &str) -> GitError {
     GitError::Output {

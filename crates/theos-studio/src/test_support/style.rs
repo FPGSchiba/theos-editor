@@ -1,6 +1,8 @@
 //! A project with a style kind: P26 registers none yet, so the tests add one by hand.
 
 use tempfile::TempDir;
+
+use crate::Workspace;
 use theos_content::kinds::IdRule;
 use theos_content::{
     BodyGrammar, FieldSpec, FieldType, Index, KindRegistry, KindSpec, Placement, Project, parts,
@@ -33,6 +35,14 @@ fn registry_with_style() -> Result<KindRegistry, Box<dyn std::error::Error>> {
         },
     )?;
     Ok(registry)
+}
+
+/// A workspace (index in memory) on a project with the styles `style/voice.md` (locked) and
+/// `style/draft.md` (draft), whose registry adds the style kind.
+pub(crate) fn style_workspace() -> Result<(TempDir, Workspace), Box<dyn std::error::Error>> {
+    let (dir, registry, _index) = style_index()?;
+    let workspace = Workspace::with_registry(dir.path(), registry)?;
+    Ok((dir, workspace))
 }
 
 /// A project with the styles `style/voice.md` (locked) and `style/draft.md` (draft), its

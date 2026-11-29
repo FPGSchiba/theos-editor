@@ -21,6 +21,12 @@ impl Repo {
     /// A repository whose first commit holds the fixture project `projects/staged` below
     /// `place` (empty for the top of the repository).
     pub fn committed(place: &str) -> Result<Repo, Error> {
+        Repo::committed_from("projects/staged", place)
+    }
+
+    /// A repository whose first commit holds the studio fixture `fixture`
+    /// (`tests/fixtures/<fixture>`) below `place` (empty for the top of the repository).
+    pub fn committed_from(fixture: &str, place: &str) -> Result<Repo, Error> {
         let dir = tempfile::tempdir()?;
         let config = dir.path().join("gitconfig");
         std::fs::write(&config, "")?;
@@ -31,7 +37,7 @@ impl Repo {
             top,
         };
         repo.run(&["init", "-q", "-b", "main"])?;
-        let fixture = TempProject::copy_of_studio("projects/staged")?;
+        let fixture = TempProject::copy_of_studio(fixture)?;
         let top = repo.top().join(place);
         for (path, bytes) in files(fixture.root())? {
             put(&top, &path, &bytes)?;

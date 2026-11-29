@@ -16,6 +16,7 @@ mod range;
 mod read;
 mod remote;
 mod repo;
+mod revert;
 mod settings;
 mod stage;
 mod staged;

@@ -111,6 +111,30 @@ impl Session {
         })
     }
 
+    /// The main project's root: the repo lock and the registry live there, never in the
+    /// worktree.
+    #[must_use]
+    pub fn project_root(&self) -> &Path {
+        &self.project_root
+    }
+
+    /// The registry file as last read and the workspace on the worktree, both at once.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`Workspace::open`].
+    pub(crate) fn file_and_workspace(
+        &mut self,
+    ) -> Result<(&mut SessionFile, &mut Workspace), SessionError> {
+        self.workspace()?;
+        match self.workspace.as_mut() {
+            Some(workspace) => Ok((&mut self.file, workspace)),
+            None => Err(SessionError::NotFound {
+                id: self.file.id.clone(),
+            }),
+        }
+    }
+
     /// Reads the registry file again, so that a pause or a close from outside shows.
     ///
     /// # Errors

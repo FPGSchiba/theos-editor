@@ -1,0 +1,178 @@
+//! `propose` (spec §5.5): a list of P06 commands run in the session's worktree and committed as
+//! one commit on `agent/<session>`, the review entry. Anything that stops it puts the worktree
+//! back to its last commit; nothing is committed then.
+
+use theos_content::Finding;
+use theos_vcs::Git;
+
+use super::apply::run_steps;
+use super::catch_up::catch_up;
+use super::commit::{commit_checked, discard, stage_applied, trailer};
+use super::error::ProposeError;
+use super::guard::{Guard, touch_of};
+use super::steps::ProposalRequest;
+use super::{blocks, ledger};
+use crate::command::Applied;
+use crate::lock::{COMMAND_WAIT, acquire};
+use crate::review::{Significance, significance};
+use crate::session::Session;
+use crate::workspace::Workspace;
+
+/// A committed proposal.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proposed {
+    /// The review entry, `<session>.<n>`.
+    pub entry: String,
+    /// The commit on `agent/<session>`.
+    pub commit: String,
+    /// The findings of the records the proposal touched: the warnings it introduced and the
+    /// standing ones.
+    pub findings: Vec<Finding>,
+    /// How much attention the entry needs.
+    pub significance: Significance,
+}
+
+/// Runs `request` in the session: re-reads the registry (a pause or a close from outside
+/// shows), brings the session current under the repo lock, runs the steps on the agent route
+/// and commits them as one commit with the trailers `Session`, `Proposal` and `Significance`.
+/// Every call that gets past the summary is logged in the registry.
+///
+/// # Errors
+///
+/// [`ProposeError::Summary`] before anything runs; [`ProposeError::Paused`] and
+/// [`ProposeError::Closed`] from the registry; the errors of bringing the session current
+/// ([`ProposeError::DependsOnRejected`], [`ProposeError::Behind`]); of the scope and the locks;
+/// of a step ([`ProposeError::Rejected`] with its blocking findings, CE-26.3); and
+/// [`ProposeError::Blocked`] when the commit's snapshot holds an error. In each case the
+/// worktree is back at its last commit.
+pub fn propose(
+    session: &mut Session,
+    git: &Git,
+    request: &ProposalRequest,
+) -> Result<Proposed, ProposeError> {
+    if request.summary.trim().is_empty() {
+        return Err(ProposeError::Summary);
+    }
+    let result = attempt(session, git, request);
+    if result.is_err() {
+        log_refusal(session, &result);
+    }
+    result
+}
+
+/// The proposal's steps 1 to 7; on success the registry counts and logs it.
+fn attempt(
+    session: &mut Session,
+    git: &Git,
+    request: &ProposalRequest,
+) -> Result<Proposed, ProposeError> {
+    session.refresh()?;
+    if session.file.paused {
+        return Err(ProposeError::Paused);
+    }
+    if session.file.closing {
+        return Err(ProposeError::Closed);
+    }
+    let purpose = format!("propose {}", session.id());
+    let root = session.project_root().to_path_buf();
+    {
+        let held = acquire(&root, &purpose, COMMAND_WAIT)?;
+        let current = catch_up(session, git, &held)
+            .and_then(|()| blocks::ensure(session, git, &request.steps, &held));
+        stop_on_error(session, git, current)?;
+    }
+    let applied = run(session, request);
+    let applied = stop_on_error(session, git, applied)?;
+
+    let held = acquire(&root, &purpose, COMMAND_WAIT)?;
+    let entry = format!("{}.{}", session.id(), session.file.proposals + 1);
+    let committed = commit(session, git, request, &entry, &applied);
+    let proposed = stop_on_error(session, git, committed)?;
+    let line = ledger::log_line(&Ok(proposed.clone()));
+    ledger::update(session, &held, |file| {
+        file.proposals += 1;
+        file.log.push(line);
+    })?;
+    Ok(proposed)
+}
+
+/// Runs the steps under the guard of the session's scope and marks.
+fn run(session: &mut Session, request: &ProposalRequest) -> Result<Vec<Applied>, ProposeError> {
+    let scope = session.file.scope.clone();
+    let (file, workspace) = session.file_and_workspace()?;
+    let guard = Guard::new(&scope, workspace)?;
+    run_steps(workspace, file, &request.steps, &guard)
+}
+
+/// Stages, judges and commits what the steps applied, as the entry `entry`.
+fn commit(
+    session: &mut Session,
+    git: &Git,
+    request: &ProposalRequest,
+    entry: &str,
+    applied: &[Applied],
+) -> Result<Proposed, ProposeError> {
+    let id = session.id().to_owned();
+    let workspace = session.workspace()?;
+    stage_applied(workspace, git, applied)?;
+    let touches: Vec<_> = applied
+        .iter()
+        .flat_map(|step| step.changes.iter().map(touch_of))
+        .collect();
+    let renamed = applied.iter().any(|step| !step.moved.is_empty());
+    let level = significance(workspace.registry(), &touches, renamed);
+    let trailers = [
+        trailer("Session", &id),
+        trailer("Proposal", entry),
+        trailer("Significance", level.word()),
+    ];
+    let commit = commit_checked(workspace, git, &request.summary, &trailers)?;
+    Ok(Proposed {
+        entry: entry.to_owned(),
+        commit: commit.0,
+        findings: findings_of(workspace, applied)?,
+        significance: level,
+    })
+}
+
+/// The findings of every path the steps left in place, each once, in step order.
+fn findings_of(workspace: &Workspace, applied: &[Applied]) -> Result<Vec<Finding>, ProposeError> {
+    let mut findings: Vec<Finding> = Vec::new();
+    let mut seen: Vec<&str> = Vec::new();
+    for change in applied.iter().flat_map(|step| step.changes.iter()) {
+        if change.after.is_none() || seen.contains(&change.path.as_str()) {
+            continue;
+        }
+        seen.push(&change.path);
+        findings.extend(workspace.index().findings_for(&change.path)?);
+    }
+    Ok(findings)
+}
+
+/// Passes `result`; on an error first puts the worktree back to its last commit.
+fn stop_on_error<T>(
+    session: &mut Session,
+    git: &Git,
+    result: Result<T, ProposeError>,
+) -> Result<T, ProposeError> {
+    if result.is_err() {
+        match session.workspace() {
+            Ok(workspace) => discard(workspace, git),
+            Err(error) => tracing::warn!(%error, "cannot open the session workspace to reset it"),
+        }
+    }
+    result
+}
+
+/// Logs a refused call in the registry, with the numbers handed out; a failure to log is
+/// logged, the refusal stays the answer.
+fn log_refusal(session: &mut Session, result: &Result<Proposed, ProposeError>) {
+    let line = ledger::log_line(result);
+    let root = session.project_root().to_path_buf();
+    let logged = acquire(&root, &format!("propose {}", session.id()), COMMAND_WAIT)
+        .map_err(ProposeError::from)
+        .and_then(|held| ledger::update(session, &held, |file| file.log.push(line)));
+    if let Err(error) = logged {
+        tracing::warn!(%error, "cannot log the refused proposal");
+    }
+}

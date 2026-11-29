@@ -47,6 +47,25 @@ impl Workspace {
         })
     }
 
+    /// A workspace on `root` whose registry is `registry`, with its index in memory: for unit
+    /// tests of kinds no editor part registers yet.
+    #[cfg(test)]
+    pub(crate) fn with_registry(
+        root: &Path,
+        registry: KindRegistry,
+    ) -> Result<Workspace, StudioError> {
+        let project = Project::open(root)?;
+        let mut index = Index::in_memory(&project, &registry)?;
+        index.sync()?;
+        Ok(Workspace {
+            project,
+            registry,
+            index,
+            in_memory: true,
+            commands: CommandState::default(),
+        })
+    }
+
     /// Opens the project that holds `start`.
     ///
     /// # Errors
