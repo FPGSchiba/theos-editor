@@ -1,11 +1,11 @@
 // The draft the editor holds (spec §5.5): ranges follow later typing, and an answer older than the
 // one applied is dropped.
 
-import { EditorState } from '@codemirror/state';
+import { EditorState, type ChangeSet } from '@codemirror/state';
 import { expect, test } from 'vitest';
 
 import type { DraftView } from '../../../lib/ipc/bindings';
-import { DraftTracker, draftField, mapRange, setDraft } from './context';
+import { DraftTracker, draftField, mapDraft, mapRange, setDraft } from './context';
 
 // Synthetic text, not canon.
 const TEXT = 'A line with [[nowhere]] in it.';
@@ -72,4 +72,44 @@ test('drops_an_answer_older_than_the_applied_one', () => {
   const third = tracker.begin(TEXT.length + 2);
   tracker.drop(third);
   expect(tracker.accept(third)).toBeNull();
+});
+
+/** A draft of `TEXT` with a link and a finding on `LINK`. */
+function withLink(): DraftView {
+  const base = draft(LINK);
+  return {
+    ...base,
+    links: [
+      { range: LINK, id: 'nowhere', fragment: null, shown: null, slot: 'any', target: null },
+    ],
+  };
+}
+
+test('a_late_answer_lands_on_the_current_words', () => {
+  const tracker = new DraftTracker();
+  const seq = tracker.begin(TEXT.length);
+  // Typing while the call is in flight: text before the link, then more before it.
+  let state = EditorState.create({ doc: TEXT });
+  for (const changes of [{ from: 0, insert: 'Well. ' }, { from: 3, insert: 'xx' }]) {
+    const tr = state.update({ changes });
+    tracker.note(tr.changes);
+    state = tr.state;
+  }
+  const since = tracker.accept(seq);
+  expect(since).not.toBeNull();
+  const mapped = mapDraft(withLink(), since as ChangeSet);
+  const words = (range: { from: number; to: number } | null): string | undefined =>
+    range === null ? undefined : state.doc.sliceString(range.from, range.to);
+  expect(words(mapped.links[0]?.range ?? null)).toBe('[[nowhere]]');
+  expect(words(mapped.findings[0]?.range ?? null)).toBe('[[nowhere]]');
+});
+
+test('a_late_answer_for_deleted_words_has_no_range', () => {
+  const tracker = new DraftTracker();
+  const seq = tracker.begin(TEXT.length);
+  const tr = EditorState.create({ doc: TEXT }).update({ changes: { from: 10, to: 25 } });
+  tracker.note(tr.changes);
+  const mapped = mapDraft(withLink(), tracker.accept(seq) as ChangeSet);
+  expect(mapped.findings[0]?.range).toBeNull();
+  expect(mapped.links).toHaveLength(0);
 });

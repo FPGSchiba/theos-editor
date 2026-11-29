@@ -78,7 +78,8 @@
           tabindex="0"
           onclick={() => reveal(finding)}
           onkeydown={(event) => {
-            if (event.key === 'Enter') {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
               reveal(finding);
             }
           }}
