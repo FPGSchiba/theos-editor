@@ -151,6 +151,11 @@ fn resolved_value(layered: &Layered, key: &str) -> Option<Value> {
     resolve(layered, setting(key)?).value
 }
 
+/// The switch `setting` resolves to, `None` when unset or not a switch.
+fn bool_of(layered: &Layered, setting: &Setting) -> Option<bool> {
+    resolve(layered, setting).value?.as_bool()
+}
+
 /// The text of a defined setting, `None` when unset or not text.
 #[must_use]
 pub fn get_text(layered: &Layered, key: &str) -> Option<String> {
@@ -160,7 +165,7 @@ pub fn get_text(layered: &Layered, key: &str) -> Option<String> {
 /// The switch of a defined setting, `None` when unset or not a switch.
 #[must_use]
 pub fn get_bool(layered: &Layered, key: &str) -> Option<bool> {
-    resolved_value(layered, key)?.as_bool()
+    bool_of(layered, setting(key)?)
 }
 
 #[cfg(test)]

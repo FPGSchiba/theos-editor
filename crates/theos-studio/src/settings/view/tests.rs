@@ -133,3 +133,77 @@ fn raw_text_hides_secret_lines_and_broken_user_file_is_reported() {
     let v = view(&l, &all_parts(), &Fake(None));
     assert!(v.user_problem.is_some() && v.raw_user.is_none());
 }
+
+// AC: CE-39.2
+#[test]
+fn invalid_rule_value_is_not_a_project_value() {
+    let (_d, l) = build(
+        "",
+        "[validate.severity]
+\"lore/never-confirm\" = \"warning\"
+\"settings/x\" = \"off\"
+",
+    );
+    let (_d2, bad) = {
+        let v = view(&l, &all_parts(), &Fake(None));
+        let configurable = RuleClass::Configurable.as_str();
+        let id = rules(&v)
+            .iter()
+            .find(|r| r.class == configurable)
+            .map(|r| r.id.clone())
+            .unwrap();
+        build(
+            "",
+            &format!(
+                "[validate.severity]
+\"{id}\" = \"off\"
+"
+            ),
+        )
+    };
+    let v = view(&bad, &all_parts(), &Fake(None));
+    let row = rules(&v)
+        .into_iter()
+        .find(|r| r.problems.len() == 1)
+        .unwrap()
+        .clone();
+    assert_eq!(row.layer, Layer::Default);
+    let page = v.pages.iter().find(|p| p.id == "validation").unwrap();
+    assert_eq!(page.changed, 0);
+    let guard = view(&l, &all_parts(), &Fake(None));
+    assert_eq!(
+        guard
+            .pages
+            .iter()
+            .find(|p| p.id == "validation")
+            .unwrap()
+            .changed,
+        0
+    );
+}
+
+#[test]
+fn broken_project_file_is_on_the_view() {
+    let (_d, l) = build(
+        "", "= =
+",
+    );
+    let v = view(&l, &all_parts(), &Fake(None));
+    let problem = v.project_problem.unwrap();
+    assert!(problem.contains("settings.toml"), "{problem}");
+    assert!(v.raw_project.is_none());
+}
+
+#[test]
+fn secret_in_project_file_is_masked() {
+    let (_d, l) = build(
+        "",
+        "[llm]
+api_key = \"sk-999\"
+",
+    );
+    let v = view(&l, &all_parts(), &Fake(None));
+    let raw = v.raw_project.unwrap();
+    assert!(!raw.contains("sk-999"), "{raw}");
+    assert!(raw.contains("api_key = «hidden»"));
+}

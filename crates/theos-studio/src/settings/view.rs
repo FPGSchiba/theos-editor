@@ -28,6 +28,8 @@ pub struct SettingsView {
     pub project_path: Option<String>,
     /// Why the user file is not used.
     pub user_problem: Option<String>,
+    /// Why the project file is not used.
+    pub project_problem: Option<String>,
     /// The user file's text, secret lines hidden.
     pub raw_user: Option<String>,
     /// The project file's text, secret lines hidden.
@@ -219,6 +221,7 @@ pub fn view(
             .as_ref()
             .map(|p| p.display().to_string()),
         user_problem: layered.user_problem.clone(),
+        project_problem: layered.project_problem.clone(),
         raw_user: raw(&layered.user),
         raw_project: raw(&layered.project),
         pages,

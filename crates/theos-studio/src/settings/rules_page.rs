@@ -45,7 +45,7 @@ pub fn page(layered: &Layered) -> RulesPage {
                     problems.push(problem.message.clone());
                 }
             }
-            row(layered, info, &parsed.settings.severities, problems)
+            row(info, &parsed.settings.severities, problems)
         })
         .collect();
     let mut problems: Vec<String> = layered.project_problem.iter().cloned().collect();
@@ -64,18 +64,11 @@ fn names(problem: &SettingsProblem, id: &str) -> bool {
     problem.message.split_whitespace().any(|word| word == id)
 }
 
-fn row(
-    layered: &Layered,
-    info: &RuleInfo,
-    configured: &BTreeMap<String, Severity>,
-    problems: Vec<String>,
-) -> RuleRow {
+fn row(info: &RuleInfo, configured: &BTreeMap<String, Severity>, problems: Vec<String>) -> RuleRow {
     let severity = rules::effective(info, configured.get(info.id).copied());
     let guardrail = rules::is_guardrail(info.id);
-    let named = layered
-        .project
-        .as_ref()
-        .is_some_and(|p| p.get(&format!("validate.severity.{}", info.id)).is_some());
+    // `configured` holds only valid entries: an invalid value has no effect, so no Project layer.
+    let named = configured.contains_key(info.id);
     let configurable = info.class == RuleClass::Configurable && !guardrail;
     let class = if guardrail {
         RuleClass::Guardrail

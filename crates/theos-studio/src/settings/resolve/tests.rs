@@ -3,7 +3,7 @@ use std::path::Path;
 
 use toml_edit::Value;
 
-use super::{Layered, get_bool, get_text, load, resolve};
+use super::{Layered, bool_of, get_bool, get_text, load, resolve};
 use crate::settings::{DefaultValue, Layer, Layers, Setting, ValueType, setting};
 
 const fn both(key: &'static str, default: DefaultValue) -> Setting {
@@ -109,4 +109,40 @@ fn missing_files_are_empty_layers_and_getters_read_them() {
     let (_d, l) = layered("binaries_root = \"D:/b\"\n", "");
     assert_eq!(get_text(&l, "binaries_root").as_deref(), Some("D:/b"));
     assert_eq!(get_bool(&l, "binaries_root"), None);
+}
+
+#[test]
+fn project_only_key_in_user_file_is_a_problem() {
+    let (_dir, l) = layered(
+        "p = \"x\"
+",
+        "",
+    );
+    let project_only = Setting {
+        layers: Layers::ProjectOnly,
+        ..both("p", DefaultValue::None)
+    };
+    let r = resolve(&l, &project_only);
+    assert!(r.value.is_none());
+    assert_eq!(
+        r.problems,
+        ["`p` in the user file has no effect: it is set per project"]
+    );
+}
+
+#[test]
+fn get_bool_reads_a_bool() {
+    let (_dir, l) = layered(
+        "on = true
+text = \"x\"
+",
+        "",
+    );
+    let bool_setting = |key| Setting {
+        value: ValueType::Bool,
+        ..both(key, DefaultValue::None)
+    };
+    assert_eq!(bool_of(&l, &bool_setting("on")), Some(true));
+    assert_eq!(bool_of(&l, &bool_setting("text")), None);
+    assert_eq!(bool_of(&l, &bool_setting("missing")), None);
 }
