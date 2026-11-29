@@ -25,6 +25,7 @@ use crate::child::ParentContext;
 use crate::error::RunError;
 use crate::golden::{GoldenRun, GoldenStage};
 use crate::kernels::num::to_u32;
+use crate::kernels::walk::WalkModel;
 use crate::progress::{CancelToken, Progress};
 use crate::recipe::{Plan, PlannedStage};
 use crate::stage::{Metrics, Registry, Severity, Stage, StageContext, StageError, StageReport};
@@ -123,7 +124,15 @@ pub(crate) fn execute(
                 },
             })?;
         let started = Instant::now();
-        let report = run_stage(&mut world, stage, planned, seed, cancel, progress)?;
+        let report = run_stage(
+            &mut world,
+            stage,
+            planned,
+            plan.walk_model,
+            seed,
+            cancel,
+            progress,
+        )?;
         let label = label(planned);
         record(&world, stage, planned, report, &label, &mut out)?;
         out.timing_s.insert(label, started.elapsed().as_secs_f64());
@@ -159,6 +168,7 @@ fn run_stage(
     world: &mut World,
     stage: &dyn Stage,
     planned: &PlannedStage,
+    walk_model: Option<WalkModel>,
     seed: u64,
     cancel: &CancelToken,
     progress: &mut dyn FnMut(&Progress),
@@ -172,7 +182,8 @@ fn run_stage(
             seed,
             cancel,
             progress,
-        );
+        )
+        .with_walk_model(walk_model);
         let report = stage.run(&mut ctx, planned.params.as_ref())?;
         ctx.finish()?;
         Ok(report)

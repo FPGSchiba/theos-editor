@@ -1,9 +1,10 @@
 //! Tests of the `travel` stage on synthetic 64² worlds of 100 m cells.
 
-use super::{Travel, TravelParams, tobler_ms};
+use super::{Travel, TravelParams};
 use crate::features::{Feature, FeatureHandle, FeatureSet, Geometry};
 use crate::grid::Grid;
 use crate::kernels::num::to_f64;
+use crate::kernels::walk::tobler_ms;
 use crate::stage::{Registry, Stage, StageReport};
 use crate::stages::terrain::roads::{Road, RoadClass, RoadNetwork, RoadsParams};
 use crate::stages::terrain::support::{run_stage, table, world};
@@ -201,6 +202,25 @@ fn params_are_checked_and_the_stage_registered() {
         .map(|l| l.name)
         .collect();
     assert_eq!(writes, ["reach_min"]);
+}
+
+#[test]
+fn road_speedup_below_off_path_factor_is_refused() {
+    let err = Travel
+        .params(&table(
+            "road_speedup = 0.5
+off_path_factor = 0.6",
+        ))
+        .unwrap_err();
+    assert_eq!(err.parameter.as_deref(), Some("road_speedup"));
+    assert!(
+        Travel
+            .params(&table(
+                "road_speedup = 0.6
+off_path_factor = 0.6"
+            ))
+            .is_ok()
+    );
 }
 
 #[test]

@@ -6,6 +6,7 @@ use super::{LoadedRecipe, Recipe, RecipeError};
 use crate::child::values::PARENT_PREFIX;
 use crate::child::{ParentContext, child_frame, describe_frame, standalone_frame};
 use crate::constraints::is_known_path;
+use crate::kernels::walk::WalkModel;
 use crate::kind;
 use crate::render::{self, Role};
 use crate::stage::{LayerSpec, MapKind, ParamError, Registry, Runs, StageParams};
@@ -19,6 +20,7 @@ pub const MAX_CELL_M: f64 = 100_000.0;
 
 mod implied;
 mod offered;
+mod walk;
 
 /// What a plan is made for: it decides the frame, which stages take part and which parent
 /// values are offered (spec P29 section 5.2 items 4 and 5).
@@ -64,6 +66,9 @@ pub struct Plan {
     /// Constraint ranges by summary path: the recipe's ranges intersected with every stage's
     /// implied ranges. Every path is known and every pair of bounds finite and ordered.
     pub constraints: BTreeMap<String, [f64; 2]>,
+    /// The terms of every walk of the run: the parameters of the `travel` stage, `None` when the
+    /// recipe has none. Every stage's context hands them out ([`crate::stage::StageContext::walk_model`]).
+    pub walk_model: Option<WalkModel>,
     /// The extra renders asked for.
     pub renders: Vec<String>,
     /// The options per render.
@@ -136,6 +141,7 @@ pub fn plan(
     check_kind_plan(recipe, &stages, &placed.frame)?;
     check_constraints(recipe, &stages)?;
     let constraints = implied::merge(recipe, &stages)?;
+    let walk_model = walk::model(recipe, &stages)?;
     let r = &recipe.recipe;
     Ok(Plan {
         recipe_id: r.id.clone(),
@@ -147,6 +153,7 @@ pub fn plan(
         recipe: r.clone(),
         stages,
         constraints,
+        walk_model,
         renders: r.renders.clone(),
         render_options: r.render.clone(),
     })
