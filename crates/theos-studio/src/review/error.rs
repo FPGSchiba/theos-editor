@@ -2,6 +2,7 @@
 
 use theos_vcs::GitError;
 
+use super::errors_view::ErrorsView;
 use crate::StudioError;
 use crate::lock::LockError;
 use crate::session::SessionError;
@@ -50,6 +51,16 @@ pub enum ReviewError {
     /// The human's branch holds the changes of the entry already.
     #[error("the human's branch holds the changes of this entry already")]
     AlreadyApplied,
+    /// The merged result has errors: the approval aborts and nothing is written (CE-24.1).
+    #[error(
+        "the merged result has {} error(s), {} introduced by the proposal; nothing was approved",
+        .0.check.errors(),
+        .0.introduced.len()
+    )]
+    Errors(Box<ErrorsView>),
+    /// The human's `HEAD` moved while the approval ran; nothing was written.
+    #[error("the human's HEAD moved during the approval; nothing was written, approve again")]
+    HeadMoved,
     /// The human's `HEAD` is not a commit on a branch.
     #[error("HEAD is not a commit on a branch")]
     NoBranch,

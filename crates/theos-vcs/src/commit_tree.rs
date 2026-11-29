@@ -67,6 +67,26 @@ pub fn committer(git: &Git, top: &Path) -> Result<Ident, GitError> {
     shaped.ok_or_else(|| unusable("var", format!("unexpected identity {out:?}")))
 }
 
+/// Fills the index file `index_file` (an absolute path: git runs in `top`; created or
+/// overwritten) with the tree of `commit` (`read-tree`). The real index is not touched.
+///
+/// # Errors
+///
+/// [`GitError::Failed`] when `commit` names no commit, [`GitError::Output`] when `index_file` is
+/// not UTF-8, and the errors of [`Git::output`].
+pub fn read_tree(
+    git: &Git,
+    top: &Path,
+    index_file: &Path,
+    commit: &CommitId,
+) -> Result<(), GitError> {
+    let index = index_file
+        .to_str()
+        .ok_or_else(|| unusable("read-tree", "the index path is not UTF-8".to_owned()))?;
+    let env = [("GIT_INDEX_FILE", index)];
+    run_write(git, top, "read-tree", &[&commit.0], None, &env).map(drop)
+}
+
 /// Writes the index file `index_file` (an absolute path: git runs in `top`) as a tree and returns
 /// its id.
 ///

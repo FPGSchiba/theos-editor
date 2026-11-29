@@ -8,7 +8,7 @@ use std::path::Path;
 
 use crate::git::failed;
 use crate::read_args::read_args;
-use crate::write_args::{checked, write_args};
+use crate::write_args::write_args;
 use crate::{Cancel, CommitId, Git, GitError};
 
 /// The result of [`apply_commit`].
@@ -48,8 +48,7 @@ pub fn apply_commit(
     let env = [("GIT_INDEX_FILE", index)];
     let cancel = Cancel::new();
 
-    let args = write_args("read-tree", &[&onto.0]);
-    checked(&args, git.output(&args, top, None, &env, &cancel)?)?;
+    crate::commit_tree::read_tree(git, top, index_file, onto)?;
 
     // Plumbing with every option that user settings could change pinned.
     let parent = format!("{commit}~1");

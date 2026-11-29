@@ -557,6 +557,53 @@ fn behind_then_cleared_by_approval_or_rejection() -> TestResult {
     Ok(())
 }
 
+/// The human approves the first of two proposals on the same line: the human's branch then
+/// holds "Agent one." where the session holds "Agent two.", so the next call is `Behind` until
+/// the second entry is approved too.
+#[test]
+fn behind_cleared_by_approval() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    let one = request(
+        "Synthetic one",
+        json!([edit("fates-shrine", SHRINE_LINE, "Agent one.")]),
+    )?;
+    propose(&mut session, &git, &one)?;
+    let two = request(
+        "Synthetic two",
+        json!([edit("fates-shrine", "Agent one.", "Agent two.")]),
+    )?;
+    propose(&mut session, &git, &two)?;
+    let approve = |entry: &str| -> TestResult {
+        let mut workspace = theos_studio::Workspace::open(repo.top())?;
+        theos_studio::review::approve(&mut workspace, &git, entry)?;
+        Ok(())
+    };
+    approve("s-0001.1")?;
+    let next = request(
+        "Synthetic retitle",
+        json!([set_title("T-001", "Synthetic retitle")]),
+    )?;
+    let error = propose(&mut session, &git, &next)
+        .err()
+        .ok_or("committed")?;
+    assert!(
+        matches!(&error, ProposeError::Behind { records } if records == &["fates-shrine"]),
+        "{error}"
+    );
+
+    approve("s-0001.2")?;
+    let proposed = propose(&mut session, &git, &next)?;
+
+    assert_eq!(proposed.entry, "s-0001.3");
+    let shrine = std::fs::read_to_string(worktree(&repo, &session).join(SHRINE))?;
+    assert!(shrine.contains("Agent two."), "{shrine}");
+    assert_clean(&repo, &session)?;
+    session.close(&git)?;
+    Ok(())
+}
+
 #[test]
 fn depends_on_rejected() -> TestResult {
     let repo = project()?;

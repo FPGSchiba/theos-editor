@@ -1,6 +1,7 @@
 //! Behaviour tests of the studio: opening and finding a workspace, the repo lock, the command
 //! pipeline and what hangs on them, the staged check, new records and the hook.
 
+mod approve;
 mod boundary;
 mod changes;
 mod check;
