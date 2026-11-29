@@ -27,7 +27,7 @@ use xtask::git::Git;
 use xtask::github::settings;
 use xtask::verdict::{Check, Verdict};
 use xtask::view::Shared;
-use xtask::{Error, ci, needs, platforms, report, tools};
+use xtask::{Error, ci, needs, platforms, release, report, tools};
 
 /// Gate tooling for the theos-editor workspace (`docs/gate.md`).
 #[derive(Parser)]
@@ -212,6 +212,11 @@ enum Command {
         #[command(subcommand)]
         action: GithubAction,
     },
+    /// The steps of the release workflow: `plan`.
+    Release {
+        #[command(subcommand)]
+        command: release::Command,
+    },
 }
 
 #[derive(Subcommand)]
@@ -301,6 +306,7 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             return Ok(needs::run(&root, ci.as_ref(), checks, package, &mut out)?);
         }
         Command::Platforms { all } => return run_platforms(*all, &mut out),
+        Command::Release { command } => return run_release(command, &root, &mut out),
         Command::CommitMsg {
             base: None,
             head: None,
@@ -361,6 +367,16 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
 fn run_platforms(all: bool, out: &mut dyn Write) -> anyhow::Result<bool> {
     let output_file = std::env::var_os(xtask::github_output::OUTPUT_FILE);
     Ok(platforms::run(all, output_file.as_deref(), out)?)
+}
+
+/// `release` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`.
+fn run_release(
+    command: &release::Command,
+    root: &Path,
+    out: &mut dyn Write,
+) -> anyhow::Result<bool> {
+    let output_file = std::env::var_os(xtask::github_output::OUTPUT_FILE);
+    Ok(release::run(command, root, output_file.as_deref(), out)?)
 }
 
 /// The `ui` check with the scope of the run: the table, and under GitHub Actions the summary with
