@@ -40,6 +40,22 @@ fn is_release_candidate(pre: &str) -> bool {
     })
 }
 
+/// The pre-release flag of `version`: set exactly when it has a pre-release part, which must be
+/// `rc.N`.
+fn prerelease_of(what: &str, version: &Version) -> Result<bool> {
+    let prerelease = !version.pre.is_empty();
+    if prerelease && !is_release_candidate(version.pre.as_str()) {
+        return Err(parse_error(
+            what,
+            format!(
+                "the pre-release part `{}` must be `rc.N` with N a positive integer",
+                version.pre
+            ),
+        ));
+    }
+    Ok(prerelease)
+}
+
 /// The plan for `tag` (or a dry run without one) over the `(name, version)` of every package.
 ///
 /// # Errors
@@ -60,7 +76,7 @@ pub fn plan(tag: Option<&str>, workspace: &[(String, Version)]) -> Result<Plan> 
         }
         return Ok(Plan {
             version: first.clone(),
-            prerelease: !first.pre.is_empty(),
+            prerelease: prerelease_of("the workspace version", first)?,
             publish: false,
         });
     };
@@ -69,16 +85,7 @@ pub fn plan(tag: Option<&str>, workspace: &[(String, Version)]) -> Result<Plan> 
         .strip_prefix('v')
         .ok_or_else(|| parse_error(&what, "it must start with `v`".to_owned()))?;
     let version = Version::parse(text).map_err(|error| parse_error(&what, error.to_string()))?;
-    let prerelease = !version.pre.is_empty();
-    if prerelease && !is_release_candidate(version.pre.as_str()) {
-        return Err(parse_error(
-            &what,
-            format!(
-                "the pre-release part `{}` must be `rc.N` with N a positive integer",
-                version.pre
-            ),
-        ));
-    }
+    let prerelease = prerelease_of(&what, &version)?;
     if let Some((name, other)) = workspace.iter().find(|(_, v)| *v != version) {
         return Err(parse_error(
             &what,
@@ -183,6 +190,21 @@ mod tests {
             assert!(got.publish, "{tag}");
             assert_eq!(got.version.to_string(), version);
         }
+    }
+
+    // AC: CE-08R.4
+    #[test]
+    fn a_dry_run_of_an_rc_workspace_is_a_prerelease() {
+        let got = plan(None, &ws("0.1.0-rc.1")).expect("dry run");
+        assert!(got.prerelease);
+        assert!(!got.publish);
+    }
+
+    // AC: CE-08R.4
+    #[test]
+    fn a_dry_run_of_another_prerelease_fails() {
+        let error = plan(None, &ws("0.1.0-beta.1")).expect_err("beta");
+        assert!(error.to_string().contains("rc.N"), "{error}");
     }
 
     // AC: CE-08R.4
