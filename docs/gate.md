@@ -133,6 +133,7 @@ commit, and every label starts a run, so each OS job also writes its result as t
 `platforms result / <os>` on the PR's head commit; that way no OS's result is hidden. The full test
 suite is `test` and `slow-tests` together; `release.yml` runs both on all four runners before every
 release (`docs/release.md`).
+
 ### Release workflows
 
 Two workflows build the release (`docs/release.md`). Neither is a required check.
@@ -302,7 +303,9 @@ Crate-level READMEs and rustdoc are not protected; they are reviewed in the phas
 - Claude enables auto-merge on its PRs that do not touch protected paths; the PR merges when all
   checks pass.
 - Release PRs are merged by Jann only. Tags are created only by the release pipeline
-  (`docs/release.md`); nobody creates, moves or deletes a tag by hand.
+  (`docs/release.md`); nobody creates, moves or deletes a tag by hand. The tag ruleset
+  (`gate/ruleset-tags.json`) has the rules `creation`, `update` and `deletion`, and the release App
+  is its only bypass actor.
 
 ## 7. Process requirements outside CI
 
