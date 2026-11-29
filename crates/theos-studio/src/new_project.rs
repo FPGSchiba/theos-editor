@@ -144,6 +144,12 @@ pub enum NewProjectError {
         /// What went wrong.
         source: std::io::Error,
     },
+    /// Git was asked for but is not available; nothing was written.
+    #[error("git is not available: {source}")]
+    GitNotFound {
+        /// What went wrong.
+        source: GitError,
+    },
     /// Git failed after the files were written; the project folder stays.
     #[error("git failed in `{}` (the project was created): {source}", root.display())]
     Git {
@@ -233,11 +239,11 @@ fn gitattributes() -> String {
 }
 
 fn check_name(name: &str) -> Result<(), NewProjectError> {
-    let stem = name.split('.').next().unwrap_or("");
+    let stem = name.split('.').next().unwrap_or("").trim_end();
     let bad = name.trim().is_empty()
-        || name.contains(['/', '\\'])
-        || name == "."
-        || name == ".."
+        || name.starts_with(char::is_whitespace)
+        || name.ends_with(|c: char| c == '.' || c.is_whitespace())
+        || name.contains(|c: char| c.is_control() || r#"/\<>:"|?*"#.contains(c))
         || RESERVED.iter().any(|r| r.eq_ignore_ascii_case(stem));
     if bad {
         return Err(NewProjectError::BadName {
@@ -254,9 +260,10 @@ fn base_files(
     parts: &[String],
 ) -> Result<Vec<(String, String)>, NewProjectError> {
     Ok(vec![
-        ("theos.toml".to_owned(), manifest_text(name, kind, parts)?),
         (".theos/settings.toml".to_owned(), SETTINGS.to_owned()),
         (".theos/.gitignore".to_owned(), THEOS_GITIGNORE.to_owned()),
+        // Last, so a failure halfway leaves no `theos.toml` and a retry works.
+        ("theos.toml".to_owned(), manifest_text(name, kind, parts)?),
     ])
 }
 
@@ -273,7 +280,7 @@ fn write_file(root: &Path, rel: &str, text: &str) -> Result<(), NewProjectError>
 ///
 /// # Errors
 ///
-/// As [`create_with_git`], plus [`NewProjectError::Git`] when git is not found.
+/// As [`create_with_git`], plus [`NewProjectError::GitNotFound`] when git is not found (before anything is written).
 pub fn create(
     location: &Path,
     spec: &NewProject,
@@ -283,10 +290,7 @@ pub fn create(
     manifest(spec)?;
     check_name(&spec.name)?;
     let git = if spec.git {
-        Some(Git::find().map_err(|source| NewProjectError::Git {
-            root: location.join(&spec.name),
-            source,
-        })?)
+        Some(Git::find().map_err(|source| NewProjectError::GitNotFound { source })?)
     } else {
         None
     };

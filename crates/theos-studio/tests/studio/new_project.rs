@@ -295,7 +295,10 @@ fn not_empty_target_refused() -> TestResult {
 #[test]
 fn bad_names_are_refused() -> TestResult {
     let tmp = tempfile::tempdir()?;
-    for name in ["", "a/b", "a\\b", "..", "CON", "nul.txt", "Com1", "lpt9.md"] {
+    for name in [
+        "", "a/b", "a\\b", "..", "CON", "nul.txt", "Com1", "lpt9.md", "foo.", "foo ", " foo",
+        "con ", "CON.", "nul .txt", "a:b", "a?b", "a\u{7}b",
+    ] {
         assert!(
             matches!(
                 create(tmp.path(), &spec(name), None),
@@ -324,5 +327,14 @@ fn failure_leaves_nothing() -> TestResult {
     assert!(create(&parent, &spec("tower"), None).is_err());
     assert_eq!(std::fs::read_to_string(&parent)?, "file");
     assert_eq!(std::fs::read_dir(tmp.path())?.count(), 1);
+    Ok(())
+}
+
+#[test]
+fn adopt_writes_theos_toml_last() -> TestResult {
+    let tmp = tempfile::tempdir()?;
+    std::fs::write(tmp.path().join(".theos"), "a file")?;
+    assert!(adopt(tmp.path(), "x", &[]).is_err());
+    assert!(!tmp.path().join("theos.toml").exists());
     Ok(())
 }
