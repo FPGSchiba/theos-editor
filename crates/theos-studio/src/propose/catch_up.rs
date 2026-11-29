@@ -56,20 +56,34 @@ fn entry_number(entry: &str) -> u64 {
 }
 
 /// Reverts the commit of `entry` with `Revert "<summary>"` and the trailer `Reverts: <entry>`.
-/// An entry whose commit is not on the branch is left as it is, with a warning.
+/// An entry whose commit is not on the branch is left as it is, with a warning; an entry that
+/// names several commits is refused.
 fn revert_entry(session: &mut Session, git: &Git, entry: &str) -> Result<(), ProposeError> {
     let base = session.file.base.clone();
     let workspace = session.workspace()?;
     let root = workspace.project().root().to_path_buf();
     let commits = range::log(git, &root, &base, "HEAD")?;
-    let Some(rejected) = commits.iter().find(|commit| {
-        commit
-            .trailers
-            .iter()
-            .any(|t| t.key == "Proposal" && t.value == entry)
-    }) else {
-        tracing::warn!(%entry, "the rejected entry has no commit on the session branch");
-        return Ok(());
+    let found: Vec<_> = commits
+        .iter()
+        .filter(|commit| {
+            commit
+                .trailers
+                .iter()
+                .any(|t| t.key == "Proposal" && t.value == entry)
+        })
+        .collect();
+    let rejected = match found.as_slice() {
+        [] => {
+            tracing::warn!(%entry, "the rejected entry has no commit on the session branch");
+            return Ok(());
+        }
+        [one] => *one,
+        many => {
+            return Err(ProposeError::DuplicateEntry {
+                entry: entry.to_owned(),
+                commits: many.iter().map(|commit| commit.id.clone()).collect(),
+            });
+        }
     };
     match revert(git, &root, &rejected.id)? {
         Reverted::Conflicts => {

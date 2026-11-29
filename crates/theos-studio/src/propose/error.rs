@@ -91,14 +91,21 @@ pub enum ProposeError {
         /// The records in conflict.
         records: Vec<String>,
     },
-    /// The commit is refused: the human's branch has standing errors.
-    #[error(
-        "the commit is refused: the human's branch has {} standing error(s) in `{}`; they are \
-         fixed there first",
-        .0.errors(),
-        error_paths(&.0.findings)
-    )]
+    /// The commit is refused: its snapshot has errors. Errors on paths the commit does not
+    /// change are standing errors of the human's branch.
+    #[error("{}", blocked_message(.0))]
     Blocked(StagedCheck),
+    /// The proposal has no step, or its steps changed nothing.
+    #[error("the proposal changes nothing")]
+    Empty,
+    /// Two commits of the session's branch carry the same `Proposal:` trailer.
+    #[error("the entry {entry} names more than one commit: {}", .commits.join(", "))]
+    DuplicateEntry {
+        /// The entry.
+        entry: String,
+        /// The commits.
+        commits: Vec<String>,
+    },
     /// A step cannot run.
     #[error("step {step}: {source}")]
     Command {
@@ -166,14 +173,70 @@ fn rules(findings: &[Finding]) -> String {
         .join(", ")
 }
 
-/// The distinct paths of the error findings.
-fn error_paths(findings: &[Finding]) -> String {
-    let mut paths: Vec<&str> = findings
+/// The message of [`ProposeError::Blocked`]: every error with its path, and which of them are
+/// on paths the proposal did not touch, the human's branch.
+fn blocked_message(check: &StagedCheck) -> String {
+    let errors: Vec<&Finding> = check
+        .findings
         .iter()
         .filter(|finding| finding.severity == theos_content::Severity::Error)
-        .map(|finding| finding.path.as_str())
         .collect();
-    paths.sort_unstable();
-    paths.dedup();
-    paths.join("`, `")
+    let listed = errors
+        .iter()
+        .map(|finding| format!("{} in `{}`", finding.rule, finding.path))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let mut message = format!(
+        "the snapshot of this proposal has {} error(s): {listed}",
+        errors.len()
+    );
+    let mut standing: Vec<&str> = errors
+        .iter()
+        .map(|finding| finding.path.as_str())
+        .filter(|path| !check.changed.iter().any(|changed| changed == path))
+        .collect();
+    standing.sort_unstable();
+    standing.dedup();
+    if !standing.is_empty() {
+        message.push_str("; those in `");
+        message.push_str(&standing.join("`, `"));
+        message.push_str("` are on the human's branch and are fixed there first");
+    }
+    message
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::{error, warning};
+
+    fn blocked(findings: Vec<Finding>, changed: &[&str]) -> String {
+        ProposeError::Blocked(StagedCheck {
+            findings,
+            changed: changed.iter().map(|path| (*path).to_owned()).collect(),
+        })
+        .to_string()
+    }
+
+    #[test]
+    fn blocked_blames_the_human_only_for_untouched_paths() {
+        let own = blocked(
+            vec![error("a.md", "x/a", "m"), warning("b.md", "x/b", "m")],
+            &["a.md"],
+        );
+        assert_eq!(
+            own,
+            "the snapshot of this proposal has 1 error(s): x/a in `a.md`"
+        );
+        let standing = blocked(
+            vec![error("a.md", "x/a", "m"), error("c.md", "x/c", "m")],
+            &["a.md"],
+        );
+        assert!(standing.starts_with("the snapshot of this proposal has 2 error(s)"));
+        assert!(
+            standing
+                .ends_with("those in `c.md` are on the human's branch and are fixed there first"),
+            "{standing}"
+        );
+    }
 }

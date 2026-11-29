@@ -1,6 +1,6 @@
 //! `theos new`: a record of a kind from its template or a skeleton, judged against the canon rules
 //! and written only when it introduces no error (spec §5.9). The record is written by P06's
-//! [`Create`] command, so the command layer's lock, verdict and write apply.
+//! [`Create`](crate::Create) command, so the command layer's lock, verdict and write apply.
 
 mod draft;
 mod new_record;

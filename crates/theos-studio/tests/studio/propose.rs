@@ -630,3 +630,166 @@ fn blocked_by_standing_error_on_branch() -> TestResult {
     session.close(&git)?;
     Ok(())
 }
+
+/// Installs a `pre-commit` hook that refuses every commit; the session's worktree shares it.
+fn refusing_hook(repo: &Repo) -> Result<PathBuf, Error> {
+    let hook = repo.top().join(".git/hooks/pre-commit");
+    put(repo.top(), ".git/hooks/pre-commit", b"#!/bin/sh\nexit 1\n")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755))?;
+    }
+    Ok(hook)
+}
+
+#[test]
+fn entry_number_never_reused_after_failed_commit() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    let before = tip(&repo, &session)?;
+    let hook = refusing_hook(&repo)?;
+    let steps = request(
+        "Synthetic retitle",
+        json!([set_title("T-001", "Synthetic")]),
+    )?;
+
+    let error = propose(&mut session, &git, &steps)
+        .err()
+        .ok_or("the hook let the commit through")?;
+
+    assert!(matches!(error, ProposeError::Git(_)), "{error}");
+    assert_eq!(tip(&repo, &session)?, before);
+    assert_clean(&repo, &session)?;
+    assert_eq!(Registry::at(repo.top()).read(session.id())?.proposals, 1);
+
+    std::fs::remove_file(hook)?;
+    let proposed = propose(&mut session, &git, &steps)?;
+    assert_eq!(proposed.entry, "s-0001.2");
+    session.close(&git)?;
+    Ok(())
+}
+
+#[test]
+fn empty_proposal_refused() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    let before = tip(&repo, &session)?;
+    for steps in [
+        json!([]),
+        json!([edit("fates-shrine", SHRINE_LINE, SHRINE_LINE)]),
+    ] {
+        let error = propose(&mut session, &git, &request("Synthetic", steps)?)
+            .err()
+            .ok_or("an empty proposal was committed")?;
+        assert!(matches!(error, ProposeError::Empty), "{error}");
+        assert_eq!(error.to_string(), "the proposal changes nothing");
+    }
+    assert_eq!(tip(&repo, &session)?, before);
+    assert_eq!(Registry::at(repo.top()).read(session.id())?.proposals, 0);
+    assert_clean(&repo, &session)?;
+    session.close(&git)?;
+    Ok(())
+}
+
+#[test]
+fn delete_and_rename_commit() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+
+    // Nothing links to the clue C-002.
+    let delete = request(
+        "Synthetic delete",
+        json!([{ "op": "delete", "id": "C-002" }]),
+    )?;
+    let deleted = propose(&mut session, &git, &delete)?;
+    let status = repo.run(&["show", "--name-status", "--format=", &deleted.commit])?;
+    assert_eq!(status.trim(), "D\tlore/clues/C-002.md");
+    assert_clean(&repo, &session)?;
+
+    // Only drafts link to the shrine: C-001 and S-001.
+    let rename = request(
+        "Synthetic rename",
+        json!([{ "op": "rename", "id": "fates-shrine", "to": "fates-altar" }]),
+    )?;
+    let renamed = propose(&mut session, &git, &rename)?;
+    let status = repo.run(&["show", "--name-status", "-M", "--format=", &renamed.commit])?;
+    let altar = SHRINE.replace("fates-shrine", "fates-altar");
+    assert!(
+        status
+            .lines()
+            .any(|l| l.starts_with('R') && l.ends_with(&format!("{SHRINE}\t{altar}"))),
+        "{status}"
+    );
+    assert!(
+        status.lines().any(|l| l == "M\tlore/clues/C-001.md"),
+        "{status}"
+    );
+    assert!(
+        status.lines().any(|l| l == "M\tstory/scripts/S-001.md"),
+        "{status}"
+    );
+    assert_eq!(renamed.significance, Significance::Medium);
+    assert_eq!(
+        repo.run(&[
+            "rev-list",
+            "--count",
+            &format!("{}..{}", deleted.commit, renamed.commit)
+        ])?
+        .trim(),
+        "1"
+    );
+    assert_clean(&repo, &session)?;
+    session.close(&git)?;
+    Ok(())
+}
+
+#[test]
+fn duplicate_entry_is_refused() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    let one = request(
+        "Synthetic one",
+        json!([set_title("T-001", "Synthetic one")]),
+    )?;
+    propose(&mut session, &git, &one)?;
+    // A second commit with the same `Proposal:` trailer, made by hand (setup only).
+    git_in(
+        &repo,
+        &worktree(&repo, &session),
+        &[
+            "-c",
+            "user.name=Synthetic",
+            "-c",
+            "user.email=synthetic@example.invalid",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "-m",
+            "Synthetic copy",
+            "--trailer",
+            "Proposal: s-0001.1",
+        ],
+    )?;
+    reject(&repo, &session, "s-0001.1")?;
+    let next = request(
+        "Synthetic retitle",
+        json!([set_title("T-001", "Synthetic two")]),
+    )?;
+
+    let error = propose(&mut session, &git, &next)
+        .err()
+        .ok_or("committed")?;
+
+    assert!(
+        matches!(&error, ProposeError::DuplicateEntry { entry, commits } if entry == "s-0001.1" && commits.len() == 2),
+        "{error}"
+    );
+    assert_clean(&repo, &session)?;
+    session.close(&git)?;
+    Ok(())
+}

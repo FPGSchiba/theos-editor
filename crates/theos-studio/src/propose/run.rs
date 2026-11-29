@@ -7,12 +7,12 @@ use theos_vcs::Git;
 
 use super::apply::run_steps;
 use super::catch_up::catch_up;
-use super::commit::{commit_checked, discard, stage_applied, trailer};
+use super::commit::{check_snapshot, discard, stage_applied, trailer};
 use super::error::ProposeError;
 use super::guard::{Guard, touch_of};
 use super::steps::ProposalRequest;
 use super::{blocks, ledger};
-use crate::command::Applied;
+use crate::command::{Applied, FileChange};
 use crate::lock::{COMMAND_WAIT, acquire};
 use crate::review::{Significance, significance};
 use crate::session::Session;
@@ -60,7 +60,8 @@ pub fn propose(
     result
 }
 
-/// The proposal's steps 1 to 7; on success the registry counts and logs it.
+/// The proposal's steps 1 to 8: the entry number is taken in the registry just before the
+/// commit, and the commit is logged after it.
 fn attempt(
     session: &mut Session,
     git: &Git,
@@ -85,14 +86,20 @@ fn attempt(
     let applied = stop_on_error(session, git, applied)?;
 
     let held = acquire(&root, &purpose, COMMAND_WAIT)?;
-    let entry = format!("{}.{}", session.id(), session.file.proposals + 1);
-    let committed = commit(session, git, request, &entry, &applied);
+    let prepared = prepare(session, git, &applied);
+    let prepared = stop_on_error(session, git, prepared)?;
+    // The entry number is taken before the commit: a failure after this leaves a gap in the
+    // numbers, never a number used twice.
+    let taken = ledger::update(session, &held, |file| file.proposals += 1);
+    stop_on_error(session, git, taken)?;
+    let entry = format!("{}.{}", session.id(), session.file.proposals);
+    let committed = commit(session, git, request, &entry, prepared);
     let proposed = stop_on_error(session, git, committed)?;
+    // The commit stands: a failure to log it does not turn it into a refusal.
     let line = ledger::log_line(&Ok(proposed.clone()));
-    ledger::update(session, &held, |file| {
-        file.proposals += 1;
-        file.log.push(line);
-    })?;
+    if let Err(error) = ledger::update(session, &held, |file| file.log.push(line)) {
+        tracing::warn!(%error, entry = %proposed.entry, "cannot log the committed proposal");
+    }
     Ok(proposed)
 }
 
@@ -104,34 +111,61 @@ fn run(session: &mut Session, request: &ProposalRequest) -> Result<Vec<Applied>,
     run_steps(workspace, file, &request.steps, &guard)
 }
 
-/// Stages, judges and commits what the steps applied, as the entry `entry`.
-fn commit(
+/// What the commit of a proposal carries, known before the commit is made.
+struct Prepared {
+    significance: Significance,
+    findings: Vec<Finding>,
+}
+
+/// Everything that can fail before the commit: a proposal that changes nothing is refused,
+/// the applied paths are staged and the snapshot judged, and the significance and findings are
+/// read.
+fn prepare(
     session: &mut Session,
     git: &Git,
-    request: &ProposalRequest,
-    entry: &str,
     applied: &[Applied],
-) -> Result<Proposed, ProposeError> {
-    let id = session.id().to_owned();
+) -> Result<Prepared, ProposeError> {
     let workspace = session.workspace()?;
+    if !applied
+        .iter()
+        .any(|step| step.changes.iter().any(FileChange::is_real))
+    {
+        return Err(ProposeError::Empty);
+    }
     stage_applied(workspace, git, applied)?;
+    check_snapshot(workspace, git)?;
     let touches: Vec<_> = applied
         .iter()
         .flat_map(|step| step.changes.iter().map(touch_of))
         .collect();
     let renamed = applied.iter().any(|step| !step.moved.is_empty());
-    let level = significance(workspace.registry(), &touches, renamed);
+    Ok(Prepared {
+        significance: significance(workspace.registry(), &touches, renamed),
+        findings: findings_of(workspace, applied)?,
+    })
+}
+
+/// Commits the staged, judged snapshot as the entry `entry`. Hooks run.
+fn commit(
+    session: &mut Session,
+    git: &Git,
+    request: &ProposalRequest,
+    entry: &str,
+    prepared: Prepared,
+) -> Result<Proposed, ProposeError> {
+    let id = session.id().to_owned();
+    let root = session.workspace()?.project().root().to_path_buf();
     let trailers = [
         trailer("Session", &id),
         trailer("Proposal", entry),
-        trailer("Significance", level.word()),
+        trailer("Significance", prepared.significance.word()),
     ];
-    let commit = commit_checked(workspace, git, &request.summary, &trailers)?;
+    let commit = theos_vcs::commit::commit(git, &root, &request.summary, &trailers)?;
     Ok(Proposed {
         entry: entry.to_owned(),
         commit: commit.0,
-        findings: findings_of(workspace, applied)?,
-        significance: level,
+        findings: prepared.findings,
+        significance: prepared.significance,
     })
 }
 
