@@ -19,7 +19,7 @@ pub(crate) mod route;
 pub mod site_plan;
 pub mod site_terrain;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 pub mod values;
 pub mod wall;
 mod zone;

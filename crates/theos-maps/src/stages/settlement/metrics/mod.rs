@@ -85,6 +85,11 @@ pub const PATHS: [&str; 21] = [
     "stages.settlement_metrics.grid_index",
 ];
 
+/// The summary path of `buildings`, which the title of the settlement renders reads.
+pub const BUILDINGS_PATH: &str = PATHS[0];
+/// The summary path of `population_est`.
+pub const POPULATION_PATH: &str = PATHS[3];
+
 /// The parameters of `settlement_metrics`.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]

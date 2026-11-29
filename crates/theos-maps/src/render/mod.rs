@@ -26,6 +26,7 @@ mod palette;
 mod relief;
 mod resources;
 mod roads;
+mod settlement;
 mod shade;
 mod styles;
 #[cfg(test)]
@@ -50,6 +51,7 @@ use crate::world::{ValueType, World};
 pub(crate) use self::canvas::encode_png;
 pub use self::contact_sheet::contact_sheet;
 pub use self::fonts::{FontError, font_licences};
+pub(crate) use self::settlement::RENDERS as SETTLEMENT_RENDERS;
 pub(crate) use self::title::line as title_line;
 
 /// Why a render failed.

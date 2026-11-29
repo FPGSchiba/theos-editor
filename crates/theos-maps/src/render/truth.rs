@@ -56,7 +56,27 @@ pub(super) const NEEDS: &[LayerSpec] = base::NEEDS;
 
 /// Draws `truth`.
 pub(crate) fn truth(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
-    let ground = base::base(input)?;
+    let mut pixmap = with_margins(&base::base(input)?)?;
+    let view = View::new(input.world.frame(), [0.0, f64::from(TRUTH_TOP_PX)]);
+    let face = &fonts()?.inter;
+    let plan: Vec<_> = RoadClass::ALL
+        .into_iter()
+        .map(|c| (c, road_style(c)))
+        .collect();
+    roads::draw(&mut pixmap, input, &view, &plan, &|_| true)?;
+    draw_features(&mut pixmap, input, &view, face)?;
+    draw_title(&mut pixmap, face, &input.title)?;
+    draw_scale_bar(&mut pixmap, face, &view)?;
+    legend::draw(&mut pixmap, face, &entries(input))?;
+    Ok(pixmap)
+}
+
+/// A canvas with `ground` placed under the title margin and above the scale bar's, the margins
+/// in [`MARGIN`]'s colour.
+///
+/// # Errors
+/// [`RenderError::Canvas`] when the canvas is too large.
+pub(super) fn with_margins(ground: &Pixmap) -> Result<Pixmap, RenderError> {
     let height = ground
         .height()
         .saturating_add(TRUTH_TOP_PX + TRUTH_BOTTOM_PX);
@@ -75,17 +95,6 @@ pub(crate) fn truth(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
         Transform::identity(),
         None,
     );
-    let view = View::new(input.world.frame(), [0.0, f64::from(TRUTH_TOP_PX)]);
-    let face = &fonts()?.inter;
-    let plan: Vec<_> = RoadClass::ALL
-        .into_iter()
-        .map(|c| (c, road_style(c)))
-        .collect();
-    roads::draw(&mut pixmap, input, &view, &plan, &|_| true)?;
-    draw_features(&mut pixmap, input, &view, face)?;
-    draw_title(&mut pixmap, face, &input.title)?;
-    draw_scale_bar(&mut pixmap, face, &view)?;
-    legend::draw(&mut pixmap, face, &entries(input))?;
     Ok(pixmap)
 }
 
@@ -127,7 +136,7 @@ fn draw_features(
 }
 
 /// Draws a settlement's `name` up and to the right of its mark, on a translucent box.
-fn draw_name(
+pub(super) fn draw_name(
     pixmap: &mut Pixmap,
     face: &Face,
     name: &str,
@@ -151,7 +160,7 @@ fn draw_name(
 }
 
 /// Draws the title in the top margin, as large as fits.
-fn draw_title(pixmap: &mut Pixmap, face: &Face, title: &str) -> Result<(), RenderError> {
+pub(super) fn draw_title(pixmap: &mut Pixmap, face: &Face, title: &str) -> Result<(), RenderError> {
     let room = to_f32(f64::from(pixmap.width())) - 2.0 * EDGE_PX;
     let size = text::fit(face, title, TITLE_PX, room);
     let baseline = to_f32(f64::from(TRUTH_TOP_PX)) * 0.65;
@@ -176,7 +185,11 @@ fn scale(view: &View, canvas_w: f64) -> (u32, String) {
 }
 
 /// Draws the scale bar in the bottom margin.
-fn draw_scale_bar(pixmap: &mut Pixmap, face: &Face, view: &View) -> Result<(), RenderError> {
+pub(super) fn draw_scale_bar(
+    pixmap: &mut Pixmap,
+    face: &Face,
+    view: &View,
+) -> Result<(), RenderError> {
     let (metres, label) = scale(view, f64::from(pixmap.width()));
     let y = f64::from(pixmap.height()) - 13.0;
     let x0 = f64::from(EDGE_PX);
