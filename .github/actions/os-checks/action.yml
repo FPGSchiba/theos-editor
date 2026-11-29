@@ -40,8 +40,9 @@ inputs:
   every-check:
     description: >-
       Whether xtask runs every selected check even for a change that touches no code
-      (`gate --every`): `true` or `false`. Only the release workflow sets it; a label or manual run already gets
-      every check from the event's scope.
+      (`gate --every`): `true` or `false`. Only the release workflow sets it; a label or manual run
+      already gets every check from the event's scope. A label run still narrows `slow-tests`
+      (docs/gate.md §1).
     required: false
     default: 'false'
   gui-packages:

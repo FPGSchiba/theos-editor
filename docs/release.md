@@ -32,12 +32,14 @@ tag vX.Y.Z   ──► release.yml: tests on windows-latest, ubuntu-latest, maco
    opens or updates one pull request with the next version, from the commit types since the last
    tag. Then git-cliff writes the new `CHANGELOG.md` section in a second commit on the PR's
    branch. When a commit lands on that branch (Jann's, for example), the job `changelog` writes
-   the section again, so it follows a version Jann changed. The job runs only for a pull request opened by a bot (the
-   App that opens the release PR), so the code of any other `release-plz-*` branch never runs with
-   the App token. The PR touches protected paths, so the
-   gate keeps it waiting; Claude never merges it. Jann can change the proposed version (for example
-   to reach a milestone or cut `-rc.1`) before merging: edit it in `Cargo.toml`
-   `[workspace.package]`, let `Cargo.lock` follow (`cargo update -w`), and push both together. The
+   the section again, so it follows a version Jann changed. The job runs only for the release PR
+   the App opened (a pull request opened by a bot); write access to the repository is the trust
+   boundary, the condition only guards against accidents. A release whose commits are all of
+   skipped types (refactor, test, build, ci, chore) gets the section `No user-facing changes.`
+   The PR touches protected paths, so the gate keeps it waiting; Claude never merges it. Jann can
+   change the proposed version (for example to reach a milestone or cut `-rc.1`) before merging:
+   edit it in `Cargo.toml` `[workspace.package]`, let `Cargo.lock` follow (`cargo update -w`), and
+   push both together. The
    PR body is written by release-plz (`pr_body`) with the sections of the PR template, so `pr-body`
    passes.
 2. **Tag.** Merging the release PR makes release-plz (job `release`) create the tag `vX.Y.Z`.
