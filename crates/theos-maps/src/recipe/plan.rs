@@ -171,23 +171,34 @@ fn check_id(recipe: &LoadedRecipe) -> Result<(), RecipeError> {
 
 /// Check 5: constraint bounds are finite and ordered, and the paths exist.
 fn check_constraints(recipe: &LoadedRecipe, stages: &[PlannedStage]) -> Result<(), RecipeError> {
-    for (path, [min, max]) in &recipe.recipe.constraints {
-        if !(min.is_finite() && max.is_finite() && min <= max) {
-            return Err(invalid(
-                recipe,
-                &at_parameter(path),
-                format!(
-                    "constraint `{path}` needs finite bounds with min <= max, got [{min}, {max}]"
-                ),
-            ));
-        }
-        if !is_known_path(path, recipe.recipe.kind, stages) {
-            return Err(invalid(
-                recipe,
-                &at_parameter(path),
-                format!("constraint path `{path}` is not a known summary path of this recipe"),
-            ));
-        }
+    for (path, range) in &recipe.recipe.constraints {
+        check_range(recipe, &at_parameter(path), path, *range, stages)?;
+    }
+    Ok(())
+}
+
+/// Check 5 for one constraint, the recipe's or a stage's implied one: finite ordered bounds and a
+/// known path. `spot` says where a refusal lies.
+fn check_range(
+    recipe: &LoadedRecipe,
+    spot: &Spot<'_>,
+    path: &str,
+    [min, max]: [f64; 2],
+    stages: &[PlannedStage],
+) -> Result<(), RecipeError> {
+    if !(min.is_finite() && max.is_finite() && min <= max) {
+        return Err(invalid(
+            recipe,
+            spot,
+            format!("constraint `{path}` needs finite bounds with min <= max, got [{min}, {max}]"),
+        ));
+    }
+    if !is_known_path(path, recipe.recipe.kind, stages) {
+        return Err(invalid(
+            recipe,
+            spot,
+            format!("constraint path `{path}` is not a known summary path of this recipe"),
+        ));
     }
     Ok(())
 }
