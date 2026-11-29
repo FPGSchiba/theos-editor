@@ -97,7 +97,7 @@ const FLOW_DIR_LEGEND: &[(&str, &str)] = &[
 ];
 
 /// The legend of `water` (ruling L19).
-const WATER_LEGEND: &[(&str, &str)] =
+pub(crate) const WATER_LEGEND: &[(&str, &str)] =
     &[("0", "dry"), ("1", "stream"), ("2", "river"), ("3", "lake")];
 
 /// The legend of `rock`: the names of `Rock::ALL` by code.
@@ -176,6 +176,43 @@ pub(crate) const TERRAIN_LAYERS: &[PackageLayer] = &[
     density("element_earth", "Ambient earth element affinity"),
     density("element_metal", "Ambient metal element affinity"),
     density("element_fire", "Ambient fire element affinity"),
+];
+
+/// The legend of `streets`: the codes of the street classes.
+const STREETS_LEGEND: &[(&str, &str)] = &[
+    ("0", "none"),
+    ("1", "lane"),
+    ("2", "street"),
+    ("3", "main-street"),
+];
+
+/// The legend of `buildings`: the building footprint mask.
+const BUILDINGS_LEGEND: &[(&str, &str)] = &[("0", "no"), ("1", "yes")];
+
+/// The legend of `fields`: the land uses of §5.12.
+const FIELDS_LEGEND: &[(&str, &str)] = &[
+    ("0", "none"),
+    ("1", "field"),
+    ("2", "orchard"),
+    ("3", "pasture"),
+    ("4", "garden"),
+    ("5", "yard"),
+    ("6", "open ground"),
+    ("7", "plaza"),
+];
+
+/// The layers of a settlement package, in order (spec §5.3, `docs/map-package.md` §4.4).
+pub(crate) const SETTLEMENT_LAYERS: &[PackageLayer] = &[
+    float("height", "m", "Ground height", Source::Raster),
+    classes("water", WATER_LEGEND, "Water class", Source::Raster),
+    classes("streets", STREETS_LEGEND, "Street class", Source::Raster),
+    classes(
+        "buildings",
+        BUILDINGS_LEGEND,
+        "Mask of building footprints",
+        Source::Raster,
+    ),
+    classes("fields", FIELDS_LEGEND, "Land use", Source::Raster),
 ];
 
 /// The layer `omega`, written only when the recipe ran the detuning stage.

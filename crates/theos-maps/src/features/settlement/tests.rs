@@ -280,7 +280,14 @@ fn slow_town_1_run_writes_resolved_features() {
     .unwrap();
     let parent_path = parent_dir.path().join(&parent.outputs["package"]);
     let recipes = tempfile::tempdir().unwrap();
-    std::fs::write(recipes.path().join("buildings-probe.toml"), TOWN_RECIPE).unwrap();
+    // the package needs the settlement layers, so the probe runs the fields stage too (P29 Task 29)
+    let recipe = format!(
+        "{TOWN_RECIPE}
+[[stage]]
+id = \"fields\"
+"
+    );
+    std::fs::write(recipes.path().join("buildings-probe.toml"), recipe).unwrap();
     let out = tempfile::tempdir().unwrap();
     let mut inputs = serde_json::Map::new();
     inputs.insert("feature".to_owned(), "town-1".into());

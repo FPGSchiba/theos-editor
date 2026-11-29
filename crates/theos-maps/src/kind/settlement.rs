@@ -1,11 +1,11 @@
-//! The table of settlement maps. Empty until the settlement stages and package layers arrive;
-//! settlement features are numbered per type, like terrain's.
+//! The table of settlement maps; settlement features are numbered per type, like terrain's.
 
 use super::{FrameRule, IdScheme, KindTable, OwnSeed, no_metrics, plain_title};
 use crate::child::values::CLASS_FRAME;
 use crate::child::{ClassSource, ParentContext, class_frame_of};
 use crate::error::RunError;
 use crate::features::settlement;
+use crate::package::SETTLEMENT_LAYERS;
 use crate::recipe::{Plan, RecipeError};
 use crate::stage::{LayerSpec, MapKind};
 use crate::stages::settlement::metrics;
@@ -14,7 +14,7 @@ use crate::world::Layer;
 /// The settlement entry.
 pub(super) const TABLE: KindTable = KindTable {
     kind: MapKind::Settlement,
-    layers: &[],
+    layers: SETTLEMENT_LAYERS,
     optional_layers: &[],
     renders: &[],
     types: settlement::TYPES,

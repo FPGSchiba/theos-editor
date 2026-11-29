@@ -1,4 +1,5 @@
 use std::io::Cursor;
+use std::path::PathBuf;
 
 use theos_map_format::{DType, LayerData, LayerKey, Package};
 
@@ -320,5 +321,139 @@ fn a_recipe_number_that_is_not_finite_is_refused() -> TestResult {
         );
         assert!(err.to_string().contains("recipe"), "{err}");
     }
+    Ok(())
+}
+
+// Spec §5.3 and `docs/map-package.md` §4.4: the settlement layers in order, with their dtypes,
+// units and legends.
+#[test]
+fn settlement_packages_hold_the_five_layers_with_legends() {
+    use super::table::{Source, WATER_LEGEND};
+    let layers = crate::kind::table(MapKind::Settlement).layers;
+    let names: Vec<&str> = layers.iter().map(|l| l.name).collect();
+    assert_eq!(names, ["height", "water", "streets", "buildings", "fields"]);
+    let height = &layers[0];
+    assert_eq!(height.dtype, DType::F32);
+    assert_eq!(height.units, Some("m"));
+    assert!(height.legend.is_none());
+    assert_eq!(layers[1].legend, Some(WATER_LEGEND));
+    let legend = |i: usize| -> Vec<(&str, &str)> { layers[i].legend.unwrap_or(&[]).to_vec() };
+    assert_eq!(
+        legend(2),
+        [
+            ("0", "none"),
+            ("1", "lane"),
+            ("2", "street"),
+            ("3", "main-street")
+        ]
+    );
+    assert_eq!(legend(3), [("0", "no"), ("1", "yes")]);
+    assert_eq!(
+        legend(4),
+        [
+            ("0", "none"),
+            ("1", "field"),
+            ("2", "orchard"),
+            ("3", "pasture"),
+            ("4", "garden"),
+            ("5", "yard"),
+            ("6", "open ground"),
+            ("7", "plaza"),
+        ]
+    );
+    for layer in &layers[1..] {
+        assert_eq!(layer.dtype, DType::U8, "{}", layer.name);
+        assert_eq!(layer.scale, None, "{}", layer.name);
+    }
+    assert!(layers.iter().all(|l| l.source == Source::Raster));
+}
+
+/// Slow: a town-1 child of `fixture-small` seed 1 run through `theos_maps::run`: the package
+/// reads back with `theos_map_format::read` and holds exactly the five settlement layers, with
+/// their legends.
+#[test]
+fn slow_town_1_package_holds_the_five_settlement_layers() -> TestResult {
+    use crate::progress::CancelToken;
+    use crate::runner::RunOptions;
+    use crate::stages::settlement::buildings::tests::TOWN_RECIPE;
+    let request = |recipe: &str, from: Option<PathBuf>, inputs| crate::RunRequest {
+        recipe: recipe.to_owned(),
+        seed: 1,
+        inputs,
+        from,
+        notes: Vec::new(),
+        options: RunOptions::default(),
+    };
+    let parent_dir = tempfile::tempdir()?;
+    let parent = crate::run(
+        &request("fixture-small", None, serde_json::Map::new()),
+        &[],
+        parent_dir.path(),
+        &mut |_| {},
+        &CancelToken::new(),
+    )?;
+    let recipes = tempfile::tempdir()?;
+    let recipe = format!("{TOWN_RECIPE}\n[[stage]]\nid = \"fields\"\n");
+    std::fs::write(recipes.path().join("town-probe.toml"), recipe)?;
+    let out = tempfile::tempdir()?;
+    let mut inputs = serde_json::Map::new();
+    inputs.insert("feature".to_owned(), "town-1".into());
+    let manifest = crate::run(
+        &request(
+            "buildings-probe",
+            Some(parent_dir.path().join(&parent.outputs["package"])),
+            inputs,
+        ),
+        &[recipes.path().to_path_buf()],
+        out.path(),
+        &mut |_| {},
+        &CancelToken::new(),
+    )?;
+    let package = theos_map_format::read(std::fs::File::open(
+        out.path().join(&manifest.outputs["package"]),
+    )?)?;
+    assert_eq!(package.manifest.kind, "settlement");
+    let names: Vec<&str> = package
+        .manifest
+        .layers
+        .iter()
+        .map(|l| l.name.as_str())
+        .collect();
+    assert_eq!(names, ["height", "water", "streets", "buildings", "fields"]);
+    assert_eq!(package.layers.len(), 5);
+    for entry in &package.manifest.layers {
+        let expected = crate::kind::table(MapKind::Settlement)
+            .layers
+            .iter()
+            .find(|l| l.name == entry.name)
+            .ok_or("layer not declared")?;
+        assert_eq!(entry.dtype, expected.dtype, "{}", entry.name);
+        assert_eq!(
+            entry.legend.is_some(),
+            expected.legend.is_some(),
+            "{}",
+            entry.name
+        );
+    }
+    let water = package
+        .manifest
+        .layers
+        .iter()
+        .find(|l| l.name == "water")
+        .ok_or("water")?;
+    assert_eq!(
+        water.legend.as_ref().map(|l| l["2"].as_str()),
+        Some("river")
+    );
+    let fields = package
+        .manifest
+        .layers
+        .iter()
+        .find(|l| l.name == "fields")
+        .ok_or("fields")?;
+    assert_eq!(
+        fields.legend.as_ref().map(|l| l["7"].as_str()),
+        Some("plaza")
+    );
     Ok(())
 }
