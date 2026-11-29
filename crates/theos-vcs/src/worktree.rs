@@ -6,6 +6,7 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
+use crate::branch_files;
 use crate::read_args::read_args;
 use crate::write_args::{checked, write_args};
 use crate::{Cancel, CommitId, Git, GitError};
@@ -90,8 +91,6 @@ pub fn delete_branch(git: &Git, top: &Path, branch: &str) -> Result<(), GitError
     run_write(git, top, "branch", &["-D", "--"], &[OsStr::new(branch)])
 }
 
-/// Parses `worktree list --porcelain -z`: NUL-ended `key value` fields, an empty field ending
-/// each worktree.
 /// The names of the local branches below `prefix` (for example `agent/`), as `agent/s-0001`.
 ///
 /// # Errors
@@ -99,18 +98,14 @@ pub fn delete_branch(git: &Git, top: &Path, branch: &str) -> Result<(), GitError
 /// The errors of [`Git::run`].
 pub fn branches(git: &Git, top: &Path, prefix: &str) -> Result<Vec<String>, GitError> {
     let namespace = format!("refs/heads/{prefix}");
-    let args = read_args(
-        "for-each-ref",
-        &["--format=%(refname:short)", namespace.as_str()],
-    );
-    let out = git.run(&args, top, None, &[])?;
-    Ok(String::from_utf8_lossy(&out)
-        .lines()
-        .filter(|line| !line.is_empty())
-        .map(str::to_owned)
+    Ok(branch_files::refs(git, top, &namespace)?
+        .into_iter()
+        .map(|name| name.strip_prefix("refs/heads/").unwrap_or(&name).to_owned())
         .collect())
 }
 
+/// Parses `worktree list --porcelain -z`: NUL-ended `key value` fields, an empty field ending
+/// each worktree.
 fn parse(bytes: &[u8]) -> Vec<Worktree> {
     let mut found = Vec::new();
     let mut current: Option<Worktree> = None;

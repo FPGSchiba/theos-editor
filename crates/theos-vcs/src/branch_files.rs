@@ -15,16 +15,11 @@ use crate::read_args::read_args;
 /// The errors of [`Git::run`].
 pub fn paths(git: &Git, folder: &Path, namespace: &str) -> Result<Vec<String>, GitError> {
     let cancel = Cancel::new();
-    let args = read_args("for-each-ref", &["--format=%(refname)", namespace]);
-    let refs = git.run_cancellable(&args, folder, None, &[], &cancel)?;
     let mut found = Vec::new();
-    for name in String::from_utf8_lossy(&refs)
-        .lines()
-        .filter(|l| !l.is_empty())
-    {
+    for name in refs(git, folder, namespace)? {
         let args = read_args(
             "ls-tree",
-            &["-r", "--name-only", "-z", "--end-of-options", name],
+            &["-r", "--name-only", "-z", "--end-of-options", &name],
         );
         let listing = git.run_cancellable(&args, folder, None, &[], &cancel)?;
         found.extend(
@@ -35,4 +30,20 @@ pub fn paths(git: &Git, folder: &Path, namespace: &str) -> Result<Vec<String>, G
         );
     }
     Ok(found)
+}
+
+/// The full names of the refs that start with `namespace` (`refs/heads/agent/` with its final
+/// `/`), one per branch.
+///
+/// # Errors
+///
+/// The errors of [`Git::run`].
+pub fn refs(git: &Git, folder: &Path, namespace: &str) -> Result<Vec<String>, GitError> {
+    let args = read_args("for-each-ref", &["--format=%(refname)", namespace]);
+    let out = git.run(&args, folder, None, &[])?;
+    Ok(String::from_utf8_lossy(&out)
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect())
 }

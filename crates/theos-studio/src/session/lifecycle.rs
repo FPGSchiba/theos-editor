@@ -63,7 +63,7 @@ impl Session {
         let branch = format!("{BRANCH_PREFIX}{id}");
         let relative = format!("{WORKTREES}/{id}");
         let path = project_root.join(&relative);
-        worktree::add(git, project_root, &path, &branch, "HEAD")?;
+        worktree::add(git, project_root, &path, &branch, &base.0)?;
         let mut file = SessionFile {
             id: id.clone(),
             branch,
@@ -153,12 +153,21 @@ pub fn cleanup_dead(project_root: &Path, git: &Git) -> Result<Vec<String>, Sessi
     let held = acquire(project_root, "clean up sessions", COMMAND_WAIT)?;
     let registry = Registry::at(project_root);
     let mut closed = Vec::new();
-    let mut named = Vec::new();
-    for file in registry.all()?.into_iter().flatten() {
+    let listing = Listing::read(&registry)?;
+    let mut named: Vec<String> = listing
+        .broken
+        .iter()
+        .map(|id| key(&project_root.join(WORKTREES).join(id)))
+        .collect();
+    for file in listing.files {
         named.push(key(&project_root.join(&file.worktree)));
         if file.closed_at.is_none() && !is_alive(project_root, &file.id)? {
-            close_registered(project_root, git, &file.id, &held)?;
-            closed.push(file.id);
+            match close_registered(project_root, git, &file.id, &held) {
+                Ok(()) => closed.push(file.id),
+                Err(error) => {
+                    tracing::warn!(id = %file.id, %error, "cannot close a dead session");
+                }
+            }
         }
     }
     let folder = format!("{}/", key(&project_root.join(WORKTREES)));
@@ -279,8 +288,13 @@ fn next_id(project_root: &Path, git: &Git) -> Result<String, SessionError> {
         let number = id.strip_prefix("s-").and_then(|n| n.parse::<u64>().ok());
         highest = highest.max(number.unwrap_or(0));
     };
-    for file in Registry::at(project_root).all()?.into_iter().flatten() {
-        see(&file.id);
+    let listing = Listing::read(&Registry::at(project_root))?;
+    for id in listing
+        .broken
+        .iter()
+        .chain(listing.files.iter().map(|f| &f.id))
+    {
+        see(id);
     }
     for branch in worktree::branches(git, project_root, BRANCH_PREFIX)? {
         see(branch.strip_prefix(BRANCH_PREFIX).unwrap_or(&branch));
@@ -349,5 +363,35 @@ fn key(path: &Path) -> String {
         text.to_lowercase()
     } else {
         text
+    }
+}
+
+/// The registry files, split into those that read and the ids of those that do not.
+struct Listing {
+    files: Vec<SessionFile>,
+    /// Ids taken from the names of unreadable files; such a session is neither closed nor swept,
+    /// and its id is never reused.
+    broken: Vec<String>,
+}
+
+impl Listing {
+    fn read(registry: &Registry) -> Result<Listing, SessionError> {
+        let mut listing = Listing {
+            files: Vec::new(),
+            broken: Vec::new(),
+        };
+        for file in registry.all()? {
+            match file {
+                Ok(file) => listing.files.push(file),
+                Err(SessionError::Registry { path, .. } | SessionError::Io { path, .. }) => {
+                    tracing::warn!(file = %path.display(), "unreadable session registry file; leaving the session alone");
+                    if let Some(stem) = path.file_stem() {
+                        listing.broken.push(stem.to_string_lossy().into_owned());
+                    }
+                }
+                Err(other) => return Err(other),
+            }
+        }
+        Ok(listing)
     }
 }

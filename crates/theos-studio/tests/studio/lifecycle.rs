@@ -254,3 +254,38 @@ fn remove_refuses_pending() -> TestResult {
     assert!(Registry::at(repo.top()).all()?.is_empty());
     Ok(())
 }
+
+#[test]
+fn unreadable_registry_file_protects_its_worktree_and_id() -> TestResult {
+    let repo = project()?;
+    let git = repo.git()?;
+    let session = open(&repo, &git)?;
+    let dir = worktree_dir(&repo, "s-0001");
+    // The process "ends" without closing: the lock is freed, the file is corrupted.
+    drop(session);
+    std::fs::write(repo.top().join(".theos/sessions/s-0001.json"), "{ not json")?;
+    assert_eq!(cleanup_dead(repo.top(), &git)?, Vec::<String>::new());
+    assert!(dir.is_dir(), "the worktree of an unreadable session stays");
+    let next = open(&repo, &git)?;
+    assert_eq!(next.id(), "s-0002");
+    assert!(dir.is_dir());
+    next.close(&git)?;
+    Ok(())
+}
+
+#[test]
+fn failed_open_removes_worktree_branch_and_file() -> TestResult {
+    let repo = project()?;
+    let git = repo.git()?;
+    // A folder where the id high-water file belongs makes reserving fail after the worktree.
+    std::fs::create_dir_all(repo.top().join(".theos/sessions/ids.json"))?;
+    assert!(Session::open(repo.top(), &git, "c", "", &[]).is_err());
+    assert!(!worktree_dir(&repo, "s-0001").exists());
+    assert_eq!(
+        worktree::branches(&git, repo.top(), "agent/")?,
+        Vec::<String>::new()
+    );
+    assert!(!repo.top().join(".theos/sessions/s-0001.json").exists());
+    assert!(!listed(&repo, &git, &worktree_dir(&repo, "s-0001"))?);
+    Ok(())
+}

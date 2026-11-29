@@ -107,7 +107,16 @@ pub fn reserved(project_root: &Path) -> Result<Vec<(String, [u64; 2])>, SessionE
     let registry = Registry::at(project_root);
     let mut found = Vec::new();
     for file in registry.all()? {
-        for (prefix, blocks) in file?.ids {
+        // An unreadable file must not block every open; the high-water file still covers its
+        // blocks.
+        let file = match file {
+            Ok(file) => file,
+            Err(error) => {
+                tracing::warn!(%error, "skipping an unreadable session file while reading blocks");
+                continue;
+            }
+        };
+        for (prefix, blocks) in file.ids {
             found.extend(blocks.into_iter().map(|block| (prefix.clone(), block)));
         }
     }
