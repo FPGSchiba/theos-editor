@@ -615,11 +615,7 @@ pub fn secret_clear(
     clippy::needless_pass_by_value,
     reason = "Tauri injects State and AppHandle by value"
 )]
-pub fn settings_open_file(
-    host: State<'_, Host>,
-    state: State<'_, AppState>,
-    scope: Scope,
-) -> Result<(), IpcError> {
+pub fn settings_open_file(state: State<'_, AppState>, scope: Scope) -> Result<(), IpcError> {
     let result = file_of(&state, scope).and_then(|path| {
         let io = |message: String| IpcError::Io {
             path: path.display().to_string(),
@@ -631,7 +627,7 @@ pub fn settings_open_file(
             }
             std::fs::write(&path, "").map_err(|e| io(e.to_string()))?;
         }
-        host.open(&path).map_err(io)
+        open::that_detached(&path).map_err(|e| io(e.to_string()))
     });
     logged("settings_open_file", Instant::now(), result)
 }

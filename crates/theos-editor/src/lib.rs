@@ -124,7 +124,6 @@ pub fn builder_with<R: Runtime>(builder: tauri::Builder<R>, state: AppState) -> 
     let builder = builder
         .plugin(theme::plugin(&theme))
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
         .plugin(window_state::plugin())
         // After the state plugin: its hooks run in registration order (see `window_show`).
         .plugin(window_show::plugin());
