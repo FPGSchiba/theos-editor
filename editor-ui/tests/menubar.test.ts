@@ -5,11 +5,10 @@ import { expect, test } from 'vitest';
 
 import type { ProjectView, RailEntry } from '../src/lib/ipc/bindings';
 import type { CommandId, KeyPress } from '../src/lib/keymap';
+import { createAltTracker, decide } from '../src/lib/menubar-keys';
 import {
   clickMenu,
   clickRow,
-  createAltTracker,
-  decide,
   focusBar,
   hoverMenu,
   hoverRow,
@@ -32,6 +31,7 @@ const project: MenuProject = {
 };
 // Open Project is enabled once no project is being opened.
 app.opening = false;
+app.view = project.view;
 const resolved = resolve(menus, 'windows', project);
 const ACCESS = menus.map((menu) => menu.accessKey);
 
@@ -65,6 +65,25 @@ test('Alt pressed and released alone focuses File, without opening it', () => {
 test('F10 focuses the menu bar', () => {
   expect(decide(keyPress('F10'), 'windows', ACCESS)).toEqual({ kind: 'focus' });
   expect(decide(keyPress('F10', { shiftKey: true }), 'windows', ACCESS)).toBeNull();
+});
+
+// AC: CE-84.2
+test('the window losing the focus (Alt+Tab) cancels an Alt in progress', () => {
+  const alt = createAltTracker();
+  alt.down({ key: 'Alt' });
+  alt.cancel();
+  expect(alt.up({ key: 'Alt' })).toBe(false);
+});
+
+// AC: CE-84.2
+test('on macos F10 and Alt+letter reach no bar, but a keymap command still runs', () => {
+  expect(decide(keyPress('F10'), 'macos', ACCESS)).toBeNull();
+  expect(decide(keyPress('f', { altKey: true }), 'macos', ACCESS)).toBeNull();
+  expect(decide(keyPress('f', { altKey: true }), 'macos', ACCESS, () => 'tab.close')).toEqual({
+    kind: 'command',
+    id: 'tab.close',
+  });
+  expect(decide(keyPress('F10'), 'linux', ACCESS)).toEqual({ kind: 'focus' });
 });
 
 // AC: CE-84.2
@@ -226,8 +245,8 @@ test('a click on a row runs an enabled command and does nothing on a disabled on
   const layout = clickRow(resolved, view, 2);
   expect(layout.state).toMatchObject({ row: 2, sub: 0 });
   expect(clickRow(resolved, layout.state, 2, 0)).toMatchObject({ run: 'rail.1', state: IDLE });
-  const graph = clickRow(resolved, layout.state, 2, 1);
-  expect(graph.run).toBeUndefined();
+  // A preset that is not built opens too: its phase is a hint.
+  expect(clickRow(resolved, layout.state, 2, 1)).toMatchObject({ run: 'rail.2', state: IDLE });
 });
 
 // AC: CE-84.2

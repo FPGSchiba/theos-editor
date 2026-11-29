@@ -5,7 +5,7 @@ import { expect, test } from 'vitest';
 
 import { commands } from '../src/lib/commands';
 import type { ProjectView, RailEntry } from '../src/lib/ipc/bindings';
-import { keyLabel, keymap, keysOf, type CommandId, type Os } from '../src/lib/keymap';
+import { acceleratorOf, keyLabel, keymap, keysOf, type CommandId, type Os } from '../src/lib/keymap';
 import {
   menus,
   resolve,
@@ -14,6 +14,7 @@ import {
   type ResolvedCommand,
   type ResolvedEntry,
 } from '../src/lib/menus';
+import { project as app } from '../src/lib/state/project.svelte';
 
 const OSES: readonly Os[] = ['windows', 'macos', 'linux'];
 
@@ -28,6 +29,9 @@ function projectWith(rail: RailEntry[], active = 'codex'): MenuProject {
   const view = { name: 'synthetic', rail } as unknown as ProjectView;
   return { view, active, tree: 'who' };
 }
+
+// The rail commands read the open project from the app's state, as the menus' enabled state does.
+app.view = projectWith(RAIL).view;
 
 const NO_PROJECT: MenuProject = { view: null, active: 'codex', tree: 'where' };
 
@@ -94,13 +98,15 @@ test('a command whose phase is not built is disabled and names its phase', () =>
   const resolved = resolve(menus, 'windows', projectWith(RAIL)).flatMap((menu) =>
     resolvedCommands(menu.items),
   );
-  const phased = resolved.filter((entry) => commands[entry.id].phase !== undefined);
+  // A rail entry's phase is a hint: the placeholder opens from every path.
+  const fixed = resolved.filter((entry) => !entry.id.startsWith('rail.'));
+  const phased = fixed.filter((entry) => commands[entry.id].phase !== undefined);
   expect(phased.length).toBeGreaterThan(0);
   for (const entry of phased) {
     expect(entry.enabled, entry.id).toBe(false);
     expect(entry.phase, entry.id).toBe(commands[entry.id].phase);
   }
-  for (const entry of resolved.filter((e) => e.phase !== undefined)) {
+  for (const entry of fixed.filter((e) => e.phase !== undefined)) {
     expect(entry.enabled, entry.id).toBe(false);
   }
 });
@@ -168,12 +174,43 @@ test('the Layout submenu is the rail, as radio items with the active one checked
     ['rail.3', 'Settings', '⚙', false],
   ]);
   expect(rows.map((row) => row.keys)).toEqual(['Ctrl+1', 'Ctrl+2', 'Ctrl+3']);
-  // A preset that is not built is disabled and names its phase, as the design shows.
+  // A preset that is not built names its phase but opens, like the rail button and its keys.
   expect(rows.map((row) => [row.enabled, row.phase])).toEqual([
     [true, undefined],
-    [false, 'P15'],
-    [false, 'P14'],
+    [true, 'P15'],
+    [true, 'P14'],
   ]);
+});
+
+// AC: CE-84.2
+test('every row takes enabled and phase from the command table', () => {
+  for (const os of OSES) {
+    for (const menu of resolve(menus, os, projectWith(RAIL))) {
+      const items = menu.items.flatMap((entry) => (entry.kind === 'submenu' ? entry.items : [entry]));
+      for (const row of resolvedCommands(items)) {
+        expect(row.enabled, `${os} ${row.id}`).toBe(commands[row.id].enabled());
+        expect(row.phase, `${os} ${row.id}`).toBe(commands[row.id].phase);
+      }
+    }
+  }
+});
+
+// AC: CE-84.2
+test('every accelerator is one Tauri accepts, with no Mod left', () => {
+  // muda 0.20 (accelerator/mod.rs): modifiers CmdOrCtrl, Ctrl, Alt, Shift; keys A-Z, 0-9, Tab.
+  const MODIFIERS = new Set(['CmdOrCtrl', 'Ctrl', 'Alt', 'Shift']);
+  const KEY = /^([A-Z]|[0-9]|Tab)$/;
+  for (const { command } of keymap) {
+    const written = acceleratorOf(command);
+    expect(written, command).not.toBeNull();
+    const parts = (written ?? '').split('+');
+    const key = parts.pop() ?? '';
+    expect(written, command).not.toContain('Mod');
+    expect(KEY.test(key), `${command} key ${key}`).toBe(true);
+    for (const part of parts) {
+      expect(MODIFIERS.has(part), `${command} modifier ${part}`).toBe(true);
+    }
+  }
 });
 
 // AC: CE-84.2

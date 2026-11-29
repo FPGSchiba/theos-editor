@@ -6,7 +6,7 @@
 // which underlines the access letters), the focused menu (`top`), whether it is open (`open`), the
 // highlighted row of the open menu (`row`) and, when a submenu is open, its highlighted row (`sub`).
 
-import { match, type CommandId, type KeyPress, type Os } from './keymap';
+import type { CommandId } from './keymap';
 import type { ResolvedEntry, ResolvedMenu } from './menus';
 
 /** The state of the menu bar. */
@@ -295,74 +295,4 @@ export function press(menus: readonly ResolvedMenu[], state: BarState, key: stri
   }
   const sub = submenuItems(menus, state);
   return state.sub !== null && sub !== null ? pressSub(sub, state, key) : pressMenu(menus, state, key);
-}
-
-/**
- * Tracks Alt pressed and released alone. Any other key pressed in between (Alt+F, Alt+a command's
- * key) makes it a chord, and a chord is not "Alt alone", so it never focuses the bar.
- */
-export interface AltTracker {
-  /** Call on every key down. */
-  down: (event: Pick<KeyboardEvent, 'key'> & { repeat?: boolean }) => void;
-  /** Call on every key up; `true` when it ends an Alt that was pressed alone. */
-  up: (event: Pick<KeyboardEvent, 'key'>) => boolean;
-  /** Forget the Alt in progress (a pointer press made it Alt+click). */
-  cancel: () => void;
-}
-
-/** A new tracker. */
-export function createAltTracker(): AltTracker {
-  let armed = false;
-  return {
-    down: (event) => {
-      if (event.key !== 'Alt') {
-        armed = false;
-      } else if (event.repeat !== true) {
-        armed = true;
-      }
-    },
-    up: (event) => {
-      if (event.key !== 'Alt') {
-        return false;
-      }
-      const alone = armed;
-      armed = false;
-      return alone;
-    },
-    cancel: () => {
-      armed = false;
-    },
-  };
-}
-
-/** What the shell does with a key press. */
-export type BarAction =
-  | { kind: 'command'; id: CommandId }
-  | { kind: 'focus' }
-  | { kind: 'open'; menu: number };
-
-/**
- * What a key press asks of the shell, on Windows and Linux: a command of the keymap first (it
- * owns its keys, an Alt chord too), then F10 (focus the bar), then Alt with an access letter (open
- * that menu); `null` for anything else, which goes to the page.
- */
-export function decide(
-  event: KeyPress,
-  os: Os,
-  accessKeys: readonly string[],
-  matchKey: (press: KeyPress, os: Os) => CommandId | null = match,
-): BarAction | null {
-  const id = matchKey(event, os);
-  if (id !== null) {
-    return { kind: 'command', id };
-  }
-  const plain = !event.ctrlKey && !event.metaKey && !event.shiftKey;
-  if (event.key === 'F10' && plain && !event.altKey) {
-    return { kind: 'focus' };
-  }
-  if (event.altKey && plain && isLetter(event.key)) {
-    const menu = accessKeys.findIndex((key) => key.toLowerCase() === event.key.toLowerCase());
-    return menu === -1 ? null : { kind: 'open', menu };
-  }
-  return null;
 }

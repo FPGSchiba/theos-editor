@@ -29,8 +29,8 @@ export interface Command {
   run: () => void;
   /** Whether the command can run now. */
   enabled: () => boolean;
-  /** The phase that builds the command, while it is not built. */
-  phase?: string;
+  /** The phase that builds the command, while it is not built (a rail entry's, for `rail.N`). */
+  phase?: string | undefined;
 }
 
 /** The rail entry in place `slot` of the rail order (slot 1 is the first). */
@@ -45,6 +45,10 @@ function railCommand(slot: RailSlot): Command {
       }
     },
     enabled: () => entry() !== undefined,
+    // A preset that is not built opens as a placeholder; its phase is a hint, not a block.
+    get phase() {
+      return entry()?.phase ?? undefined;
+    },
   };
 }
 

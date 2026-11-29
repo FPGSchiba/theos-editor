@@ -5,7 +5,8 @@
   import { activeKey, codexTabs } from '../parts/codex/tabs.svelte';
   import { presetFor } from '../parts/presets';
   import { runCommand } from '../lib/commands';
-  import { createAltTracker, decide, focusBar, openMenu } from '../lib/menubar-model';
+  import { createAltTracker, decide } from '../lib/menubar-keys';
+  import { focusBar, openMenu } from '../lib/menubar-model';
   import { menus, resolve } from '../lib/menus';
   import { activeEntry } from '../lib/rail';
   import { about } from '../lib/state/about.svelte';
@@ -57,7 +58,7 @@
       return;
     }
     alt.down(event);
-    const action = decide(event, app.os, app.os === 'macos' ? [] : accessKeys);
+    const action = decide(event, app.os, accessKeys);
     if (action === null) {
       return;
     }
@@ -90,7 +91,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} {onkeyup} onpointerdown={() => alt.cancel()} />
+<svelte:window {onkeydown} {onkeyup} onpointerdown={() => alt.cancel()} onblur={() => alt.cancel()} />
 
 <div class="tu-shell" data-os={app.os}>
   <TitleBar os={app.os} menus={resolved} view={project.view} preset={entry?.label ?? null} path={recordPath} />

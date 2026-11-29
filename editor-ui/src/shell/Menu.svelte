@@ -64,7 +64,6 @@
   let childTop = $state(0);
   /** `--sub-shift` of this submenu (px), so it ends inside the window. */
   let shift = $state(0);
-  let applied = 0;
 
   // The submenu's top follows its row, whatever the list has scrolled.
   $effect(() => {
@@ -77,20 +76,34 @@
     }
   });
 
-  // A submenu that would cross the window's right edge moves left until its edge meets it.
+  // A submenu that would cross the window's right edge moves left until its edge meets it. Its
+  // natural right edge is where it opens without a shift: its parent's inner right edge, its own
+  // margin and its width, so the result never depends on a shift already applied.
   $effect(() => {
-    if (!sub || popup === undefined) {
+    const parent = popup?.offsetParent;
+    if (!sub || popup === undefined || !(parent instanceof HTMLElement)) {
       return;
     }
-    const natural = popup.getBoundingClientRect().right + applied;
-    applied = Math.max(0, natural - window.innerWidth);
-    shift = applied;
+    const inner = parent.getBoundingClientRect().left + parent.clientLeft + parent.clientWidth;
+    const natural = inner + parseFloat(getComputedStyle(popup).marginLeft) + popup.offsetWidth;
+    shift = Math.max(0, natural - window.innerWidth);
   });
 
-  // The highlighted row stays in view as the arrows move it.
+  // The highlighted row stays in view as the arrows move it. Only the list scrolls: scrollIntoView
+  // would also scroll the page sideways when a submenu still sticks out of the window.
   $effect(() => {
-    if (active !== null) {
-      list?.querySelector(`#${CSS.escape(rowId(active))}`)?.scrollIntoView({ block: 'nearest' });
+    if (active === null || list === undefined) {
+      return;
+    }
+    const row = list.querySelector<HTMLElement>(`#${CSS.escape(rowId(active))}`);
+    if (row === null) {
+      return;
+    }
+    const top = row.offsetTop - list.offsetTop;
+    if (top < list.scrollTop) {
+      list.scrollTop = top;
+    } else if (top + row.offsetHeight > list.scrollTop + list.clientHeight) {
+      list.scrollTop = top + row.offsetHeight - list.clientHeight;
     }
   });
 </script>
@@ -128,7 +141,7 @@
           tabindex="-1"
           aria-haspopup="menu"
           aria-expanded={opened !== null && active === index}
-          aria-controls={`${id}-sub`}
+          aria-controls={opened !== null && active === index ? `${id}-sub` : undefined}
           aria-disabled={entry.enabled ? undefined : 'true'}
           data-index={index}
           onpointerenter={() => onhoverrow(index)}

@@ -259,14 +259,45 @@ for (const os of ['windows', 'linux'] as const) {
     await expect(rows.first()).toHaveText('◈CodexCtrl+1');
     await expect(rows.first()).toHaveAttribute('aria-checked', 'true');
     await expect(rows.first()).toHaveClass(/is-current/);
+    // A preset that is not built names its phase, and still opens, as the rail does.
     const graph = sub.getByRole('menuitemradio', { name: /Graph/ });
-    await expect(graph).toHaveAttribute('aria-disabled', 'true');
+    await expect(graph).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(graph).not.toHaveClass(/is-disabled/);
     await expect(graph.locator('.tu-menu__phase')).toContainText('arrives with P');
     await expect(graph).toHaveAttribute('aria-checked', 'false');
+
+    // Its row switches the layout, and the menu closes.
+    await graph.click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(page.locator('.tu-titlebar__preset')).toContainText('Graph');
+    await menubar(page).getByRole('menuitem', { name: 'View' }).click();
+    await page.getByRole('menuitem', { name: 'Layout' }).hover();
+    await expect(sub).toBeVisible();
 
     // Left closes the submenu.
     await page.keyboard.press('ArrowLeft');
     await expect(sub).toHaveCount(0);
+  });
+
+  // AC: CE-84.2
+  test(`${os}_a_submenu_that_would_cross_the_right_edge_is_shifted_left`, async ({ page }) => {
+    // Narrower than the window's minimum, so the geometry rule is tested at all: View starts at
+    // about 220px and its submenu then ends at about 740px.
+    await page.setViewportSize({ width: 600, height: 640 });
+    await open(page, os);
+    // By keys: the shifted submenu covers its own row, so the pointer could not stay on it.
+    await page.keyboard.press('Alt+v');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowRight');
+    const sub = page.locator('.tu-menu__sub');
+    await expect(sub).toBeVisible();
+    const shift = await sub.evaluate((el) => parseFloat(el.style.getPropertyValue('--sub-shift')));
+    expect(shift).toBeGreaterThan(0);
+    const right = await sub.evaluate((el) => el.getBoundingClientRect().right);
+    expect(right).toBeLessThanOrEqual(600);
+    expect(right).toBeGreaterThan(599);
+    // And the page did not scroll sideways to show it.
+    expect(await page.evaluate(() => document.documentElement.scrollLeft)).toBe(0);
   });
 
   // AC: CE-84.2

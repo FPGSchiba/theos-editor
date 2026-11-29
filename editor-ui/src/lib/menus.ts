@@ -158,15 +158,14 @@ function resolveCommand(id: CommandId, os: Os, project: MenuProject): ResolvedCo
     if (view === null || rail === undefined) {
       return null;
     }
-    const current = activeEntry(view.rail, project.active)?.id === rail.id;
+    // The rail entry names the row; whether it can run, and its phase hint, are the command's.
     return {
       ...base,
       label: rail.label,
       glyph: rail.glyph,
-      // A preset that is not built is shown disabled with its phase, as the design draws it.
-      enabled: rail.phase === null,
-      ...(rail.phase === null ? {} : { phase: rail.phase }),
-      checked: current,
+      enabled: entry.enabled(),
+      ...(entry.phase === undefined ? {} : { phase: entry.phase }),
+      checked: activeEntry(view.rail, project.active)?.id === rail.id,
     };
   }
   const tab = TREE_OF[id];

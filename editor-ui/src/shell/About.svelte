@@ -34,12 +34,8 @@
   {onkeydown}
 >
   <div class="tu-pop__head">About Theos Editor</div>
-  <div class="tu-pop__row row">
-    <span class="tu-pop__kind">version</span><span class="tu-pop__title">{app.version}</span>
-  </div>
-  <div class="tu-pop__row row">
-    <span class="tu-pop__kind">licence</span><span class="tu-pop__title">{app.license}</span>
-  </div>
+  <div class="tu-prop"><span class="tu-prop__key">version</span><span class="tu-prop__val">{app.version}</span></div>
+  <div class="tu-prop"><span class="tu-prop__key">licence</span><span class="tu-prop__val">{app.license}</span></div>
   <div class="tu-pop__foot"><span>esc close</span></div>
 </div>
 
@@ -60,10 +56,5 @@
 
   .about:focus {
     outline: none;
-  }
-
-  .row {
-    grid-template-columns: 64px minmax(0, 1fr);
-    cursor: default;
   }
 </style>
