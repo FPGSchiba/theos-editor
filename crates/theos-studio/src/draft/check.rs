@@ -72,9 +72,11 @@ pub struct DraftFinding {
 /// rows back, and the file is not touched.
 ///
 /// # Errors
-/// [`StudioError::Index`] when the index fails.
+/// [`StudioError::Index`] when the index fails, and the errors of [`Resolver::load`] when the
+/// records on disk cannot be listed.
 pub fn check(ws: &mut Workspace, path: &str, text: &str) -> Result<Draft, StudioError> {
-    let findings = own_findings(ws, path, text)?;
+    let slashed = path.replace('\\', "/");
+    let findings = own_findings(ws, &slashed, text)?;
     let Ok(record) = Record::parse(text) else {
         return Ok(Draft {
             findings,
@@ -91,7 +93,7 @@ pub fn check(ws: &mut Workspace, path: &str, text: &str) -> Result<Draft, Studio
         Err(_) => (Vec::new(), Vec::new()),
     };
     let body_links = record.body().links();
-    let links = links_with_slots(path, record.text(), registry)
+    let links = links_with_slots(&slashed, record.text(), registry)
         .into_iter()
         .map(|link| DraftLink {
             range: range16(index, link.span),
@@ -117,20 +119,19 @@ pub fn check(ws: &mut Workspace, path: &str, text: &str) -> Result<Draft, Studio
     })
 }
 
-/// The findings the index would hold for `path` with `text` as its content, errors first, their
-/// ranges in UTF-16 units of `text`.
+/// The findings the index would hold for `path` (with `/`) with `text` as its content, errors
+/// first, their ranges in UTF-16 units of `text`.
 fn own_findings(
     ws: &mut Workspace,
     path: &str,
     text: &str,
 ) -> Result<Vec<DraftFinding>, StudioError> {
-    let slashed = path.replace('\\', "/");
-    let preview = ws.index_mut().preview(&[Change::text(&slashed, text)])?;
+    let preview = ws.index_mut().preview(&[Change::text(path, text)])?;
     let index = TextIndex::new(text.to_owned());
     let mut findings: Vec<DraftFinding> = preview
         .findings
         .into_iter()
-        .filter(|finding| finding.path == slashed)
+        .filter(|finding| finding.path == path)
         .map(|finding: Finding| DraftFinding {
             range: finding.span.map(|span| range16(&index, span)),
             rule: finding.rule,
