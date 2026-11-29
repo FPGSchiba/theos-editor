@@ -32,7 +32,7 @@ impl LayerFile {
             .parse::<DocumentMut>()
             .map_err(|e| SettingsError::Toml {
                 path: PathBuf::new(),
-                message: e.to_string(),
+                message: describe(&e, body),
             })?;
         Ok(Self {
             doc,
@@ -112,6 +112,16 @@ impl LayerFile {
         }
         text
     }
+}
+
+/// The parser's description with line and column, never the source text: its own display quotes
+/// the offending line, which may hold a secret.
+fn describe(error: &toml_edit::TomlError, text: &str) -> String {
+    let offset = error.span().map_or(0, |span| span.start).min(text.len());
+    let before = text.get(..offset).unwrap_or_default();
+    let line = before.matches('\n').count() + 1;
+    let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
+    format!("{} at line {line}, column {column}", error.message())
 }
 
 fn set_in(

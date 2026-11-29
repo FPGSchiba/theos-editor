@@ -7,6 +7,8 @@ use super::os_store::secret_keys;
 
 /// The text shown instead of a secret's value.
 const HIDDEN: &str = "«hidden»";
+/// The text shown instead of a file whose secret could not be masked.
+const UNMASKABLE: &str = "«hidden: this file holds a secret that could not be masked»";
 
 /// The text of `file` with the value of every secret setting replaced by `«hidden»`.
 ///
@@ -17,8 +19,10 @@ pub fn masked_text(file: &LayerFile) -> String {
     let mut copy = file.clone();
     for key in secret_keys() {
         if copy.get(key).is_some() {
-            // The key exists, so the only refusal (a type clash on the way) cannot happen.
-            let _ = copy.set(key, Value::from(HIDDEN));
+            // Never fail open: a file whose secret cannot be masked is not shown at all.
+            if copy.set(key, Value::from(HIDDEN)).is_err() {
+                return UNMASKABLE.to_string();
+            }
         }
     }
     copy.render().replace(&format!("\"{HIDDEN}\""), HIDDEN)

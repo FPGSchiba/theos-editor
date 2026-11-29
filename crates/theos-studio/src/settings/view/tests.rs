@@ -207,3 +207,12 @@ api_key = \"sk-999\"
     assert!(!raw.contains("sk-999"), "{raw}");
     assert!(raw.contains("api_key = «hidden»"));
 }
+
+// AC: CE-39.3
+#[test]
+fn broken_file_with_a_secret_keeps_it_out_of_the_view() {
+    let (_d, l) = build("[llm]\napi_key = \"sk-abc", "llm.api_key = \"sk-abc");
+    let v = view(&l, &all_parts(), &Fake(None));
+    assert!(v.user_problem.is_some() && v.project_problem.is_some());
+    assert!(!serde_json::to_string(&v).unwrap().contains("sk-abc"));
+}

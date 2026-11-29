@@ -168,3 +168,18 @@ fn set_new_key_in_crlf_file_gets_crlf() {
     assert!(out.contains("[editor]\r\nfont = \"mono\"\r\n"));
     assert!(!out.replace("\r\n", "").contains('\n'));
 }
+
+// AC: CE-39.3
+#[test]
+fn parse_error_never_quotes_the_source() {
+    for text in ["llm.api_key = \"sk-abc", "[llm]\napi_key = \"sk-abc"] {
+        let Err(SettingsError::Toml { message, .. }) = LayerFile::parse(text) else {
+            panic!("{text} must not parse");
+        };
+        assert!(!message.contains("sk-abc"), "{message}");
+        assert!(
+            message.contains("line") && message.contains("column"),
+            "{message}"
+        );
+    }
+}
