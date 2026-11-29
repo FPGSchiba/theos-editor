@@ -70,7 +70,9 @@ const PLAN_VERSION: &str = "${{ steps.plan.outputs.version }}";
 const RELEASE_PR_EXISTS_IF: &str = "steps.release-pr.outputs.prs_created == 'true'";
 
 /// The steps of the jobs of `release-plz.yml`, as [`step_kind`] names them. `release-pr` ends
-/// with the steps of `changelog`, after its own checkout and token.
+/// with the steps of `changelog`: xtask from the cache on the workspace checkout, the checkout of
+/// the PR's branch into `pr/`, the plan, the changelog and the push. `changelog` makes the App
+/// token only for the push, after every step that runs code of the repository.
 const RELEASE_PLZ_STEPS: [(&str, &[&str]); 3] = [
     ("release", &["checkout", "app-token", "release-plz"]),
     (
@@ -79,8 +81,8 @@ const RELEASE_PLZ_STEPS: [(&str, &[&str]); 3] = [
             "checkout",
             "app-token",
             "release-plz",
-            "checkout",
             "xtask",
+            "checkout",
             "run",
             "changelog",
             "run",
@@ -88,33 +90,46 @@ const RELEASE_PLZ_STEPS: [(&str, &[&str]); 3] = [
     ),
     (
         "changelog",
-        &["app-token", "checkout", "xtask", "run", "changelog", "run"],
+        &[
+            "checkout",
+            "xtask",
+            "checkout",
+            "run",
+            "changelog",
+            "app-token",
+            "run",
+        ],
     ),
 ];
 
-/// The two commands of the jobs that write the changelog: the dry run of the plan, which gives the
-/// workspace version, and the commit and push of `CHANGELOG.md` as the App's bot when it changed.
-const RELEASE_PLAN_COMMAND: &str = "target/xtask-bin/debug/xtask --root . release plan";
-const CHANGELOG_PUSH: &str = "if git diff --quiet -- CHANGELOG.md; then
+/// The folder the release PR's branch is checked out into, next to the workspace checkout whose
+/// files key the cached xtask.
+const PR_CHECKOUT: &str = "pr";
+
+/// The two commands of the jobs that write the changelog: the dry run of the plan on the PR's
+/// branch, which gives its workspace version, and the commit and push of `CHANGELOG.md` as the
+/// App's bot when it changed. The push takes the App token in its URL, which the token action
+/// masks in the log; no checkout keeps a credential.
+const RELEASE_PLAN_COMMAND: &str = "target/xtask-bin/debug/xtask --root pr release plan";
+const CHANGELOG_PUSH: &str = "if git -C pr diff --quiet -- CHANGELOG.md; then
   echo \"CHANGELOG.md already has the section of v${VERSION}\"
 else
   id=\"$(gh api \"/users/${APP_SLUG}[bot]\" --jq .id)\"
-  git -c user.name=\"${APP_SLUG}[bot]\" -c user.email=\"${id}+${APP_SLUG}[bot]@users.noreply.github.com\" commit -m \"chore(release): changelog of v${VERSION}\" -- CHANGELOG.md
-  git push origin HEAD
+  git -C pr -c user.name=\"${APP_SLUG}[bot]\" -c user.email=\"${id}+${APP_SLUG}[bot]@users.noreply.github.com\" commit -m \"chore(release): changelog of v${VERSION}\" -- CHANGELOG.md
+  git -C pr push \"https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git\" HEAD
 fi
 ";
 
 /// The named exception of `token_reaches_only_the_steps_that_call_github` (spec §5.6): the steps
 /// of `release-plz.yml` that get the App token, by job and position. The release-plz steps get it
 /// as `GITHUB_TOKEN`, the steps that push the changelog commit as `GH_TOKEN` with the App's slug
-/// and the version. The token step itself takes the App's secrets through `with:`, and the
-/// checkouts of the PR's branch the token through `with:`;
-/// `release_plz_runs_release_then_the_release_pr_on_main` pins those.
+/// and the version. The token step itself takes the App's secrets through `with:`, which
+/// `release_plz_writes_with_the_app_token_on_the_release_pr_branch` pins.
 const RELEASE_PLZ_TOKEN_STEPS: [(&str, usize); 4] = [
     ("release", 2),
     ("release-pr", 2),
     ("release-pr", 7),
-    ("changelog", 5),
+    ("changelog", 6),
 ];
 
 /// The whole `env` of a step of [`RELEASE_PLZ_TOKEN_STEPS`].
@@ -129,11 +144,6 @@ fn release_plz_token_env(job: &str, position: usize) -> BTreeMap<String, String>
         ])
     }
 }
-
-/// The named exception of `only_the_approval_checkouts_keep_the_git_credentials` (spec §5.6):
-/// the checkouts of the release PR's branch in `release-plz.yml`, by job and position, keep the
-/// App's credentials to push the changelog commit.
-const RELEASE_PLZ_CREDENTIAL_CHECKOUTS: [(&str, usize); 2] = [("release-pr", 3), ("changelog", 1)];
 
 fn root() -> TestResult<PathBuf> {
     Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -1788,17 +1798,7 @@ fn only_the_approval_checkouts_keep_the_git_credentials() -> TestResult {
                 continue;
             }
             let persisted = &step["with"]["persist-credentials"];
-            if file == RELEASE_PLZ
-                && RELEASE_PLZ_CREDENTIAL_CHECKOUTS.contains(&(job.name.as_str(), position))
-            {
-                assert_eq!(
-                    persisted.as_bool(),
-                    Some(true),
-                    "{file}: job {}, step {position}: the checkout of the release PR's branch \
-                     keeps the App's credentials to push the changelog commit",
-                    job.name
-                );
-            } else if job.name == "approval" {
+            if job.name == "approval" {
                 assert_eq!(
                     *persisted,
                     Yaml::BadValue,
@@ -3078,41 +3078,43 @@ fn release_plz_writes_with_the_app_token_on_the_release_pr_branch() -> TestResul
         }
     }
 
-    // The checkout of the branch of the release PR: release-plz's output on a push, the head
-    // branch on a pull request, with the full history and the App token for the push. Then the
-    // plan, whose version is the version of the changelog section.
+    // The checkout of the branch of the release PR into `pr/`, after xtask came from the cache
+    // on the workspace checkout: release-plz's output on a push, the head branch on a pull
+    // request, with the full history and no credentials. Then the plan of that branch, whose
+    // version is the version of the changelog section written in `pr/`.
     for (job, position, branch) in [
         (
             &release_pr,
-            3,
+            4,
             "${{ fromJSON(steps.release-pr.outputs.pr).head_branch }}",
         ),
-        (&changelog, 1, "${{ github.head_ref }}"),
+        (&changelog, 2, "${{ github.head_ref }}"),
     ] {
         let steps = job.steps()?;
+        assert_eq!(step_kind(&steps[position - 1])?, "xtask", "{}", job.id);
         let checkout = &steps[position];
         assert_eq!(step_kind(checkout)?, "checkout");
         assert_eq!(
             string_map(&checkout["with"])?,
             map(&[
                 ("ref", branch),
+                ("path", PR_CHECKOUT),
                 ("fetch-depth", "0"),
-                ("token", APP_TOKEN),
-                ("persist-credentials", "true"),
+                ("persist-credentials", "false"),
             ]),
             "the checkout of the branch in {}",
             job.id
         );
-        assert_eq!(steps[position + 2]["id"].as_str(), Some("plan"));
+        assert_eq!(steps[position + 1]["id"].as_str(), Some("plan"));
         assert_eq!(
-            string_map(&steps[position + 3]["with"])?,
-            map(&[("version", PLAN_VERSION)]),
+            string_map(&steps[position + 2]["with"])?,
+            map(&[("version", PLAN_VERSION), ("root", PR_CHECKOUT)]),
             "the changelog step of {}",
             job.id
         );
     }
-    // The first checkouts read the whole history (release-plz reads the tags) and keep no
-    // credentials.
+    // The workspace checkouts: `main` with the whole history (release-plz reads the tags), or the
+    // base of the pull request, whose files key the cached xtask of `main`.
     for job in [&release, &release_pr] {
         assert_eq!(
             string_map(&job.steps()?[0]["with"])?,
@@ -3121,6 +3123,14 @@ fn release_plz_writes_with_the_app_token_on_the_release_pr_branch() -> TestResul
             job.id
         );
     }
+    assert_eq!(
+        string_map(&changelog.steps()?[0]["with"])?,
+        map(&[
+            ("ref", "${{ github.event.pull_request.base.sha }}"),
+            ("persist-credentials", "false"),
+        ]),
+        "the base checkout of changelog"
+    );
     Ok(())
 }
 
@@ -3171,8 +3181,8 @@ fn owned(pairs: &[(&str, usize)]) -> StepSet {
 fn the_app_token_exception_is_exactly_the_release_plz_and_push_steps() -> TestResult {
     let (in_env, in_with) = app_token_steps()?;
     assert_eq!(in_env, owned(&RELEASE_PLZ_TOKEN_STEPS));
-    // Through `with:` it reaches only the checkouts that keep it for the push.
-    assert_eq!(in_with, owned(&RELEASE_PLZ_CREDENTIAL_CHECKOUTS));
+    // No `with:` gets it: every checkout reads with the workflow token and keeps nothing.
+    assert_eq!(in_with, StepSet::new());
     // The steps of the exception are what it says: the release-plz steps and the pushes.
     for (job, position) in RELEASE_PLZ_TOKEN_STEPS {
         let found = release_plz_job(job)?;
@@ -3187,30 +3197,6 @@ fn the_app_token_exception_is_exactly_the_release_plz_and_push_steps() -> TestRe
             assert_eq!(step_kind(step)?, "release-plz", "{job}, {position}");
         }
     }
-    Ok(())
-}
-
-#[test]
-fn the_credential_exception_is_exactly_the_checkouts_of_the_release_pr_branch() -> TestResult {
-    let mut kept = BTreeSet::new();
-    for (file, job) in all_jobs()? {
-        if job.name == "approval" {
-            continue;
-        }
-        for (position, step) in job.steps()?.iter().enumerate() {
-            if step_kind(step)? == "checkout"
-                && step["with"]["persist-credentials"].as_bool() != Some(false)
-            {
-                assert_eq!(
-                    file, RELEASE_PLZ,
-                    "{file}: job {} keeps credentials",
-                    job.id
-                );
-                kept.insert((job.id.clone(), position));
-            }
-        }
-    }
-    assert_eq!(kept, owned(&RELEASE_PLZ_CREDENTIAL_CHECKOUTS));
     Ok(())
 }
 
@@ -3240,7 +3226,8 @@ fn the_condition_exception_is_exactly_the_changelog_half_of_release_pr() -> Test
 fn the_changelog_action_writes_the_section_on_the_base_changelog() -> TestResult {
     let action = parse(CHANGELOG_ACTION)?;
     assert_eq!(action["runs"]["using"].as_str(), Some("composite"));
-    assert_eq!(keys(&action["inputs"])?, set(&["version", "base"]));
+    assert_eq!(keys(&action["inputs"])?, set(&["version", "base", "root"]));
+    assert_eq!(action["inputs"]["root"]["default"].as_str(), Some("."));
     assert_eq!(
         action["inputs"]["version"]["required"].as_bool(),
         Some(true)
@@ -3272,22 +3259,31 @@ fn the_changelog_action_writes_the_section_on_the_base_changelog() -> TestResult
         string_map(&steps[1]["with"])?,
         map(&[("tool", "${{ steps.tools.outputs.spec }}")])
     );
-    // The file of the base, then the section of the version on top.
+    // The file of the base, then the section of the version on top, both in the checkout at
+    // `root`.
     assert_eq!(
         steps[2]["run"].as_str().map(str::trim),
-        Some("git show \"${BASE}:CHANGELOG.md\" > CHANGELOG.md")
+        Some("git -C \"${ROOT}\" show \"${BASE}:CHANGELOG.md\" > \"${ROOT}/CHANGELOG.md\"")
     );
     assert_eq!(
         string_map(&steps[2]["env"])?,
-        map(&[("BASE", "${{ inputs.base }}")])
+        map(&[
+            ("BASE", "${{ inputs.base }}"),
+            ("ROOT", "${{ inputs.root }}")
+        ])
     );
     assert_eq!(
         steps[3]["run"].as_str().map(str::trim),
-        Some("git cliff --unreleased --tag \"v${VERSION}\" --prepend CHANGELOG.md")
+        Some(
+            "cd \"${ROOT}\" && git cliff --unreleased --tag \"v${VERSION}\" --prepend CHANGELOG.md"
+        )
     );
     assert_eq!(
         string_map(&steps[3]["env"])?,
-        map(&[("VERSION", "${{ inputs.version }}")])
+        map(&[
+            ("VERSION", "${{ inputs.version }}"),
+            ("ROOT", "${{ inputs.root }}")
+        ])
     );
     Ok(())
 }

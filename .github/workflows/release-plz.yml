@@ -4,7 +4,11 @@
 # PR's branch, `changelog` writes the section again, so it follows a version Jann changed. The
 # token of the release App does every write, so the tag starts release.yml and the release PR gets
 # its checks; the workflow's own token only reads. The App token reaches only the release-plz
-# steps, the checkout of the PR's branch and the step that pushes the changelog commit.
+# steps and the step that pushes the changelog commit: every checkout keeps no credentials.
+#
+# xtask comes from the cache of `main`, keyed by the files of the workspace checkout, which is
+# `main` (or the base of the pull request). The release PR's branch, whose Cargo.toml and
+# Cargo.lock release-plz changed, is checked out into `pr/` next to it.
 name: release-plz
 
 on:
@@ -71,37 +75,39 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ steps.token.outputs.token }}
       # The rest writes the changelog section on the PR's branch, and only when there is a release
-      # PR: without one, the checkout would be `main`.
+      # PR: without one, the branch would be `main`.
+      - if: steps.release-pr.outputs.prs_created == 'true'
+        uses: ./.github/actions/xtask
       - if: steps.release-pr.outputs.prs_created == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ fromJSON(steps.release-pr.outputs.pr).head_branch }}
+          path: pr
           fetch-depth: 0
-          token: ${{ steps.token.outputs.token }}
-          persist-credentials: true
-      - if: steps.release-pr.outputs.prs_created == 'true'
-        uses: ./.github/actions/xtask
+          persist-credentials: false
       # The version release-plz wrote into the workspace: a dry run of the release plan.
       - id: plan
         if: steps.release-pr.outputs.prs_created == 'true'
-        run: target/xtask-bin/debug/xtask --root . release plan
+        run: target/xtask-bin/debug/xtask --root pr release plan
       - if: steps.release-pr.outputs.prs_created == 'true'
         uses: ./.github/actions/changelog
         with:
           version: ${{ steps.plan.outputs.version }}
-      # The commit is the App's bot's, so release-plz keeps updating the PR in place.
+          root: pr
+      # The commit is the App's bot's, so release-plz keeps updating the PR in place. The token
+      # goes to this one push in its URL; the token action masks it in the log.
       - if: steps.release-pr.outputs.prs_created == 'true'
         env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           APP_SLUG: ${{ steps.token.outputs.app-slug }}
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
-          if git diff --quiet -- CHANGELOG.md; then
+          if git -C pr diff --quiet -- CHANGELOG.md; then
             echo "CHANGELOG.md already has the section of v${VERSION}"
           else
             id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
-            git -c user.name="${APP_SLUG}[bot]" -c user.email="${id}+${APP_SLUG}[bot]@users.noreply.github.com" commit -m "chore(release): changelog of v${VERSION}" -- CHANGELOG.md
-            git push origin HEAD
+            git -C pr -c user.name="${APP_SLUG}[bot]" -c user.email="${id}+${APP_SLUG}[bot]@users.noreply.github.com" commit -m "chore(release): changelog of v${VERSION}" -- CHANGELOG.md
+            git -C pr push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD
           fi
 
   # The second half of `release-pr`, on a push to the branch of the release PR: by Jann, by
@@ -115,32 +121,39 @@ jobs:
       group: release-plz-pr
       cancel-in-progress: false
     steps:
+      # The base, so the key of the cached xtask is the key `main` saved.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/xtask
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.head_ref }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        run: target/xtask-bin/debug/xtask --root pr release plan
+      - uses: ./.github/actions/changelog
+        with:
+          version: ${{ steps.plan.outputs.version }}
+          root: pr
+      # The token is made only for the push, after every step that runs code of the repository.
       - id: token
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
         with:
           app-id: ${{ secrets.RELEASE_APP_ID }}
           private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.head_ref }}
-          fetch-depth: 0
-          token: ${{ steps.token.outputs.token }}
-          persist-credentials: true
-      - uses: ./.github/actions/xtask
-      - id: plan
-        run: target/xtask-bin/debug/xtask --root . release plan
-      - uses: ./.github/actions/changelog
-        with:
-          version: ${{ steps.plan.outputs.version }}
       - env:
           GH_TOKEN: ${{ steps.token.outputs.token }}
           APP_SLUG: ${{ steps.token.outputs.app-slug }}
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
-          if git diff --quiet -- CHANGELOG.md; then
+          if git -C pr diff --quiet -- CHANGELOG.md; then
             echo "CHANGELOG.md already has the section of v${VERSION}"
           else
             id="$(gh api "/users/${APP_SLUG}[bot]" --jq .id)"
-            git -c user.name="${APP_SLUG}[bot]" -c user.email="${id}+${APP_SLUG}[bot]@users.noreply.github.com" commit -m "chore(release): changelog of v${VERSION}" -- CHANGELOG.md
-            git push origin HEAD
+            git -C pr -c user.name="${APP_SLUG}[bot]" -c user.email="${id}+${APP_SLUG}[bot]@users.noreply.github.com" commit -m "chore(release): changelog of v${VERSION}" -- CHANGELOG.md
+            git -C pr push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD
           fi

@@ -1,9 +1,10 @@
 name: Write the changelog section
 description: >-
-  Installs the git-cliff of gate/tools.toml [release] and writes CHANGELOG.md: the file as it is on
-  the base, with the section of the given version from git-cliff on top (P49 spec §5.3). The same
-  base and the same history always give the same file. The job runs .github/actions/xtask first,
-  for the pin.
+  Installs the git-cliff of gate/tools.toml [release] and writes CHANGELOG.md in the checkout at
+  `root`: the file as it is on the base, with the section of the given version from git-cliff on
+  top (P49 spec §5.3). On one day the same base and the same history give the same file; a run on a
+  later day changes only the date of the section. The job runs .github/actions/xtask first, in the
+  workspace, for the pin.
 
 inputs:
   version:
@@ -13,12 +14,16 @@ inputs:
     description: The commit whose CHANGELOG.md the section goes on top of.
     required: false
     default: origin/main
+  root:
+    description: The checkout whose CHANGELOG.md is written, relative to the workspace.
+    required: false
+    default: .
 
 runs:
   using: composite
   steps:
-    # The line is `git-cliff@<version>` from gate/tools.toml [release]. It goes to the next step
-    # as a step output.
+    # The line is `git-cliff@<version>` from gate/tools.toml [release] of the workspace. It goes
+    # to the next step as a step output.
     - name: Read the pinned git-cliff
       id: tools
       shell: bash
@@ -37,11 +42,13 @@ runs:
       shell: bash
       env:
         BASE: ${{ inputs.base }}
-      run: git show "${BASE}:CHANGELOG.md" > CHANGELOG.md
+        ROOT: ${{ inputs.root }}
+      run: git -C "${ROOT}" show "${BASE}:CHANGELOG.md" > "${ROOT}/CHANGELOG.md"
 
     # cliff.toml keeps the header of the file on top and puts the section under it.
     - name: Write the section of the version
       shell: bash
       env:
         VERSION: ${{ inputs.version }}
-      run: git cliff --unreleased --tag "v${VERSION}" --prepend CHANGELOG.md
+        ROOT: ${{ inputs.root }}
+      run: cd "${ROOT}" && git cliff --unreleased --tag "v${VERSION}" --prepend CHANGELOG.md

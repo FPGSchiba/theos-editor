@@ -383,8 +383,6 @@ fn run_release(
     Ok(release::run(command, root, output_file.as_deref(), out)?)
 }
 
-/// The `ui` check with the scope of the run: the table, and under GitHub Actions the summary with
-/// why every check ran, when the scope says so. Says whether it passed.
 /// `tools --print-install-spec`: the pins of the gate's table `tools`, or of the table `release`,
 /// all of it or one tool of it, as one line `name@version,…`. Only that line goes to stdout: the
 /// setup and changelog actions capture it.
@@ -405,6 +403,8 @@ fn print_install_spec(
     Ok(true)
 }
 
+/// The `ui` check with the scope of the run: the table, and under GitHub Actions the summary with
+/// why every check ran, when the scope says so. Says whether it passed.
 fn run_ui(root: &Path, ci: Option<&ci::CiEvent>, out: &mut dyn Write) -> anyhow::Result<bool> {
     let (verdict, every_because) = ui::run_scoped(root, ci, out)?;
     report::emit_because(&verdict, every_because.as_deref(), ci.is_some(), out)?;
