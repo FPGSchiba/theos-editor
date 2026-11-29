@@ -189,6 +189,43 @@ for (const os of ['windows', 'linux'] as const) {
   });
 
   // AC: CE-84.2
+  test(`${os}_a_go_command_and_help_about_run_by_keyboard`, async ({ page }) => {
+    await open(page, os);
+    const records = page.locator('[data-window="codex-record"]');
+    const tabs = records.getByRole('tab');
+    const tree = page.locator('[data-window="codex-tree"]');
+    const row = (name: string): Locator =>
+      tree.locator('.tu-tree__row').filter({ has: page.locator('.tu-tree__name', { hasText: name }) });
+    await row('The Choir-Hall').click();
+    await row('Hearth').click();
+    await expect(tabs).toHaveText(['f04-choir-hall', 'hearth']);
+    await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+
+    // Alt, to Go (File, Edit, View, Go), open it, down to Next tab, Enter.
+    await page.keyboard.press('Alt');
+    for (let i = 0; i < 3; i += 1) {
+      await page.keyboard.press('ArrowRight');
+    }
+    await expect(menubar(page).getByRole('menuitem', { name: 'Go' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menu', { name: 'Go' })).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: /^Next tab/ })).toHaveClass(/is-active/);
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    // Two tabs: the next one after the last is the first.
+    await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+
+    // Alt, left from File to Help, open it, Enter on About.
+    await page.keyboard.press('Alt');
+    await page.keyboard.press('ArrowLeft');
+    await expect(menubar(page).getByRole('menuitem', { name: 'Help' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: 'About Theos Editor' })).toBeVisible();
+  });
+
+  // AC: CE-84.2
   test(`${os}_f10_focuses_the_bar_and_escape_gives_the_focus_back`, async ({ page }) => {
     await open(page, os);
     const rail = page.locator('.tu-rail__item').first();

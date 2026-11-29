@@ -56,7 +56,9 @@ fn a_platform_file_replaces_the_windows_array_so_it_holds_the_whole_window() -> 
         "tauri.macos.conf.json",
     ] {
         let window = window_of(file)?;
-        for key in ["label", "title", "width", "height", "minWidth", "minHeight"] {
+        for key in [
+            "label", "title", "width", "height", "minWidth", "minHeight", "visible",
+        ] {
             assert_eq!(window[key], base[key], "{file}: {key}");
         }
     }
@@ -97,10 +99,51 @@ fn capabilities_are_exactly_the_listed_ones() -> TestResult {
         "core:window:allow-close",
         "core:window:allow-is-maximized",
         "core:window:allow-internal-toggle-maximize",
-        "snap-layout:default",
     ];
     listed.sort_unstable();
     assert_eq!(granted, listed);
+    Ok(())
+}
+
+// AC: CE-84.1
+#[test]
+fn the_snap_layout_permission_is_a_windows_only_capability() -> TestResult {
+    // The plugin is a Windows dependency: a capability naming its permission on another platform
+    // fails that platform's build ("permission not found").
+    let capability = crate_json("capabilities/snap-layout.json")?;
+    assert_eq!(capability["platforms"], serde_json::json!(["windows"]));
+    assert_eq!(capability["windows"], serde_json::json!(["main"]));
+    assert_eq!(
+        capability["permissions"],
+        serde_json::json!(["snap-layout:default"])
+    );
+    Ok(())
+}
+
+// AC: CE-84.4
+#[test]
+fn the_window_starts_hidden_and_the_state_plugin_shows_it_restored() -> TestResult {
+    for file in [
+        "tauri.conf.json",
+        "tauri.windows.conf.json",
+        "tauri.linux.conf.json",
+        "tauri.macos.conf.json",
+    ] {
+        assert_eq!(window_of(file)?["visible"], false, "{file}: visible");
+    }
+    assert!(theos_editor::window_state::flags().contains(StateFlags::VISIBLE));
+    Ok(())
+}
+
+// AC: CE-84.4
+#[test]
+fn the_app_registers_the_window_state_plugin() -> TestResult {
+    use tauri::test::{mock_builder, mock_context, noop_assets};
+    use tauri_plugin_window_state::AppHandleExt;
+
+    let app = theos_editor::builder(mock_builder(), None).build(mock_context(noop_assets()))?;
+    // `filename` reads the plugin's state and panics when the plugin is not registered.
+    assert_ne!(app.handle().filename(), "");
     Ok(())
 }
 

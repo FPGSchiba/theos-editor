@@ -211,6 +211,41 @@ for (const size of SIZES) {
   });
 }
 
+// AC: CE-84.3
+test('a_very_long_record_path_is_cut_in_the_breadcrumb_and_the_page_does_not_scroll', async ({ page }) => {
+  await page.setViewportSize(MINIMUM);
+  const recorded = loadRecordings().find((r) => r.name === 'record_view-f04-choir-hall');
+  const view = recorded?.value as { header: { record: { path: string; title: string } } } | undefined;
+  if (view === undefined) {
+    throw new Error('no recording record_view-f04-choir-hall');
+  }
+  const longName = `${'a-very-long-record-name-'.repeat(12)}end`;
+  view.header.record.path = `world/hearth/${longName}.md`;
+  view.header.record.title = `${'A very long record title '.repeat(12)}end`;
+  await replay(page, {
+    os: 'windows',
+    use: ['project_last', 'codex_tree-where'],
+    answer: { project_open: projectWithEveryLayout(), record_view: view },
+  });
+  await page.goto('/');
+  await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');
+  await page
+    .locator('[data-window="codex-tree"] .tu-tree__row')
+    .filter({ has: page.locator('.tu-tree__name', { hasText: 'The Choir-Hall' }) })
+    .click();
+  const crumb = page.locator('.tu-titlebar__drag');
+  await expect(crumb).toContainText('a-very-long-record-name');
+  // The path's span is cut with an ellipsis: its text is wider than its box.
+  const path = crumb.locator('span', { hasText: 'a-very-long-record-name' });
+  const cut = await path.evaluate((el) => ({
+    ellipsis: getComputedStyle(el).textOverflow,
+    clipped: el.scrollWidth > el.clientWidth,
+  }));
+  expect(cut.ellipsis).toBe('ellipsis');
+  expect(cut.clipped).toBe(true);
+  await expectFits(page, 'the Codex with a very long record path');
+});
+
 // The macOS bar has no in-window menu and a traffic-light inset; Linux has the Windows bar.
 for (const os of ['macos', 'linux'] as const) {
   // AC: CE-84.3

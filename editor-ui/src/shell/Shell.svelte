@@ -7,7 +7,8 @@
   import { runCommand } from '../lib/commands';
   import { createAltTracker, decide } from '../lib/menubar-keys';
   import { focusBar, openMenu } from '../lib/menubar-model';
-  import { menus, nativeOwns, resolve } from '../lib/menus';
+  import { menus, resolve } from '../lib/menus';
+  import { nativeOwns } from '../lib/native-menu';
   import { activeEntry } from '../lib/rail';
   import { about } from '../lib/state/about.svelte';
   import { app } from '../lib/state/app.svelte';
@@ -71,11 +72,14 @@
     if (native !== null && nativeOwns(native, event, app.os)) {
       return;
     }
-    event.preventDefault();
+    const modal = palette.open || about.open;
+    // A key a modal swallows stays the page's (an access letter types into the palette).
+    if (!modal || (action.kind === 'command' && action.id === 'palette.open')) {
+      event.preventDefault();
+    }
     if (event.repeat) {
       return;
     }
-    const modal = palette.open || about.open;
     if (action.kind === 'command') {
       if (!modal || action.id === 'palette.open') {
         leaveBar(false);

@@ -60,19 +60,24 @@
 
   let popup: HTMLElement | undefined = $state();
   let list: HTMLElement | undefined = $state();
-  /** `--sub-top` of the submenu: its parent row's place in this popup, minus its own 5px. */
+  /** `--sub-top` of the submenu: its parent row's place in this popup, minus its own inset (the popup's border and its list's padding). */
   let childTop = $state(0);
   /** `--sub-shift` of this submenu (px), so it ends inside the window. */
   let shift = $state(0);
 
+  /** The space above a menu's first row, as the stylesheet has it: the popup's border and the list's padding. */
+  function inset(of: HTMLElement, items: HTMLElement): number {
+    return parseFloat(getComputedStyle(of).borderTopWidth) + parseFloat(getComputedStyle(items).paddingTop);
+  }
+
   // The submenu's top follows its row, whatever the list has scrolled.
   $effect(() => {
-    if (opened === null || active === null || list === undefined) {
+    if (opened === null || active === null || list === undefined || popup === undefined) {
       return;
     }
     const row = list.querySelector<HTMLElement>(`#${CSS.escape(rowId(active))}`);
     if (row !== null) {
-      childTop = row.offsetTop - list.scrollTop - 5;
+      childTop = row.offsetTop - list.scrollTop - inset(popup, list);
     }
   });
 

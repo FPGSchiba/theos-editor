@@ -12,7 +12,6 @@
     "core:window:allow-toggle-maximize",
     "core:window:allow-close",
     "core:window:allow-is-maximized",
-    "core:window:allow-internal-toggle-maximize",
-    "snap-layout:default"
+    "core:window:allow-internal-toggle-maximize"
   ]
 }

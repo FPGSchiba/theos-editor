@@ -29,7 +29,8 @@ vi.mock('../src/lib/ipc/menu', () => ({
 
 const { match } = await import('../src/lib/keymap');
 const { decide } = await import('../src/lib/menubar-keys');
-const { menus, nativeOwns, resolve, toMenuModel } = await import('../src/lib/menus');
+const { menus, resolve } = await import('../src/lib/menus');
+const { nativeOwns, toMenuModel } = await import('../src/lib/native-menu');
 const { about } = await import('../src/lib/state/about.svelte');
 const { app } = await import('../src/lib/state/app.svelte');
 const { nativeModel, runNativeCommand, startNativeMenu, syncNativeMenu } = await import(
