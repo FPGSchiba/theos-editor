@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use theos_studio::{CommandError, Workspace, lock};
+use theos_studio::{CommandError, Workspace, lock, session};
 
 use crate::common::{TestResult, append};
 
@@ -36,6 +36,18 @@ pub enum HelperTask {
         count: usize,
         /// Written once the workspace is open.
         ready: PathBuf,
+    },
+    /// Holds the liveness lock of session `id`, writes the file `ready`, and waits until the file
+    /// `stop` exists (or it is killed).
+    Alive {
+        /// The project folder.
+        root: PathBuf,
+        /// The session id.
+        id: String,
+        /// Written once the lock is held.
+        ready: PathBuf,
+        /// The helper lets go when this file exists.
+        stop: PathBuf,
     },
 }
 
@@ -105,6 +117,23 @@ fn helper() -> TestResult {
             workspace.set_lock_wait(WRITER_WAIT);
             std::fs::write(&ready, "ready")?;
             append_lines(&mut workspace, &path, &tag, count)?;
+        }
+        HelperTask::Alive {
+            root,
+            id,
+            ready,
+            stop,
+        } => {
+            let alive = session::hold(&root, &id)?;
+            std::fs::write(&ready, "ready")?;
+            let start = Instant::now();
+            while !stop.exists() {
+                if start.elapsed() > Duration::from_secs(60) {
+                    return Err("timed out waiting for the stop file".into());
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            drop(alive);
         }
     }
     Ok(())
