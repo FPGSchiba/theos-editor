@@ -35,8 +35,9 @@ tag vX.Y.Z   ──► release.yml: tests on windows-latest, ubuntu-latest, maco
    the section again, so it follows a version Jann changed. The PR touches protected paths, so the
    gate keeps it waiting; Claude never merges it. Jann can change the proposed version (for example
    to reach a milestone or cut `-rc.1`) before merging: edit it in `Cargo.toml`
-   `[workspace.package]`, let `Cargo.lock` follow (`cargo update -w`), and push both together. The PR body
-   is written by release-plz (`pr_body`) with the sections of the PR template, so `pr-body` passes.
+   `[workspace.package]`, let `Cargo.lock` follow (`cargo update -w`), and push both together. The
+   PR body is written by release-plz (`pr_body`) with the sections of the PR template, so `pr-body`
+   passes.
 2. **Tag.** Merging the release PR makes release-plz (job `release`) create the tag `vX.Y.Z`.
    `release_always = false`, so it tags only the merge of a release PR and never an ordinary push.
    Only the `theos-editor` package creates a tag; all crates are in one version group. The tag is

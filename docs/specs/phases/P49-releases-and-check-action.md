@@ -4,7 +4,7 @@ Status: proposed · 29 Nov 2026 · repo of the build: `theos-editor`
 Changes: 30 Nov 2026, gate PR, task review of G7: the concurrency group of `release.yml` (§5.4) is
 `release-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name }}`, so
 another label added to the pull request does not cancel a running dry run.
-Changes: 30 Nov 2026, gate PR, final review round 1: �5.13 understated the cost of release-plz. Each
+Changes: 30 Nov 2026, gate PR, final review round 1: §5.13 understated the cost of release-plz. Each
 push to `main` also re-runs the release PR's full PR checks, up to twice.
 Source: `docs/specs/00-umbrella.md` §3 P49, version 10. Scope and acceptance criteria come from
 there, and so does the plan Jann settled on 12 Nov 2026; this spec decides how.
