@@ -45,7 +45,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P46 | Git read | theos-editor | done | #52, #58 | #62 |
 | P47 | Git write | theos-editor | done | #70 | #76 |
 | P48 | MCP read | theos-editor | done | #53 | #61 |
-| P49 | Releases and the check action | theos-editor | todo | | |
+| P49 | Releases and the check action | theos-editor | spec-pr | | |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
 | P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
 
@@ -123,12 +123,15 @@ umbrella version 9.
   restored visible by a Windows rollback, and new folders that differ only in case. The commit
   check stops any error those cases leave.
 - For P49 (umbrella version 6):
-  - before its gate PR: Jann creates a GitHub App for release-plz (contents and pull requests
-    write), installs it on this repository and stores its id and key as secrets; the tag ruleset
-    names it as the only actor that creates `v*` tags;
+  - before its gate PR merges: Jann creates a GitHub App for release-plz (contents and pull
+    requests write), installs it on this repository only and stores its id and private key as the
+    secrets `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`; he gives Claude the App's id for the
+    bypass actor of `gate/ruleset-tags.json`, whose new `creation` rule lets only the App create
+    `v*` tags, and runs `cargo xtask github apply` after the merge (P49 spec §5.8, §8);
   - after the first release: Jann allows access to this repository's actions from his private
     repositories, adds a read-only token for this repository's releases as a tower-of-theos
-    secret, and adds the check job to tower-of-theos;
+    secret (for example `THEOS_EDITOR_TOKEN`), and adds the check job to tower-of-theos
+    (`actions/theos-check@v0.1.0-rc.1`, P49 spec §8);
   - Jann's first release, `v0.1.0-rc.1`, is the end-to-end proof of CE-08R.2–08R.4.
 - Deferred by Jann on 12 Nov 2026 (decision 0004):
   - the shape of regions with a recommended power (D11): areas inside the floor's map (the
