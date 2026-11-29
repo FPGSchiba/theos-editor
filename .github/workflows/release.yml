@@ -127,7 +127,9 @@ jobs:
           rustup target add $TARGETS
       - id: plan
         shell: bash
-        run: cargo xtask release plan
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name=="theos") | .version')
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
       - shell: bash
         env:
           TARGETS: ${{ matrix.targets }}
@@ -164,7 +166,7 @@ jobs:
           name: archive-${{ matrix.target }}
           path: dist/
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
 
   # SHA256SUMS and the notes next to the archives, kept as one workflow artifact. On a dry run the
   # changelog action writes the section of the planned version in this checkout first, on top of

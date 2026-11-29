@@ -212,7 +212,9 @@ const RELEASE_NOTES_CHECK: &str = "target/xtask-bin/debug/xtask --root . release
 /// The commands of a build job: the toolchain with the targets, the version of the checkout, the
 /// build, and the archive.
 const BUILD_TOOLCHAIN: &str = "rustup toolchain install\nrustup target add $TARGETS\n";
-const BUILD_PLAN: &str = "cargo xtask release plan";
+const BUILD_PLAN: &str = r#"version=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name=="theos") | .version')
+echo "version=${version}" >> "$GITHUB_OUTPUT"
+"#;
 const BUILD_CARGO: &str = "for target in $TARGETS; do\n  cargo build --release --locked -p theos \
                            -p theos-mcp --target \"$target\"\ndone\n";
 const BUILD_PACK: &str = r#"name="theos-${VERSION}-${TARGET}"
@@ -3764,7 +3766,7 @@ fn release_builds_both_binaries_locked_for_three_targets() -> TestResult {
         ]
     );
 
-    // The version of the archive's name is the one of this checkout, from the plan.
+    // The version of the archive's name is the one of this checkout, read from `cargo metadata`.
     let plan = step_at(&build, 2, "run")?;
     assert_eq!(plan["id"].as_str(), Some("plan"));
     assert_eq!(plan["run"].as_str(), Some(BUILD_PLAN));
@@ -3790,7 +3792,7 @@ fn release_builds_both_binaries_locked_for_three_targets() -> TestResult {
             ("name", "archive-${{ matrix.target }}"),
             ("path", "dist/"),
             ("if-no-files-found", "error"),
-            ("retention-days", "1"),
+            ("retention-days", "7"),
         ])
     );
     Ok(())
