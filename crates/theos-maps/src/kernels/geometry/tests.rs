@@ -216,3 +216,22 @@ fn length_m_sums_segments_in_order() {
     assert!(length_m(&line[..1]).abs() < 1e-12);
     assert!(length_m(&[]).abs() < 1e-12);
 }
+
+#[test]
+fn dist_m_is_the_hypot_of_the_metre_differences() {
+    assert!((dist_m(Point::new(0, 0), Point::new(48, 64)) - 5.0).abs() < 1e-12);
+    assert_eq!(
+        dist_m(Point::new(3, 4), Point::new(-9, 7)),
+        dist_m(Point::new(-9, 7), Point::new(3, 4))
+    );
+}
+
+#[test]
+fn area_m2_is_twice_area_over_512_and_saturates() {
+    // A 4 m x 8 m rectangle: twice its area is 2 * 32 m2 * 256 units2 per m2.
+    assert_eq!(area_m2(2 * 32 * 256), 32.0);
+    assert_eq!(area_m2(0), 0.0);
+    assert_eq!(area_m2(-2 * 256), -1.0);
+    assert_eq!(area_m2(i128::MAX), area_m2(i128::from(i64::MAX)));
+    assert_eq!(area_m2(i128::MIN), area_m2(i128::from(i64::MIN)));
+}

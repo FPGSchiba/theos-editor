@@ -10,17 +10,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::kernels::geometry::lattice::Point;
+use crate::kernels::geometry::lattice::{Point, length_m};
 use crate::stages::settlement::graph::{Edge, GraphError, Line, StreetGraph};
-
-use super::line::metres;
 
 /// The most rounds of stub removal.
 const ROUNDS: usize = 4;
 
 /// The length of an edge, m.
 fn length(edge: &Edge) -> f64 {
-    edge.line.windows(2).map(|w| metres(w[0], w[1])).sum()
+    length_m(&edge.line)
 }
 
 /// The (line id, part) of every edge of the stubs of `graph` laid by `stage` shorter than

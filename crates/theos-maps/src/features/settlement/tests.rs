@@ -8,13 +8,13 @@ use serde_json::{Value, json};
 
 use super::*;
 use crate::features::Geometry;
-use crate::kernels::geometry::lattice::{Point, Polygon, snap};
+use crate::kernels::geometry::lattice::{Point, Polygon, from_m};
 use crate::stages::settlement::graph::{StreetClass, StreetGraph};
 use crate::stages::settlement::values::{Gate, GateKind, Parcel, ParcelUse, Parcels, Wall};
 use crate::world::{Layer, MapFrame, World};
 
 fn at(x: f64, y: f64) -> Point {
-    Point::new(snap(x).unwrap(), snap(y).unwrap())
+    from_m([x, y]).unwrap()
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Polygon {

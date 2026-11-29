@@ -13,7 +13,8 @@
 //! is the overlay's, on the lattice.
 
 use crate::kernels::geometry::lattice::{
-    Point, Polygon, dist2, edges, point_m, snap, twice_area, twice_area_of, twice_area_units,
+    Point, Polygon, dist2, edges, from_m, point_m, snap, twice_area, twice_area_of,
+    twice_area_units,
 };
 use crate::kernels::geometry::overlay;
 use crate::kernels::num;
@@ -117,10 +118,11 @@ fn rectangle(parcel: &Polygon, front: (Point, Point), shape: &Shape) -> Option<P
         shape.depth_m
     };
     let corner = |side: f64, depth: f64| {
-        Some(Point::new(
-            snap(start[0] + side * along[0] + depth * into[0]).ok()?,
-            snap(start[1] + side * along[1] + depth * into[1]).ok()?,
-        ))
+        from_m([
+            start[0] + side * along[0] + depth * into[0],
+            start[1] + side * along[1] + depth * into[1],
+        ])
+        .ok()
     };
     let mut outer = vec![
         corner(first, -MARGIN_M)?,

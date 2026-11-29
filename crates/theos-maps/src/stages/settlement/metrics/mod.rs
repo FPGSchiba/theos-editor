@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::features::{FeatureSet, Geometry};
 use crate::kernels::diff::slope;
-use crate::kernels::geometry::lattice::{Point, Polygon, snap, twice_area_of};
+use crate::kernels::geometry::lattice::{Point, Polygon, area_m2, from_m, twice_area_of};
 use crate::kernels::geometry::raster::cells_of;
 use crate::kernels::num;
 use crate::stage::{
@@ -130,7 +130,7 @@ fn footprints(set: &FeatureSet) -> Result<Vec<Polygon>, String> {
         for ring in rings {
             let mut points = ring
                 .iter()
-                .map(|&[x, y]| Ok(Point::new(snap(x)?, snap(y)?)))
+                .map(|&[x, y]| from_m([x, y]))
                 .collect::<Result<Vec<_>, crate::kernels::geometry::lattice::LatticeError>>()
                 .map_err(|e| format!("a building footprint is off the lattice: {e}"))?;
             // GeoJSON rings repeat their first point at the end.
@@ -166,9 +166,7 @@ fn lake_cells(frame: &MapFrame, ring: &[Point], water: &[u8]) -> usize {
 /// The area of the polygons, ha.
 fn area_ha(polygons: &[Polygon]) -> f64 {
     let twice: i128 = polygons.iter().map(twice_area_of).sum();
-    // Twice the area in square lattice units: 16 units a metre, 10 000 m² a hectare.
-    let units = num::to_f64_i64(i64::try_from(twice).unwrap_or(i64::MAX));
-    units / (2.0 * 256.0 * 10_000.0)
+    area_m2(twice) / 10_000.0
 }
 
 impl TypedStage for SettlementMetrics {

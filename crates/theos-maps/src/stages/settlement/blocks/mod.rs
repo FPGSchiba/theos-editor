@@ -25,7 +25,7 @@ mod tests;
 pub use params::BlocksParams;
 
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{LatticeError, Point, Polygon, twice_area};
+use crate::kernels::geometry::lattice::{LatticeError, Point, Polygon, area_m2, twice_area_of};
 use crate::kernels::geometry::overlay;
 use crate::kernels::num;
 use crate::stage::{
@@ -35,9 +35,6 @@ use crate::stages::settlement::graph::StreetGraph;
 use crate::stages::settlement::values::{Block, Blocks as BlocksValue, Centre, Wall, Zones};
 use crate::world::{Layer, MapFrame, ValueType};
 use facing::Facing;
-
-/// Lattice units squared in one square metre.
-const UNITS2_PER_M2: f64 = 256.0;
 
 /// The stage `blocks`.
 pub struct Blocks;
@@ -86,13 +83,6 @@ fn build(ground: &Ground<'_>) -> Result<Vec<Block>, BuildError> {
     Ok(blocks)
 }
 
-/// The area of `polygon`, m².
-fn area_m2(polygon: &Polygon) -> f64 {
-    let twice: i128 =
-        twice_area(&polygon.outer) + polygon.holes.iter().map(|h| twice_area(h)).sum::<i128>();
-    num::to_f64_i64(i64::try_from(twice).unwrap_or(i64::MAX)) / (2.0 * UNITS2_PER_M2)
-}
-
 /// The block `polygon` with the street each outer side faces.
 fn block(polygon: Polygon, facing: &Facing, min_block_m2: f64) -> Block {
     let ring = &polygon.outer;
@@ -107,7 +97,8 @@ fn block(polygon: Polygon, facing: &Facing, min_block_m2: f64) -> Block {
             .enumerate()
             .any(|(k, &a)| facing.find(a, hole[(k + 1) % hole.len()]).is_some())
     });
-    let open = area_m2(&polygon) < min_block_m2 || !(on_hole || sides.iter().any(Option::is_some));
+    let open = area_m2(twice_area_of(&polygon)) < min_block_m2
+        || !(on_hole || sides.iter().any(Option::is_some));
     Block {
         polygon,
         sides,

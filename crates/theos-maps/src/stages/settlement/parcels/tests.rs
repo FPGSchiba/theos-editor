@@ -9,7 +9,7 @@ use super::cuts::positions;
 use super::fronts::{Fronts, edges, lies_on, twice_area_of};
 use super::strips::{corner_cut, strips, too_sharp};
 use super::{Input, Parcels as ParcelsStage, StyleParams, build};
-use crate::kernels::geometry::lattice::{Point, Polygon, twice_area};
+use crate::kernels::geometry::lattice::{Point, Polygon, dist_m, twice_area};
 use crate::kernels::geometry::overlay;
 use crate::kernels::num;
 use crate::rng::StageRng;
@@ -19,7 +19,7 @@ use crate::stages::settlement::graph::{Line, StreetClass, StreetGraph};
 use crate::stages::settlement::main_streets::MainStreets;
 use crate::stages::settlement::organic::OrganicStreets;
 use crate::stages::settlement::site_plan::SitePlan;
-use crate::stages::settlement::test_support::{Town, lattice, metres, run};
+use crate::stages::settlement::test_support::{Town, lattice, run};
 use crate::stages::settlement::values::{
     Block, Blocks, Centre, NO_BLOCK, Parcel, ParcelUse, Parcels as ParcelsValue,
 };
@@ -629,7 +629,7 @@ fn an_l_block_wrapped_by_one_street_keeps_frontages_in_range() {
         for house in &fronting {
             let front: f64 = edges(&house.polygon)
                 .filter(|&(p, q)| sides.iter().any(|&(a, c)| lies_on(p, q, a, c)))
-                .map(|(p, q)| metres(p, q))
+                .map(|(p, q)| dist_m(p, q))
                 .sum();
             assert!(
                 (5.0 - 0.125..=9.0 + 0.125).contains(&front),

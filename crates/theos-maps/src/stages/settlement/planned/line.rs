@@ -18,17 +18,11 @@
 //! The bridges' spacing is measured between their middles in a straight line, which is never
 //! longer than the way along the river.
 
-use crate::kernels::geometry::lattice::{Point, point_m};
+use crate::kernels::geometry::lattice::{Point, dist_m, point_m};
 
 use super::ground::Ground;
 use super::separation::FamilyIndex;
 use super::trace::{Stop, Way};
-
-/// The distance between two lattice points, m.
-pub(super) fn metres(a: Point, b: Point) -> f64 {
-    let (a, b) = (point_m(a), point_m(b));
-    libm::hypot(a[0] - b[0], a[1] - b[1])
-}
 
 /// The middle of the segment `a`-`b`, m.
 pub(super) fn middle(a: Point, b: Point) -> [f64; 2] {
@@ -160,7 +154,7 @@ impl<'a> LineRules<'a> {
         self.ways
             .iter()
             .flat_map(WayState::kept)
-            .find(|&&(p, a)| libm::fabs(arc - a) > 2.0 * d && metres(p, q) < d)
+            .find(|&&(p, a)| libm::fabs(arc - a) > 2.0 * d && dist_m(p, q) < d)
             .map(|&(p, _)| p)
     }
 
@@ -179,7 +173,7 @@ impl<'a> LineRules<'a> {
         if passed.lake || passed.disc {
             return self.halt(w);
         }
-        let len = metres(last, q);
+        let len = dist_m(last, q);
         let index = self.ways[w].points.len();
         if passed.river || self.ways[w].crossing.is_some() {
             let mut c = self.ways[w].crossing.unwrap_or(Crossing {
@@ -195,7 +189,7 @@ impl<'a> LineRules<'a> {
                 let dry = self.ways[w].points[c.entry].0;
                 let mid = middle(dry, q);
                 let chord = ground.passed(dry, q);
-                if metres(dry, q) >= self.limits.bridge_max
+                if dist_m(dry, q) >= self.limits.bridge_max
                     || chord.lake
                     || chord.disc
                     || !ground.wall_clear(dry, q)

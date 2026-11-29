@@ -5,13 +5,13 @@
 use super::Wall as WallStage;
 use crate::grid::Grid;
 use crate::kernels::geometry::lattice::Polygon;
-use crate::kernels::geometry::lattice::{Point, point_m, twice_area};
+use crate::kernels::geometry::lattice::{Point, dist_m, point_m, twice_area};
 use crate::kernels::geometry::predicates::{Containment, contains};
 use crate::stage::{Finding, Severity, Stage, StageError, StageReport};
 use crate::stages::settlement::graph::{Line, StreetClass, StreetGraph};
 use crate::stages::settlement::main_streets::MainStreets;
 use crate::stages::settlement::site_plan::SitePlan;
-use crate::stages::settlement::test_support::{Town, lattice, metres, run};
+use crate::stages::settlement::test_support::{Town, lattice, run};
 use crate::stages::settlement::values::{Centre, Gate, GateKind, Wall, Zone, Zones};
 use crate::world::{Layer, MapFrame, World};
 
@@ -102,7 +102,7 @@ fn the_ring_encloses_the_centre_and_is_simple() {
     };
     assert_eq!(contains(&ring, centre_at), Containment::Inside);
     for &p in &wall.ring {
-        let d = metres(p, centre_at);
+        let d = dist_m(p, centre_at);
         assert!(
             (100.0 - CELL..124.0 + CELL).contains(&d),
             "ring vertex {d} m from the centre"
@@ -517,7 +517,7 @@ fn terrain_walled(
 fn mean_radius(world: &World) -> f64 {
     let ring = &wall_of(world).ring;
     let centre_at = centre(world);
-    ring.iter().map(|&p| metres(p, centre_at)).sum::<f64>()
+    ring.iter().map(|&p| dist_m(p, centre_at)).sum::<f64>()
         / crate::kernels::num::to_f64(ring.len())
 }
 

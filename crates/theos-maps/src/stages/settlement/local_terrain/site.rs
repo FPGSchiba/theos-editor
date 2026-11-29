@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use super::LocalTerrainError;
 use crate::child::{ParentFeatureValue, anchor_of};
-use crate::kernels::geometry::lattice::{Point, snap};
+use crate::kernels::geometry::lattice::from_m;
 use crate::stages::settlement::values::{SettlementClass, Site};
 
 /// The site of `feature`: its anchor in the child frame (a point, or the centre of the bounding
@@ -32,7 +32,7 @@ pub(super) fn site(
         .and_then(Value::as_str)
         .unwrap_or(&feature.id);
     Ok(Site {
-        at: Point::new(snap(anchor[0])?, snap(anchor[1])?),
+        at: from_m(anchor)?,
         class,
         name: name.to_owned(),
         population: feature.properties.get("population").and_then(Value::as_i64),

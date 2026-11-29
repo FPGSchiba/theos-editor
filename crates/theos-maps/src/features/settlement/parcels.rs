@@ -5,8 +5,7 @@ use std::collections::BTreeMap;
 use super::{PARCELS, props, push, shape::polygon_m};
 use crate::features::output::{Assembly, FeaturesError};
 use crate::features::{Feature, FeatureHandle, Prop};
-use crate::kernels::geometry::lattice::twice_area_of;
-use crate::kernels::num::to_f64_i64;
+use crate::kernels::geometry::lattice::{area_m2, twice_area_of};
 use crate::stages::settlement::values::{ParcelUse, Parcels};
 
 /// The type of a parcel use.
@@ -33,9 +32,8 @@ pub(super) fn add(
 ) -> Result<(), FeaturesError> {
     let mut handles = Vec::new();
     for (k, parcel) in parcels.parcels.iter().enumerate() {
-        // Twice the area in square lattice units: 16 units a metre.
-        let twice = i64::try_from(twice_area_of(&parcel.polygon)).unwrap_or(i64::MAX);
-        let mut p = props([("area_m2", Prop::Num(to_f64_i64(twice) / (2.0 * 256.0)))]);
+        let area = area_m2(twice_area_of(&parcel.polygon));
+        let mut p = props([("area_m2", Prop::Num(area))]);
         if let Some(line) = parcel.street {
             let street = streets
                 .get(&line)

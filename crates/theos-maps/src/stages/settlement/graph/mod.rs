@@ -25,7 +25,7 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-use crate::kernels::geometry::lattice::{Point, dist2, to_m};
+use crate::kernels::geometry::lattice::{Point, dist_m, dist2};
 use crate::kernels::num;
 use crate::world::world_value;
 
@@ -456,12 +456,7 @@ impl StreetGraph {
             .iter()
             .filter(|e| e.class == class)
             .flat_map(|e| e.line.windows(2))
-            .map(|pair| {
-                libm::hypot(
-                    to_m(pair[1].x) - to_m(pair[0].x),
-                    to_m(pair[1].y) - to_m(pair[0].y),
-                )
-            })
+            .map(|pair| dist_m(pair[0], pair[1]))
             .sum()
     }
 

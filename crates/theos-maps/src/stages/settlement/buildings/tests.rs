@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use super::footprints::{Shape, footprint};
 use super::{Buildings, BuildingsParams};
 use crate::features::{Feature, FeatureSet, Geometry, Prop};
-use crate::kernels::geometry::lattice::{Point, Polygon, snap, twice_area};
+use crate::kernels::geometry::lattice::{Polygon, from_m, snap, twice_area};
 use crate::kernels::geometry::overlay;
 use crate::kernels::geometry::raster::cells_of;
 use crate::stage::{Severity, StageReport};
@@ -98,7 +98,7 @@ fn polygon_of(feature: &Feature) -> Polygon {
         assert_eq!(r.first(), r.last());
         r[..r.len() - 1]
             .iter()
-            .map(|p| Point::new(snap(p[0]).unwrap(), snap(p[1]).unwrap()))
+            .map(|p| from_m([p[0], p[1]]).unwrap())
             .collect::<Vec<_>>()
     };
     Polygon {
@@ -288,7 +288,7 @@ fn the_market_takes_the_square() {
     assert_eq!(item(&markets[0], "parcel"), Some(plaza));
     assert!(matches!(markets[0].props.get("name"), Some(Prop::Text(n)) if !n.is_empty()));
     let at = markets[0].point_at().unwrap();
-    let at = Point::new(snap(at[0]).unwrap(), snap(at[1]).unwrap());
+    let at = from_m(at).unwrap();
     let square = &parcels(&world)[plaza].polygon;
     assert_ne!(
         crate::kernels::geometry::predicates::contains(square, at),

@@ -18,12 +18,12 @@ use super::stubs;
 use super::test_world::{self, components};
 use super::trace::{Stop, Way, trace_both_ways};
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{Point, point_m, snap};
+use crate::kernels::geometry::lattice::{Point, dist_m, point_m, snap};
 use crate::stage::{Stage, StageError};
 use crate::stages::settlement::graph::{Edge, Line, StreetClass, StreetGraph};
 use crate::stages::settlement::main_streets::MainStreets;
 use crate::stages::settlement::site_plan::SitePlan;
-use crate::stages::settlement::test_support::{Town, lattice, metres, run, run_report};
+use crate::stages::settlement::test_support::{Town, lattice, run, run_report};
 use crate::stages::settlement::zone::ZoneArea;
 use crate::world::{MapFrame, World};
 
@@ -80,7 +80,7 @@ fn bridges_keep_their_spacing() {
         .collect();
     for b in &bridges {
         let m = middle(b);
-        let length: f64 = b.line.windows(2).map(|w| metres(w[0], w[1])).sum();
+        let length: f64 = b.line.windows(2).map(|w| dist_m(w[0], w[1])).sum();
         assert!(length <= 40.0, "a bridge of {length} m");
         for o in &all {
             if o[0].to_bits() != m[0].to_bits() || o[1].to_bits() != m[1].to_bits() {
@@ -363,7 +363,7 @@ fn the_grid_hangs_off_the_main_streets() {
     let (mut along, mut total) = (0.0, 0.0);
     for e in &major {
         for w in e.line.windows(2) {
-            let len = metres(w[0], w[1]);
+            let len = dist_m(w[0], w[1]);
             let mid = {
                 let m = super::line::middle(w[0], w[1]);
                 lattice(m[0], m[1])
@@ -489,7 +489,7 @@ fn simplified_lines_stay_within_0_5_m() {
     let (mut vertices, mut length) = (0usize, 0.0);
     for e in ours(graph_of(&world)) {
         vertices += e.line.len() - 1;
-        length += e.line.windows(2).map(|w| metres(w[0], w[1])).sum::<f64>();
+        length += e.line.windows(2).map(|w| dist_m(w[0], w[1])).sum::<f64>();
     }
     assert!(length > 200.0);
     assert!(

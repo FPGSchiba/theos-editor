@@ -15,7 +15,7 @@
 //! snapped, like every other cut.
 
 use super::fronts::{Fronts, twice_area_of};
-use crate::kernels::geometry::lattice::{Point, Polygon};
+use crate::kernels::geometry::lattice::{Point, Polygon, UNITS_PER_M};
 use crate::kernels::geometry::min_box::min_area_box;
 use crate::kernels::geometry::overlay;
 use crate::kernels::geometry::predicates::PointQ;
@@ -68,7 +68,7 @@ fn cut_lines(polygon: &Polygon, shift: f64) -> Option<[Vec<Point>; 2]> {
         f64::midpoint(corners[0][0], corners[2][0]),
         f64::midpoint(corners[0][1], corners[2][1]),
     ];
-    let reach = long_len + short_len + 16.0;
+    let reach = long_len + short_len + f64::from(UNITS_PER_M);
     let line = |through: [f64; 2], dir: [f64; 2]| {
         [-1.0, 1.0]
             .map(|sign| {

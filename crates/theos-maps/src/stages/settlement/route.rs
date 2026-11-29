@@ -18,7 +18,7 @@
 use std::collections::BTreeSet;
 
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{LatticeError, Point, point_m, snap};
+use crate::kernels::geometry::lattice::{LatticeError, Point, from_m, point_m};
 use crate::kernels::geometry::predicates;
 use crate::stage::{Check, ParamError};
 use crate::stages::settlement::values::Entry;
@@ -145,7 +145,7 @@ pub(crate) fn unknown_class(i: usize, entry: &Entry) -> String {
 /// [`LatticeError`] for a frame beyond the lattice.
 pub(crate) fn centre(frame: &MapFrame, i: usize) -> Result<Point, LatticeError> {
     let [x, y] = frame.index_centre_m(i);
-    Ok(Point::new(snap(x)?, snap(y)?))
+    from_m([x, y])
 }
 
 /// The cell the lattice point `p` lies in, clamped into the grid.

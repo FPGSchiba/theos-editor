@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::MainStreets;
-use crate::kernels::geometry::lattice::{Point, point_m};
+use crate::kernels::geometry::lattice::{Point, dist_m, point_m};
 use crate::stage::StageError;
 use crate::stages::settlement::graph::{StreetClass, StreetGraph};
 use crate::stages::settlement::site_plan::SitePlan;
@@ -61,11 +61,6 @@ fn node_point(graph: &StreetGraph, id: u32) -> Point {
     graph.nodes.iter().find(|n| n.id == id).unwrap().at
 }
 
-fn distance(a: Point, b: Point) -> f64 {
-    let (a, b) = (point_m(a), point_m(b));
-    libm::hypot(a[0] - b[0], a[1] - b[1])
-}
-
 #[test]
 fn main_streets_merge_before_the_square() {
     let town = Town::flat(N, CELL, R_BUILT)
@@ -77,7 +72,7 @@ fn main_streets_merge_before_the_square() {
         let at = centre(&world);
         degrees(graph)
             .into_iter()
-            .filter(|&(n, d)| d >= 3 && distance(node_point(graph, n), at) > 14.0)
+            .filter(|&(n, d)| d >= 3 && dist_m(node_point(graph, n), at) > 14.0)
             .count()
     };
     assert!(junctions("") >= 1);

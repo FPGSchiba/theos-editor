@@ -8,7 +8,7 @@
 //! - **Towers**: at every gate, and evenly between two gates in a row along the ring so that no
 //!   stretch is longer than `tower_spacing_m`; without gates, evenly from the ring's first point.
 
-use crate::kernels::geometry::lattice::{LatticeError, Point, point_m, snap};
+use crate::kernels::geometry::lattice::{LatticeError, Point, from_m, point_m};
 use crate::kernels::num;
 use crate::stages::settlement::graph::{GraphError, StreetGraph};
 use crate::stages::settlement::values::{Gate, GateKind};
@@ -136,10 +136,7 @@ fn point_at(ring: &[Point], s: f64) -> Result<Point, LatticeError> {
         let len = libm::hypot(pb[0] - pa[0], pb[1] - pa[1]);
         if left <= len && len > 0.0 {
             let t = left / len;
-            return Ok(Point::new(
-                snap(pa[0] + (pb[0] - pa[0]) * t)?,
-                snap(pa[1] + (pb[1] - pa[1]) * t)?,
-            ));
+            return from_m([pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t]);
         }
         left -= len;
     }

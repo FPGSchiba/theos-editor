@@ -16,7 +16,7 @@ use super::separation::{Family, FamilyIndex};
 use super::test_world::{self, components};
 use super::trace::{Stop, Way};
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{Point, Polygon, point_m};
+use crate::kernels::geometry::lattice::{Point, Polygon, dist_m, point_m};
 use crate::stages::settlement::graph::{Line, StreetClass, StreetGraph};
 use crate::stages::settlement::test_support::lattice;
 use crate::stages::settlement::values::{Gate, GateKind, Wall, Zone};
@@ -258,10 +258,7 @@ fn a_spiral_stops_where_it_meets_itself_and_joins_there() {
     planner.push(&mut queue, lattice(230.0, 200.0), Tier::Other);
     assert!(planner.run(Family::Major, queue, &|| false).unwrap());
     let ring = &planner.lines[0].points;
-    let length: f64 = ring
-        .windows(2)
-        .map(|w| crate::stages::settlement::test_support::metres(w[0], w[1]))
-        .sum();
+    let length: f64 = ring.windows(2).map(|w| dist_m(w[0], w[1])).sum();
     assert!(
         length < 2.0 * std::f64::consts::PI * 30.0 + 2.0,
         "{length} m: it ran on"

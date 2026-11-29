@@ -3,7 +3,7 @@
 //! here is synthetic.
 
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{Point, point_m, snap};
+use crate::kernels::geometry::lattice::{Point, from_m};
 use crate::progress::{CancelToken, Progress};
 use crate::stage::{Stage, StageContext, StageError, StageReport};
 use crate::stages::settlement::clip::inward;
@@ -12,13 +12,7 @@ use crate::world::{Layer, MapFrame, World};
 
 /// The lattice point at `(x, y)` m.
 pub(crate) fn lattice(x: f64, y: f64) -> Point {
-    Point::new(snap(x).unwrap(), snap(y).unwrap())
-}
-
-/// The distance between two lattice points, m.
-pub(crate) fn metres(a: Point, b: Point) -> f64 {
-    let (a, b) = (point_m(a), point_m(b));
-    libm::hypot(a[0] - b[0], a[1] - b[1])
+    from_m([x, y]).unwrap()
 }
 
 /// A synthetic settlement window: flat ground unless changed, dry unless changed.
@@ -59,8 +53,8 @@ impl Town {
     /// Adds an entry at `at_m` on the window's edge with the road `class` and id `road`.
     pub fn entry(mut self, at_m: [f64; 2], class: &str, road: &str) -> Self {
         let size = self.frame.size_m();
-        let at = Point::new(snap(at_m[0]).unwrap(), snap(at_m[1]).unwrap());
-        let far = Point::new(snap(size[0]).unwrap(), snap(size[1]).unwrap());
+        let at = from_m(at_m).unwrap();
+        let far = from_m(size).unwrap();
         self.entries.push(Entry {
             at,
             class: class.to_owned(),
@@ -86,7 +80,7 @@ impl Town {
     pub fn world(&self) -> World {
         let mut world = World::new(self.frame);
         let site = Site {
-            at: Point::new(snap(self.site_m[0]).unwrap(), snap(self.site_m[1]).unwrap()),
+            at: from_m(self.site_m).unwrap(),
             class: SettlementClass::Town,
             name: "Testford".to_owned(),
             population: None,

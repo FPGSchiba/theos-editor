@@ -9,7 +9,7 @@
 //! (`routes`), so a crossing at a node between two edges counts once.
 
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{LatticeError, Point, point_m, snap};
+use crate::kernels::geometry::lattice::{LatticeError, Point, from_m, point_m};
 use crate::kernels::labels::{Connectivity, labels};
 use crate::stages::settlement::barrier::{walk, walk4};
 use crate::stages::settlement::graph::Edge;
@@ -184,7 +184,7 @@ impl Sides {
             y += cy;
         }
         Ok(Crossing {
-            at: Point::new(snap(x / count)?, snap(y / count)?),
+            at: from_m([x / count, y / count])?,
             cells: run.iter().map(|c| c.0).collect(),
             line: run[run.len() / 2].1,
         })
@@ -196,6 +196,6 @@ impl Sides {
     /// [`LatticeError`] for a frame beyond the lattice.
     pub(super) fn centre(&self, cell: usize) -> Result<Point, LatticeError> {
         let [x, y] = self.frame.index_centre_m(cell);
-        Ok(Point::new(snap(x)?, snap(y)?))
+        from_m([x, y])
     }
 }

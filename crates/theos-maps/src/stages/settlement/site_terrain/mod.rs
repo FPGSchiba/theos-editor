@@ -19,7 +19,7 @@ pub use params::{EntryParams, RiverParams, SiteTerrainParams};
 use crate::child::ClassFrameValue;
 use crate::features::generated_name;
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{LatticeError, Point, snap};
+use crate::kernels::geometry::lattice::{LatticeError, Point, from_m};
 use crate::kernels::num::to_f64;
 use crate::stage::{
     LayerSpec, MapKind, ParamError, Runs, StageContext, StageError, StageReport, TypedStage,
@@ -34,7 +34,7 @@ pub struct SiteTerrain;
 
 /// A point of frame fractions on the lattice of a window of extent `size` (metres).
 fn lattice(f: [f64; 2], size: [f64; 2]) -> Result<Point, LatticeError> {
-    Ok(Point::new(snap(f[0] * size[0])?, snap(f[1] * size[1])?))
+    from_m([f[0] * size[0], f[1] * size[1]])
 }
 
 impl TypedStage for SiteTerrain {

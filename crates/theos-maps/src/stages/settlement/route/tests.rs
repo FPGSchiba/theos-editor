@@ -15,7 +15,7 @@ fn frame() -> MapFrame {
 
 fn entry(x: f64, y: f64, inward: [i32; 2]) -> Entry {
     Entry {
-        at: Point::new(snap(x).unwrap(), snap(y).unwrap()),
+        at: from_m([x, y]).unwrap(),
         class: "road".to_owned(),
         road: Some("road-1".to_owned()),
         inward,
@@ -93,13 +93,13 @@ fn lines_split_at_bridges_and_drop_collinear_points() {
         2 * N + 7,
         2 * N + 8,
     ];
-    let from = Point::new(0, snap(10.0).unwrap());
+    let from = Point::new(0, from_m([0.0, 10.0]).unwrap().y);
     let s = Start {
         cell: cells[0],
         bridge_to: None,
     };
     let got = lines(from, &s, &cells, &cost, &frame()).unwrap();
-    let p = |x: f64| Point::new(snap(x).unwrap(), snap(10.0).unwrap());
+    let p = |x: f64| from_m([x, 10.0]).unwrap();
     assert_eq!(
         got,
         [
@@ -127,7 +127,7 @@ fn an_end_extension_after_a_bridge_is_a_line_of_its_own() {
     let owned = settlement_terrain(&height, &water);
     let params = roads(&RoadsParams::default(), 40.0);
     let cost = StepCost::new(owned.terrain(), &params, &frame());
-    let p = |x: f64, y: f64| Point::new(snap(x).unwrap(), snap(y).unwrap());
+    let p = |x: f64, y: f64| from_m([x, y]).unwrap();
     let s = Start {
         cell: 2 * N + 4,
         bridge_to: None,

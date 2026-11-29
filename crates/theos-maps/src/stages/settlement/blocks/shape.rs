@@ -1,7 +1,7 @@
 //! The ground the blocks are cut from: the zones of the town and the water, as lattice polygons.
 
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{LatticeError, Point, Polygon, Ring, point_m, snap};
+use crate::kernels::geometry::lattice::{LatticeError, Point, Polygon, Ring, from_m, point_m};
 use crate::kernels::geometry::overlay;
 use crate::kernels::num;
 use crate::stages::settlement::values::Zone;
@@ -15,7 +15,7 @@ const MIN_CORNERS: usize = 16;
 const CORNER_STEP_M: f64 = 2.0;
 
 fn point(x_m: f64, y_m: f64) -> Result<Point, LatticeError> {
-    Ok(Point::new(snap(x_m)?, snap(y_m)?))
+    from_m([x_m, y_m])
 }
 
 /// The window's rectangle.

@@ -96,17 +96,17 @@ pub fn dist2(a: Point, b: Point) -> i128 {
     dx * dx + dy * dy
 }
 
-/// The length of a lattice polyline in metres: the segment lengths (`hypot` of the metre
-/// differences) summed in order.
+/// The distance between two lattice points in metres: `hypot` of the metre differences.
+#[must_use]
+pub fn dist_m(a: Point, b: Point) -> f64 {
+    let (a, b) = (point_m(a), point_m(b));
+    libm::hypot(b[0] - a[0], b[1] - a[1])
+}
+
+/// The length of a lattice polyline in metres: the [`dist_m`] of its segments summed in order.
 #[must_use]
 pub fn length_m(points: &[Point]) -> f64 {
-    points
-        .windows(2)
-        .map(|w| {
-            let (a, b) = (point_m(w[0]), point_m(w[1]));
-            libm::hypot(b[0] - a[0], b[1] - a[1])
-        })
-        .sum()
+    points.windows(2).map(|w| dist_m(w[0], w[1])).sum()
 }
 
 /// Twice the signed area of a ring (shoelace) in square units, positive when wound with
@@ -134,6 +134,15 @@ pub fn twice_area_units(m2: f64) -> i128 {
     let units2 = f64::from(UNITS_PER_M * UNITS_PER_M);
     let twice = num::min(libm::ceil(2.0 * m2 * units2), f64::from(i32::MAX));
     i128::from(num::to_i32(twice))
+}
+
+/// Twice an area in square lattice units as square metres: `twice / (2 * 16^2)`. A value
+/// beyond `i64` saturates at `i64::MIN` or `i64::MAX` (far beyond any map); the division by 512 is exact.
+#[must_use]
+pub fn area_m2(twice: i128) -> f64 {
+    let units2 = f64::from(UNITS_PER_M * UNITS_PER_M);
+    let clamped = i64::try_from(twice).unwrap_or(if twice < 0 { i64::MIN } else { i64::MAX });
+    num::to_f64_i64(clamped) / (2.0 * units2)
 }
 
 /// The edges of every ring of `polygon` (outer first, then the holes), each from a point to the

@@ -123,6 +123,7 @@ pub(super) fn cut(
 /// The width plus the height of the box around `polygon`, plus a metre, in units: a cut that
 /// long each way from any point in the box crosses the whole polygon.
 fn reach(polygon: &Polygon) -> f64 {
+    let units = f64::from(UNITS_PER_M);
     let mut xs = polygon.outer.iter().map(|p| f64::from(p.x));
     let mut ys = polygon.outer.iter().map(|p| f64::from(p.y));
     let span = |v: &mut dyn Iterator<Item = f64>| {
@@ -133,7 +134,7 @@ fn reach(polygon: &Polygon) -> f64 {
         }
         num::max(hi - lo, 0.0)
     };
-    span(&mut xs) + span(&mut ys) + 16.0
+    span(&mut xs) + span(&mut ys) + units
 }
 
 /// Whether `house` is a remnant: its frontage short of `min_units` by more than

@@ -70,7 +70,7 @@ fn within(p: Point, a: Point, b: Point, radius: i32) -> bool {
         i128::from(p.x) - i128::from(a.x),
         i128::from(p.y) - i128::from(a.y),
     );
-    let (dot, len2) = (px * dx + py * dy, dx * dx + dy * dy);
+    let (dot, len2) = (px * dx + py * dy, dist2(a, b));
     if dot <= 0 {
         return dist2(p, a) <= r2;
     }

@@ -6,7 +6,7 @@ use serde_json::Value;
 use super::LocalTerrainError;
 use crate::child::ParentFeatureValue;
 use crate::features::Geometry;
-use crate::kernels::geometry::lattice::{Point, snap};
+use crate::kernels::geometry::lattice::from_m;
 use crate::stages::settlement::clip::{at, clip};
 use crate::stages::settlement::values::{RiverLine, Rivers};
 
@@ -103,7 +103,7 @@ impl Cut {
         &mut self,
         (m, width, discharge): ([f64; 2], f64, f64),
     ) -> Result<(), LocalTerrainError> {
-        let point = Point::new(snap(m[0])?, snap(m[1])?);
+        let point = from_m(m)?;
         if self.current.line.last() != Some(&point) {
             self.current.line.push(point);
             self.current.width_m.push(width);

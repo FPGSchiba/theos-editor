@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use super::OrganicStreets;
 use super::candidates::{self, Spacing};
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{Point, Polygon, point_m};
+use crate::kernels::geometry::lattice::{Point, Polygon, dist_m, point_m};
 use crate::kernels::geometry::predicates::{Crossing, segments};
 use crate::rng::StageRng;
 use crate::stage::StageError;
@@ -14,7 +14,7 @@ use crate::stages::settlement::graph::{Line, StreetClass, StreetGraph};
 use crate::stages::settlement::main_streets::MainStreets;
 use crate::stages::settlement::planned::stubs;
 use crate::stages::settlement::site_plan::SitePlan;
-use crate::stages::settlement::test_support::{Town, lattice, metres, run};
+use crate::stages::settlement::test_support::{Town, lattice, run};
 use crate::stages::settlement::values::{Centre, Gate, GateKind, Wall};
 use crate::world::{Layer, MapFrame, World};
 
@@ -226,7 +226,7 @@ fn the_same_seed_lays_the_same_streets_inside_the_zone() {
     assert!(organic(graph).count() > 0);
     for e in organic(graph) {
         let free = e.line[0];
-        assert!(metres(free, centre) < outer + 2.0 * CELL + 30.0, "{free:?}");
+        assert!(dist_m(free, centre) < outer + 2.0 * CELL + 30.0, "{free:?}");
     }
     let unknown = grown(planned(&town()), "zone = \"suburbs\"").unwrap_err();
     assert!(

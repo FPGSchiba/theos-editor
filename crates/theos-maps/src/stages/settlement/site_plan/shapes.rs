@@ -4,7 +4,7 @@ use std::f64::consts::TAU;
 
 use super::ZoneParams;
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{LatticeError, Point, Polygon, snap, to_m};
+use crate::kernels::geometry::lattice::{LatticeError, Point, Polygon, from_m, to_m};
 use crate::kernels::num::to_f64;
 use crate::stages::settlement::values::{Zone, ZoneSpec};
 use crate::world::MapFrame;
@@ -47,10 +47,10 @@ pub(super) fn square(at: Point, radius_m: f64) -> Result<Polygon, LatticeError> 
     let mut outer = Vec::with_capacity(SQUARE_VERTICES);
     for k in 0..SQUARE_VERTICES {
         let angle = TAU * to_f64(k) / to_f64(SQUARE_VERTICES);
-        let p = Point::new(
-            snap(cx + radius_m * libm::cos(angle))?,
-            snap(cy + radius_m * libm::sin(angle))?,
-        );
+        let p = from_m([
+            cx + radius_m * libm::cos(angle),
+            cy + radius_m * libm::sin(angle),
+        ])?;
         if outer.last() != Some(&p) {
             outer.push(p);
         }

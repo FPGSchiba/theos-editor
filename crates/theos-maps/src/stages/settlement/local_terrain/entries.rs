@@ -13,7 +13,7 @@
 use super::LocalTerrainError;
 use crate::child::ParentFeatureValue;
 use crate::features::Geometry;
-use crate::kernels::geometry::lattice::{LatticeError, Point, from_m, snap};
+use crate::kernels::geometry::lattice::{LatticeError, Point, from_m};
 use crate::stages::settlement::clip::{at, clip, inward};
 use crate::stages::settlement::values::Entry;
 
@@ -26,7 +26,7 @@ pub(super) fn entries(
     features: &[ParentFeatureValue],
     size: [f64; 2],
 ) -> Result<Vec<Entry>, LocalTerrainError> {
-    let edges = Point::new(snap(size[0])?, snap(size[1])?);
+    let edges = from_m(size)?;
     let mut out = Vec::new();
     for road in features.iter().filter(|f| f.kind == "road") {
         let Geometry::Line(line) = &road.geometry else {

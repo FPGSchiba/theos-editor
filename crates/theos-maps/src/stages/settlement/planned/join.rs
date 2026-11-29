@@ -6,7 +6,7 @@
 //! The crossing of the ray and a street is exact ([`segments`]) and rounded to the nearest
 //! lattice point; noding then joins the end to the street.
 
-use crate::kernels::geometry::lattice::{Point, dist2, point_m, snap};
+use crate::kernels::geometry::lattice::{Point, dist2, from_m, point_m};
 use crate::kernels::geometry::predicates::{Crossing, PointQ, segments};
 use crate::stages::settlement::graph::StreetGraph;
 
@@ -37,10 +37,7 @@ pub(super) fn ahead(graph: &StreetGraph, end: Point, dir: [f64; 2], reach_m: f64
         }
     }
     let e = point_m(end);
-    let tip = Point::new(
-        snap(e[0] + reach_m * dir[0] / len).ok()?,
-        snap(e[1] + reach_m * dir[1] / len).ok()?,
-    );
+    let tip = from_m([e[0] + reach_m * dir[0] / len, e[1] + reach_m * dir[1] / len]).ok()?;
     let mut best: Option<(i128, Point)> = None;
     for edge in &graph.edges {
         for pair in edge.line.windows(2) {

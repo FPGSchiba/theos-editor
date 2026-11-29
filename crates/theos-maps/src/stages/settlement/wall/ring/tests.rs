@@ -3,7 +3,7 @@
 
 use super::{RingCost, least_cost_ring};
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{Point, Polygon, snap};
+use crate::kernels::geometry::lattice::{Point, Polygon, from_m};
 use crate::kernels::geometry::predicates::{Containment, contains};
 use crate::rng::SplitMix64;
 use crate::stages::settlement::graph::{StreetClass, StreetGraph};
@@ -17,7 +17,7 @@ const N: usize = 9;
 
 fn lattice_centre(frame: &MapFrame, i: usize) -> Point {
     let [x, y] = frame.index_centre_m(i);
-    Point::new(snap(x).unwrap(), snap(y).unwrap())
+    from_m([x, y]).unwrap()
 }
 
 /// The cost of the closed loop `cells`.

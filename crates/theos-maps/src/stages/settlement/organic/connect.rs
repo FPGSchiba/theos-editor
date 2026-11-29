@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 
 use crate::grid::Grid;
 use crate::kernels::KernelError;
-use crate::kernels::geometry::lattice::{Point, dist2, point_m};
+use crate::kernels::geometry::lattice::{Point, dist_m, dist2};
 use crate::stages::settlement::barrier::Barrier;
 use crate::stages::settlement::graph::{StreetClass, StreetGraph};
 use crate::stages::settlement::route;
@@ -118,8 +118,7 @@ fn node_within(graph: &StreetGraph, p: Point, snap_m: f64) -> Option<Point> {
 
 /// Whether `a` and `b` lie within `m` metres.
 fn within_m(a: Point, b: Point, m: f64) -> bool {
-    let (a, b) = (point_m(a), point_m(b));
-    libm::hypot(a[0] - b[0], a[1] - b[1]) <= m
+    dist_m(a, b) <= m
 }
 
 /// Where a free end at `p` extends to (Parish & Müller): the nearest node within `snap_m`, else

@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 
 use super::*;
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{Point, point_m, snap};
+use crate::kernels::geometry::lattice::{Point, from_m, point_m};
 use crate::stages::settlement::graph::{StreetClass, StreetGraph};
 use crate::world::MapFrame;
 
@@ -46,7 +46,7 @@ fn go2(_: Way, _: Point, _: Point) -> Stop {
 }
 
 fn lattice(m: [f64; 2]) -> Point {
-    Point::new(snap(m[0]).unwrap(), snap(m[1]).unwrap())
+    from_m(m).unwrap()
 }
 
 fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
