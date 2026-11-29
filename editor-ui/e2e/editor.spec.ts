@@ -72,7 +72,8 @@ test('write_and_source_switch_keeps_text_and_history', async ({ page }) => {
     /^front matter( · \d+ fields?)? · edit in the panel$/,
   );
 
-  await editor(page).locator('.cm-line', { hasText: '## Synthetic heading' }).click();
+  // Off the caret Write mode hides the heading's `## `.
+  await editor(page).locator('.cm-line', { hasText: 'Synthetic heading' }).click();
   await page.keyboard.press('End');
   await page.keyboard.type(' very');
   await page.keyboard.press('Control+Shift+E');
@@ -143,17 +144,25 @@ test('spellcheck_off_on_links_and_attribute_lines', async ({ page }) => {
     'spellcheck',
     'false',
   );
-  await expect(content.locator('.cm-line', { hasText: '> [!voice]' })).toHaveAttribute(
+  // Write mode hides the quote's `> ` off the caret.
+  await expect(content.locator('.cm-line', { hasText: '[!voice]' })).toHaveAttribute(
     'spellcheck',
     'false',
   );
-  await expect(content.locator('.cm-theos-nospell', { hasText: '[[B-016]]' }).first()).toHaveAttribute(
-    'spellcheck',
-    'false',
-  );
+  // Off the caret a link is a chip, whose host is out of spell check.
+  await expect(
+    content.locator('.cm-theos-chip', { hasText: 'The Fates spin for those who climb' }).first(),
+  ).toHaveAttribute('spellcheck', 'false');
   await expect(content.locator('.cm-line', { hasText: "The player's first night" })).not.toHaveAttribute(
     'spellcheck',
     'false',
   );
   await expect(editor(page).locator('.cm-theos-front-widget')).toHaveAttribute('spellcheck', 'false');
+  // A raw link (Source mode draws every link raw) is out of spell check too.
+  await page.keyboard.press('Control+Shift+E');
+  await expect(editor(page)).toHaveClass(/cm-mode-source/);
+  await expect(content.locator('.cm-theos-nospell', { hasText: '[[B-016]]' }).first()).toHaveAttribute(
+    'spellcheck',
+    'false',
+  );
 });

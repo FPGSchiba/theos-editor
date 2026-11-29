@@ -19,6 +19,7 @@ import {
   TREE_TABS,
 } from '../parts/codex/tabs.svelte';
 import { canEdit, toggleMode } from '../parts/codex/editor/active.svelte';
+import { canOpenLink, openLinkAtCaret } from '../parts/codex/editor/active.svelte';
 
 /** A command of the editor. */
 export interface Command {
@@ -139,6 +140,11 @@ export const commands: Record<CommandId, Command> = {
     menuLabel: 'Source',
     run: () => toggleMode('source'),
     enabled: () => codexShown() && canEdit(),
+  },
+  'link.open': {
+    label: 'Open link at caret',
+    run: openLinkAtCaret,
+    enabled: () => codexShown() && canOpenLink(),
   },
 };
 

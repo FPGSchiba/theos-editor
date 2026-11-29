@@ -197,9 +197,10 @@ test('every row takes enabled and phase from the command table', () => {
 
 // AC: CE-84.2
 test('every accelerator is one Tauri accepts, with no Mod left', () => {
-  // muda 0.20 (accelerator/mod.rs): modifiers CmdOrCtrl, Ctrl, Alt, Shift; keys A-Z, 0-9, Tab.
+  // muda 0.20 (accelerator/mod.rs): modifiers CmdOrCtrl, Ctrl, Alt, Shift; keys A-Z, 0-9, Tab,
+  // Enter.
   const MODIFIERS = new Set(['CmdOrCtrl', 'Ctrl', 'Alt', 'Shift']);
-  const KEY = /^([A-Z]|[0-9]|Tab)$/;
+  const KEY = /^([A-Z]|[0-9]|Tab|Enter)$/;
   for (const { command } of keymap) {
     const written = acceleratorOf(command);
     expect(written, command).not.toBeNull();

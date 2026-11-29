@@ -36,7 +36,8 @@ export type CommandId =
   | 'edit.copy'
   | 'edit.paste'
   | 'mode.write'
-  | 'mode.source';
+  | 'mode.source'
+  | 'link.open';
 
 /** A command and its key combinations, such as `Mod+Shift+P`. */
 export interface Binding {
@@ -64,6 +65,7 @@ export const keymap: ReadonlyArray<Binding> = [
   { command: 'app.quit', keys: ['Mod+Q'] },
   { command: 'mode.write', keys: ['Mod+E'] },
   { command: 'mode.source', keys: ['Mod+Shift+E'] },
+  { command: 'link.open', keys: ['Mod+Enter'] },
   // `help.about` and `edit.*` have no keys: P12 gives the edit commands theirs, together with
   // their work (a key here would stop Ctrl+C and Ctrl+V in text fields).
 ];
@@ -174,6 +176,12 @@ function pressed(press: KeyPress, combo: Combo): boolean {
 /** Whether `press` is the Tauri accelerator `accelerator` (what `accelerator()` writes) on `os`. */
 export function pressesAccelerator(press: KeyPress, accelerator: string, os: Os): boolean {
   return pressed(press, parse(accelerator.replaceAll('CmdOrCtrl', 'Mod'), os));
+}
+
+/** Whether a mouse press is a Mod+click on `os`: Mod (Ctrl, or Cmd on macOS) and no other modifier. */
+export function modClick(press: Pick<MouseEvent, Modifier>, os: Os): boolean {
+  const mod = modifierOf('Mod', os);
+  return MODIFIERS.every((m) => press[m] === (m === mod));
 }
 
 /** The command whose keys `press` is on `os`, or `null`. */

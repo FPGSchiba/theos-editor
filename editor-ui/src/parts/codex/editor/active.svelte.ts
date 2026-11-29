@@ -1,11 +1,14 @@
 // The mode of the active record tab (spec §5.2, §5.13): what the toolbar's Read / Write / Source
 // shows and sets, and what `mode.write` (Mod+E) and `mode.source` (Mod+Shift+E) do. Mod+E toggles
-// Read and Write, and goes to Write from Source; Mod+Shift+E toggles Source and Write.
+// Read and Write, and goes to Write from Source; Mod+Shift+E toggles Source and Write. `link.open`
+// (Mod+Enter) opens the target of the link at the caret in Write and Source mode.
 
 import { failureText } from '../../../lib/ipc/client';
+import type { DraftLink } from '../../../lib/ipc/bindings';
 import { pages } from '../pages.svelte';
-import { activeKey, codexTabs, type RecordTab } from '../tabs.svelte';
-import { modeOf, openSession, setMode, type Mode } from './session.svelte';
+import { activeKey, codexTabs, openRecord, type RecordTab } from '../tabs.svelte';
+import { linkAt } from './links';
+import { modeOf, openSession, sessionOf, setMode, type Mode } from './session.svelte';
 
 /** The active record tab, or `undefined`. */
 function activeTab(): RecordTab | undefined {
@@ -57,4 +60,24 @@ export function toggled(current: Mode, toggle: 'write' | 'source'): Mode {
 /** Runs the toggle `toggle` (`mode.write` or `mode.source`) on the active record tab. */
 export function toggleMode(toggle: 'write' | 'source'): void {
   void chooseMode(toggled(activeMode(), toggle));
+}
+
+/** The link at the caret of the active tab's editor in Write or Source mode, or `null`. */
+function linkAtCaret(): DraftLink | null {
+  const key = activeKey();
+  const view = key === null || modeOf(key) === 'read' ? null : (sessionOf(key)?.view ?? null);
+  return view === null ? null : linkAt(view.state, view.state.selection.main.head);
+}
+
+/** Whether the caret is on a link that names a record. */
+export function canOpenLink(): boolean {
+  return (linkAtCaret()?.target ?? null) !== null;
+}
+
+/** Opens the target of the link at the caret, if it names a record. */
+export function openLinkAtCaret(): void {
+  const target = linkAtCaret()?.target ?? null;
+  if (target !== null) {
+    void openRecord(target);
+  }
 }

@@ -46,8 +46,14 @@ test('a_dangling_link_shows_as_an_error_before_saving', async ({ page }) => {
   await typeDangling(page);
 
   const editor = page.locator('[data-window="codex-record"] .cm-editor');
-  // Task 11 adds the chip assertion (red chip off the caret); until then the raw text is marked.
+  // Under the caret the link is raw and marked as an error.
   await expect(editor.locator('.cm-theos-error', { hasText: '[[nowhere]]' })).toHaveCount(1);
+  // Off the caret it is a red chip with ✕.
+  await page.keyboard.press('Control+Home');
+  const chip = editor.locator('.cm-theos-chip .tu-link.is-reject', { hasText: 'nowhere' });
+  await expect(chip).toHaveCount(1);
+  await expect(chip.locator('.tu-link__id')).toHaveText('✕');
+  await expect(editor.locator('.cm-line', { hasText: '[[nowhere]]' })).toHaveCount(0);
 
   const row = page
     .locator('[data-window="codex-validation"] .tu-val[data-unsaved]')
