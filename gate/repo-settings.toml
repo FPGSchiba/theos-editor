@@ -43,3 +43,9 @@ description = "Run the Windows jobs of the platforms workflow on this pull reque
 name = "macos"
 color = "5319e7"
 description = "Run the macOS jobs of the platforms workflow on this pull request"
+
+# Makes release.yml run its dry run on a pull request.
+[[labels]]
+name = "release"
+color = "fbca04"
+description = "Run the release workflow's dry run on this pull request"

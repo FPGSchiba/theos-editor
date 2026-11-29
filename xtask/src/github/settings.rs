@@ -668,6 +668,7 @@ mod tests {
                 "set label approved",
                 "set label windows",
                 "set label macos",
+                "set label release",
             ]
         );
         let kinds: Vec<&str> = gh
@@ -684,7 +685,7 @@ mod tests {
         assert_eq!(
             kinds,
             [
-                "create", "create", "patch", "label", "label", "label", "label"
+                "create", "create", "patch", "label", "label", "label", "label", "label"
             ]
         );
         assert_eq!(gh.current_rulesets().len(), 2);
@@ -700,6 +701,7 @@ mod tests {
                 "set label approved",
                 "set label windows",
                 "set label macos",
+                "set label release",
             ]
         );
         assert_eq!(gh.current_rulesets().len(), 2, "nothing was created again");
@@ -754,8 +756,8 @@ mod tests {
         wrong.color = "ffffff".to_owned();
         let gh = FakeGitHub::new().with_repo_labels(&[wrong]);
         let live = Live::read(&gh, &desired)?;
-        // Both rulesets, the spelling and the colour of the one label, and the three it lacks.
-        assert_eq!(differences(&desired, &live).len(), 7, "{live:?}");
+        // Both rulesets, the spelling and the colour of the one label, and the four it lacks.
+        assert_eq!(differences(&desired, &live).len(), 8, "{live:?}");
         apply(&gh, root()?)?;
         let live = Live::read(&gh, &desired)?;
         assert_eq!(differences(&desired, &live), Vec::<String>::new());
@@ -783,6 +785,7 @@ mod tests {
                 "label approved: missing",
                 "label windows: missing",
                 "label macos: missing",
+                "label release: missing",
             ]
         );
         // GitHub returned no settings at all, which is what a token without access does.
@@ -863,7 +866,10 @@ mod tests {
             .into_iter()
             .map(|label| label.name)
             .collect();
-        assert_eq!(names, ["needs-jann", "approved", "windows", "macos"]);
+        assert_eq!(
+            names,
+            ["needs-jann", "approved", "windows", "macos", "release"]
+        );
         assert!(Desired::load(dir.path()).is_err(), "the ruleset is gone");
         Ok(())
     }

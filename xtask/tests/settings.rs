@@ -193,6 +193,11 @@ fn repo_settings_encode_section_6() -> TestResult {
                 "5319e7",
                 "Run the macOS jobs of the platforms workflow on this pull request"
             ),
+            label(
+                "release",
+                "fbca04",
+                "Run the release workflow's dry run on this pull request"
+            ),
         ]
     );
     Ok(())
