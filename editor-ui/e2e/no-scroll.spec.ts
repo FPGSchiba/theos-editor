@@ -1,0 +1,184 @@
+// The page never scrolls (P51 §5.5): at every size from the minimum up, the shell fills the window
+// exactly, and no element's box ends outside it. Only window bodies and the menus' own lists
+// scroll. Each size is measured in each state: the Codex with a long record, every layout the
+// rail offers, the palette, the File menu, and the View menu with its Layout submenu.
+
+import { expect, test, type Page } from '@playwright/test';
+
+import { replay, type Os, type Replay } from './support/replay';
+
+/** The window sizes: the minimum (also what a half-snapped window is clamped to), common sizes, a tall one. */
+const MINIMUM = { width: 1024, height: 640 };
+const SIZES = [
+  MINIMUM,
+  { width: 1280, height: 720 },
+  { width: 1440, height: 900 },
+  { width: 1920, height: 1080 },
+  { width: 1024, height: 1200 },
+];
+
+/** The scroll and client extents of one element. */
+interface Extent {
+  scrollH: number;
+  clientH: number;
+  scrollW: number;
+  clientW: number;
+}
+
+/** What the page measures about itself. */
+interface Measure {
+  page: Extent;
+  body: Extent;
+  /** Elements whose visible box ends outside the viewport. */
+  outside: string[];
+}
+
+/**
+ * Measures the page (runs in the browser). An element is outside when its box, clipped by every
+ * ancestor that clips (overflow other than `visible`, per axis), still crosses the viewport edge.
+ * A row scrolled out of view inside a window body is clipped by that body and so is not outside;
+ * a popover that hangs past the window is. Elements without a box (`display: none`) are skipped.
+ */
+function measure(): Measure {
+  const doc = document.documentElement;
+  const body = document.body;
+  const extent = (e: Element): Extent => ({
+    scrollH: e.scrollHeight,
+    clientH: e.clientHeight,
+    scrollW: e.scrollWidth,
+    clientW: e.clientWidth,
+  });
+  const vw = doc.clientWidth;
+  const vh = doc.clientHeight;
+  const EPS = 0.5;
+  const outside: string[] = [];
+  for (const el of body.querySelectorAll('*')) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      continue;
+    }
+    let { left, right, top, bottom } = rect;
+    for (let a = el.parentElement; a !== null && a !== body; a = a.parentElement) {
+      const style = getComputedStyle(a);
+      const r = a.getBoundingClientRect();
+      if (style.overflowX !== 'visible') {
+        left = Math.max(left, r.left);
+        right = Math.min(right, r.right);
+      }
+      if (style.overflowY !== 'visible') {
+        top = Math.max(top, r.top);
+        bottom = Math.min(bottom, r.bottom);
+      }
+    }
+    if (right <= left || bottom <= top) {
+      continue;
+    }
+    if (left < -EPS || top < -EPS || right > vw + EPS || bottom > vh + EPS) {
+      const cls = typeof el.className === 'string' ? el.className.trim().replace(/\s+/g, '.') : '';
+      const name = el.tagName.toLowerCase() + (cls === '' ? '' : '.' + cls);
+      outside.push(
+        `${name} [${Math.round(left)},${Math.round(top)} to ${Math.round(right)},${Math.round(bottom)}] in ${vw}x${vh}`,
+      );
+    }
+  }
+  return { page: extent(doc), body: extent(body), outside };
+}
+
+/** The extent of an element that does not scroll. */
+const fits = (e: Extent): Extent => ({
+  scrollH: e.clientH,
+  clientH: e.clientH,
+  scrollW: e.clientW,
+  clientW: e.clientW,
+});
+
+/** Expects the page not to scroll and nothing to end outside the viewport. */
+async function expectFits(page: Page, what: string): Promise<void> {
+  const m = await page.evaluate(measure);
+  expect(m.outside, `${what}: elements outside the viewport`).toEqual([]);
+  expect(m.page, `${what}: documentElement`).toEqual(fits(m.page));
+  expect(m.body, `${what}: body`).toEqual(fits(m.body));
+}
+
+/** Opens the app on `os` at `size`, on the Codex. */
+async function open(page: Page, os: Os, size: { width: number; height: number }): Promise<Replay> {
+  await page.setViewportSize(size);
+  const ipc = await replay(page, { os, use: ['project_last', 'codex_tree-where'] });
+  await page.goto('/');
+  await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');
+  return ipc;
+}
+
+/** Opens the long record: the Choir-Hall floor, with prose, a voice block, a table and pictures. */
+async function openLongRecord(page: Page): Promise<void> {
+  await page
+    .locator('[data-window="codex-tree"] .tu-tree__row')
+    .filter({ has: page.locator('.tu-tree__name', { hasText: 'The Choir-Hall' }) })
+    .click();
+  await expect(page.locator('[data-window="codex-record"] .tu-rechead__id')).toHaveText('f04-choir-hall');
+}
+
+for (const size of SIZES) {
+  const at = `${size.width}x${size.height}`;
+
+  // AC: CE-84.3
+  test(`${at}_codex_with_a_long_record_fills_the_window`, async ({ page }) => {
+    await open(page, 'windows', size);
+    await expectFits(page, 'the empty Codex');
+    await openLongRecord(page);
+    await expectFits(page, 'the Codex with the long record');
+  });
+
+  // AC: CE-84.3
+  test(`${at}_every_layout_fills_the_window`, async ({ page }) => {
+    await open(page, 'windows', size);
+    const rail = page.getByRole('navigation', { name: 'Layout presets' }).getByRole('button');
+    const names = await rail.locator('.tu-rail__label').allTextContents();
+    expect(names.length, 'the rail offers layouts').toBeGreaterThan(1);
+    for (const name of names) {
+      await rail.filter({ has: page.locator('.tu-rail__label', { hasText: new RegExp(`^${name}$`) }) }).click();
+      await expectFits(page, `the layout ${name}`);
+    }
+  });
+
+  // AC: CE-84.3
+  test(`${at}_palette_and_menus_fit_the_window`, async ({ page }) => {
+    await open(page, 'windows', size);
+    await openLongRecord(page);
+    const bar = page.getByRole('menubar', { name: 'Main menu' });
+
+    await page.keyboard.press('Control+K');
+    await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
+    await expectFits(page, 'the palette');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeHidden();
+
+    await bar.getByRole('menuitem', { name: 'File' }).click();
+    await expect(page.getByRole('menu', { name: 'File' })).toBeVisible();
+    await expectFits(page, 'the File menu');
+    await page.keyboard.press('Escape');
+
+    await bar.getByRole('menuitem', { name: 'View' }).click();
+    await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Layout' }).hover();
+    await expect(page.getByRole('menu', { name: 'Layout' })).toBeVisible();
+    await expectFits(page, 'the View menu with the Layout submenu');
+  });
+}
+
+// The macOS bar has no in-window menu and a traffic-light inset; Linux has the Windows bar.
+for (const os of ['macos', 'linux'] as const) {
+  // AC: CE-84.3
+  test(`${os}_minimum_size_fills_the_window`, async ({ page }) => {
+    const ipc = await open(page, os, MINIMUM);
+    await openLongRecord(page);
+    await expectFits(page, `${os} at the minimum size`);
+    if (os === 'macos') {
+      // The native menu owns Cmd+K; its command arrives as an event.
+      await ipc.emit('menu://command', { id: 'palette.open' });
+    } else {
+      await page.keyboard.press('Control+K');
+    }
+    await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
+    await expectFits(page, `${os} palette at the minimum size`);
+  });
+}
