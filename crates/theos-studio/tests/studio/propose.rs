@@ -18,7 +18,7 @@ const SHRINE_LINE: &str = "Synthetic text of the shrine.";
 const T001: &str = "lore/truths/T-001.md";
 
 /// A repository with the `review` fixture whose `.theos/cache` is ignored.
-fn project() -> Result<Repo, Error> {
+pub(crate) fn project() -> Result<Repo, Error> {
     let repo = Repo::committed_from("review", "")?;
     put(repo.top(), ".gitignore", b"/.theos/cache\n")?;
     repo.commit("ignore the cache")?;
@@ -26,7 +26,7 @@ fn project() -> Result<Repo, Error> {
 }
 
 /// The runner of `repo` with an identity, so that git can commit.
-fn git_of(repo: &Repo) -> Result<Git, Error> {
+pub(crate) fn git_of(repo: &Repo) -> Result<Git, Error> {
     Ok(repo.git()?.with_env(&[
         ("GIT_AUTHOR_NAME", "Synthetic"),
         ("GIT_AUTHOR_EMAIL", "synthetic@example.invalid"),
@@ -35,7 +35,7 @@ fn git_of(repo: &Repo) -> Result<Git, Error> {
     ]))
 }
 
-fn open(repo: &Repo, git: &Git, scope: &[&str]) -> Result<Session, Error> {
+pub(crate) fn open(repo: &Repo, git: &Git, scope: &[&str]) -> Result<Session, Error> {
     let scope: Vec<String> = scope.iter().map(|s| (*s).to_owned()).collect();
     Ok(Session::open(
         repo.top(),
@@ -48,18 +48,18 @@ fn open(repo: &Repo, git: &Git, scope: &[&str]) -> Result<Session, Error> {
 
 /// The request with `summary` and the steps of the JSON array `steps`, read as an MCP client
 /// sends them.
-fn request(summary: &str, steps: Value) -> Result<ProposalRequest, Error> {
+pub(crate) fn request(summary: &str, steps: Value) -> Result<ProposalRequest, Error> {
     Ok(ProposalRequest {
         summary: summary.to_owned(),
         steps: serde_json::from_value::<Vec<Step>>(steps)?,
     })
 }
 
-fn set_title(id: &str, title: &str) -> Value {
+pub(crate) fn set_title(id: &str, title: &str) -> Value {
     json!({ "op": "set", "id": id, "fields": { "title": title } })
 }
 
-fn edit(id: &str, old: &str, new: &str) -> Value {
+pub(crate) fn edit(id: &str, old: &str, new: &str) -> Value {
     json!({ "op": "edit", "id": id, "edits": [{ "old": old, "new": new }] })
 }
 
@@ -88,7 +88,7 @@ fn git_in(repo: &Repo, dir: &Path, args: &[&str]) -> Result<String, Error> {
     Ok(String::from_utf8(output.stdout)?)
 }
 
-fn tip(repo: &Repo, session: &Session) -> Result<String, Error> {
+pub(crate) fn tip(repo: &Repo, session: &Session) -> Result<String, Error> {
     Ok(repo
         .run(&["rev-parse", &format!("agent/{}", session.id())])?
         .trim()
@@ -103,7 +103,7 @@ fn assert_clean(repo: &Repo, session: &Session) -> TestResult {
 }
 
 /// Commits a change of the human, test setup only (no hook is installed in these repositories).
-fn human_commit(repo: &Repo, path: &str, text: &str, message: &str) -> TestResult {
+pub(crate) fn human_commit(repo: &Repo, path: &str, text: &str, message: &str) -> TestResult {
     put(repo.top(), path, text.as_bytes())?;
     repo.run(&["add", "--", path])?;
     repo.run(&[

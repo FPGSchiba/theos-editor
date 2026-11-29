@@ -24,6 +24,7 @@ mod pull;
 mod push;
 mod rename;
 mod repo;
+mod review;
 mod session;
 mod staged;
 mod undo;
