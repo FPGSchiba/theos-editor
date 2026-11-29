@@ -177,10 +177,12 @@ test('the_palette_is_modal', async ({ page }) => {
   await page.keyboard.press('Shift+Tab');
   await expect(query).toBeFocused();
 
-  // The webview's own use of Ctrl+R (reload), Ctrl+P (print) and Ctrl+W (close) stays off while
-  // the palette is open; Alt with an access letter is left to the page (it types into the query).
-  // AC: CE-84.2
-  await page.evaluate(() => {
+  await page.keyboard.press('Control+K');
+  await expect(palette(page)).toBeHidden();
+});
+
+const watchPrevented = (page: Page) =>
+  page.evaluate(() => {
     const seen: Record<string, boolean> = {};
     (window as unknown as { theosPrevented: Record<string, boolean> }).theosPrevented = seen;
     window.addEventListener(
@@ -195,17 +197,34 @@ test('the_palette_is_modal', async ({ page }) => {
       { capture: true },
     );
   });
+const preventedKeys = (page: Page) =>
+  page.evaluate(() => (window as unknown as { theosPrevented: Record<string, boolean> }).theosPrevented);
+
+// AC: CE-32.2
+test('command_keys_stay_off_the_webview_while_a_modal_is_open', async ({ page }) => {
+  await openProject(page, 'windows');
+  await page.keyboard.press('Control+K');
+  await expect(palette(page)).toBeVisible();
+  // The webview's own use of Ctrl+R (reload), Ctrl+P (print) and Ctrl+W (close) stays off while
+  // the palette is open.
+  await watchPrevented(page);
   await page.keyboard.press('Control+R');
   await page.keyboard.press('Control+P');
   await page.keyboard.press('Control+W');
-  await page.keyboard.press('Alt+F');
-  const prevented = () =>
-    page.evaluate(() => (window as unknown as { theosPrevented: Record<string, boolean> }).theosPrevented);
-  await expect.poll(prevented).toEqual({ KeyR: true, KeyP: true, KeyW: true, KeyF: false });
+  await expect.poll(() => preventedKeys(page)).toEqual({ KeyR: true, KeyP: true, KeyW: true });
   await expect(palette(page)).toBeVisible();
+});
 
+// AC: CE-84.2
+test('alt_with_an_access_letter_is_left_to_the_page_while_a_modal_is_open', async ({ page }) => {
+  await openProject(page, 'windows');
   await page.keyboard.press('Control+K');
-  await expect(palette(page)).toBeHidden();
+  await expect(palette(page)).toBeVisible();
+  // The menu bar's Alt access letters do not act on a modal: the press stays unprevented.
+  await watchPrevented(page);
+  await page.keyboard.press('Alt+F');
+  await expect.poll(() => preventedKeys(page)).toEqual({ KeyF: false });
+  await expect(palette(page)).toBeVisible();
 });
 
 // AC: CE-32.2

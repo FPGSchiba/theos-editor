@@ -128,7 +128,7 @@ fn the_snap_layout_permission_is_a_windows_only_capability() -> TestResult {
 
 // AC: CE-84.4
 #[test]
-fn the_window_starts_hidden_and_the_app_shows_it_after_the_restore() -> TestResult {
+fn the_window_starts_hidden_and_the_state_flags_leave_visibility_to_the_app() -> TestResult {
     for file in [
         "tauri.conf.json",
         "tauri.windows.conf.json",
@@ -171,12 +171,13 @@ fn window_state_never_restores_decorations() {
 
 // AC: CE-84.4
 #[test]
-fn the_ready_hook_of_the_show_plugin_runs_for_the_windows_of_the_app() -> TestResult {
+fn the_ready_hooks_run_without_error_for_main_and_other_windows() -> TestResult {
     use tauri::test::{mock_builder, mock_context, noop_assets};
     use tauri::{WebviewUrl, WebviewWindowBuilder};
 
     // Tauri's mock runtime has `show` as a no-op and `is_visible` always true, so the show itself
-    // is checked by hand on Windows 11 (P51 §5.7). This runs the real builder's ready hooks (the
+    // is checked by hand on Windows 11 (P51 §5.7); that manual check, not this test, is the proof
+    // that the show follows the restore. This only proves the ready hooks run without error. It runs the real builder's ready hooks (the
     // state plugin's, then the show plugin's) for the main window and another one.
     let app = theos_editor::builder(mock_builder(), None).build(mock_context(noop_assets()))?;
     for label in [theos_editor::window_show::MAIN, "other"] {
