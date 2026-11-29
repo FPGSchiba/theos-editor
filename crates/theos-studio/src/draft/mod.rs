@@ -7,6 +7,7 @@
 
 pub mod check;
 pub mod fields;
+pub mod history;
 mod kind;
 pub mod offsets;
 pub mod open;
@@ -16,6 +17,7 @@ pub mod suggest;
 
 pub use check::{Draft, DraftFinding, DraftLink, check};
 pub use fields::{DraftField, FieldEditor, FieldSlot};
+pub use history::{Saved, Undone, redo, save, undo};
 pub use offsets::Range16;
 pub use open::{Opened, open};
 pub use patch::patch;
