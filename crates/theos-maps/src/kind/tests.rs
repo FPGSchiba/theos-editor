@@ -39,10 +39,14 @@ fn the_terrain_table_is_p08s() {
 }
 
 #[test]
-fn the_settlement_table_is_empty_for_now() {
+fn the_settlement_table_is_p29s() {
     let t = table(MapKind::Settlement);
-    assert!(t.layers.is_empty() && t.optional_layers.is_empty());
-    assert!(t.renders.is_empty() && t.types.is_empty() && t.summary_paths.is_empty());
+    // The settlement kind declares its five package layers (P29 Task 29).
+    assert!(!t.layers.is_empty() && t.optional_layers.is_empty());
+    // Its standard renders are `base` and `plan` (P29 Task 30).
+    assert!(!t.renders.is_empty());
+    // It lists its feature types (spec 5.14) and names the metrics of `settlement_metrics`.
+    assert!(!t.types.is_empty() && !t.summary_paths.is_empty());
     assert_eq!(
         (t.metrics)(
             &crate::world::World::new(crate::world::MapFrame {

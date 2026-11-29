@@ -111,7 +111,7 @@ fn run_reports_progress_and_returns_outputs_and_results() -> TestResult {
         manifest.frame.size_m.map(f64::to_bits),
         [6400.0_f64.to_bits(); 2]
     );
-    assert_eq!(manifest.generator, "theos-maps@1.1.0");
+    assert_eq!(manifest.generator, "theos-maps@1.2.0");
     assert_eq!((manifest.recipe.as_str(), manifest.seed), ("api-small", 1));
     for step in [
         "landscape_evolution",
@@ -279,7 +279,7 @@ fn every_feature_kind_and_type_is_one_of_the_types() -> TestResult {
 
 // AC: CE-28.4
 #[test]
-fn cancelling_from_an_evolution_event_returns_within_one_second() -> TestResult {
+fn slow_cancelling_from_an_evolution_event_returns_within_one_second() -> TestResult {
     let dir = tempfile::tempdir()?;
     let token = CancelToken::new();
     let trigger = token.clone();

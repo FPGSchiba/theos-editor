@@ -1,0 +1,97 @@
+# A walled market town (spec P29 §5.16): an organic core inside a wall with gates and towers,
+# organic suburbs outside the gates, fields beyond. As a child of a `town` or `city` feature its
+# terrain comes from the parent (`local_terrain`); without `from` it runs on the synthetic site
+# of `site_terrain` (not canon). The frame comes from the class table. The CE-78.3 recipe.
+id    = "market-town"
+title = "Market town"
+kind  = "settlement"
+
+[inputs.feature]
+type         = "feature"
+parent_types = ["town", "city"]
+
+[[stage]]
+id = "local_terrain"
+
+[[stage]]
+id              = "site_terrain"
+class           = "town"
+tilt            = [0.012, -0.006]
+relief_m        = 1.5
+relief_length_m = 28.0
+entries         = [
+  { at = [0.0, 0.45], class = "road" },
+  { at = [1.0, 0.6], class = "road" },
+  { at = [0.55, 0.0], class = "track" },
+]
+  [stage.river]
+  path          = [[0.2, 1.0], [0.35, 0.75], [0.3, 0.5], [0.42, 0.25], [0.38, 0.0]]
+  width_m       = 6.0
+  discharge_m3s = 3.0
+
+# The core inside the wall, the wall's ring, the suburbs out to 1.6 r_built; the rest is fields.
+[[stage]]
+id    = "site_plan"
+zones = [
+  { name = "core", outer = { share = 0.8 } },
+  { name = "wall", outer = { share = 0.95 } },
+  { name = "outer", outer = { share = 1.6 } },
+  { name = "fields" },
+]
+
+[[stage]]
+id = "main_streets"
+
+[[stage]]
+id   = "wall"
+zone = "wall"
+
+[[stage]]
+id        = "organic_streets"
+zone      = "core"
+attempts  = 1500
+spacing_m = 18.0
+street_km = 1.2
+
+[[stage]]
+id        = "organic_streets"
+zone      = "outer"
+attempts  = 700
+spacing_m = 40.0
+street_km = 0.6
+loop_p    = 0.5
+
+[[stage]]
+id    = "blocks"
+zones = ["core", "wall", "outer"]
+
+[[stage]]
+id = "parcels"
+
+[[stage]]
+id        = "buildings"
+landmarks = [
+  { type = "market", required = true }, { type = "well" }, { type = "shrine", required = true },
+  { type = "inn", required = true }, { type = "smithy", required = true },
+  { type = "guardhouse", required = true }, { type = "granary", required = true },
+  { type = "mill" },
+]
+
+[[stage]]
+id = "fields"
+
+[[stage]]
+id       = "settlement_metrics"
+access_m = 12.0   # 3 cells of 4 m: 8 m is below the grid's resolution (Task 13 ruling)
+
+# The constraint set of spec P29 §5.17.
+[constraints]
+"stages.settlement_metrics.buildings"                  = [100, 5000]
+"stages.settlement_metrics.street_access_pct"          = [100, 100]
+"stages.settlement_metrics.street_components"          = [1, 1]
+"stages.settlement_metrics.entries_connected"          = [1, 1]
+"stages.settlement_metrics.buildings_on_water"         = [0, 0]
+"stages.settlement_metrics.buildings_on_street"        = [0, 0]
+"stages.settlement_metrics.building_overlap_cells"     = [0, 0]
+"stages.settlement_metrics.buildings_steep"            = [0, 0]
+"stages.settlement_metrics.landmarks_missing_required" = [0, 0]

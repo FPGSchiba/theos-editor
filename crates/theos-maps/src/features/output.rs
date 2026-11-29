@@ -90,6 +90,14 @@ pub enum FeaturesError {
         /// What holds the reference, as text.
         by: String,
     },
+    /// A parcel or a gate names a street line that has no street feature.
+    #[error("{by} refers to street line {line}, which has no feature")]
+    UnknownStreet {
+        /// The line id of the street graph.
+        line: u32,
+        /// What holds the reference, as text.
+        by: String,
+    },
     /// A room's cells make more than one outline, which a `Polygon` cannot hold.
     #[error("room {room} has {outlines} separate outlines")]
     SplitRoom {
@@ -376,28 +384,6 @@ pub(crate) fn build(
     scheme: IdScheme,
 ) -> Result<(FeatureCollection, BTreeMap<String, usize>), FeaturesError> {
     assemble_terrain(world, scheme)
-}
-
-/// The features of the set alone: the output of the kinds without roads and water.
-///
-/// # Errors
-/// [`FeaturesError`] for a reference that resolves to nothing or a reserved or non-finite
-/// property.
-pub(crate) fn build_set(
-    world: &World,
-    scheme: IdScheme,
-) -> Result<(FeatureCollection, BTreeMap<String, usize>), FeaturesError> {
-    let features = world
-        .value::<FeatureSet>(FeatureSet::NAME)
-        .map(|set| set.iter().map(|(_, f)| f.clone()).collect())
-        .unwrap_or_default();
-    assemble(
-        &Assembly {
-            features,
-            lists: BTreeMap::new(),
-        },
-        scheme,
-    )
 }
 
 /// The features of `assembly`, numbered by `ids`, and how many features each type has.

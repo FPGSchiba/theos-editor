@@ -192,3 +192,46 @@ fn contains_handles_vertices_and_rays_through_vertices() {
     assert_eq!(contains(&diamond, p(8, 8)), Containment::Inside);
     assert_eq!(contains(&diamond, p(0, 8)), Containment::Boundary);
 }
+
+#[test]
+fn from_m_snaps_both_coordinates_and_rejects_out_of_range() {
+    assert_eq!(from_m([1.0, -0.5]), Ok(Point::new(16, -8)));
+    assert!(from_m([0.0, f64::NAN]).is_err());
+    assert!(from_m([1.0e12, 0.0]).is_err());
+}
+
+#[test]
+fn dist2_is_exact_and_symmetric() {
+    let (a, b) = (Point::new(i32::MIN, 3), Point::new(i32::MAX, -4));
+    let dx = i128::from(i32::MAX) - i128::from(i32::MIN);
+    assert_eq!(dist2(a, b), dx * dx + 49);
+    assert_eq!(dist2(a, b), dist2(b, a));
+    assert_eq!(dist2(a, a), 0);
+}
+
+#[test]
+fn length_m_sums_segments_in_order() {
+    let line = [Point::new(0, 0), Point::new(48, 0), Point::new(48, 64)];
+    assert!((length_m(&line) - 7.0).abs() < 1e-12);
+    assert!(length_m(&line[..1]).abs() < 1e-12);
+    assert!(length_m(&[]).abs() < 1e-12);
+}
+
+#[test]
+fn dist_m_is_the_hypot_of_the_metre_differences() {
+    assert!((dist_m(Point::new(0, 0), Point::new(48, 64)) - 5.0).abs() < 1e-12);
+    assert_eq!(
+        dist_m(Point::new(3, 4), Point::new(-9, 7)),
+        dist_m(Point::new(-9, 7), Point::new(3, 4))
+    );
+}
+
+#[test]
+fn area_m2_is_twice_area_over_512_and_saturates() {
+    // A 4 m x 8 m rectangle: twice its area is 2 * 32 m2 * 256 units2 per m2.
+    assert_eq!(area_m2(2 * 32 * 256), 32.0);
+    assert_eq!(area_m2(0), 0.0);
+    assert_eq!(area_m2(-2 * 256), -1.0);
+    assert_eq!(area_m2(i128::MAX), area_m2(i128::from(i64::MAX)));
+    assert_eq!(area_m2(i128::MIN), area_m2(i128::from(i64::MIN)));
+}

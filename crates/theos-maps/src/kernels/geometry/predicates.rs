@@ -19,7 +19,7 @@ pub struct PointQ {
 }
 
 impl PointQ {
-    fn new(x: i128, y: i128, den: i128) -> Self {
+    pub(super) fn new(x: i128, y: i128, den: i128) -> Self {
         let sign = if den < 0 { -1 } else { 1 };
         let g = gcd(gcd(x.abs(), y.abs()), den.abs()).max(1);
         Self {
