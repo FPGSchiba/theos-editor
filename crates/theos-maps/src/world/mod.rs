@@ -1,18 +1,23 @@
-//! The world: a frame and a store of named layers.
+//! The world: a frame, its levels and a store of layers keyed by level and name.
 //!
+//! A layer keyed without a level is a map layer; one keyed with a level id is a level layer.
 //! Layers are rasters of the frame's shape or typed non-raster values. Every layer has canonical
 //! bytes and a SHA-256 ([`layer_sha256`]) that golden hashes pin.
 
 mod hash;
 mod layer;
+mod levels;
 mod value;
 
 use std::collections::BTreeMap;
 
 pub use hash::{LayerBytesError, canonical_bytes, layer_sha256};
 pub use layer::{Layer, LayerKind, bytes_per_cell};
+pub use levels::LevelView;
 pub(crate) use value::world_value;
 pub use value::{ValueType, WorldValue};
+
+use theos_map_format::{LayerKey, Level};
 
 use crate::grid::Grid;
 use crate::kernels::num;
@@ -140,21 +145,35 @@ pub enum WorldError {
         /// The layer's `(rows, cols)`.
         actual: (usize, usize),
     },
+    /// A layer names a level the world does not list.
+    #[error("level {level:?} is not a level of the map")]
+    UnknownLevel {
+        /// The level id.
+        level: String,
+    },
 }
 
-/// A frame and its named layers, ordered by name.
+/// A frame, its levels and its layers, ordered by level (map layers first), then name.
 #[derive(Debug)]
 pub struct World {
     frame: MapFrame,
-    layers: BTreeMap<String, Layer>,
+    levels: Vec<Level>,
+    layers: BTreeMap<LayerKey, Layer>,
 }
 
 impl World {
-    /// An empty world over `frame`.
+    /// An empty world over `frame`, without levels.
     #[must_use]
     pub fn new(frame: MapFrame) -> Self {
+        Self::with_levels(frame, Vec::new())
+    }
+
+    /// An empty world over `frame` with `levels`, bottom to top.
+    #[must_use]
+    pub fn with_levels(frame: MapFrame, levels: Vec<Level>) -> Self {
         Self {
             frame,
+            levels,
             layers: BTreeMap::new(),
         }
     }
@@ -165,17 +184,45 @@ impl World {
         &self.frame
     }
 
-    /// The layer `name`.
+    /// The levels, bottom to top; empty for a map without levels.
     #[must_use]
-    pub fn get(&self, name: &str) -> Option<&Layer> {
-        self.layers.get(name)
+    pub fn levels(&self) -> &[Level] {
+        &self.levels
     }
 
-    /// Stores `layer` under `name`, replacing any layer of that name.
+    /// The read-only view of the layers on `level` (`None`: the map layers).
+    #[must_use]
+    pub fn at<'w>(&'w self, level: Option<&'w str>) -> LevelView<'w> {
+        LevelView::new(self, level)
+    }
+
+    /// The map layer `name`.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&Layer> {
+        self.at(None).get(name)
+    }
+
+    /// Stores `layer` as the map layer `name`, replacing any layer of that key.
     ///
     /// # Errors
-    /// [`WorldError::Shape`] when a raster layer is not `rows` x `cols` of the frame.
+    /// As [`World::insert_at`].
     pub fn insert(&mut self, name: &str, layer: Layer) -> Result<(), WorldError> {
+        self.insert_at(None, name, layer)
+    }
+
+    /// Stores `layer` under `name` on `level` (`None`: a map layer), replacing any layer of that
+    /// key.
+    ///
+    /// # Errors
+    /// [`WorldError::UnknownLevel`] when the world does not list `level`;
+    /// [`WorldError::Shape`] when a raster layer is not `rows` x `cols` of the frame.
+    pub fn insert_at(
+        &mut self,
+        level: Option<&str>,
+        name: &str,
+        layer: Layer,
+    ) -> Result<(), WorldError> {
+        levels::check_level(self, level)?;
         let expected = (self.frame.rows, self.frame.cols);
         if let Some(actual) = layer.shape().filter(|&shape| shape != expected) {
             return Err(WorldError::Shape {
@@ -184,63 +231,61 @@ impl World {
                 actual,
             });
         }
-        self.layers.insert(name.to_owned(), layer);
+        self.layers.insert(levels::key(level, name), layer);
         Ok(())
     }
 
-    /// Removes and returns the layer `name`.
+    /// Removes and returns the map layer `name`.
     pub fn remove(&mut self, name: &str) -> Option<Layer> {
-        self.layers.remove(name)
+        self.remove_at(None, name)
     }
 
-    /// The float raster `name`; `None` when absent or of another kind.
+    /// Removes and returns the layer `name` on `level` (`None`: a map layer).
+    pub fn remove_at(&mut self, level: Option<&str>, name: &str) -> Option<Layer> {
+        self.layers.remove(&levels::key(level, name))
+    }
+
+    /// The float map raster `name`; `None` when absent or of another kind.
     #[must_use]
     pub fn f64(&self, name: &str) -> Option<&Grid<f64>> {
-        match self.get(name)? {
-            Layer::F64(grid) => Some(grid),
-            _ => None,
-        }
+        self.at(None).f64(name)
     }
 
-    /// The byte raster `name`; `None` when absent or of another kind.
+    /// The byte map raster `name`; `None` when absent or of another kind.
     #[must_use]
     pub fn u8(&self, name: &str) -> Option<&Grid<u8>> {
-        match self.get(name)? {
-            Layer::U8(grid) => Some(grid),
-            _ => None,
-        }
+        self.at(None).u8(name)
     }
 
-    /// The mask `name`; `None` when absent or of another kind.
+    /// The map mask `name`; `None` when absent or of another kind.
     #[must_use]
     pub fn mask(&self, name: &str) -> Option<&Grid<bool>> {
-        match self.get(name)? {
-            Layer::Mask(grid) => Some(grid),
-            _ => None,
-        }
+        self.at(None).mask(name)
     }
 
-    /// The `u32` raster `name`; `None` when absent or of another kind.
+    /// The `u32` map raster `name`; `None` when absent or of another kind.
     #[must_use]
     pub fn u32(&self, name: &str) -> Option<&Grid<u32>> {
-        match self.get(name)? {
-            Layer::U32(grid) => Some(grid),
-            _ => None,
-        }
+        self.at(None).u32(name)
     }
 
-    /// The value `name` as a `T`; `None` when absent, not a value, or of another type.
+    /// The map value `name` as a `T`; `None` when absent, not a value, or of another type.
     #[must_use]
     pub fn value<T: ValueType>(&self, name: &str) -> Option<&T> {
-        match self.get(name)? {
-            Layer::Value(value) if value.type_name() == T::NAME => value.as_any().downcast_ref(),
-            _ => None,
-        }
+        self.at(None).value(name)
     }
 
-    /// The layer names in order.
+    /// Every layer key in order: the map layers first, then each level's, by name.
+    pub fn keys(&self) -> impl Iterator<Item = &LayerKey> {
+        self.layers.keys()
+    }
+
+    /// The map layers' names in order.
     pub fn names(&self) -> impl Iterator<Item = &str> {
-        self.layers.keys().map(String::as_str)
+        self.layers
+            .keys()
+            .take_while(|key| key.level.is_none())
+            .map(|key| key.name.as_str())
     }
 }
 
@@ -392,6 +437,133 @@ mod tests {
         assert_eq!(w.get("u").map(Layer::kind), Some(LayerKind::U8));
         assert_eq!(w.get("m").map(Layer::kind), Some(LayerKind::Mask));
         assert_eq!(w.get("i").map(Layer::kind), Some(LayerKind::U32));
+    }
+
+    fn levels(ids: &[&str]) -> Vec<Level> {
+        ids.iter()
+            .zip(0_u8..)
+            .map(|(id, i)| Level {
+                id: (*id).to_owned(),
+                elevation_m: f64::from(i) * 4.0,
+                name: None,
+            })
+            .collect()
+    }
+
+    fn levelled_world() -> World {
+        World::with_levels(
+            MapFrame {
+                rows: 2,
+                cols: 3,
+                cell_m: 1.0,
+            },
+            levels(&["ground", "upper"]),
+        )
+    }
+
+    fn key(level: Option<&str>, name: &str) -> LayerKey {
+        LayerKey {
+            level: level.map(str::to_owned),
+            name: name.to_owned(),
+        }
+    }
+
+    // AC: CE-79.1
+    #[test]
+    fn insert_at_refuses_an_unknown_level() {
+        let mut w = levelled_world();
+        assert_eq!(
+            w.levels().iter().map(|l| l.id.as_str()).collect::<Vec<_>>(),
+            ["ground", "upper"]
+        );
+        let err = w
+            .insert_at(Some("cellar"), "m", Layer::Mask(Grid::filled(2, 3, true)))
+            .unwrap_err();
+        assert_eq!(
+            err,
+            WorldError::UnknownLevel {
+                level: "cellar".to_owned()
+            }
+        );
+        assert_eq!(
+            err.to_string(),
+            "level \"cellar\" is not a level of the map"
+        );
+        let err = w
+            .insert_at(Some("upper"), "m", Layer::Mask(Grid::filled(3, 3, true)))
+            .unwrap_err();
+        assert!(matches!(err, WorldError::Shape { .. }));
+        assert_eq!(w.keys().count(), 0);
+        // a world without levels lists none and knows no level
+        let mut plain = world();
+        assert_eq!(plain.levels(), []);
+        assert!(matches!(
+            plain.insert_at(Some("ground"), "m", Layer::Mask(Grid::filled(2, 3, true))),
+            Err(WorldError::UnknownLevel { .. })
+        ));
+    }
+
+    // AC: CE-79.1
+    #[test]
+    fn level_view_reads_its_own_key() {
+        let mut w = levelled_world();
+        let grid = |cell: usize| {
+            let mut v = vec![false; 6];
+            v[cell] = true;
+            Layer::Mask(Grid::from_vec(2, 3, v).unwrap())
+        };
+        w.insert("m", grid(0)).unwrap();
+        w.insert_at(Some("ground"), "m", grid(1)).unwrap();
+        w.insert_at(Some("upper"), "m", grid(2)).unwrap();
+        let cell = |g: Option<&Grid<bool>>| g.unwrap().as_slice().iter().position(|&b| b);
+        assert_eq!(cell(w.at(Some("upper")).mask("m")), Some(2));
+        assert_eq!(cell(w.at(Some("ground")).mask("m")), Some(1));
+        assert_eq!(cell(w.at(None).mask("m")), Some(0));
+        assert_eq!(cell(w.mask("m")), Some(0));
+        assert!(w.at(Some("cellar")).get("m").is_none());
+        // the other typed readers address the same key
+        w.insert_at(Some("upper"), "f", Layer::F64(Grid::filled(2, 3, 2.0)))
+            .unwrap();
+        w.insert_at(Some("upper"), "u", Layer::U8(Grid::filled(2, 3, 3)))
+            .unwrap();
+        w.insert_at(Some("upper"), "i", Layer::U32(Grid::filled(2, 3, 4)))
+            .unwrap();
+        w.insert_at(Some("upper"), "v", Layer::Value(Box::new(Marker(5))))
+            .unwrap();
+        let upper = w.at(Some("upper"));
+        assert_eq!(upper.f64("f").map(|g| g.as_slice()[0]), Some(2.0));
+        assert_eq!(upper.u8("u").map(|g| g.as_slice()[0]), Some(3));
+        assert_eq!(upper.u32("i").map(|g| g.as_slice()[0]), Some(4));
+        assert_eq!(upper.value::<Marker>("v").map(|m| m.0), Some(5));
+        assert!(upper.f64("u").is_none() && upper.value::<Other>("v").is_none());
+        assert!(w.f64("f").is_none() && w.value::<Marker>("v").is_none());
+        // removal addresses one key
+        assert!(w.remove_at(Some("upper"), "m").is_some());
+        assert!(w.at(Some("upper")).mask("m").is_none());
+        assert!(w.mask("m").is_some());
+        assert!(w.remove("m").is_some());
+        assert!(w.at(Some("ground")).mask("m").is_some());
+    }
+
+    // AC: CE-79.1
+    #[test]
+    fn keys_order_by_level_then_name() {
+        let mut w = levelled_world();
+        let layer = || Layer::Mask(Grid::filled(2, 3, true));
+        w.insert_at(Some("upper"), "a", layer()).unwrap();
+        w.insert_at(Some("ground"), "a", layer()).unwrap();
+        w.insert("b", layer()).unwrap();
+        w.insert_at(None, "a", layer()).unwrap();
+        assert_eq!(
+            w.keys().cloned().collect::<Vec<_>>(),
+            [
+                key(None, "a"),
+                key(None, "b"),
+                key(Some("ground"), "a"),
+                key(Some("upper"), "a"),
+            ]
+        );
+        assert_eq!(w.names().collect::<Vec<_>>(), ["a", "b"]);
     }
 
     #[test]
