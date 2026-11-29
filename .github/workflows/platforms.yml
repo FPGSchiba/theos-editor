@@ -102,22 +102,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: ./.github/actions/setup
+      - uses: ./.github/actions/os-checks
         with:
+          checks: ${{ matrix.checks }}
           cache-key: ${{ matrix.name }}
-          save-cache: ${{ github.event_name == 'schedule' }}
-      - id: needs
-        if: matrix.ui
-        run: cargo xtask needs ui
-      - if: matrix.ui && steps.needs.outputs.needed == 'true' && hashFiles('editor-ui/package.json') != ''
-        uses: ./.github/actions/ui
-        with:
-          save-cache: ${{ github.event_name == 'schedule' }}
+          ui: ${{ matrix.ui }}
           browsers-path: ${{ matrix.browsers-path }}
-      - shell: bash
-        env:
-          CHECKS: ${{ matrix.checks }}
-        run: cargo xtask gate --only "$CHECKS"
+          save-cache: ${{ github.event_name == 'schedule' }}
       - if: ${{ always() && github.event_name == 'pull_request' }}
         shell: bash
         env:

@@ -105,12 +105,20 @@ impl Job {
         Ok(run_values(self.steps()?))
     }
 
-    /// The `cargo xtask gate` command of the job: its last `run:` step that is not a status write
-    /// (`gh api`, the two status steps of the matrix job).
+    /// The `cargo xtask gate` command of the job: its last `run:` step. The matrix job has its gate
+    /// step in the `os-checks` action (its own `run:` steps are the two status writes), so it is
+    /// read from there.
     fn gate_command(&self) -> TestResult<String> {
+        if self.name == PLATFORM_NAME {
+            let steps = os_checks_steps()?;
+            return run_values(&steps)
+                .pop()
+                .map(|command| command.trim_end().to_owned())
+                .ok_or_else(|| format!("job {} runs no command", self.name).into());
+        }
         self.commands()?
             .into_iter()
-            .rfind(|command| !(self.name == PLATFORM_NAME && command.contains("gh api ")))
+            .next_back()
             .ok_or_else(|| format!("job {} runs no command", self.name).into())
     }
 }
@@ -232,6 +240,16 @@ const PLATFORM_MATRIX: &str = "${{ fromJSON(needs.select.outputs.matrix) }}";
 const PLATFORM_GATE: &str = "cargo xtask gate --only \"$CHECKS\"";
 const PLATFORM_CHECKS_ENV: &str = "${{ matrix.checks }}";
 
+/// The steps of one OS live in the composite action `os-checks`, which `platforms.yml` and the
+/// release workflow both run. The gate step of the action: `--every` is added by a bash branch on
+/// the env var `EVERY`, never by an expression in `run:`.
+const OS_CHECKS_USES: &str = "./.github/actions/os-checks";
+const OS_CHECKS_ACTION: &str = ".github/actions/os-checks/action.yml";
+const OS_CHECKS_GATE: &str = "if [ \"$EVERY\" = \"true\" ]; then\n  cargo xtask gate --only \
+                              \"$CHECKS\" --every\nelse\n  cargo xtask gate --only \"$CHECKS\"\nfi";
+const OS_CHECKS_CHECKS_ENV: &str = "${{ inputs.checks }}";
+const OS_CHECKS_EVERY_ENV: &str = "${{ inputs.every-check }}";
+
 /// The two steps of the matrix job that write the result of its OS as a commit status of the head
 /// commit: the first (before the checkout) writes `pending`, the last writes the state of the job.
 /// Both are `bash` and read every value through `env`, never through `${{ }}`.
@@ -245,27 +263,40 @@ const PLATFORM_STATUS_SHA: &str = "${{ github.event.pull_request.head.sha }}";
 const PLATFORM_STATUS_STATE: &str = "${{ job.status }}";
 
 /// Where the steps of the matrix job are: the status step before everything, the checkout after
-/// it, and the result step after the gate step.
+/// it, the `os-checks` step, and the result step after it.
 const PLATFORM_PENDING_AT: usize = 0;
-const PLATFORM_GATE_AT: usize = 5;
-const PLATFORM_RESULT_AT: usize = 6;
+const PLATFORM_OS_CHECKS_AT: usize = 2;
+const PLATFORM_RESULT_AT: usize = 3;
 
-/// The steps of the matrix job between its two status steps: checkout, set-up, the UI question and
-/// set-up, and the gate. The tests of those steps index into this slice.
-fn platform_work_steps(job: &Job) -> TestResult<&[Yaml]> {
+/// The step of the matrix job that runs the `os-checks` action, between its two status steps and
+/// its checkout. The tests of the work of an OS read its `with:` and the steps of the action.
+fn platform_work_step(job: &Job) -> TestResult<&Yaml> {
     let steps = job.steps()?;
     assert_eq!(
         steps.len(),
         PLATFORM_RESULT_AT + 1,
         "the steps of the matrix job"
     );
-    Ok(&steps[PLATFORM_PENDING_AT + 1..PLATFORM_RESULT_AT])
+    Ok(&steps[PLATFORM_OS_CHECKS_AT])
 }
 
-/// The condition of the step that sets up the UI in the matrix job: the platform has `ui`, the run
+/// The steps of the `os-checks` action: set-up, the UI question, the UI set-up and the gate. The
+/// tests of those steps index into this list.
+fn os_checks_steps() -> TestResult<Vec<Yaml>> {
+    Ok(parse(OS_CHECKS_ACTION)?["runs"]["steps"]
+        .as_vec()
+        .ok_or("the os-checks action has no steps")?
+        .clone())
+}
+
+/// The condition of the step of the action that asks whether the run needs `ui`: the platform has
+/// `ui`. Inputs of a composite action are strings, so a boolean is compared with `'true'`.
+const OS_CHECKS_NEEDS_IF: &str = "inputs.ui == 'true'";
+
+/// The condition of the step of the action that sets up the UI: the platform has `ui`, the run
 /// needs it and `editor-ui/` exists.
-const PLATFORM_UI_IF: &str = "matrix.ui && steps.needs.outputs.needed == 'true' && \
-                              hashFiles('editor-ui/package.json') != ''";
+const OS_CHECKS_UI_IF: &str = "inputs.ui == 'true' && steps.needs.outputs.needed == 'true' && \
+                               hashFiles('editor-ui/package.json') != ''";
 
 /// What `xtask::platforms::PLATFORMS` says, spelled out here so a changed runner, check list,
 /// browsers folder or UI flag is a changed test: name, runner, checks, `ui`, browsers path.
@@ -428,14 +459,9 @@ fn commands_of(file: &str, name: &str) -> Vec<String> {
     } else if file == "platforms.yml" {
         match name {
             SELECT_NAME => vec![SELECT_COMMAND.to_owned()],
-            PLATFORM_NAME => [
-                PLATFORM_STATUS_PENDING,
-                NEEDS_UI_CARGO,
-                PLATFORM_GATE,
-                PLATFORM_STATUS_RESULT,
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            PLATFORM_NAME => [PLATFORM_STATUS_PENDING, PLATFORM_STATUS_RESULT]
+                .map(str::to_owned)
+                .to_vec(),
             _ => Vec::new(),
         }
     } else {
@@ -512,6 +538,8 @@ fn step_kind(step: &Yaml) -> TestResult<&'static str> {
             Ok("xtask")
         } else if uses == UI_USES {
             Ok("ui")
+        } else if uses == OS_CHECKS_USES {
+            Ok("os-checks")
         } else if uses.starts_with("actions/cache@") {
             Ok("cache")
         } else if uses.starts_with("actions/cache/save@") {
@@ -697,11 +725,25 @@ fn platforms_builds_and_tests_on_windows_and_macos() -> TestResult {
         }
     }
     let job = platform_workflow_job("platform")?;
-    assert_eq!(job.gate_command()?, PLATFORM_GATE);
-    let gate = &job.steps()?[PLATFORM_GATE_AT];
+    assert_eq!(job.gate_command()?, OS_CHECKS_GATE);
+    assert!(
+        OS_CHECKS_GATE.contains(PLATFORM_GATE),
+        "the gate command of the action runs the checks of its input"
+    );
+    let work = platform_work_step(&job)?;
+    assert_eq!(
+        work["with"]["checks"].as_str(),
+        Some(PLATFORM_CHECKS_ENV),
+        "the checks of the matrix entry reach the action"
+    );
+    let steps = os_checks_steps()?;
+    let gate = steps.last().ok_or("the action has no steps")?;
     assert_eq!(
         string_map(&gate["env"])?,
-        map(&[("CHECKS", PLATFORM_CHECKS_ENV)])
+        map(&[
+            ("CHECKS", OS_CHECKS_CHECKS_ENV),
+            ("EVERY", OS_CHECKS_EVERY_ENV)
+        ])
     );
     // The same shell on every OS: the default of a Windows runner is not bash.
     assert_eq!(gate["shell"].as_str(), Some("bash"));
@@ -779,15 +821,16 @@ fn the_matrix_carries_every_property_of_a_platform() -> TestResult {
     assert_eq!(used, fields, "the matrix fields the workflow reads");
 
     let job = platform_workflow_job("platform")?;
-    let steps = platform_work_steps(&job)?;
-    let setup = &steps[1]["with"];
-    assert_eq!(setup["cache-key"].as_str(), Some(PLATFORM_NAME));
-    assert_eq!(setup["save-cache"].as_str(), Some(ON_SCHEDULE));
+    let work = &platform_work_step(&job)?["with"];
+    assert_eq!(work["cache-key"].as_str(), Some(PLATFORM_NAME));
+    assert_eq!(work["save-cache"].as_str(), Some(ON_SCHEDULE));
     // A UI step on an OS without `ui` would install Node and a browser for nothing.
-    assert_eq!(steps[2]["if"].as_str(), Some("matrix.ui"));
-    assert_eq!(steps[3]["if"].as_str(), Some(PLATFORM_UI_IF));
+    assert_eq!(work["ui"].as_str(), Some("${{ matrix.ui }}"));
+    let steps = os_checks_steps()?;
+    assert_eq!(steps[1]["if"].as_str(), Some(OS_CHECKS_NEEDS_IF));
+    assert_eq!(steps[2]["if"].as_str(), Some(OS_CHECKS_UI_IF));
     assert_eq!(
-        steps[3]["with"]["browsers-path"].as_str(),
+        work["browsers-path"].as_str(),
         Some("${{ matrix.browsers-path }}")
     );
     Ok(())
@@ -1061,9 +1104,7 @@ fn every_job_runs_only_its_command_on_its_runner() -> TestResult {
             ("ci.yml", "coverage") => &["checkout", "setup", "cache", "run"],
             // The question whether `ui` is needed, then the set-up of the UI, then the check.
             ("ci.yml", "ui") => &["checkout", "xtask", "run", "ui", "run"],
-            ("platforms.yml", PLATFORM_NAME) => {
-                &["run", "checkout", "setup", "run", "ui", "run", "run"]
-            }
+            ("platforms.yml", PLATFORM_NAME) => &["run", "checkout", "os-checks", "run"],
             _ => &["checkout", "setup", "run"],
         };
         assert_eq!(kinds, expected, "{file}: the steps of job {name}");
@@ -1149,11 +1190,11 @@ const PLATFORM_JOB_KEYS: [&str; 10] = [
 /// job (see [`step_has_shell`]).
 const STEP_KEYS: [&str; 7] = ["uses", "with", "run", "if", "env", "id", "shell"];
 
-/// Whether a step may spell `shell`: the gate step and the two status steps of the matrix job,
-/// which run `bash` on every OS so `"$CHECKS"` reads the same everywhere.
+/// Whether a step may spell `shell`: the two status steps of the matrix job, which run `bash` on
+/// every OS so `"$SHA"` reads the same everywhere. The gate step is in the `os-checks` action.
 fn step_has_shell(file: &str, job: &str, position: usize) -> bool {
     (file, job) == ("platforms.yml", PLATFORM_NAME)
-        && [PLATFORM_PENDING_AT, PLATFORM_GATE_AT, PLATFORM_RESULT_AT].contains(&position)
+        && [PLATFORM_PENDING_AT, PLATFORM_RESULT_AT].contains(&position)
 }
 
 /// What a step of the setup action may spell on top of the keys of a job's step. `env` hands the
@@ -1205,9 +1246,8 @@ fn step_condition(file: &str, job: &str, position: usize) -> Option<&'static str
         // The set-up of the UI after the question. The check step of the `ui` job has no
         // condition: it always runs and reports its verdict.
         ("ci.yml", "ui", 3) => Some(UI_EXISTS_IF),
-        // The matrix job asks and sets up only for a platform with `ui`.
-        ("platforms.yml", PLATFORM_NAME, 3) => Some("matrix.ui"),
-        ("platforms.yml", PLATFORM_NAME, 4) => Some(PLATFORM_UI_IF),
+        // The matrix job's question and set-up of the UI are steps of the `os-checks` action,
+        // whose conditions `LOCAL_ACTIONS` lists.
         // The two status steps write only for a pull request, the last also when cancelled.
         ("platforms.yml", PLATFORM_NAME, PLATFORM_PENDING_AT) => Some(PLATFORM_STATUS_PENDING_IF),
         ("platforms.yml", PLATFORM_NAME, PLATFORM_RESULT_AT) => Some(PLATFORM_STATUS_RESULT_IF),
@@ -1282,7 +1322,7 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
 
 /// The local actions, and the steps of each that carry a condition, by position, with that
 /// condition. Every other step of them runs always: a condition anywhere else could skip a check.
-const LOCAL_ACTIONS: [(&str, &[(usize, &str)]); 3] = [
+const LOCAL_ACTIONS: [(&str, &[(usize, &str)]); 4] = [
     (
         SETUP_ACTION,
         &[
@@ -1299,6 +1339,10 @@ const LOCAL_ACTIONS: [(&str, &[(usize, &str)]); 3] = [
     (
         UI_ACTION,
         &[(5, UI_DEPS_IF), (6, UI_NO_DEPS_IF), (7, UI_SAVE_IF)],
+    ),
+    (
+        OS_CHECKS_ACTION,
+        &[(1, OS_CHECKS_NEEDS_IF), (2, OS_CHECKS_UI_IF)],
     ),
 ];
 
@@ -1522,13 +1566,34 @@ fn token_reaches_only_the_steps_that_call_github() -> TestResult {
         );
         for (position, step) in job.steps()?.iter().enumerate() {
             if (file, job.name.as_str()) == ("platforms.yml", PLATFORM_NAME) {
-                if position == PLATFORM_GATE_AT {
-                    // The gate step gets the checks of its matrix entry, and no token.
+                if position == PLATFORM_OS_CHECKS_AT {
+                    // The gate step is in the `os-checks` action and gets the checks of its
+                    // matrix entry, and no token; the step of the job only passes `with:`.
                     assert_eq!(
-                        string_map(&step["env"])?,
-                        map(&[("CHECKS", PLATFORM_CHECKS_ENV)]),
-                        "{file}: the env of the gate step of the matrix job"
+                        step["env"],
+                        Yaml::BadValue,
+                        "{file}: the os-checks step of the matrix job has an env"
                     );
+                    let steps = os_checks_steps()?;
+                    for (at, action_step) in steps.iter().enumerate() {
+                        if at + 1 == steps.len() {
+                            assert_eq!(
+                                string_map(&action_step["env"])?,
+                                map(&[
+                                    ("CHECKS", OS_CHECKS_CHECKS_ENV),
+                                    ("EVERY", OS_CHECKS_EVERY_ENV)
+                                ]),
+                                "{file}: the env of the gate step of the matrix job"
+                            );
+                        } else {
+                            assert_eq!(
+                                action_step["env"],
+                                Yaml::BadValue,
+                                "{OS_CHECKS_ACTION}, step {at} has an env, and only the steps \
+                                 that call GitHub need the token"
+                            );
+                        }
+                    }
                     continue;
                 }
                 if [PLATFORM_PENDING_AT, PLATFORM_RESULT_AT].contains(&position) {
@@ -1613,6 +1678,7 @@ fn uses_lines() -> TestResult<Vec<(String, String)>> {
     files.push(SETUP_ACTION.to_owned());
     files.push(XTASK_ACTION.to_owned());
     files.push(UI_ACTION.to_owned());
+    files.push(OS_CHECKS_ACTION.to_owned());
     let mut found = Vec::new();
     for file in files {
         for line in read(&file)?.lines() {
@@ -1967,6 +2033,13 @@ const ON_MAIN: &str = "${{ github.ref == 'refs/heads/main' }}";
 /// The inputs a job passes to its setup step, or `None` when the job has no setup step (the jobs
 /// that run the xtask action).
 fn setup_inputs(job: &Job) -> TestResult<Option<BTreeMap<String, String>>> {
+    if let Some(work) = job
+        .steps()?
+        .iter()
+        .find(|step| step["uses"].as_str() == Some(OS_CHECKS_USES))
+    {
+        return os_checks_setup_inputs(work).map(Some);
+    }
     let Some(setup) = job
         .steps()?
         .iter()
@@ -1979,6 +2052,33 @@ fn setup_inputs(job: &Job) -> TestResult<Option<BTreeMap<String, String>>> {
     } else {
         string_map(&setup["with"]).map(Some)
     }
+}
+
+/// The inputs the `os-checks` step of a job passes on to the setup action: each input the action's
+/// setup step takes from its own inputs, with the value the job gave it. An input the job leaves
+/// out is left out, as in a job that runs the setup step itself.
+fn os_checks_setup_inputs(work: &Yaml) -> TestResult<BTreeMap<String, String>> {
+    let given = if work["with"].is_badvalue() {
+        BTreeMap::new()
+    } else {
+        string_map(&work["with"])?
+    };
+    let steps = os_checks_steps()?;
+    let setup = steps
+        .iter()
+        .find(|step| step["uses"].as_str() == Some(SETUP_USES))
+        .ok_or("the os-checks action has no setup step")?;
+    let mut passed = BTreeMap::new();
+    for (input, value) in string_map(&setup["with"])? {
+        let name = value
+            .strip_prefix("${{ inputs.")
+            .and_then(|rest| rest.strip_suffix(" }}"))
+            .ok_or_else(|| format!("the setup input {input} is not an input of os-checks"))?;
+        if let Some(value) = given.get(name) {
+            passed.insert(input, value.clone());
+        }
+    }
+    Ok(passed)
 }
 
 /// The value of an input of the setup action: what the step passes, else the default of the
@@ -2336,7 +2436,7 @@ fn ui_caches_are_saved_on_main_or_the_schedule_only() -> TestResult {
         Some("true")
     );
     let job = platform_workflow_job("platform")?;
-    let step = step_of_uses(&job, UI_USES)?;
+    let step = step_of_uses(&job, OS_CHECKS_USES)?;
     assert_eq!(step["with"]["save-cache"].as_str(), Some(ON_SCHEDULE));
     assert_eq!(
         step["with"]["browsers-path"].as_str(),
@@ -2345,6 +2445,17 @@ fn ui_caches_are_saved_on_main_or_the_schedule_only() -> TestResult {
     assert!(
         step["with"]["browser-deps"].is_badvalue(),
         "no root, no system libraries"
+    );
+    // The action hands the three inputs on to the UI action, and nothing else.
+    let ui = &os_checks_steps()?[2];
+    assert_eq!(ui["uses"].as_str(), Some(UI_USES));
+    assert_eq!(
+        string_map(&ui["with"])?,
+        map(&[
+            ("save-cache", "${{ inputs.save-cache }}"),
+            ("browsers-path", "${{ inputs.browsers-path }}"),
+            ("browser-deps", "${{ inputs.browser-deps }}"),
+        ])
     );
     // The browsers folder of each OS comes from its platform.
     for (name, _, _, ui, browsers) in EXPECTED_PLATFORMS {
@@ -2521,12 +2632,16 @@ fn platforms_run_ui_on_windows_and_macos() -> TestResult {
     // The question comes before the set-up of the UI, which waits for the answer; both are
     // skipped by a platform without `ui`.
     let job = platform_workflow_job("platform")?;
-    let steps = platform_work_steps(&job)?;
-    assert_eq!(steps[2]["id"].as_str(), Some("needs"));
-    assert_eq!(steps[2]["run"].as_str(), Some(NEEDS_UI_CARGO));
-    assert_eq!(steps[2]["if"].as_str(), Some("matrix.ui"));
-    assert_eq!(steps[3]["uses"].as_str(), Some(UI_USES));
-    assert_eq!(steps[3]["if"].as_str(), Some(PLATFORM_UI_IF));
+    assert_eq!(
+        platform_work_step(&job)?["with"]["ui"].as_str(),
+        Some("${{ matrix.ui }}")
+    );
+    let steps = os_checks_steps()?;
+    assert_eq!(steps[1]["id"].as_str(), Some("needs"));
+    assert_eq!(steps[1]["run"].as_str(), Some(NEEDS_UI_CARGO));
+    assert_eq!(steps[1]["if"].as_str(), Some(OS_CHECKS_NEEDS_IF));
+    assert_eq!(steps[2]["uses"].as_str(), Some(UI_USES));
+    assert_eq!(steps[2]["if"].as_str(), Some(OS_CHECKS_UI_IF));
     Ok(())
 }
 
@@ -2593,5 +2708,100 @@ fn the_platform_job_writes_its_result_as_a_status() -> TestResult {
     assert_eq!(string_map(&last["env"])?["STATE"], PLATFORM_STATUS_STATE);
     // The first step comes before the checkout.
     assert_eq!(step_kind(&steps[1])?, "checkout");
+    Ok(())
+}
+
+/// Whether an input of an action is marked `required: true`.
+fn input_required(action: &Yaml, input: &str) -> bool {
+    action["inputs"][input]["required"].as_bool() == Some(true)
+}
+
+/// The shape of the `os-checks` action: set-up, the question whether the run needs `ui`, the set-up
+/// of the UI, and the gate, with the inputs the job and the release workflow pass.
+// AC: CE-08R.6
+#[test]
+fn os_checks_runs_setup_the_ui_question_the_ui_and_the_gate() -> TestResult {
+    let action = parse(OS_CHECKS_ACTION)?;
+    assert_eq!(action["runs"]["using"].as_str(), Some("composite"));
+    assert_eq!(
+        keys(&action["inputs"])?,
+        set(&[
+            "checks",
+            "cache-key",
+            "ui",
+            "browsers-path",
+            "browser-deps",
+            "save-cache",
+            "every-check",
+            "gui-packages",
+        ])
+    );
+    for (input, default) in [
+        ("ui", Some("false")),
+        ("browsers-path", Some("")),
+        ("browser-deps", Some("false")),
+        ("save-cache", Some("false")),
+        ("every-check", Some("false")),
+        ("gui-packages", Some("false")),
+        ("checks", None),
+        ("cache-key", None),
+    ] {
+        assert_eq!(
+            scalar(&action["inputs"][input]["default"]).as_deref(),
+            default,
+            "{input}"
+        );
+        assert_eq!(input_required(&action, input), default.is_none(), "{input}");
+    }
+    let steps = os_checks_steps()?;
+    let kinds = steps
+        .iter()
+        .map(step_kind)
+        .collect::<TestResult<Vec<_>>>()?;
+    assert_eq!(kinds, ["setup", "run", "ui", "run"]);
+    assert_eq!(
+        string_map(&steps[0]["with"])?,
+        map(&[
+            ("cache-key", "${{ inputs.cache-key }}"),
+            ("save-cache", "${{ inputs.save-cache }}"),
+            ("gui-packages", "${{ inputs.gui-packages }}"),
+        ])
+    );
+    for step in steps.iter().filter(|step| step["run"].as_str().is_some()) {
+        assert_eq!(step["shell"].as_str(), Some("bash"));
+    }
+    assert_eq!(steps[1]["id"].as_str(), Some("needs"));
+    assert_eq!(steps[1]["run"].as_str(), Some(NEEDS_UI_CARGO));
+    assert_eq!(
+        steps[3]["run"].as_str().map(str::trim_end),
+        Some(OS_CHECKS_GATE)
+    );
+    Ok(())
+}
+
+/// Inputs of a composite action are strings, so every condition that names one compares it with
+/// `'true'` or `'false'`: `inputs.ui` alone is the non-empty string `false`, which is true.
+// AC: CE-08R.6
+#[test]
+fn boolean_inputs_are_compared_as_strings() -> TestResult {
+    let mut conditions = 0;
+    for step in os_checks_steps()? {
+        let Some(condition) = step["if"].as_str() else {
+            continue;
+        };
+        for part in condition.split("&&").map(str::trim) {
+            if part.starts_with("inputs.") {
+                conditions += 1;
+                assert!(
+                    part.ends_with("== 'true'") || part.ends_with("== 'false'"),
+                    "os-checks: `{part}` does not compare an input with a string"
+                );
+            }
+        }
+    }
+    assert_eq!(
+        conditions, 2,
+        "the conditions of os-checks that name an input"
+    );
     Ok(())
 }
