@@ -35,9 +35,9 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P26 | Style bible and briefs | theos-editor | todo | | |
 | P27 | Asset pipelines | theos-editor | todo | | |
 | P28 | Workflow catalogue and asset guide | tower-of-theos | todo | | |
-| P29 | Settlements and child maps | theos-editor | pr-open | #54 | branch `phase/P29-settlements-and-child-maps` |
-| P30 | Levels in the generator | theos-editor | spec-pr | #80 | |
-| P31 | Floor frame and places | theos-editor | todo | | |
+| P29 | Settlements and child maps | theos-editor | done | #54 | #79 |
+| P30 | Levels in the generator | theos-editor | spec-approved | #80 | |
+| P31 | Floor frame and places | theos-editor | spec-pr | #83 | |
 | P32 | Recipe families | theos-editor | todo | | |
 | P33 | Map metrics and batch tool | theos-editor | todo | | |
 | P34 | Interiors | theos-editor | done | #55 | #69 |
@@ -58,6 +58,11 @@ umbrella version 9.
 
 ## Needs Jann
 
+- P31 spec (`docs/specs/phases/P31-floor-frame-and-places.md`): a settlement or ruin near the rim
+  or the Bore can have its child map refused, because P31 has no void inside settlement and
+  interior maps (§5.12, ruling 8). The Hem's ring town needs that later work. Ruling 11 reads
+  the umbrella's "`void` and the frame's edges come as a format capability" as one capability,
+  `void`, listed only by packages with void cells.
 - P29 (settlements) build PR: the CI `slow-tests` job runs in debug, so the 10 s budget of a
   1,600 m town (spec §7; measured 1.6 s in release) is asserted only by a manual release run
   (`slow_town_400_stays_within_the_speed_budget`). A release slow job would be a gate PR.
