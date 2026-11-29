@@ -7,6 +7,7 @@
   import { failureText } from './lib/ipc/client';
   import { onWindowFocus } from './lib/ipc/focus';
   import { loadApp } from './lib/state/app.svelte';
+  import { startNativeMenu, syncNativeMenu } from './lib/state/native-menu.svelte';
   import { openInitialProject, project, reloadProject } from './lib/state/project.svelte';
   import Shell from './shell/Shell.svelte';
 
@@ -25,13 +26,20 @@
     }
   }
 
+  // The native menu (macOS) gets the model at start and again when it changes.
+  $effect(() => {
+    void syncNativeMenu();
+  });
+
   onMount(() => {
     void start();
+    const stopMenu = startNativeMenu();
     const listening = onWindowFocus(onFocus).catch((failure: unknown) => {
       project.error ??= `The editor cannot follow the window's focus: ${failureText(failure)}`;
       return null;
     });
     return () => {
+      stopMenu();
       void listening.then((stop) => stop?.());
     };
   });

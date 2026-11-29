@@ -27,6 +27,7 @@
     class="tu-rail__item"
     class:is-active={entry.id === active}
     type="button"
+    data-entry={entry.id}
     aria-current={entry.id === active ? 'true' : undefined}
     onclick={() => onselect(entry.id)}
     ><span class="tu-rail__glyph" aria-hidden="true">{entry.glyph}</span><span

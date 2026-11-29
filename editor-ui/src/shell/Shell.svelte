@@ -2,15 +2,22 @@
      active preset's dock tree, the status bar, the command palette, and the one key listener. -->
 <script lang="ts">
   import { pageOf } from '../parts/codex/pages.svelte';
-  import { activeKey } from '../parts/codex/tabs.svelte';
+  import { activeKey, codexTabs } from '../parts/codex/tabs.svelte';
   import { presetFor } from '../parts/presets';
   import { runCommand } from '../lib/commands';
-  import { match } from '../lib/keymap';
+  import { createAltTracker, decide } from '../lib/menubar-keys';
+  import { focusBar, openMenu } from '../lib/menubar-model';
+  import { menus, resolve } from '../lib/menus';
+  import { nativeOwns } from '../lib/native-menu';
   import { activeEntry } from '../lib/rail';
+  import { about } from '../lib/state/about.svelte';
   import { app } from '../lib/state/app.svelte';
+  import { bar, enterBar, leaveBar } from '../lib/state/menubar.svelte';
+  import { currentNativeModel } from '../lib/state/native-menu.svelte';
   import { palette } from '../lib/state/palette.svelte';
   import { notice } from '../lib/state/notice.svelte';
   import { activate, CODEX, dismissError, project } from '../lib/state/project.svelte';
+  import About from './About.svelte';
   import Dock from './Dock.svelte';
   import EmptyWork from './EmptyWork.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
@@ -31,32 +38,77 @@
       : null,
   );
 
+  /** The menus the in-window menu bar draws (Windows and Linux), from the command table. */
+  const resolved = $derived(
+    app.os === 'macos'
+      ? []
+      : resolve(menus, app.os, { view: project.view, active: project.active, tree: codexTabs.tree }),
+  );
+  /** The native menu (macOS) owns the keys it shows: the listener leaves them to it. */
+  const accessKeys = menus.map((menu) => menu.accessKey);
+  const alt = createAltTracker();
+
   /**
    * The editor's one key listener (P11 §5.11): a press that is a command's keys runs it, and the
    * webview's own use of those keys (reload, close, print) never happens, even while the command
-   * is disabled. A held key (`repeat`) runs nothing. While the palette is open it is modal: only
-   * the palette's own keys toggle it.
+   * is disabled. A held key (`repeat`) runs nothing. While the palette or the About popover is
+   * open it is modal: only the palette's own keys toggle it. On Windows and Linux F10 focuses the
+   * menu bar and Alt with an access letter opens its menu, unless the keymap owns the chord;
+   * Alt pressed and released alone focuses it too (`onkeyup`).
    */
   function onkeydown(event: KeyboardEvent): void {
     if (event.isComposing) {
       return;
     }
-    const command = match(event, app.os);
-    if (command === null) {
+    alt.down(event);
+    const action = decide(event, app.os, accessKeys);
+    if (action === null) {
+      return;
+    }
+    // The native menu owns the keys it shows. The event is left alone, not defaultPrevented: the
+    // webview is the first responder in Cocoa and hands only unhandled keys on to the main menu,
+    // so a prevented key might never reach the menu item.
+    const native = currentNativeModel();
+    if (native !== null && nativeOwns(native, event, app.os)) {
+      return;
+    }
+    const modal = palette.open || about.open;
+    // A command's keys are never the webview's (reload, print, close), modal or not. Only the bar's
+    // keys stay the page's while a modal is open (an access letter types into the palette).
+    if (action.kind === 'command' || !modal) {
+      event.preventDefault();
+    }
+    if (event.repeat) {
+      return;
+    }
+    if (action.kind === 'command') {
+      if (!modal || action.id === 'palette.open') {
+        leaveBar(false);
+        runCommand(action.id);
+      }
+    } else if (!modal) {
+      enterBar(action.kind === 'focus' ? focusBar() : openMenu(resolved, bar, action.menu));
+    }
+  }
+
+  /** Alt pressed and released alone focuses the menu bar, or gives the focus back when it has it. */
+  function onkeyup(event: KeyboardEvent): void {
+    if (!alt.up(event) || app.os === 'macos' || palette.open || about.open) {
       return;
     }
     event.preventDefault();
-    if (event.repeat || (palette.open && command !== 'palette.open')) {
-      return;
+    if (bar.active) {
+      leaveBar(true);
+    } else {
+      enterBar(focusBar());
     }
-    runCommand(command);
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {onkeyup} onpointerdown={() => alt.cancel()} onblur={() => alt.cancel()} />
 
-<div class="tu-shell">
-  <TitleBar view={project.view} preset={entry?.label ?? null} path={recordPath} />
+<div class="tu-shell" data-os={app.os}>
+  <TitleBar os={app.os} menus={resolved} view={project.view} preset={entry?.label ?? null} path={recordPath} />
   <Toolbar os={app.os} />
   {#if project.view === null}
     <div class="no-rail"></div>
@@ -86,6 +138,9 @@
 </div>
 {#if palette.open}
   <Palette os={app.os} />
+{/if}
+{#if about.open}
+  <About />
 {/if}
 
 <style>

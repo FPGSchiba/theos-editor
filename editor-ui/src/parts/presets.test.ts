@@ -4,6 +4,7 @@
 import { expect, test } from 'vitest';
 
 import { isSplit, type Split, type WindowSpec } from './layout';
+import { PRESET_IDS } from './preset-ids';
 import { presets } from './presets';
 
 /** The windows of `split`, in reading order. */
@@ -50,4 +51,9 @@ test('the presets are the placeholders and the Codex', () => {
 test('window ids are unique across all presets', () => {
   const ids = Object.values(presets).flatMap((preset) => windowsOf(preset.windows).map((w) => w.id));
   expect(new Set(ids).size).toBe(ids.length);
+});
+
+// AC: CE-84.3
+test('PRESET_IDS lists every preset, so the page tests visit each one', () => {
+  expect([...PRESET_IDS].sort()).toEqual(Object.keys(presets).sort());
 });

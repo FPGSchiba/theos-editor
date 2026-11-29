@@ -3,8 +3,10 @@
 // listener runs them. A new command is one entry here and one line in the keymap.
 
 import type { TreeTab } from './ipc/bindings';
+import { close } from './ipc/window';
 import type { CommandId, RailSlot } from './keymap';
 import { activeEntry, railOrder } from './rail';
+import { openAbout } from './state/about.svelte';
 import { focusFindField } from './state/find-field';
 import { togglePalette } from './state/palette.svelte';
 import { activate, chooseProject, CODEX, project, reloadProject } from './state/project.svelte';
@@ -21,12 +23,14 @@ import {
 export interface Command {
   /** The label in the palette. */
   label: string;
+  /** The label in a menu when it is shorter than the palette's, which has no heading above it. */
+  menuLabel?: string;
   /** Does what the command does; only called when `enabled()` holds. */
   run: () => void;
   /** Whether the command can run now. */
   enabled: () => boolean;
-  /** The phase that builds the command, while it is not built. */
-  phase?: string;
+  /** The phase that builds the command, while it is not built (a rail entry's, for `rail.N`). */
+  phase?: string | undefined;
 }
 
 /** The rail entry in place `slot` of the rail order (slot 1 is the first). */
@@ -41,6 +45,10 @@ function railCommand(slot: RailSlot): Command {
       }
     },
     enabled: () => entry() !== undefined,
+    // A preset that is not built opens as a placeholder; its phase is a hint, not a block.
+    get phase() {
+      return entry()?.phase ?? undefined;
+    },
   };
 }
 
@@ -49,6 +57,7 @@ function treeCommand(tab: TreeTab): Command {
   const title = TREE_TABS.find((entry) => entry.tab === tab)?.title ?? tab;
   return {
     label: `Tree tab: ${title}`,
+    menuLabel: title,
     run: () => {
       activate(CODEX);
       setTreeTab(tab);
@@ -65,6 +74,8 @@ function codexShown(): boolean {
 const always = (): boolean => true;
 const never = (): boolean => false;
 const nothing = (): void => undefined;
+/** Closes the window through Tauri; a window that cannot close has nothing to report. */
+const closeWindow = (): void => void close().catch(nothing);
 
 /** Every command, by id. */
 export const commands: Record<CommandId, Command> = {
@@ -109,6 +120,13 @@ export const commands: Record<CommandId, Command> = {
   'tree.lore': treeCommand('lore'),
   'tree.things': treeCommand('things'),
   'file.save': { label: 'Save', run: nothing, enabled: never, phase: 'P12' },
+  'app.quit': { label: 'Quit', run: closeWindow, enabled: always },
+  'help.about': { label: 'About Theos Editor', run: openAbout, enabled: always },
+  'edit.undo': { label: 'Undo', run: nothing, enabled: never, phase: 'P12' },
+  'edit.redo': { label: 'Redo', run: nothing, enabled: never, phase: 'P12' },
+  'edit.cut': { label: 'Cut', run: nothing, enabled: never, phase: 'P12' },
+  'edit.copy': { label: 'Copy', run: nothing, enabled: never, phase: 'P12' },
+  'edit.paste': { label: 'Paste', run: nothing, enabled: never, phase: 'P12' },
 };
 
 /** Runs the command `id` when it is enabled; else does nothing. */

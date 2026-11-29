@@ -8,6 +8,7 @@
 pub mod app;
 pub mod codex;
 pub mod error;
+pub mod menu;
 pub mod project;
 pub mod sync_files;
 pub mod views;

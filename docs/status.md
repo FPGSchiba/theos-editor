@@ -47,7 +47,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P48 | MCP read | theos-editor | done | #53 | #61 |
 | P49 | Releases and the check action | theos-editor | todo | | |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
-| P51 | Window chrome | theos-editor | spec-pr | | |
+| P51 | Window chrome | theos-editor | pr-open | #72 | design #73; build PR on `phase/P51-window-chrome` |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
 (decision 0003, #24). Rows P31–P34 and P45, and the new P29 and P30, come from umbrella version 4
@@ -212,6 +212,34 @@ umbrella version 9.
     beat row's "+ add" (2.68 / 3.56 on `panel`, where `textDim` gives 5.56 / 6.71), in
     `research/P10-prose-editor/app/src/`: `adapters/codemirror/theme.ts`,
     `adapters/prosemirror/theme.ts` and `harness/styles.css`.
+- P51 (build PR, 29 Nov 2026):
+  - Manual checks the build cannot run here:
+    - macOS: one start of the editor, which checks:
+      - the traffic lights inset in the Theos title bar;
+      - the native menu, About and Cmd+Q;
+      - each native key runs once (Cmd+K and Cmd+O, with and without a focused text field);
+      - Cmd+W closes a tab;
+      - Cmd+Shift+P opens the palette;
+      - Cmd+Shift+1…4 and Ctrl+Tab work from the native menu;
+      - the Layout submenu fills after a project opens;
+      - copy and paste work in text fields.
+    - Linux: one start, frameless, with drag, double-click and edge resize.
+    - Windows at 125 % and 150 % display scaling: the snap-layout flyout and the control rects.
+      Changing the scaling needs a sign-out, so only 100 % was checked.
+    - The light theme of the chrome: the app has no theme switch yet (P14).
+  - Spec errata for P51:
+    - §5.6 names the window-state flags `StateFlags::all() - DECORATIONS`. The build also
+      leaves out `VISIBLE` and shows the window itself after the restore: with `VISIBLE`, a
+      window saved while minimized or hidden on macOS never shows again.
+    - An off-monitor saved place keeps its size and lets the OS place the window (the plugin
+      gives no hook); §5.6 says "default size, centred".
+  - Design additions proposed for Theos UI:
+    - `user-select: none` on the title bar and the menus (the build sets it in its components);
+    - a `position` on `.tu-window__body`, so absolutely placed children stay inside its clip
+      (the build positions the screen-reader text's own wrapper instead).
+  - P11 components still carry fixed pixel sizes outside the tokens: `Palette.svelte` (width),
+    `Find.svelte` (two widths) and `LoreTable.svelte` (grid columns). P51 left them alone; a
+    token pass would cover them.
 
 ## Needs a private session (Confluence, Jira, plugin)
 

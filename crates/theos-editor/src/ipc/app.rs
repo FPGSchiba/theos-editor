@@ -12,6 +12,8 @@ pub struct AppInfo {
     pub version: String,
     /// The OS: `windows`, `macos` or `linux`. The UI picks Ctrl or Cmd by it.
     pub os: String,
+    /// The licence the crate declares in its manifest (an SPDX expression), for the About popover.
+    pub license: String,
     /// Whether the app was built with the cargo feature `engine` (CE-32.3).
     pub engine: bool,
 }
@@ -23,6 +25,7 @@ impl AppInfo {
         AppInfo {
             version: env!("CARGO_PKG_VERSION").to_owned(),
             os: std::env::consts::OS.to_owned(),
+            license: env!("CARGO_PKG_LICENSE").to_owned(),
             engine: cfg!(feature = "engine"),
         }
     }

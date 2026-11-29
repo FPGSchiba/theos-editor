@@ -11,7 +11,10 @@
 // value given there, so a test can show how the page handles a call that fails. A command named
 // in `answer` (a plugin's command, such as the folder dialog's `plugin:dialog|open`, which no
 // recording can hold) answers with the value given there. Events are mocked in the page:
-// `emit(name)` sends one to the app's listeners, as the window's focus does.
+// `emit(name, payload?)` sends one to the app's listeners, as the window's focus does. The window plugin's
+// commands (`plugin:window|minimize`, `toggle_maximize`, `close`, `is_maximized`) are answered
+// without a recording (`is_maximized` with `false`) and show in `calls`; `answer(cmd, value)` of
+// the replay changes an answer from then on, so a test can maximize the window.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -64,9 +67,24 @@ export interface Replay {
   readonly calls: readonly Call[];
   /** From now on, these recordings answer instead of others with the same cmd and args. */
   use(...names: string[]): void;
-  /** Sends the event `name` (such as `tauri://focus`) to the page's listeners. */
-  emit(name: string): Promise<void>;
+  /** From now on, `cmd` answers with `value` (such as `plugin:window|is_maximized`). */
+  answer(cmd: string, value: unknown): void;
+  /** Sends the event `name` (such as `tauri://focus`), with `payload`, to the page's listeners. */
+  emit(name: string, payload?: unknown): Promise<void>;
 }
+
+/** The window plugin's commands the title bar calls, with their default answers. */
+const WINDOW_ANSWERS: Readonly<Record<string, unknown>> = {
+  'plugin:window|minimize': null,
+  'plugin:window|toggle_maximize': null,
+  'plugin:window|close': null,
+  'plugin:window|is_maximized': false,
+};
+
+/** The app's own commands answered without a recording: the native menu's model changes with the project. */
+const APP_ANSWERS: Readonly<Record<string, unknown>> = {
+  menu_set: null,
+};
 
 const SUPPORT = fileURLToPath(new URL('.', import.meta.url));
 const RECORDINGS_DIR = join(SUPPORT, '..', 'ipc');
@@ -153,6 +171,10 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
     preferred.push(...names);
   };
   use(...(options.use ?? []));
+  const answers: Record<string, unknown> = { ...WINDOW_ANSWERS, ...APP_ANSWERS, ...options.answer };
+  const answer = (cmd: string, value: unknown): void => {
+    answers[cmd] = value;
+  };
 
   await page.exposeFunction('theosReplayAnswer', (cmd: string, args: unknown): Answer => {
     const call = { cmd, args };
@@ -160,8 +182,8 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
     if (options.fail !== undefined && Object.hasOwn(options.fail, cmd)) {
       return { result: 'error', value: options.fail[cmd] };
     }
-    if (options.answer !== undefined && Object.hasOwn(options.answer, cmd)) {
-      return { result: 'ok', value: options.answer[cmd] };
+    if (Object.hasOwn(answers, cmd)) {
+      return { result: 'ok', value: answers[cmd] };
     }
     const chosen = choose(recordings, preferred, call);
     if (typeof chosen === 'string') {
@@ -171,7 +193,7 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
     return { result: chosen.result, value: chosen.value };
   });
   await page.addInitScript({ content: await installScript() });
-  const emit = (name: string): Promise<void> =>
-    page.evaluate((event) => window.theosReplayEmit(event), name);
-  return { calls, use, emit };
+  const emit = (name: string, payload?: unknown): Promise<void> =>
+    page.evaluate(([event, data]) => window.theosReplayEmit(event as string, data), [name, payload]);
+  return { calls, use, answer, emit };
 }
