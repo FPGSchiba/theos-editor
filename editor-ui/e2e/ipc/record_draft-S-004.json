@@ -417,6 +417,7 @@
         }
       }
     ],
+    "design_notes": [],
     "fields": [
       {
         "editor": {

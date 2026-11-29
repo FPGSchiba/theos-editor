@@ -41,6 +41,7 @@ function draft(): DraftView {
     missing: [],
     blocks: [],
     callouts: [],
+    design_notes: [],
     beats: [],
     front: null,
   };

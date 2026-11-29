@@ -1,10 +1,11 @@
 //! The callout and beat regions of a draft: where the editor draws a voice block, a note or a
-//! design remark, and a beat's attribute rows. The regions come from P02's body
-//! ([`theos_content::body::Body::callouts`] and [`theos_content::body::Body::beats`]); voice heads
-//! resolve through the [`Resolver`], and beat values are the rows of the block tree.
+//! design remark, a `Design note:` paragraph, and a beat's attribute rows. The regions come from
+//! P02's body ([`theos_content::body::Body::callouts`], [`theos_content::body::Body::design_notes`]
+//! and [`theos_content::body::Body::beats`]); voice heads resolve through the [`Resolver`], and
+//! beat values are the rows of the block tree.
 
 use serde::Serialize;
-use theos_content::body::CalloutTitle;
+use theos_content::body::{CalloutTitle, DesignNoteForm};
 use theos_content::{Record, Span};
 
 use super::offsets::{Range16, range16, without_line_break};
@@ -90,6 +91,21 @@ pub(crate) fn callouts(record: &Record, resolver: &Resolver) -> Vec<CalloutRegio
                 state,
             }
         })
+        .collect()
+}
+
+/// The `Design note:` paragraphs of `record` (data model §9.2), each from its marker to the
+/// paragraph's end, without a final line break, in document order. `[!design]` callouts are
+/// [`callouts`]' regions.
+#[must_use]
+pub(crate) fn design_notes(record: &Record) -> Vec<Range16> {
+    let index = record.index();
+    record
+        .body()
+        .design_notes()
+        .iter()
+        .filter(|note| matches!(note.form, DesignNoteForm::Paragraph { .. }))
+        .map(|note| range16(index, without_line_break(record.text(), note.span)))
         .collect()
 }
 

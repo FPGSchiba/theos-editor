@@ -6,7 +6,7 @@
 // the view (`Editor.svelte`, `run.ts`): the command table imports the sessions, so the sessions
 // cannot import it back.
 
-import { defaultKeymap, history, historyKeymap, insertNewline } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdownLanguage } from '@codemirror/lang-markdown';
 import { LanguageSupport } from '@codemirror/language';
 import { Compartment, EditorState, Text, type Extension } from '@codemirror/state';
@@ -14,6 +14,8 @@ import { EditorView, keymap } from '@codemirror/view';
 
 import type { Range } from '../../../lib/ipc/bindings';
 import { draftField } from './context';
+import { devWordMarks } from './devwords';
+import { continueMarkup } from './enter';
 import { findingMarks } from './findings';
 import { bodyStartOf, frontField, frontOf } from './front';
 import { frontGuard } from './guard';
@@ -51,8 +53,9 @@ function extensions(seed: EditorSeed): Extension {
     }),
     modeExtension(seed.mode),
     keysSlot.of([]),
-    // Enter adds a line break and nothing else: no copied indentation (P10's base).
-    keymap.of([{ key: 'Enter', run: insertNewline }, ...defaultKeymap, ...historyKeymap]),
+    // Enter continues callout and list markup, else adds a line break and nothing else: no
+    // copied indentation (P10's base).
+    keymap.of([{ key: 'Enter', run: continueMarkup }, ...defaultKeymap, ...historyKeymap]),
     historySlot.of(history()),
     // The Markdown language alone: `markdown()` would pull in HTML, CSS and JavaScript parsers for
     // embedded code, which the editor does not highlight.
@@ -60,6 +63,7 @@ function extensions(seed: EditorSeed): Extension {
     spellcheck,
     draftField,
     findingMarks,
+    devWordMarks,
     theme,
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {

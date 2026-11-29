@@ -10,7 +10,7 @@ use super::fields::{DraftField, FieldSlot, fields};
 use super::kind::kind_spec;
 use super::offsets::{Range16, range16};
 use super::open::front_range;
-use super::regions::{BeatRegion, CalloutRegion, beats, callouts};
+use super::regions::{BeatRegion, CalloutRegion, beats, callouts, design_notes};
 use crate::codex_view::ViewNode;
 use crate::codex_view::body;
 use crate::codex_view::resolve::Resolver;
@@ -32,6 +32,8 @@ pub struct Draft {
     pub blocks: Vec<ViewNode>,
     /// The callouts at any depth, in document order.
     pub callouts: Vec<CalloutRegion>,
+    /// The `Design note:` paragraphs, each from its marker to the paragraph's end.
+    pub design_notes: Vec<Range16>,
     /// The beats of a script, in order.
     pub beats: Vec<BeatRegion>,
     /// The front matter's lines with both `---`.
@@ -113,6 +115,7 @@ pub fn check(ws: &mut Workspace, path: &str, text: &str) -> Result<Draft, Studio
         fields,
         missing,
         callouts: callouts(&record, &resolver),
+        design_notes: design_notes(&record),
         beats: beats(&record, &blocks),
         blocks,
         front: Some(front_range(&record)),

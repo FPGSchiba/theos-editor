@@ -219,6 +219,24 @@ fn regions_of_callouts_and_beats() -> TestResult {
 }
 
 #[test]
+fn design_note_paragraphs_are_regions() -> TestResult {
+    // AC: CE-35.3
+    let (dir, mut ws) = workspace()?;
+    let floor = text(&dir, FLOOR)?;
+    let draft_text = format!("{floor}\nDesign note: a synthetic remark.");
+    let draft = check(&mut ws, FLOOR, &draft_text)?;
+    assert_eq!(
+        draft.design_notes,
+        [range_of(&draft_text, "Design note: a synthetic remark.")?]
+    );
+    // A `[!design]` callout is a callout region, not a design-note paragraph.
+    assert!(draft.callouts.iter().any(|c| c.name == "design"));
+    let plain = check(&mut ws, FLOOR, &floor)?;
+    assert_eq!(plain.design_notes, []);
+    Ok(())
+}
+
+#[test]
 fn fields_carry_their_editors() -> TestResult {
     let (dir, mut ws) = workspace()?;
     let draft_text = changed(&text(&dir, ILSE)?, "role: keeper", "role: the keeper")?;

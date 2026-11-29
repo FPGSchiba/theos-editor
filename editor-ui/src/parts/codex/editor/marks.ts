@@ -16,6 +16,7 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 
+import { calloutsOf, hasHeadWidget } from './callouts';
 import { draftField } from './context';
 import { frontOf } from './front';
 
@@ -86,6 +87,12 @@ function build(view: EditorView): DecorationSet {
       found.push(line.range(doc.line(at).from));
     }
   };
+  // A callout's lines take the callout's look (`callouts.ts`), and a head drawn as a widget keeps
+  // its `> ` under the widget.
+  const callouts = calloutsOf(state);
+  const calloutAt = (from: number): boolean => callouts.some((c) => c.range.from === from);
+  const heads = callouts.filter(hasHeadWidget).map((c) => c.head);
+  const inHead = (pos: number): boolean => heads.some((h) => h.from <= pos && pos < h.to);
   const tree = syntaxTree(state);
   for (const { from, to } of view.visibleRanges) {
     tree.iterate({
@@ -103,7 +110,7 @@ function build(view: EditorView): DecorationSet {
           if (size !== undefined) {
             found.push(size.range(doc.lineAt(node.from).from));
           }
-        } else if (block !== undefined) {
+        } else if (block !== undefined && !(name === 'Blockquote' && calloutAt(node.from))) {
           eachLine(node.from, node.to, block);
         } else if (name === 'HorizontalRule') {
           found.push(ruleLine.range(doc.lineAt(node.from).from));
@@ -127,7 +134,12 @@ function build(view: EditorView): DecorationSet {
           found.push(dim.range(node.from, node.to));
         }
         const hide = HIDDEN[name];
-        if (hide !== undefined && hide(node.node.parent?.name) && !isRaw(node.from, node.to)) {
+        if (
+          hide !== undefined &&
+          hide(node.node.parent?.name) &&
+          !isRaw(node.from, node.to) &&
+          !inHead(node.from)
+        ) {
           const space = SPACED.has(name) && doc.sliceString(node.to, node.to + 1) === ' ' ? 1 : 0;
           found.push(hidden.range(node.from, node.to + space));
         }

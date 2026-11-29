@@ -20,6 +20,7 @@ function draft(range: { from: number; to: number } | null): DraftView {
     missing: [],
     blocks: [],
     callouts: [],
+    design_notes: [],
     beats: [],
     front: null,
   };

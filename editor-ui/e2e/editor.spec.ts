@@ -140,16 +140,17 @@ test('spellcheck_off_on_links_and_attribute_lines', async ({ page }) => {
   const content = editor(page).locator('.cm-content');
   await expect(content).toHaveAttribute('spellcheck', 'true');
   await expect(content).toHaveAttribute('lang', 'en');
-  await expect(content.locator('.cm-line', { hasText: /^at:: / }).first()).toHaveAttribute(
+  // Off the caret an attribute line is a beat row and a voice title the voice head, whose widget
+  // hosts are out of spell check; their raw lines are read in Source mode below.
+  await expect(content.locator('.cm-theos-beat').first()).toHaveAttribute('spellcheck', 'false');
+  await expect(content.locator('.cm-theos-callout-head').first()).toHaveAttribute(
     'spellcheck',
     'false',
   );
-  // Write mode hides the quote's `> ` off the caret.
-  await expect(content.locator('.cm-line', { hasText: '[!voice]' })).toHaveAttribute(
-    'spellcheck',
-    'false',
-  );
-  // Off the caret a link is a chip, whose host is out of spell check.
+  // Off the caret a link is a chip, whose host is out of spell check: a click on the voice head
+  // shows the title raw, its links as chips.
+  await content.locator('.cm-theos-callout-head').first().click();
+  await expect(content.locator('.cm-line', { hasText: '[!voice]' })).toHaveCount(1);
   await expect(
     content.locator('.cm-theos-chip', { hasText: 'The Fates spin for those who climb' }).first(),
   ).toHaveAttribute('spellcheck', 'false');
@@ -162,6 +163,15 @@ test('spellcheck_off_on_links_and_attribute_lines', async ({ page }) => {
   await page.keyboard.press('Control+Shift+E');
   await expect(editor(page)).toHaveClass(/cm-mode-source/);
   await expect(content.locator('.cm-theos-nospell', { hasText: '[[B-016]]' }).first()).toHaveAttribute(
+    'spellcheck',
+    'false',
+  );
+  // So are the raw attribute lines and the raw voice title.
+  await expect(content.locator('.cm-line', { hasText: /^at:: / }).first()).toHaveAttribute(
+    'spellcheck',
+    'false',
+  );
+  await expect(content.locator('.cm-line', { hasText: '[!voice]' })).toHaveAttribute(
     'spellcheck',
     'false',
   );

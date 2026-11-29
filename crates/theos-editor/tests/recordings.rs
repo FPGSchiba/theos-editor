@@ -514,6 +514,15 @@ fn manuscript(recordings: &mut Recordings) -> Result<(), Error> {
         "record_draft",
         args,
     )?;
+    let design_note = format!("{floor}\nDesign note: a synthetic remark.");
+    let args = json!({ "path": floor_path, "text": design_note });
+    recordings.call(
+        &project,
+        &window,
+        "record_draft-design-note",
+        "record_draft",
+        args,
+    )?;
 
     let (script, script_path) = (&texts["S-004"], OPENED[1].1);
     let at = script.replacen("at:: [[f04-choir-hall]]", "at:: [[f0", 1);

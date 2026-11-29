@@ -6,6 +6,7 @@
   import type { RecordTarget } from '../../lib/record-key';
   import Body from './Body.svelte';
   import Inline from './Inline.svelte';
+  import VoiceHead from './VoiceHead.svelte';
 
   interface Props {
     /** Who speaks. */
@@ -23,19 +24,10 @@
   }
 
   let { speaker, beliefs = [], tier = null, nodes, caption = null, onopen }: Props = $props();
-  const who = $derived(speaker.shown ?? speaker.target?.title ?? speaker.id);
-  const right = $derived(
-    [beliefs.map((belief) => belief.id).join(', '), tier === null ? '' : `${tier} lens`]
-      .filter((part) => part !== '')
-      .join(' · '),
-  );
 </script>
 
 <figure class="tu-voice">
-  <div class="tu-voice__head">
-    <span class="tu-kind" data-kind="perspective" aria-hidden="true"></span>In-world · {who}
-    {#if right !== ''}<span class="tu-voice__head-right">{right}</span>{/if}
-  </div>
+  <VoiceHead {speaker} {beliefs} {tier} />
   <blockquote class="tu-voice__body"><Body {nodes} {onopen} /></blockquote>
   {#if caption !== null}
     <figcaption class="tu-voice__by"><Inline inlines={caption} {onopen} /></figcaption>

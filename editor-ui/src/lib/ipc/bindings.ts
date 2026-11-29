@@ -262,6 +262,8 @@ export type DraftView = {
 	blocks: ViewNode[],
 	/**  The callouts. */
 	callouts: Callout[],
+	/**  The `Design note:` paragraphs, each from its marker to the paragraph's end. */
+	design_notes: Range[],
 	/**  The beats of a script. */
 	beats: Beat[],
 	/**  The front matter, `---` lines included. */

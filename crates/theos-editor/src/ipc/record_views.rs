@@ -317,6 +317,8 @@ pub struct DraftView {
     pub blocks: Vec<ViewNode>,
     /// The callouts.
     pub callouts: Vec<Callout>,
+    /// The `Design note:` paragraphs, each from its marker to the paragraph's end.
+    pub design_notes: Vec<Range>,
     /// The beats of a script.
     pub beats: Vec<Beat>,
     /// The front matter, `---` lines included.
@@ -332,6 +334,7 @@ impl From<draft::Draft> for DraftView {
             missing: all(draft.missing),
             blocks: all(draft.blocks),
             callouts: all(draft.callouts),
+            design_notes: all(draft.design_notes),
             beats: all(draft.beats),
             front: draft.front.map(Into::into),
         }

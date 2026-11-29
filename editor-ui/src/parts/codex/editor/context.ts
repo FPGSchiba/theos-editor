@@ -47,8 +47,8 @@ export function mapRange(r: Range16, changes: ChangeSet): Range16 | null {
 
 /**
  * `draft` with its ranges mapped through `changes`. A finding or field whose text is gone loses
- * its range (the finding stays in the list); a link, beat line or callout whose text is gone is
- * dropped.
+ * its range (the finding stays in the list); a link, beat line, callout or design note whose text
+ * is gone is dropped.
  */
 export function mapDraft(draft: DraftView, changes: ChangeSet): DraftView {
   return {
@@ -69,6 +69,10 @@ export function mapDraft(draft: DraftView, changes: ChangeSet): DraftView {
       const range = mapRange(callout.range, changes);
       const head = mapRange(callout.head, changes);
       return range === null || head === null ? [] : [{ ...callout, range, head }];
+    }),
+    design_notes: draft.design_notes.flatMap((note) => {
+      const range = mapRange(note, changes);
+      return range === null ? [] : [range];
     }),
     beats: draft.beats.flatMap((beat) => {
       const heading = mapRange(beat.heading, changes);

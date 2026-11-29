@@ -1,14 +1,12 @@
 // Inline marks for the draft's findings (spec §5.5): a wavy underline under every finding that
 // has a range, red for an error and the warn colour for a warning. The ranges come from Rust.
-// The rule `lore/inworld-vocab` is left out: its words are marked as developer words (Task 12).
+// The rule `lore/inworld-vocab` is left out: its words are marked as developer words (`devwords.ts`).
 
 import type { Extension } from '@codemirror/state';
 import { Decoration, EditorView } from '@codemirror/view';
 
 import { draftField } from './context';
-
-/** The rule whose findings the developer-word marks draw instead. */
-const DEV_WORD_RULE = 'lore/inworld-vocab';
+import { DEV_WORD_RULE } from './devwords';
 
 const error = Decoration.mark({ class: 'cm-theos-error' });
 const warn = Decoration.mark({ class: 'cm-theos-warn' });
