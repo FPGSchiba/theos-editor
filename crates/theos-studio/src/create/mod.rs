@@ -15,6 +15,7 @@ use crate::CommandError;
 use crate::command::{Command, Plan, PlanContext, Reads};
 use crate::error::StudioError;
 use crate::workspace::Workspace;
+pub(crate) use draft::patched;
 use draft::read_value;
 use std::cell::RefCell;
 

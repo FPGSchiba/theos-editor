@@ -13,6 +13,7 @@ mod ledger;
 pub mod locks;
 mod route;
 mod run;
+pub mod script;
 mod step_command;
 mod steps;
 pub(crate) mod touch;

@@ -133,19 +133,33 @@ fn fill(
     id: &str,
     request: &RecordRequest,
 ) -> Result<Record, CreateError> {
-    let mut record = base(root, spec, id)?;
+    let record = base(root, spec, id)?;
+    patched(record, spec, request.title.as_deref(), &request.fields)
+}
+
+/// `record` with the title and the fields set, in the order of the kind's fields.
+///
+/// # Errors
+///
+/// [`CreateError::ReservedField`], [`CreateError::UnknownField`] or [`CreateError::Value`].
+pub(crate) fn patched(
+    mut record: Record,
+    spec: &KindSpec,
+    title: Option<&str>,
+    fields: &[(String, RawValue)],
+) -> Result<Record, CreateError> {
     let order = spec.order();
     let mut ops = Vec::new();
-    if let Some(title) = &request.title {
+    if let Some(title) = title {
         ops.push((
             "title",
             PatchOp::Set {
                 key: "title".to_owned(),
-                value: RawValue::Text(title.clone()),
+                value: RawValue::Text(title.to_owned()),
             },
         ));
     }
-    for (key, value) in &request.fields {
+    for (key, value) in fields {
         if key == "id" || key == "kind" {
             return Err(CreateError::ReservedField { field: key.clone() });
         }

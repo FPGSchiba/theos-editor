@@ -106,6 +106,12 @@ pub enum ProposeError {
         /// The commits.
         commits: Vec<String>,
     },
+    /// A script request cannot be turned into steps.
+    #[error("{message}")]
+    Script {
+        /// What is wrong, naming the beat or field.
+        message: String,
+    },
     /// A step cannot run.
     #[error("step {step}: {source}")]
     Command {

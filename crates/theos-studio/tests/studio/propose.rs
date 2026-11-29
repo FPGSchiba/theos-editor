@@ -793,3 +793,100 @@ fn duplicate_entry_is_refused() -> TestResult {
     session.close(&git)?;
     Ok(())
 }
+
+/// A script request as an MCP client sends it.
+fn script_request(extra: &Value) -> Result<theos_studio::propose::script::ScriptRequest, Error> {
+    let mut base = json!({
+        "summary": "Synthetic script",
+        "title": "Synthetic new script",
+        "where": ["f04-synthetic"],
+        "intro": "Synthetic intro.",
+        "beats": [
+            { "name": "Arrival", "at": "fates-shrine", "with": ["mother-ilse"], "when": "T1",
+              "text": "Synthetic first beat." },
+            { "name": "The murmur", "at": "fates-shrine", "reveals": ["C-001"], "when": "T1" }
+        ]
+    });
+    if let (Some(base), Some(extra)) = (base.as_object_mut(), extra.as_object()) {
+        base.extend(extra.clone());
+    }
+    Ok(serde_json::from_value(base)?)
+}
+
+#[test]
+fn new_script_two_beats() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    let request = script_request(&json!({}))?;
+
+    let steps = theos_studio::propose::script::script_steps(&mut session, &request)?;
+    let proposed = propose(&mut session, &git, &steps)?;
+
+    let files = repo.run(&["show", "--name-only", "--format=", &proposed.commit])?;
+    let path = files.trim();
+    assert!(path.starts_with("story/scripts/S-"), "{path}");
+    let text = repo.run(&["show", &format!("{}:{path}", proposed.commit)])?;
+    let record = theos_content::Record::parse(&text)?;
+    let numbers: Vec<u32> = record.body().beats().iter().map(|b| b.number).collect();
+    assert_eq!(numbers, [1, 2]);
+    assert!(text.contains("where: [f04-synthetic]"), "{text}");
+    assert!(text.contains("at:: [[fates-shrine]]"), "{text}");
+    assert!(text.ends_with('\n') && !text.ends_with("\n\n"), "{text:?}");
+    assert!(
+        text.contains("---\nSynthetic intro.\n\n## Beat 1"),
+        "{text}"
+    );
+    assert_clean(&repo, &session)?;
+    session.close(&git)?;
+    Ok(())
+}
+
+#[test]
+fn existing_script_replaced() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    let request = script_request(&json!({ "id": "S-001", "intro": null }))?;
+
+    let steps = theos_studio::propose::script::script_steps(&mut session, &request)?;
+    let proposed = propose(&mut session, &git, &steps)?;
+
+    let text = repo.run(&[
+        "show",
+        &format!("{}:story/scripts/S-001.md", proposed.commit),
+    ])?;
+    let record = theos_content::Record::parse(&text)?;
+    assert_eq!(record.body().beats().len(), 2);
+    assert!(text.contains("Synthetic first beat."), "{text}");
+    assert!(!text.contains("Synthetic line."), "{text}");
+    assert!(text.contains("title: Synthetic new script"), "{text}");
+    // Fields the request does not name stay.
+    assert!(text.contains("status: draft"), "{text}");
+    assert!(
+        text.contains("# synthetic fixture (P07), not canon"),
+        "{text}"
+    );
+    session.close(&git)?;
+    Ok(())
+}
+
+#[test]
+fn bad_beat_is_named() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    let mut request = script_request(&json!({}))?;
+    request.beats[1].name = "two\nlines".to_owned();
+
+    let error = theos_studio::propose::script::script_steps(&mut session, &request)
+        .err()
+        .ok_or("steps")?;
+
+    assert!(
+        matches!(&error, ProposeError::Script { message } if message.contains("beat 2")),
+        "{error}"
+    );
+    session.close(&git)?;
+    Ok(())
+}
