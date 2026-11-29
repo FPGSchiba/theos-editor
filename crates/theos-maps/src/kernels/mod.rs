@@ -23,6 +23,7 @@ pub mod routing;
 pub mod stats;
 pub mod tridiagonal;
 pub mod voronoi;
+pub mod walk;
 
 #[cfg(test)]
 #[expect(

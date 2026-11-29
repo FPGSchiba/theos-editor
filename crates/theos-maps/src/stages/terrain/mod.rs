@@ -15,6 +15,7 @@ pub mod settlements;
 pub mod sites;
 pub mod tectonics;
 pub mod travel;
+pub(crate) mod walk;
 
 #[cfg(test)]
 pub(crate) mod support;

@@ -2,6 +2,7 @@ use super::*;
 use crate::recipe::RecipeError;
 use crate::recipe::test_stages::{recipe, registry, text};
 use crate::recipe::{RecipeOrigin, parse};
+use std::fmt::Write as _;
 
 fn no_inputs() -> serde_json::Map<String, serde_json::Value> {
     serde_json::Map::new()
@@ -597,4 +598,70 @@ fn an_implied_pair_must_be_finite_and_ordered() {
         message,
         "constraint `stages.m.hits` needs finite bounds with min <= max, got [5, 1]"
     );
+}
+
+/// A registry of the real `travel` and a stage that writes the layers it reads.
+fn walk_registry() -> Registry {
+    use crate::recipe::test_stages::Knob;
+    use crate::stage::{LayerSpec, MapKind, StageContext, StageError, StageReport, TypedStage};
+    struct Feed;
+    impl TypedStage for Feed {
+        type Params = Knob;
+        const ID: &'static str = "feed";
+        const SUMMARY: &'static str = "A test stage.";
+        const KINDS: &'static [MapKind] = &[MapKind::Terrain];
+        fn reads(&self, _: &Knob) -> Vec<LayerSpec> {
+            Vec::new()
+        }
+        fn writes(&self, _: &Knob) -> Vec<LayerSpec> {
+            vec![
+                LayerSpec::f64("height"),
+                LayerSpec::mask("river"),
+                LayerSpec::mask("big_river"),
+                LayerSpec::mask("lake"),
+            ]
+        }
+        fn run(&self, _: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
+            Ok(StageReport::default())
+        }
+    }
+    let mut registry = Registry::empty();
+    registry.add(Box::new(Feed));
+    registry.add(Box::new(crate::stages::terrain::travel::Travel));
+    registry
+}
+
+fn plan_travels(travels: &[&str]) -> Result<Plan, RecipeError> {
+    let mut text = text("", &["feed"]);
+    for params in travels {
+        let _ = write!(text, "[[stage]]\nid = \"travel\"\n{params}\n");
+    }
+    let loaded = parse(&text, RecipeOrigin::Builtin).unwrap();
+    plan(
+        &loaded,
+        &walk_registry(),
+        &no_inputs(),
+        Planning::Standalone,
+    )
+}
+
+#[test]
+fn the_plan_takes_the_walk_model_of_travel() {
+    let p = plan_travels(&["off_path_factor = 0.9"]).unwrap();
+    assert_eq!(p.walk_model.map(|m| m.off_path_factor), Some(0.9));
+    assert_eq!(plan_travels(&[]).unwrap().walk_model, None);
+    // The same model twice is one model.
+    let same = plan_travels(&["off_path_factor = 0.9", "off_path_factor = 0.9"]).unwrap();
+    assert_eq!(same.walk_model.map(|m| m.off_path_factor), Some(0.9));
+}
+
+#[test]
+fn two_travel_stages_with_other_models_are_refused() {
+    let err = plan_travels(&["off_path_factor = 0.9", "off_path_factor = 0.5"]).unwrap_err();
+    let (stage, _, parameter, message) = fields(&err);
+    assert_eq!(
+        (stage, parameter),
+        (Some("travel"), Some("off_path_factor"))
+    );
+    assert!(message.contains("travel#1"), "{message}");
 }

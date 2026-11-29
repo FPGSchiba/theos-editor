@@ -28,7 +28,6 @@
 
 #[cfg(test)]
 mod tests;
-mod walk;
 
 /// The metric of the walk from the first Chime to the second, in minutes; the summary also
 /// holds it as the parity path [`crate::metrics::CHIME_WALK`].
@@ -37,64 +36,24 @@ pub(crate) const CHIME_TO_CHIME_MIN: &str = "chime_to_chime_min";
 /// The metric of the share of cells within 15 minutes of a Chime, percent.
 const FLOOR_PCT_WITHIN_15_MIN: &str = "floor_pct_within_15_min";
 
-use serde::{Deserialize, Serialize};
-
-use self::walk::Walk;
 use crate::features::FeatureSet;
 use crate::grid::Grid;
 use crate::kernels::KernelError;
 use crate::kernels::num::to_f64;
+use crate::kernels::walk::{Direction, WalkModel};
 use crate::stage::{
     Check, LayerSpec, MapKind, ParamError, StageContext, StageError, StageReport, TypedStage,
 };
 use crate::stages::terrain::feature_points;
 use crate::stages::terrain::roads::RoadNetwork;
+use crate::stages::terrain::walk::Walk;
 use crate::world::{Layer, ValueType};
 
-/// Tobler's speed on flat ground at the peak, km/h.
-const PEAK_KMH: f64 = 6.0;
-/// The steepness of the fall-off, per unit of slope.
-const FALL_OFF: f64 = 3.5;
-/// The slope of the peak: a downhill of 5 %.
-const PEAK_SLOPE: f64 = -0.05;
-/// Kilometres per hour in one metre per second.
-const KMH_PER_MS: f64 = 3.6;
 /// The minutes a cell may be from a Chime to count for the floor share.
 const NEAR_MIN: f64 = 15.0;
 
-/// Tobler's hiking speed in m/s on a step of signed slope `slope` (rise over run).
-#[must_use]
-pub fn tobler_ms(slope: f64) -> f64 {
-    PEAK_KMH * libm::exp(-FALL_OFF * (slope - PEAK_SLOPE).abs()) / KMH_PER_MS
-}
-
-/// The parameters of `travel`; the defaults are 0.3.0's, but the off-path factor (spec §5.9).
-#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
-#[serde(default)]
-pub struct TravelParams {
-    /// Seconds for each stream or big-river cell a step passes.
-    pub ford_penalty_s: f64,
-    /// Seconds for each step that passes or ends in a lake cell.
-    pub lake_penalty_s: f64,
-    /// The factor on the speed on a road.
-    pub road_speedup: f64,
-    /// The factor on the speed off roads.
-    pub off_path_factor: f64,
-    /// The least speed before the road speed-up, m/s.
-    pub road_min_speed_ms: f64,
-}
-
-impl Default for TravelParams {
-    fn default() -> Self {
-        Self {
-            ford_penalty_s: 120.0,
-            lake_penalty_s: 900.0,
-            road_speedup: 1.3,
-            off_path_factor: 0.6,
-            road_min_speed_ms: 1.2,
-        }
-    }
-}
+/// The parameters of `travel`: the terms of a walk (ruling L3).
+pub type TravelParams = WalkModel;
 
 /// The stage `travel`.
 pub struct Travel;
@@ -135,7 +94,8 @@ impl TypedStage for Travel {
             check.at_least(name, v, 0.0)?;
         }
         check.positive("road_speedup", params.road_speedup)?;
-        check.positive("off_path_factor", params.off_path_factor)
+        check.positive("off_path_factor", params.off_path_factor)?;
+        check.at_least("road_speedup", params.road_speedup, params.off_path_factor)
     }
 
     fn run(
@@ -156,19 +116,24 @@ impl TypedStage for Travel {
                 ctx.f64("height")?,
                 [ctx.mask("river")?, ctx.mask("big_river")?],
                 ctx.mask("lake")?,
+                None,
                 ctx.value_opt::<RoadNetwork>("road_network")?,
                 params,
                 frame,
             );
             let failed = |e: KernelError| ctx.kernel_failed(e);
-            let tree = walk.tree(&chimes, &cancel).map_err(failed)?;
+            let tree = walk
+                .tree(&chimes, Direction::FromSources, &cancel)
+                .map_err(failed)?;
             for (out, &d) in reach.as_mut_slice().iter_mut().zip(&tree.dist) {
                 if d.is_finite() {
                     *out = d / 60.0;
                 }
             }
             if let [first, second, ..] = chimes[..] {
-                let from_first = walk.tree(&[first], &cancel).map_err(failed)?;
+                let from_first = walk
+                    .tree(&[first], Direction::FromSources, &cancel)
+                    .map_err(failed)?;
                 let seconds = from_first.dist[second];
                 if seconds.is_finite() {
                     report.put(CHIME_TO_CHIME_MIN, seconds / 60.0);
