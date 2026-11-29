@@ -69,16 +69,24 @@ pub fn canonical(path: &Path) -> PathBuf {
 impl EditorState {
     /// Records that `entry`'s project was opened: it moves to the top of `recent` and becomes
     /// `last_project`. Unpinned entries beyond [`RECENT_MAX`] are dropped, pinned ones never.
-    pub fn opened(&mut self, mut entry: Recent) {
+    pub fn opened(&mut self, entry: Recent) {
+        let path = canonical(&entry.path);
+        self.seen(entry);
+        self.last_project = Some(path);
+    }
+
+    /// Lists a project that was tried but did not open (a game or tool project): like
+    /// [`EditorState::opened`], but `last_project` stays, so a start-up auto-open never hits the
+    /// refusal.
+    pub fn seen(&mut self, mut entry: Recent) {
         entry.path = canonical(&entry.path);
         self.recent
             .retain(|recent| canonical(&recent.path) != entry.path);
-        self.last_project = Some(entry.path.clone());
         self.recent.insert(0, entry);
-        let pinned = self.pinned.clone();
+        let pinned: Vec<PathBuf> = self.pinned.iter().map(|path| canonical(path)).collect();
         let mut unpinned = 0;
         self.recent.retain(|recent| {
-            if pinned.contains(&recent.path) {
+            if pinned.contains(&canonical(&recent.path)) {
                 return true;
             }
             unpinned += 1;
@@ -105,11 +113,17 @@ impl EditorState {
         let path = canonical(path);
         self.unpin(&path);
         self.recent.retain(|recent| canonical(&recent.path) != path);
+        // A removed project is not opened again at start-up.
+        if self.last_project.as_deref().map(canonical) == Some(path) {
+            self.last_project = None;
+        }
     }
 
-    /// Empties the recent list; pinned projects stay.
+    /// Empties the recent list; pinned projects stay. The last project goes too, so nothing
+    /// cleared is opened again at start-up.
     pub fn clear_recent(&mut self) {
         self.recent.clear();
+        self.last_project = None;
     }
 }
 
@@ -355,6 +369,61 @@ mod tests {
         let state = StateFile::in_folder(Some(dir.path().to_path_buf())).load();
         assert_eq!(state.last_project, Some(PathBuf::from("old")));
         assert!(state.recent.is_empty() && state.pinned.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn seen_lists_a_project_without_making_it_the_last() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let (kept, seen) = (dir.path().join("kept"), dir.path().join("seen"));
+        std::fs::create_dir(&kept)?;
+        std::fs::create_dir(&seen)?;
+        let mut state = EditorState::default();
+        state.opened(entry(&kept, 1));
+        state.seen(entry(&seen, 2));
+        assert_eq!(state.recent[0].opened_at, 2);
+        assert_eq!(state.last_project, Some(canonical(&kept)));
+        Ok(())
+    }
+
+    #[test]
+    fn pinned_missing_then_present_not_duplicated() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let folder = dir.path().join("later");
+        let spelled = dir.path().join("later").join("..").join("later");
+        let mut state = EditorState::default();
+        // Pinned while the folder is gone: the raw spelling is stored.
+        state.pin(&spelled);
+        std::fs::create_dir(&folder)?;
+        state.pin(&folder);
+        assert_eq!(state.pinned.len(), 1, "{:?}", state.pinned);
+        // The pin is still found when the entry is opened and the list is full.
+        state.opened(entry(&folder, 0));
+        for number in 1..=25u64 {
+            let other = dir.path().join(format!("p{number}"));
+            std::fs::create_dir(&other)?;
+            state.opened(entry(&other, number));
+        }
+        assert!(state.recent.iter().any(|r| r.opened_at == 0));
+        Ok(())
+    }
+
+    #[test]
+    fn removed_project_is_not_auto_opened() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let (one, two) = (dir.path().join("one"), dir.path().join("two"));
+        std::fs::create_dir(&one)?;
+        std::fs::create_dir(&two)?;
+        let mut state = EditorState::default();
+        state.opened(entry(&one, 1));
+        state.opened(entry(&two, 2));
+        state.remove(&one);
+        assert_eq!(state.last_project, Some(canonical(&two)), "another stays");
+        state.remove(&two);
+        assert_eq!(state.last_project, None);
+        state.opened(entry(&one, 3));
+        state.clear_recent();
+        assert_eq!(state.last_project, None);
         Ok(())
     }
 }

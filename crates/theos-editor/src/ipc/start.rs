@@ -108,7 +108,7 @@ fn view(state: &AppState) -> StartView {
     let recent = saved
         .recent
         .iter()
-        .filter(|entry| !saved.pinned.contains(&canonical(&entry.path)))
+        .filter(|entry| !is_pinned(&saved, &entry.path))
         .map(|entry| row(&entry.path, Some(entry)))
         .collect();
     StartView {
@@ -116,6 +116,12 @@ fn view(state: &AppState) -> StartView {
         recent,
         machine: machine(state),
     }
+}
+
+/// Whether `path` is pinned, however either is spelled.
+fn is_pinned(saved: &EditorState, path: &Path) -> bool {
+    let path = canonical(path);
+    saved.pinned.iter().any(|pinned| canonical(pinned) == path)
 }
 
 fn recent_of<'a>(saved: &'a EditorState, path: &Path) -> Option<&'a Recent> {
@@ -244,6 +250,7 @@ fn change(command: &'static str, state: &AppState, edit: impl FnOnce(&mut Editor
 /// Loads the state file, applies `edit` and saves it. A failed save is logged only: the lists
 /// are a convenience, like the last project.
 pub(crate) fn save(state: &AppState, edit: impl FnOnce(&mut EditorState)) {
+    let _cycle = lock(&state.state_cycle);
     let mut saved = state.state_file.load();
     edit(&mut saved);
     if let Err(error) = state.state_file.save(&saved) {

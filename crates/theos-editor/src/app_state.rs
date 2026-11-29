@@ -14,6 +14,9 @@ pub struct AppState {
     pub(crate) workspace: Mutex<Option<Workspace>>,
     /// When the index of the open project was last synced.
     pub(crate) last_sync: Mutex<Option<Instant>>,
+    /// Held while the state file is loaded, edited and saved, so two commands never lose each
+    /// other's change.
+    pub(crate) state_cycle: Mutex<()>,
     /// Where the app remembers the last project.
     pub(crate) state_file: StateFile,
     /// The folder named on the command line (`theos-editor <path>`), if any.
@@ -27,6 +30,7 @@ impl AppState {
         AppState {
             workspace: Mutex::new(None),
             last_sync: Mutex::new(None),
+            state_cycle: Mutex::new(()),
             state_file: StateFile::in_folder(data_folder),
             argument: None,
         }

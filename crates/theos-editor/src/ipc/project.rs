@@ -144,7 +144,7 @@ pub(super) fn open(state: &AppState, path: &Path) -> Result<ProjectView, IpcErro
             message: format!("{} is not a folder, so it is not a project", root.display()),
         });
     }
-    needs_engine(&root)?;
+    needs_engine(state, &root)?;
     let workspace = Workspace::open(&root).map_err(|error| IpcError::opening(&root, error))?;
     let view = ProjectView::of(&workspace)?;
     for part in parts::unknown(workspace.project().enabled_parts()) {
@@ -168,34 +168,51 @@ pub(super) fn open(state: &AppState, path: &Path) -> Result<ProjectView, IpcErro
 
 /// Refuses a `game` or `tool` project, which needs the engine extension (CE-38.4). A folder
 /// whose `theos.toml` does not read passes: opening it reports why.
-fn needs_engine(root: &Path) -> Result<(), IpcError> {
+/// The refused project is listed, as needing the engine, but is not made the last project.
+fn needs_engine(state: &AppState, root: &Path) -> Result<(), IpcError> {
     let Ok(project) = theos_content::Project::open(root) else {
         return Ok(());
     };
     match project.kind() {
-        Some(kind) if ENGINE_KINDS.contains(&kind) => Err(IpcError::NeedsEngine {
-            kind: kind.to_owned(),
-            message: format!(
-                "{} is a {kind} project, which needs the engine extension to open",
-                root.display()
-            ),
-        }),
+        Some(kind) if ENGINE_KINDS.contains(&kind) => {
+            let entry = Recent {
+                path: root.to_path_buf(),
+                name: project
+                    .name()
+                    .map_or_else(|| folder_name(root), str::to_owned),
+                kind: Some(kind.to_owned()),
+                records: 0,
+                opened_at: now(),
+            };
+            start::save(state, |saved| saved.seen(entry));
+            Err(IpcError::NeedsEngine {
+                kind: kind.to_owned(),
+                message: format!(
+                    "{} is a {kind} project, which needs the engine extension to open",
+                    root.display()
+                ),
+            })
+        }
         _ => Ok(()),
     }
+}
+
+/// Seconds since the Unix epoch.
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
 }
 
 /// Records the project in `root` as the latest recent one, and so as the last project. A failure
 /// only costs the user a step next time, so it is logged and the command goes on.
 fn remember(state: &AppState, root: &Path, view: &ProjectView) {
-    let opened_at = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |elapsed| elapsed.as_secs());
     let entry = Recent {
         path: root.to_path_buf(),
         name: view.name.clone(),
         kind: view.kind.clone(),
         records: view.records,
-        opened_at,
+        opened_at: now(),
     };
     start::save(state, |saved| saved.opened(entry));
 }

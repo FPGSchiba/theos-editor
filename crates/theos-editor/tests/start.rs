@@ -174,3 +174,45 @@ fn create_manifest_and_adopt_open_the_project() -> TestResult {
     assert_eq!(std::fs::read_to_string(plain.join("keep.md"))?, "kept\n");
     Ok(())
 }
+
+// AC: CE-38.4
+#[test]
+fn refused_game_project_is_listed_as_needs_engine() -> TestResult {
+    let data = tempfile::tempdir()?;
+    let temp = tempfile::tempdir()?;
+    let content = temp.path().join("content");
+    copy_fixture("editor-codex", &content)?;
+    let game = temp.path().join("game");
+    synthetic(&game, "game")?;
+    let (_app, window) = app_with(AppState::new(Some(data.path().to_path_buf())))?;
+    call(&window, "project_open", json!({ "path": content })).map_err(|e| format!("{e}"))?;
+    let last = call(&window, "project_last", json!({})).map_err(|e| format!("{e}"))?;
+    call(&window, "project_open", json!({ "path": game }))
+        .err()
+        .ok_or("game opened")?;
+    assert_eq!(
+        call(&window, "project_last", json!({})).map_err(|e| format!("{e}"))?,
+        last
+    );
+    let view = call(&window, "start_view", json!({})).map_err(|e| format!("{e}"))?;
+    let listed = rows(&view, "recent")
+        .iter()
+        .find(|row| row["kind"] == "game")
+        .ok_or("the refused project is not listed")?;
+    assert_eq!(listed["state"], "needs_engine", "{view}");
+    Ok(())
+}
+
+#[test]
+fn removed_project_is_not_auto_opened() -> TestResult {
+    let data = tempfile::tempdir()?;
+    let temp = tempfile::tempdir()?;
+    let project = temp.path().join("project");
+    copy_fixture("editor-codex", &project)?;
+    let (_app, window) = app_with(AppState::new(Some(data.path().to_path_buf())))?;
+    call(&window, "project_open", json!({ "path": project })).map_err(|e| format!("{e}"))?;
+    call(&window, "recent_remove", json!({ "path": project })).map_err(|e| format!("{e}"))?;
+    let last = call(&window, "project_last", json!({})).map_err(|e| format!("{e}"))?;
+    assert_eq!(last, Value::Null);
+    Ok(())
+}
