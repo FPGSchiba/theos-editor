@@ -128,7 +128,10 @@ folder) and the matrix job `platform` creates one job per selected OS. A run sta
 therefore has no skipped job of the other OS; such a job would show as skipped under the same
 name and cover the real check of the other run on the PR. Any other label skips `select` and
 costs nothing. The rule for pull requests that change no code (below) does not apply there: a
-label or a manual run is a deliberate request. The full test suite is
+label or a manual run is a deliberate request. The PR page shows the jobs of one `platforms` run
+per commit, and every label starts a run, so each OS job also writes its result as the commit status
+`platforms result / <os>` on the PR's head commit; that way no OS's result is hidden. The full test
+suite is
 `test` and `slow-tests` together; `release.yml` runs both on all four runners before every release
 (`docs/release.md`).
 These runs are not required checks. A red run is fixed before the next release; it is listed in

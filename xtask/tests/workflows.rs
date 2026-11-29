@@ -105,10 +105,12 @@ impl Job {
         Ok(run_values(self.steps()?))
     }
 
-    /// The `cargo xtask gate` command of the job: its last `run:` step.
+    /// The `cargo xtask gate` command of the job: its last `run:` step that is not a status write
+    /// (`gh api`, the two status steps of the matrix job).
     fn gate_command(&self) -> TestResult<String> {
         self.commands()?
-            .pop()
+            .into_iter()
+            .rfind(|command| !command.starts_with("gh api "))
             .ok_or_else(|| format!("job {} runs no command", self.name).into())
     }
 }
@@ -229,6 +231,37 @@ const PLATFORM_MATRIX: &str = "${{ fromJSON(needs.select.outputs.matrix) }}";
 /// The gate step of the matrix job: the checks come from the matrix, through `env`.
 const PLATFORM_GATE: &str = "cargo xtask gate --only \"$CHECKS\"";
 const PLATFORM_CHECKS_ENV: &str = "${{ matrix.checks }}";
+
+/// The two steps of the matrix job that write the result of its OS as a commit status of the head
+/// commit: the first (before the checkout) writes `pending`, the last writes the state of the job.
+/// Both are `bash` and read every value through `env`, never through `${{ }}`.
+const PLATFORM_STATUS_PENDING: &str = "gh api --method POST \"repos/$GITHUB_REPOSITORY/statuses/$SHA\" -f state=pending -f context=\"platforms result / $NAME\" -f description=running -f target_url=\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"";
+const PLATFORM_STATUS_RESULT: &str = "gh api --method POST \"repos/$GITHUB_REPOSITORY/statuses/$SHA\" -f state=\"$STATE\" -f context=\"platforms result / $NAME\" -f description=\"finished with $STATE\" -f target_url=\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"";
+/// The conditions of those steps: a pull request run only, and the last also not when cancelled.
+const PLATFORM_STATUS_PENDING_IF: &str = "github.event_name == 'pull_request'";
+const PLATFORM_STATUS_RESULT_IF: &str =
+    "${{ !cancelled() && github.event_name == 'pull_request' }}";
+/// The `env` of both steps: the head commit (not the merge commit), the OS and the token.
+const PLATFORM_STATUS_SHA: &str = "${{ github.event.pull_request.head.sha }}";
+const PLATFORM_STATUS_STATE: &str = "${{ job.status }}";
+
+/// Where the steps of the matrix job are: the status step before everything, the checkout after
+/// it, and the result step after the gate step.
+const PLATFORM_PENDING_AT: usize = 0;
+const PLATFORM_GATE_AT: usize = 5;
+const PLATFORM_RESULT_AT: usize = 6;
+
+/// The steps of the matrix job between its two status steps: checkout, set-up, the UI question and
+/// set-up, and the gate. The tests of those steps index into this slice.
+fn platform_work_steps(job: &Job) -> TestResult<&[Yaml]> {
+    let steps = job.steps()?;
+    assert_eq!(
+        steps.len(),
+        PLATFORM_RESULT_AT + 1,
+        "the steps of the matrix job"
+    );
+    Ok(&steps[PLATFORM_PENDING_AT + 1..PLATFORM_RESULT_AT])
+}
 
 /// The condition of the step that sets up the UI in the matrix job: the platform has `ui`, the run
 /// needs it and `editor-ui/` exists.
@@ -389,7 +422,14 @@ fn commands_of(file: &str, name: &str) -> Vec<String> {
     } else if file == "platforms.yml" {
         match name {
             SELECT_NAME => vec![SELECT_COMMAND.to_owned()],
-            PLATFORM_NAME => with_prelude(&[NEEDS_UI_CARGO], PLATFORM_GATE),
+            PLATFORM_NAME => [
+                PLATFORM_STATUS_PENDING,
+                NEEDS_UI_CARGO,
+                PLATFORM_GATE,
+                PLATFORM_STATUS_RESULT,
+            ]
+            .map(str::to_owned)
+            .to_vec(),
             _ => Vec::new(),
         }
     } else {
@@ -648,7 +688,7 @@ fn platforms_builds_and_tests_on_windows_and_macos() -> TestResult {
     }
     let job = platform_workflow_job("platform")?;
     assert_eq!(job.gate_command()?, PLATFORM_GATE);
-    let gate = &job.steps()?[4];
+    let gate = &job.steps()?[PLATFORM_GATE_AT];
     assert_eq!(
         string_map(&gate["env"])?,
         map(&[("CHECKS", PLATFORM_CHECKS_ENV)])
@@ -729,7 +769,7 @@ fn the_matrix_carries_every_property_of_a_platform() -> TestResult {
     assert_eq!(used, fields, "the matrix fields the workflow reads");
 
     let job = platform_workflow_job("platform")?;
-    let steps = job.steps()?;
+    let steps = platform_work_steps(&job)?;
     let setup = &steps[1]["with"];
     assert_eq!(setup["cache-key"].as_str(), Some(PLATFORM_NAME));
     assert_eq!(setup["save-cache"].as_str(), Some(ON_SCHEDULE));
@@ -1011,7 +1051,9 @@ fn every_job_runs_only_its_command_on_its_runner() -> TestResult {
             ("ci.yml", "coverage") => &["checkout", "setup", "cache", "run"],
             // The question whether `ui` is needed, then the set-up of the UI, then the check.
             ("ci.yml", "ui") => &["checkout", "xtask", "run", "ui", "run"],
-            ("platforms.yml", PLATFORM_NAME) => &["checkout", "setup", "run", "ui", "run"],
+            ("platforms.yml", PLATFORM_NAME) => {
+                &["run", "checkout", "setup", "run", "ui", "run", "run"]
+            }
             _ => &["checkout", "setup", "run"],
         };
         assert_eq!(kinds, expected, "{file}: the steps of job {name}");
@@ -1097,10 +1139,11 @@ const PLATFORM_JOB_KEYS: [&str; 10] = [
 /// job (see [`step_has_shell`]).
 const STEP_KEYS: [&str; 7] = ["uses", "with", "run", "if", "env", "id", "shell"];
 
-/// Whether a step may spell `shell`: the gate step of the matrix job, which runs `bash` on every
-/// OS so `"$CHECKS"` reads the same everywhere.
+/// Whether a step may spell `shell`: the gate step and the two status steps of the matrix job,
+/// which run `bash` on every OS so `"$CHECKS"` reads the same everywhere.
 fn step_has_shell(file: &str, job: &str, position: usize) -> bool {
-    (file, job, position) == ("platforms.yml", PLATFORM_NAME, 4)
+    (file, job) == ("platforms.yml", PLATFORM_NAME)
+        && [PLATFORM_PENDING_AT, PLATFORM_GATE_AT, PLATFORM_RESULT_AT].contains(&position)
 }
 
 /// What a step of the setup action may spell on top of the keys of a job's step. `env` hands the
@@ -1153,8 +1196,11 @@ fn step_condition(file: &str, job: &str, position: usize) -> Option<&'static str
         // condition: it always runs and reports its verdict.
         ("ci.yml", "ui", 3) => Some(UI_EXISTS_IF),
         // The matrix job asks and sets up only for a platform with `ui`.
-        ("platforms.yml", PLATFORM_NAME, 2) => Some("matrix.ui"),
-        ("platforms.yml", PLATFORM_NAME, 3) => Some(PLATFORM_UI_IF),
+        ("platforms.yml", PLATFORM_NAME, 3) => Some("matrix.ui"),
+        ("platforms.yml", PLATFORM_NAME, 4) => Some(PLATFORM_UI_IF),
+        // The two status steps write only for a pull request, the last also not when cancelled.
+        ("platforms.yml", PLATFORM_NAME, PLATFORM_PENDING_AT) => Some(PLATFORM_STATUS_PENDING_IF),
+        ("platforms.yml", PLATFORM_NAME, PLATFORM_RESULT_AT) => Some(PLATFORM_STATUS_RESULT_IF),
         _ => None,
     }
 }
@@ -1425,11 +1471,19 @@ fn no_pull_request_target_and_least_privilege() -> TestResult {
                     map(&[("contents", "read"), ("issues", "read")]),
                     "the permissions of the settings job"
                 );
+            } else if file == "platforms.yml" && job.name == PLATFORM_NAME {
+                // The matrix job writes its result as a commit status; `statuses: write` is the
+                // only scope it adds, and the select job keeps the top-level permissions.
+                assert_eq!(
+                    string_map(&job.node["permissions"])?,
+                    map(&[("contents", "read"), ("statuses", "write")]),
+                    "the permissions of the matrix job"
+                );
             } else {
                 assert_eq!(
                     job.node["permissions"],
                     Yaml::BadValue,
-                    "{file}: job {} sets permissions, and only approval and settings may",
+                    "{file}: job {} sets permissions, and only approval, settings and the matrix job of platforms may",
                     job.name
                 );
             }
@@ -1457,14 +1511,33 @@ fn token_reaches_only_the_steps_that_call_github() -> TestResult {
             job.name
         );
         for (position, step) in job.steps()?.iter().enumerate() {
-            if (file, job.name.as_str(), position) == ("platforms.yml", PLATFORM_NAME, 4) {
-                // The gate step gets the checks of its matrix entry, and no token.
-                assert_eq!(
-                    string_map(&step["env"])?,
-                    map(&[("CHECKS", PLATFORM_CHECKS_ENV)]),
-                    "{file}: the env of the gate step of the matrix job"
-                );
-                continue;
+            if (file, job.name.as_str()) == ("platforms.yml", PLATFORM_NAME) {
+                if position == PLATFORM_GATE_AT {
+                    // The gate step gets the checks of its matrix entry, and no token.
+                    assert_eq!(
+                        string_map(&step["env"])?,
+                        map(&[("CHECKS", PLATFORM_CHECKS_ENV)]),
+                        "{file}: the env of the gate step of the matrix job"
+                    );
+                    continue;
+                }
+                if [PLATFORM_PENDING_AT, PLATFORM_RESULT_AT].contains(&position) {
+                    // The status steps get the token to write the status, and nothing else.
+                    let mut expected = vec![
+                        ("SHA", PLATFORM_STATUS_SHA),
+                        ("NAME", PLATFORM_NAME),
+                        ("GH_TOKEN", TOKEN),
+                    ];
+                    if position == PLATFORM_RESULT_AT {
+                        expected.push(("STATE", PLATFORM_STATUS_STATE));
+                    }
+                    assert_eq!(
+                        string_map(&step["env"])?,
+                        map(&expected),
+                        "{file}: the env of status step {position} of the matrix job"
+                    );
+                    continue;
+                }
             }
             let calls_github = TOKEN_STEPS
                 .iter()
@@ -1639,7 +1712,12 @@ fn history_is_fetched_where_commits_or_the_merge_base_are_read() -> TestResult {
         );
     }
     for job in jobs(&workflow("platforms.yml")?)? {
-        let depth = &job.steps()?[0]["with"]["fetch-depth"];
+        let checkout = job
+            .steps()?
+            .iter()
+            .find(|step| step_kind(step).is_ok_and(|kind| kind == "checkout"))
+            .ok_or("no checkout step")?;
+        let depth = &checkout["with"]["fetch-depth"];
         // `select` runs no check; the matrix job runs the checks of every platform.
         let mut reads_history = false;
         if job.name == PLATFORM_NAME {
@@ -2428,7 +2506,7 @@ fn platforms_run_ui_on_windows_and_macos() -> TestResult {
     // The question comes before the set-up of the UI, which waits for the answer; both are
     // skipped by a platform without `ui`.
     let job = platform_workflow_job("platform")?;
-    let steps = job.steps()?;
+    let steps = platform_work_steps(&job)?;
     assert_eq!(steps[2]["id"].as_str(), Some("needs"));
     assert_eq!(steps[2]["run"].as_str(), Some(NEEDS_UI_CARGO));
     assert_eq!(steps[2]["if"].as_str(), Some("matrix.ui"));
@@ -2452,5 +2530,49 @@ fn ruleset_requires_ui() -> TestResult {
         checks.iter().any(|check| check["context"] == "ui"),
         "the ruleset does not require ui"
     );
+    Ok(())
+}
+
+// The result of each OS is a commit status of the head commit, because the pull request page shows
+// the jobs of one `platforms` run per commit and every label starts a run of its own.
+#[test]
+fn the_platform_job_writes_its_result_as_a_status() -> TestResult {
+    let job = platform_workflow_job("platform")?;
+    let steps = job.steps()?;
+    assert_eq!(steps.len(), PLATFORM_RESULT_AT + 1);
+    let first = &steps[PLATFORM_PENDING_AT];
+    let last = &steps[PLATFORM_RESULT_AT];
+    assert_eq!(first["run"].as_str(), Some(PLATFORM_STATUS_PENDING));
+    assert_eq!(last["run"].as_str(), Some(PLATFORM_STATUS_RESULT));
+    for step in [first, last] {
+        let run = step["run"].as_str().ok_or("a status step runs nothing")?;
+        assert!(run.starts_with("gh api --method POST \"repos/$GITHUB_REPOSITORY/statuses/$SHA\""));
+        assert!(
+            run.contains("context=\"platforms result / $NAME\""),
+            "{run}"
+        );
+        assert!(!run.contains("${{"), "no expression in the script: {run}");
+        assert_eq!(step["shell"].as_str(), Some("bash"));
+        let env = string_map(&step["env"])?;
+        assert_eq!(
+            env["SHA"], PLATFORM_STATUS_SHA,
+            "the head commit, not the merge commit"
+        );
+        assert_eq!(env["NAME"], PLATFORM_NAME);
+        assert_eq!(env["GH_TOKEN"], TOKEN);
+    }
+    assert!(
+        first["run"]
+            .as_str()
+            .is_some_and(|run| run.contains("state=pending"))
+    );
+    assert_eq!(first["if"].as_str(), Some(PLATFORM_STATUS_PENDING_IF));
+    // A cancelled job writes nothing: the newer run already set `pending`.
+    let condition = last["if"].as_str().ok_or("the result step has no if")?;
+    assert!(condition.contains("!cancelled()"));
+    assert_eq!(condition, PLATFORM_STATUS_RESULT_IF);
+    assert_eq!(string_map(&last["env"])?["STATE"], PLATFORM_STATUS_STATE);
+    // The first step comes before the checkout.
+    assert_eq!(step_kind(&steps[1])?, "checkout");
     Ok(())
 }
