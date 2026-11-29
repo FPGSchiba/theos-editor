@@ -13,14 +13,14 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P04 | Validation, lore rules, ledger, formalism mirror | theos-editor | done | #21 | #28 |
 | P05 | CLI and hook | theos-editor | done | #35, #41 | #42 |
 | P06 | Command layer and repo lock | theos-editor | done | #36 | #39 |
-| P07 | Agent sessions, review, MCP propose | theos-editor | todo | | |
+| P07 | Agent sessions, review, MCP propose | theos-editor | spec-pr | #84 | |
 | P08 | Map format and terrain generator | theos-editor | done | #27 | #44 |
 | P09 | Generator layer and generator tools | theos-editor | todo | | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
 | P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
-| P12 | Manuscript editor | theos-editor | todo | | |
+| P12 | Manuscript editor | theos-editor | spec-pr | | spec PR on `spec/P12-manuscript-editor` |
 | P13 | Changes and Review screens | theos-editor | todo | | |
-| P14 | Start and Settings | theos-editor | todo | | |
+| P14 | Start and Settings | theos-editor | spec-pr | | spec on `spec/P14-start-and-settings` |
 | P15 | Lenses, Scripts, Graph | theos-editor | todo | | |
 | P16 | Generative screens | theos-editor | todo | | |
 | P17 | AI drafts and semantic search | theos-editor | todo | | |
@@ -43,11 +43,11 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P34 | Interiors | theos-editor | done | #55 | #69 |
 | P45 | Atlas level switcher | theos-editor | todo | | |
 | P46 | Git read | theos-editor | done | #52, #58 | #62 |
-| P47 | Git write | theos-editor | pr-open | #70 | build PR on `phase/P47-git-write` |
+| P47 | Git write | theos-editor | done | #70 | #76 |
 | P48 | MCP read | theos-editor | done | #53 | #61 |
 | P49 | Releases and the check action | theos-editor | spec-pr | | |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
-| P51 | Window chrome | theos-editor | pr-open | #72 | design #73; build PR on `phase/P51-window-chrome` |
+| P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
 (decision 0003, #24). Rows P31–P34 and P45, and the new P29 and P30, come from umbrella version 4
@@ -58,6 +58,10 @@ umbrella version 9.
 
 ## Needs Jann
 
+- P12 (spec PR, 29 Nov 2026):
+  - New record (P06 `Create`) has no phase. Jann left it out of P12 (P12 spec §4.1), and P11's
+    toolbar button still names P12. Proposed: a small phase of its own, or P14 beside the Start
+    screen's "new content project". Jann decides; P12 relabels the button to say "not built yet".
 - P34 is merged (#69). Its spec erratum, `docs(spec): interiors as built (docs)`, waits for Jann:
   the drop check holds the start room's and the drop room's keys (§5.9 item 4, ruling 7; R54),
   `locked` is set for every room behind a lock (§5.4; R55), the leaf rule reads "non-locked"
@@ -158,14 +162,8 @@ umbrella version 9.
   released the day it was locked. Pinning an older 4.x is a one-line follow-up if Jann prefers a
   cool-down.
 - Theos UI with Grid Light (branch `docs/theos-ui-grid-light`, 27 Nov 2026):
-  - A user-facing theme setting is new scope. G13 makes the UI use `design/theos-ui/` and follow
-    `docs/ui/`, so the editor must render in both themes, but no AC lets the user choose the
-    theme. Proposed AC, under CE-42 as Jann asked: "CE-42.3 The user picks Grid Noir, Grid Light
-    or the system's preference; the choice is a user setting, applies to every window at once,
-    and 3D viewports and map stages stay Grid Noir." CE-42 is the Graph story of P15, settings
-    are CE-39 (P14, `10-settings.html`), and P11's spec already leaves the light theme switch to
-    P14, so CE-39 is the likelier home (as CE-39.5). Jann decides the place and the wording; no
-    phase builds it before that.
+  - The theme switch is settled: Jann placed it in P14 as CE-39.5 (umbrella version 10, P14's
+    spec PR, 29 Nov 2026).
   - Four component states in the design system's `bundle.css` put signal-coloured text on a
     tint of the same signal and miss 4.5:1: the active rail label (amber 4.30:1 in Grid Light),
     tinted chips (magenta 4.13 and cyan 4.27 in Grid Light), the review summary (amber 4.29 and
@@ -243,6 +241,12 @@ umbrella version 9.
   - P11 components still carry fixed pixel sizes outside the tokens: `Palette.svelte` (width),
     `Find.svelte` (two widths) and `LoreTable.svelte` (grid columns). P51 left them alone; a
     token pass would cover them.
+- P14 (spec PR, 29 Nov 2026):
+  - Erratum for `docs/ui/screens/09-start.html`: its "Writes theos.toml" preview uses
+    `[extensions] enabled` and ids such as `comfy-bridge`; data model §13 and the code use
+    `[parts] enabled` with the registry's part ids. P14 follows the data model (spec ruling 1).
+  - The Linux credential store (Secret Service) has no CI test: CI has no Secret Service. A
+    manual start on Linux that sets and clears the LLM API key closes it.
 
 ## Needs a private session (Confluence, Jira, plugin)
 
