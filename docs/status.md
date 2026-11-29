@@ -18,7 +18,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P09 | Generator layer and generator tools | theos-editor | todo | | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
 | P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
-| P12 | Manuscript editor | theos-editor | todo | | |
+| P12 | Manuscript editor | theos-editor | spec-pr | | spec PR on `spec/P12-manuscript-editor` |
 | P13 | Changes and Review screens | theos-editor | todo | | |
 | P14 | Start and Settings | theos-editor | spec-pr | | spec on `spec/P14-start-and-settings` |
 | P15 | Lenses, Scripts, Graph | theos-editor | todo | | |
@@ -47,7 +47,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P48 | MCP read | theos-editor | done | #53 | #61 |
 | P49 | Releases and the check action | theos-editor | todo | | |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
-| P51 | Window chrome | theos-editor | done | #72 | design #73; #77 |
+| P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
 (decision 0003, #24). Rows P31–P34 and P45, and the new P29 and P30, come from umbrella version 4
@@ -58,6 +58,10 @@ umbrella version 9.
 
 ## Needs Jann
 
+- P12 (spec PR, 29 Nov 2026):
+  - New record (P06 `Create`) has no phase. Jann left it out of P12 (P12 spec §4.1), and P11's
+    toolbar button still names P12. Proposed: a small phase of its own, or P14 beside the Start
+    screen's "new content project". Jann decides; P12 relabels the button to say "not built yet".
 - P34 is merged (#69). Its spec erratum, `docs(spec): interiors as built (docs)`, waits for Jann:
   the drop check holds the start room's and the drop room's keys (§5.9 item 4, ruling 7; R54),
   `locked` is set for every room behind a lock (§5.4; R55), the leaf rule reads "non-locked"
