@@ -1,0 +1,183 @@
+<!-- One menu of the menu bar (`tu-menu`, P51 §5.4, design/theos-ui/components/MenuBar): the popup
+     with its list of rows and, beside it, the submenu of the highlighted row when that is open. The
+     rows come resolved from the command table. `role="menu"` is on the list, the submenu is a
+     sibling of the list inside the popup, so the list's own scrolling never clips it. The focus
+     stays on the list; `aria-activedescendant` names the highlighted row. -->
+<script lang="ts">
+  import Menu from './Menu.svelte';
+  import type { ResolvedEntry } from '../lib/menus';
+
+  interface Props {
+    /** The id of the list; its rows are `<id>-row-<index>`. */
+    id: string;
+    /** The accessible name of the list. */
+    label: string;
+    items: readonly ResolvedEntry[];
+    /** The highlighted row, or `null`. */
+    active: number | null;
+    /** Whether the submenu of the active row is open (a top-level menu only). */
+    subOpen?: boolean;
+    /** The highlighted row of the open submenu. */
+    subActive?: number | null;
+    /** Draws this menu as a submenu: beside its parent row, placed by `subTop`. */
+    sub?: boolean;
+    /** The offset of the parent row, `--sub-top` (px). */
+    subTop?: number;
+    /** A click on row `row` (and on row `subRow` of its submenu). */
+    onclickrow: (row: number, subRow?: number) => void;
+    /** The pointer over row `row` (and over row `subRow` of its submenu). */
+    onhoverrow: (row: number, subRow?: number) => void;
+    /** The keys pressed while the list has the focus. */
+    onkeydown: (event: KeyboardEvent) => void;
+  }
+
+  let {
+    id,
+    label,
+    items,
+    active,
+    subOpen = false,
+    subActive = null,
+    sub = false,
+    subTop = 0,
+    onclickrow,
+    onhoverrow,
+    onkeydown,
+  }: Props = $props();
+
+  const rowId = (index: number): string => `${id}-row-${index}`;
+  const subId = $derived(`${id}-sub`);
+  const activeEntry = $derived(active === null ? undefined : items[active]);
+  const opened = $derived(subOpen && activeEntry?.kind === 'submenu' ? activeEntry : null);
+
+  /** Passes a click on a row (the list takes the clicks of its rows) to `onclickrow`. */
+  function onclick(event: MouseEvent): void {
+    const row = event.target instanceof Element ? event.target.closest('[data-index]') : null;
+    if (row instanceof HTMLElement) {
+      onclickrow(Number(row.dataset['index']));
+    }
+  }
+
+  let popup: HTMLElement | undefined = $state();
+  let list: HTMLElement | undefined = $state();
+  /** `--sub-top` of the submenu: its parent row's place in this popup, minus its own 5px. */
+  let childTop = $state(0);
+  /** `--sub-shift` of this submenu (px), so it ends inside the window. */
+  let shift = $state(0);
+  let applied = 0;
+
+  // The submenu's top follows its row, whatever the list has scrolled.
+  $effect(() => {
+    if (opened === null || active === null || list === undefined) {
+      return;
+    }
+    const row = list.querySelector<HTMLElement>(`#${CSS.escape(rowId(active))}`);
+    if (row !== null) {
+      childTop = row.offsetTop - list.scrollTop - 5;
+    }
+  });
+
+  // A submenu that would cross the window's right edge moves left until its edge meets it.
+  $effect(() => {
+    if (!sub || popup === undefined) {
+      return;
+    }
+    const natural = popup.getBoundingClientRect().right + applied;
+    applied = Math.max(0, natural - window.innerWidth);
+    shift = applied;
+  });
+
+  // The highlighted row stays in view as the arrows move it.
+  $effect(() => {
+    if (active !== null) {
+      list?.querySelector(`#${CSS.escape(rowId(active))}`)?.scrollIntoView({ block: 'nearest' });
+    }
+  });
+</script>
+
+<div
+  bind:this={popup}
+  class="tu-menu"
+  class:tu-menu__sub={sub}
+  style:--sub-top={sub ? `${subTop}px` : undefined}
+  style:--sub-shift={sub ? `${shift}px` : undefined}
+>
+  <div
+    bind:this={list}
+    {id}
+    class="tu-menu__list"
+    role="menu"
+    aria-label={label}
+    tabindex="-1"
+    aria-activedescendant={active === null ? undefined : rowId(active)}
+    {onclick}
+    {onkeydown}
+  >
+    {#each items as entry, index (index)}
+      {#if entry.kind === 'separator'}
+        <div class="tu-menu__sep" role="separator"></div>
+      {:else if entry.kind === 'group'}
+        <div class="tu-menu__group" role="presentation">{entry.label}</div>
+      {:else if entry.kind === 'submenu'}
+        <div
+          id={rowId(index)}
+          class="tu-menu__item"
+          class:is-active={index === active}
+          class:is-disabled={!entry.enabled}
+          role="menuitem"
+          tabindex="-1"
+          aria-haspopup="menu"
+          aria-expanded={opened !== null && active === index}
+          aria-controls={`${id}-sub`}
+          aria-disabled={entry.enabled ? undefined : 'true'}
+          data-index={index}
+          onpointerenter={() => onhoverrow(index)}
+        >
+          <span class="tu-menu__glyph"></span><span class="tu-menu__label">{entry.label}</span><span
+            class="tu-menu__more">▸</span
+          >
+        </div>
+      {:else}
+        <div
+          id={rowId(index)}
+          class="tu-menu__item"
+          class:is-active={index === active}
+          class:is-current={entry.checked === true}
+          class:is-disabled={!entry.enabled}
+          role={entry.checked === undefined ? 'menuitem' : 'menuitemradio'}
+          tabindex="-1"
+          aria-checked={entry.checked}
+          aria-disabled={entry.enabled ? undefined : 'true'}
+          data-index={index}
+          onpointerenter={() => onhoverrow(index)}
+        >
+          <span class="tu-menu__glyph">{entry.glyph}</span><span class="tu-menu__label"
+            >{entry.label}{#if entry.phase !== undefined}<span class="tu-menu__phase"
+                >arrives with {entry.phase}</span
+              >{/if}</span
+          ><span class="tu-menu__keys">{entry.keys}</span>
+        </div>
+      {/if}
+    {/each}
+  </div>
+  {#if opened !== null}
+    <Menu
+      id={subId}
+      label={opened.label}
+      items={opened.items}
+      active={subActive}
+      sub
+      subTop={childTop}
+      onclickrow={(subRow) => onclickrow(active ?? 0, subRow)}
+      onhoverrow={(subRow) => onhoverrow(active ?? 0, subRow)}
+      {onkeydown}
+    />
+  {/if}
+</div>
+
+<style>
+  /* The focus is on the list, with the highlighted row named by aria-activedescendant. */
+  .tu-menu__list:focus {
+    outline: none;
+  }
+</style>

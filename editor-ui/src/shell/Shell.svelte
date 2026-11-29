@@ -2,15 +2,19 @@
      active preset's dock tree, the status bar, the command palette, and the one key listener. -->
 <script lang="ts">
   import { pageOf } from '../parts/codex/pages.svelte';
-  import { activeKey } from '../parts/codex/tabs.svelte';
+  import { activeKey, codexTabs } from '../parts/codex/tabs.svelte';
   import { presetFor } from '../parts/presets';
   import { runCommand } from '../lib/commands';
-  import { match } from '../lib/keymap';
+  import { createAltTracker, decide, focusBar, openMenu } from '../lib/menubar-model';
+  import { menus, resolve } from '../lib/menus';
   import { activeEntry } from '../lib/rail';
+  import { about } from '../lib/state/about.svelte';
   import { app } from '../lib/state/app.svelte';
+  import { bar, enterBar, leaveBar } from '../lib/state/menubar.svelte';
   import { palette } from '../lib/state/palette.svelte';
   import { notice } from '../lib/state/notice.svelte';
   import { activate, CODEX, dismissError, project } from '../lib/state/project.svelte';
+  import About from './About.svelte';
   import Dock from './Dock.svelte';
   import EmptyWork from './EmptyWork.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
@@ -31,32 +35,65 @@
       : null,
   );
 
+  /** The menus the in-window menu bar draws (Windows and Linux), from the command table. */
+  const resolved = $derived(
+    app.os === 'macos'
+      ? []
+      : resolve(menus, app.os, { view: project.view, active: project.active, tree: codexTabs.tree }),
+  );
+  const accessKeys = menus.map((menu) => menu.accessKey);
+  const alt = createAltTracker();
+
   /**
    * The editor's one key listener (P11 §5.11): a press that is a command's keys runs it, and the
    * webview's own use of those keys (reload, close, print) never happens, even while the command
-   * is disabled. A held key (`repeat`) runs nothing. While the palette is open it is modal: only
-   * the palette's own keys toggle it.
+   * is disabled. A held key (`repeat`) runs nothing. While the palette or the About popover is
+   * open it is modal: only the palette's own keys toggle it. On Windows and Linux F10 focuses the
+   * menu bar and Alt with an access letter opens its menu, unless the keymap owns the chord;
+   * Alt pressed and released alone focuses it too (`onkeyup`).
    */
   function onkeydown(event: KeyboardEvent): void {
     if (event.isComposing) {
       return;
     }
-    const command = match(event, app.os);
-    if (command === null) {
+    alt.down(event);
+    const action = decide(event, app.os, app.os === 'macos' ? [] : accessKeys);
+    if (action === null) {
       return;
     }
     event.preventDefault();
-    if (event.repeat || (palette.open && command !== 'palette.open')) {
+    if (event.repeat) {
       return;
     }
-    runCommand(command);
+    const modal = palette.open || about.open;
+    if (action.kind === 'command') {
+      if (!modal || action.id === 'palette.open') {
+        leaveBar(false);
+        runCommand(action.id);
+      }
+    } else if (!modal) {
+      enterBar(action.kind === 'focus' ? focusBar() : openMenu(resolved, bar, action.menu));
+    }
+  }
+
+  /** Alt pressed and released alone focuses the menu bar, or gives the focus back when it has it. */
+  function onkeyup(event: KeyboardEvent): void {
+    if (!alt.up(event) || app.os === 'macos' || palette.open || about.open) {
+      return;
+    }
+    event.preventDefault();
+    if (bar.active) {
+      leaveBar(true);
+    } else {
+      enterBar(focusBar());
+    }
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {onkeyup} onpointerdown={() => alt.cancel()} />
 
 <div class="tu-shell" data-os={app.os}>
-  <TitleBar os={app.os} view={project.view} preset={entry?.label ?? null} path={recordPath} />
+  <TitleBar os={app.os} menus={resolved} view={project.view} preset={entry?.label ?? null} path={recordPath} />
   <Toolbar os={app.os} />
   {#if project.view === null}
     <div class="no-rail"></div>
@@ -86,6 +123,9 @@
 </div>
 {#if palette.open}
   <Palette os={app.os} />
+{/if}
+{#if about.open}
+  <About />
 {/if}
 
 <style>

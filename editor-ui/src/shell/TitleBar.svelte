@@ -8,11 +8,15 @@
   import type { ProjectView } from '../lib/ipc/bindings';
   import { isMaximized, onMaximizedChange } from '../lib/ipc/window';
   import type { Os } from '../lib/keymap';
+  import type { ResolvedMenu } from '../lib/menus';
+  import MenuBar from './MenuBar.svelte';
   import WindowControls from './WindowControls.svelte';
 
   interface Props {
     /** The OS the app runs on: it picks the window controls or the macOS inset. */
     os: Os;
+    /** The menus of the menu bar; Windows and Linux draw them in the title bar. */
+    menus: ResolvedMenu[];
     /** The open project, or `null`. */
     view: ProjectView | null;
     /** The label of the active preset. */
@@ -21,7 +25,7 @@
     path?: string | null;
   }
 
-  let { os, view, preset, path = null }: Props = $props();
+  let { os, menus, view, preset, path = null }: Props = $props();
   const pip = $derived(view === null ? null : validator(view));
   const mac = $derived(os === 'macos');
   let maximized = $state(false);
@@ -92,7 +96,7 @@
     data-tauri-drag-region
   >
     {@render brand()}
-    <div class="tu-menubar" role="menubar" aria-label="Main menu"></div>
+    <MenuBar {menus} />
     {@render breadcrumb()}
     {@render statusPip()}
     <WindowControls {maximized} />

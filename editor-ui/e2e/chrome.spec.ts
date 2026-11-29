@@ -117,3 +117,204 @@ test('macos_title_bar_is_inset_without_menu_or_controls', async ({ page }) => {
   expect(await drag(bar.locator('.tu-statuspip'))).toBe('false');
   await expect(bar.getByRole('img', { name: 'Theos' })).toBeVisible();
 });
+
+/** The menu bar of the open page. */
+function menubar(page: Page): Locator {
+  return page.getByRole('menubar', { name: 'Main menu' });
+}
+
+/** The menu labels of the bar. */
+const MENUS = ['File', 'Edit', 'View', 'Go', 'Help'];
+
+for (const os of ['windows', 'linux'] as const) {
+  // AC: CE-84.2
+  test(`${os}_menu_bar_lists_the_menus_with_keys_from_the_keymap`, async ({ page }) => {
+    await open(page, os);
+    const bar = menubar(page);
+    await expect(bar.getByRole('menuitem')).toHaveText(MENUS);
+    await expect(bar).not.toHaveClass(/is-keys/);
+    await bar.getByRole('menuitem', { name: 'File' }).click();
+    const file = page.getByRole('menu', { name: 'File' });
+    await expect(file.getByRole('menuitem')).toHaveText([
+      'Open project…Ctrl+O',
+      'Reload projectCtrl+R',
+      'Savearrives with P12Ctrl+S',
+      'Close tabCtrl+W',
+      'QuitCtrl+Q',
+    ]);
+    const save = file.getByRole('menuitem', { name: /^Save/ });
+    await expect(save).toHaveAttribute('aria-disabled', 'true');
+    await expect(save).toHaveClass(/is-disabled/);
+    await expect(save.locator('.tu-menu__phase')).toHaveText('arrives with P12');
+    // A disabled row does nothing, and the menu stays open (Playwright treats aria-disabled as
+    // not actionable, so the click is forced).
+    await save.click({ force: true });
+    await expect(file).toBeVisible();
+  });
+
+  // AC: CE-84.2
+  test(`${os}_click_on_quit_closes_the_window`, async ({ page }) => {
+    const run = await open(page, os);
+    const bar = menubar(page);
+    await bar.getByRole('menuitem', { name: 'File' }).click();
+    await expect(bar.getByRole('menuitem', { name: 'File' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    // A second click on the label closes the menu.
+    await bar.getByRole('menuitem', { name: 'File' }).click();
+    await expect(page.getByRole('menu', { name: 'File' })).toHaveCount(0);
+    await bar.getByRole('menuitem', { name: 'File' }).click();
+    await page.getByRole('menuitem', { name: /^Quit/ }).click();
+    expect(run.calls.map((c) => c.cmd)).toContain('plugin:window|close');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+
+  // AC: CE-84.2
+  test(`${os}_alt_right_right_down_enter_runs_a_view_command`, async ({ page }) => {
+    await open(page, os);
+    const bar = menubar(page);
+    await page.keyboard.press('Alt');
+    await expect(bar).toHaveClass(/is-keys/);
+    await expect(bar.getByRole('menuitem', { name: 'File' })).toBeFocused();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await expect(bar.getByRole('menuitem', { name: 'View' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menu', { name: 'View' })).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+
+  // AC: CE-84.2
+  test(`${os}_f10_focuses_the_bar_and_escape_gives_the_focus_back`, async ({ page }) => {
+    await open(page, os);
+    const rail = page.locator('.tu-rail__item').first();
+    await rail.focus();
+    await page.keyboard.press('F10');
+    await expect(menubar(page).getByRole('menuitem', { name: 'File' })).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(menubar(page).getByRole('menuitem', { name: 'Help' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(rail).toBeFocused();
+    await expect(menubar(page)).not.toHaveClass(/is-keys/);
+    // An open menu: Esc closes it and gives the focus back, too.
+    await page.keyboard.press('Alt');
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menu', { name: 'File' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(rail).toBeFocused();
+    // Alt alone again, while the bar has the focus, gives it back.
+    await page.keyboard.press('Alt');
+    await expect(menubar(page).getByRole('menuitem', { name: 'File' })).toBeFocused();
+    await page.keyboard.press('Alt');
+    await expect(rail).toBeFocused();
+  });
+
+  // AC: CE-84.2
+  test(`${os}_alt_with_an_access_letter_opens_that_menu`, async ({ page }) => {
+    await open(page, os);
+    await page.keyboard.press('Alt+v');
+    await expect(page.getByRole('menu', { name: 'View' })).toBeVisible();
+    await expect(menubar(page).getByRole('menuitem', { name: 'View' })).toHaveClass(/is-open/);
+    await expect(menubar(page)).toHaveClass(/is-keys/);
+    // Hovering another label switches the menu; only one is open.
+    await menubar(page).getByRole('menuitem', { name: 'Go' }).hover();
+    await expect(page.getByRole('menu')).toHaveCount(1);
+    await expect(page.getByRole('menu', { name: 'Go' })).toBeVisible();
+    // A letter jumps to the row.
+    await page.keyboard.press('n');
+    await expect(page.getByRole('menuitem', { name: /^Next tab/ })).toHaveClass(/is-active/);
+  });
+
+  // AC: CE-84.2
+  test(`${os}_view_menu_has_the_layout_submenu_and_the_tree_tabs`, async ({ page }) => {
+    await open(page, os);
+    await menubar(page).getByRole('menuitem', { name: 'View' }).click();
+    const view = page.getByRole('menu', { name: 'View' });
+    const layout = view.getByRole('menuitem', { name: 'Layout' });
+    await expect(layout).toHaveAttribute('aria-haspopup', 'menu');
+    await expect(layout).toHaveAttribute('aria-expanded', 'false');
+    const tabs = view.getByRole('menuitemradio');
+    await expect(tabs).toHaveText([
+      '▸WhereCtrl+Shift+1',
+      'WhoCtrl+Shift+2',
+      'LoreCtrl+Shift+3',
+      'ThingsCtrl+Shift+4',
+    ]);
+    await expect(tabs.first()).toHaveAttribute('aria-checked', 'true');
+    await expect(tabs.first()).toHaveClass(/is-current/);
+
+    await layout.hover();
+    await expect(layout).toHaveAttribute('aria-expanded', 'true');
+    const sub = page.getByRole('menu', { name: 'Layout' });
+    await expect(sub).toBeVisible();
+    // The submenu is a sibling of the View list, not inside it, and sits beside its row.
+    await expect(view.locator('[role="menu"]')).toHaveCount(0);
+    await expect(page.locator('.tu-menu__sub')).toHaveAttribute('style', /--sub-top: 32px/);
+    const rows = sub.getByRole('menuitemradio');
+    await expect(rows.first()).toHaveText('◈CodexCtrl+1');
+    await expect(rows.first()).toHaveAttribute('aria-checked', 'true');
+    await expect(rows.first()).toHaveClass(/is-current/);
+    const graph = sub.getByRole('menuitemradio', { name: /Graph/ });
+    await expect(graph).toHaveAttribute('aria-disabled', 'true');
+    await expect(graph.locator('.tu-menu__phase')).toContainText('arrives with P');
+    await expect(graph).toHaveAttribute('aria-checked', 'false');
+
+    // Left closes the submenu.
+    await page.keyboard.press('ArrowLeft');
+    await expect(sub).toHaveCount(0);
+  });
+
+  // AC: CE-84.2
+  test(`${os}_a_press_outside_closes_the_menu`, async ({ page }) => {
+    await open(page, os);
+    await menubar(page).getByRole('menuitem', { name: 'File' }).click();
+    await expect(page.getByRole('menu', { name: 'File' })).toBeVisible();
+    // The breadcrumb is a drag region; a press on it still closes the menu.
+    await page.locator('.tu-titlebar__drag').click();
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await menubar(page).getByRole('menuitem', { name: 'File' }).click();
+    await page.locator('.tu-shell__work').click({ position: { x: 20, y: 20 } });
+    await expect(page.getByRole('menu')).toHaveCount(0);
+  });
+
+  // AC: CE-84.2
+  test(`${os}_about_opens_from_help_with_version_and_licence`, async ({ page }) => {
+    await open(page, os);
+    await menubar(page).getByRole('menuitem', { name: 'Help' }).click();
+    await page.getByRole('menuitem', { name: 'About Theos Editor' }).click();
+    const about = page.getByRole('dialog', { name: 'About Theos Editor' });
+    await expect(about).toBeVisible();
+    await expect(about).toContainText('<version>');
+    await expect(about).toContainText('MIT');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(about).toHaveCount(0);
+  });
+
+  // AC: CE-84.2
+  test(`${os}_the_palette_still_lists_every_command`, async ({ page }) => {
+    await open(page, os);
+    await page.keyboard.press('Control+k');
+    const rows = page.getByRole('option');
+    await expect(rows).toHaveCount(28);
+    for (const name of ['Quit', 'About Theos Editor', 'Undo', 'Redo', 'Cut', 'Copy', 'Paste']) {
+      await expect(rows.filter({ hasText: new RegExp(`^${name}`) })).toHaveCount(1);
+    }
+    await expect(rows.filter({ hasText: /^Quit/ })).toContainText('Ctrl+Q');
+    await expect(rows.filter({ hasText: /^Undo/ })).toContainText('arrives with P12');
+  });
+}
+
+// AC: CE-84.2
+test('macos_alt_and_f10_do_not_focus_a_menu_bar', async ({ page }) => {
+  await open(page, 'macos');
+  await page.keyboard.press('Alt');
+  await page.keyboard.press('F10');
+  await expect(page.getByRole('menubar')).toHaveCount(0);
+  await expect(page.getByRole('menu')).toHaveCount(0);
+});

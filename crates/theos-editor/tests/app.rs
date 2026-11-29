@@ -107,6 +107,7 @@ fn engine_feature_state() -> TestResult {
     assert_eq!(info["engine"], cfg!(feature = "engine"));
     assert_eq!(info["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(info["os"], std::env::consts::OS);
+    assert_eq!(info["license"], env!("CARGO_PKG_LICENSE"));
     #[cfg(feature = "engine")]
     assert_eq!(theos_editor::presets::engine_presets(), Vec::<&str>::new());
     assert_eq!(

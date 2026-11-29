@@ -75,6 +75,8 @@ export type AppInfo = {
 	version: string,
 	/**  The OS: `windows`, `macos` or `linux`. The UI picks Ctrl or Cmd by it. */
 	os: string,
+	/**  The licence the crate declares in its manifest (an SPDX expression), for the About popover. */
+	license: string,
 	/**  Whether the app was built with the cargo feature `engine` (CE-32.3). */
 	engine: boolean,
 };
