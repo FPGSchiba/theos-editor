@@ -18,10 +18,10 @@ fn native() -> keyring_core::Result<Arc<CredentialStore>> {
     Ok(apple_native_keyring_store::keychain::Store::new()?)
 }
 
-/// The Secret Service (GNOME Keyring, KWallet).
+/// The Secret Service over D-Bus (GNOME Keyring, KWallet).
 #[cfg(target_os = "linux")]
 fn native() -> keyring_core::Result<Arc<CredentialStore>> {
-    Ok(zbus_secret_service_keyring_store::Store::new()?)
+    Ok(dbus_secret_service_keyring_store::Store::new()?)
 }
 
 /// Other systems have no credential store.
