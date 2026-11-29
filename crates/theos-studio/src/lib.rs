@@ -56,6 +56,7 @@ mod test_support;
 mod top;
 pub mod user_settings;
 pub mod views;
+pub mod watch;
 pub mod workspace;
 
 pub use changes::{Changes, RecordChange, changes};
@@ -69,4 +70,5 @@ pub use marks::{LockReason, MarkView, Marks};
 pub use report::report;
 pub use staged::{StagedCheck, check_staged};
 pub use views::codex::RecordRef;
+pub use watch::Watcher;
 pub use workspace::{Workspace, find_root};

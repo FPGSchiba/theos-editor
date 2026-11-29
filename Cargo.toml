@@ -51,6 +51,9 @@ ignore = "0.4"
 libm = "0.2.16"
 # Unix: stops git's process group on a cancel (P46 §5.3).
 nix = { version = "0.31", default-features = false, features = ["signal"] }
+# Newest releases at least 14 days old on 29 Nov 2026: notify 8.2.2 (8 Nov), debouncer 0.7.0 (23 Jan).
+notify = "8.2.2"
+notify-debouncer-full = "0.7.0"
 png = { version = "0.18.1", default-features = false }
 proc-macro2 = { version = "1.0", features = ["span-locations"] }
 proptest = { version = "1.12", default-features = false, features = ["std"] }

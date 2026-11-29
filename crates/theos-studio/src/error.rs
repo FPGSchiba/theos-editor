@@ -49,6 +49,14 @@ pub enum StudioError {
         #[source]
         source: GitError,
     },
+    /// The file watcher could not start.
+    #[error("cannot watch `{}`: {message}", root.display())]
+    Watch {
+        /// The watched folder.
+        root: PathBuf,
+        /// What went wrong.
+        message: String,
+    },
     /// The user settings file is not valid.
     #[error("{}: {message}", path.display())]
     UserSettings {
