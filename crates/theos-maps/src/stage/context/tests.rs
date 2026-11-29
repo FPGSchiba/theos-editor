@@ -672,10 +672,9 @@ fn plain_read_of_level_layer_in_once_run_is_no_level() {
     let mut h = Harness::with_levels();
     let err = h.with(&LevelProbe, |ctx| ctx.mask("walkable").unwrap_err());
     assert_eq!(err, no_level("walkable"));
-    let text = err.to_string();
-    assert!(
-        text.contains("`level_probe`") && text.contains("`walkable`"),
-        "{text}"
+    assert_eq!(
+        err.to_string(),
+        "stage `level_probe`: layer `walkable` exists once per level and the run has no level; use the `_at` accessor with a level"
     );
     let err = h.with(&LevelProbe, |ctx| ctx.take_mask("walkable").unwrap_err());
     assert_eq!(err, no_level("walkable"));
@@ -849,4 +848,64 @@ fn child_context_inherits_level() {
         let child = ctx.child(&Step, params.as_ref(), "level_probe#0/step#0", STEP);
         assert_eq!(child.level(), Some("upper"));
     });
+}
+
+// AC: CE-79.1
+#[test]
+fn a_run_bound_to_an_unlisted_level_fails_at_its_first_access() {
+    let mut h = Harness::with_levels();
+    let err = h.with_level(&LevelProbe, Some("cellar"), |ctx| {
+        ctx.mask("walkable").unwrap_err()
+    });
+    assert_eq!(err, unknown_level("cellar"));
+    let err = h.with_level(&LevelProbe, Some("cellar"), |ctx| {
+        ctx.write("walkable", mask_layer(true)).unwrap_err()
+    });
+    assert_eq!(err, unknown_level("cellar"));
+    assert!(h.world.at(Some("ground")).mask("walkable").is_some());
+}
+
+/// A per-step process writing the level layer `walkable`.
+struct LevelWriter;
+
+impl crate::stage::TypedStage for LevelWriter {
+    type Params = crate::stage::test_support::NoParams;
+    const ID: &'static str = "level_writer";
+    const SUMMARY: &'static str = "Writes a level layer.";
+    const KINDS: &'static [crate::stage::MapKind] = &[crate::stage::MapKind::Interior];
+
+    fn reads(&self, _: &Self::Params) -> Vec<LayerSpec> {
+        Vec::new()
+    }
+
+    fn writes(&self, _: &Self::Params) -> Vec<LayerSpec> {
+        vec![LayerSpec::mask("walkable").per_level()]
+    }
+
+    fn run(
+        &self,
+        _: &mut StageContext<'_>,
+        _: &Self::Params,
+    ) -> Result<crate::stage::StageReport, StageError> {
+        Ok(crate::stage::StageReport::default())
+    }
+}
+
+// AC: CE-79.1
+#[test]
+fn a_child_of_a_level_bound_context_writes_its_level_layer() {
+    let mut h = Harness::with_levels();
+    h.with_level(&LevelProbe, Some("upper"), |ctx| {
+        let params = LevelWriter.params(&toml::Table::new()).unwrap();
+        {
+            let mut child = ctx.child(&LevelWriter, params.as_ref(), "level_probe#0/w#0", STEP);
+            child.write("walkable", mask_layer(true)).unwrap();
+            child.finish().unwrap();
+        }
+        assert!(
+            ctx.written()
+                .contains(&level_key(Some("upper"), "walkable"))
+        );
+    });
+    assert!(h.world.at(Some("upper")).mask("walkable").is_some());
 }

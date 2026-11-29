@@ -55,8 +55,17 @@ impl StageContext<'_> {
     ///
     /// # Errors
     /// [`StageError::NoLevel`] for a level-scoped layer in a run without a level on a map with
-    /// levels.
+    /// levels, and [`StageError::UnknownLevel`] when the run is bound to a level the map does
+    /// not list.
     pub(super) fn resolve(&self, spec: &LayerSpec) -> Result<LayerKey, StageError> {
+        if let Some(level) = self.level.as_deref()
+            && !self.levels().iter().any(|l| l.id == level)
+        {
+            return Err(StageError::UnknownLevel {
+                stage: self.stage.clone(),
+                level: level.to_owned(),
+            });
+        }
         match (spec.scope, self.level.as_deref()) {
             (Scope::Level, Some(level)) if !self.levels().is_empty() => {
                 Ok(key(Some(level), spec.name))

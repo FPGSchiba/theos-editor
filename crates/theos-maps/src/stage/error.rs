@@ -67,7 +67,7 @@ pub enum StageError {
     /// A plain accessor named a level layer in a run that is bound to no level, on a map with
     /// levels (spec §5.2 item 9).
     #[error(
-        "stage `{stage}`: layer `{layer}` exists once per level and the run has no level;          use the `_at` accessor with a level"
+        "stage `{stage}`: layer `{layer}` exists once per level and the run has no level; use the `_at` accessor with a level"
     )]
     NoLevel {
         /// The stage.
