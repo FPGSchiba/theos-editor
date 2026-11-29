@@ -27,7 +27,14 @@ export type CommandId =
   | 'tree.who'
   | 'tree.lore'
   | 'tree.things'
-  | 'file.save';
+  | 'file.save'
+  | 'app.quit'
+  | 'help.about'
+  | 'edit.undo'
+  | 'edit.redo'
+  | 'edit.cut'
+  | 'edit.copy'
+  | 'edit.paste';
 
 /** A command and its key combinations, such as `Mod+Shift+P`. */
 export interface Binding {
@@ -52,6 +59,9 @@ export const keymap: ReadonlyArray<Binding> = [
   { command: 'tree.lore', keys: ['Mod+Shift+3'] },
   { command: 'tree.things', keys: ['Mod+Shift+4'] },
   { command: 'file.save', keys: ['Mod+S'] },
+  { command: 'app.quit', keys: ['Mod+Q'] },
+  // `help.about` and `edit.*` have no keys: P12 gives the edit commands theirs, together with
+  // their work (a key here would stop Ctrl+C and Ctrl+V in text fields).
 ];
 
 /** A modifier as `KeyboardEvent` names its flag. */
@@ -117,6 +127,20 @@ export function keyLabel(command: CommandId, os: Os): string {
   return first === undefined ? '' : label(first, os);
 }
 
+/** The Tauri accelerator of `keys` (`Mod+Q` is `CmdOrCtrl+Q`): the same binding, for a native menu. */
+export function accelerator(keys: string): string {
+  return keys
+    .split('+')
+    .map((part) => (part === 'Mod' ? 'CmdOrCtrl' : part))
+    .join('+');
+}
+
+/** The Tauri accelerator of the first keys of `command`, or `null` without keys. */
+export function acceleratorOf(command: CommandId): string | null {
+  const first = keysOf(command)[0];
+  return first === undefined ? null : accelerator(first);
+}
+
 /** A key that is a digit, matched also by its place on the digit row (`Digit3`). */
 const DIGIT = /^\d$/;
 /** A key a Latin layout writes as text: letters, digits and punctuation. */
@@ -143,6 +167,11 @@ function pressed(press: KeyPress, combo: Combo): boolean {
   return MODIFIERS.every((m) => press[m] === combo.modifiers.has(m)) && sameKey(press, combo.key);
 }
 
+/** Whether `press` is the Tauri accelerator `accelerator` (what `accelerator()` writes) on `os`. */
+export function pressesAccelerator(press: KeyPress, accelerator: string, os: Os): boolean {
+  return pressed(press, parse(accelerator.replaceAll('CmdOrCtrl', 'Mod'), os));
+}
+
 /** The command whose keys `press` is on `os`, or `null`. */
 export function match(press: KeyPress, os: Os): CommandId | null {
   const found = keymap.find((binding) => binding.keys.some((keys) => pressed(press, parse(keys, os))));
@@ -152,4 +181,12 @@ export function match(press: KeyPress, os: Os): CommandId | null {
 /** `os` when it names a platform the keymap knows, else `windows`. */
 export function asOs(os: string): Os {
   return os === 'macos' || os === 'linux' ? os : 'windows';
+}
+
+/** The OS a webview's `navigator.platform` names (`MacIntel`, `Win32`, `Linux x86_64`). */
+export function platformOs(platform: string): Os {
+  if (platform.startsWith('Mac')) {
+    return asOs('macos');
+  }
+  return asOs(platform.startsWith('Linux') ? 'linux' : 'windows');
 }

@@ -9,7 +9,11 @@ pub mod app_state;
 pub mod ipc;
 pub mod menu;
 pub mod presets;
+#[cfg(windows)]
+pub mod snap;
 pub mod state;
+pub mod window_show;
+pub mod window_state;
 
 pub use app_state::AppState;
 pub use ipc::error::IpcError;
@@ -39,6 +43,7 @@ pub fn specta_builder<R: Runtime>() -> tauri_specta::Builder<R> {
             ipc::codex::codex_tree,
             ipc::codex::record_view,
             ipc::codex::codex_search,
+            ipc::menu::menu_set,
         ])
 }
 
@@ -89,11 +94,20 @@ pub fn argument(args: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
     args.into_iter().nth(1).map(PathBuf::from)
 }
 
-/// Sets up the app on `builder` with the given state: the folder dialog and the commands.
+/// Sets up the app on `builder` with the given state: the folder dialog, the window state
+/// ([`window_state`]), the show of the restored window ([`window_show`]), the snap-layout flyout
+/// on Windows (`snap`, built on Windows only), the native menu ([`menu`]) and the commands.
 #[must_use]
 pub fn builder_with<R: Runtime>(builder: tauri::Builder<R>, state: AppState) -> tauri::Builder<R> {
-    builder
+    let builder = builder
         .plugin(tauri_plugin_dialog::init())
+        .plugin(window_state::plugin())
+        // After the state plugin: its hooks run in registration order (see `window_show`).
+        .plugin(window_show::plugin());
+    #[cfg(windows)]
+    let builder = builder.plugin(snap::plugin());
+    builder
+        .plugin(menu::plugin())
         .manage(state)
         .invoke_handler(specta_builder::<R>().invoke_handler())
 }

@@ -66,6 +66,16 @@ export const commands = {
 	 *  [`IpcError::NoProject`] without an open project, else as the index fails.
 	 */
 	codexSearch: (query: string, limit: number, options?: InvokeOptions) => typedError<QueryResult, IpcError>(__TAURI_INVOKE("codex_search", { query, limit }, options)),
+	/**
+	 *  Sets the native menu from `model` (macOS; Windows and Linux have no native menu and build
+	 *  nothing). A click on one of its items emits `menu://command` with the command's id.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Never today: a menu that cannot be built is logged, as the build runs on the main thread after
+	 *  the command has answered.
+	 */
+	menuSet: (model: MenuModel, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("menu_set", { model }, options)),
 };
 
 /* Types */
@@ -75,6 +85,8 @@ export type AppInfo = {
 	version: string,
 	/**  The OS: `windows`, `macos` or `linux`. The UI picks Ctrl or Cmd by it. */
 	os: string,
+	/**  The licence the crate declares in its manifest (an SPDX expression), for the About popover. */
+	license: string,
 	/**  Whether the app was built with the cargo feature `engine` (CE-32.3). */
 	engine: boolean,
 };
@@ -238,6 +250,43 @@ export type Match = {
 	match: string,
 	/**  The line of the record that holds the match. */
 	text: string,
+};
+
+/**  An item of a menu. */
+export type MenuItemView = 
+/**  A command; the item's id is the command's id. */
+{ kind: "command"; 
+/**  The command's id (`file.save`). */
+id: string; 
+/**  The label. */
+label: string; 
+/**  The key as a Tauri accelerator (`CmdOrCtrl+S`), or none. */
+accelerator: string | null; 
+/**  Whether the item can be chosen. */
+enabled: boolean } | 
+/**  A line between items. */
+{ kind: "separator" } | 
+/**  A submenu; it is disabled while it has no items. */
+{ kind: "submenu"; 
+/**  The title. */
+label: string; 
+/**  The items, top down. */
+items: MenuItemView[] };
+
+/**  The menus of the native menu bar, in order. */
+export type MenuModel = {
+	/**  The menus. */
+	menus: MenuView[],
+};
+
+/**  One menu: its id (`file`), its title and its items. */
+export type MenuView = {
+	/**  The menu's id. */
+	id: string,
+	/**  The title. */
+	label: string,
+	/**  The items, top down. */
+	items: MenuItemView[],
 };
 
 /**  A concept for the record. */

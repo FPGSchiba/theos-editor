@@ -5,11 +5,15 @@ import { expect, test } from 'vitest';
 
 import { commands } from '../src/lib/commands';
 import {
+  accelerator,
+  acceleratorOf,
   asOs,
   keyLabel,
+  keysOf,
   keymap,
   label,
   match,
+  platformOs,
   type KeyPress,
   type Os,
 } from '../src/lib/keymap';
@@ -110,4 +114,30 @@ test('an unknown OS is read as windows', () => {
   expect(asOs('macos')).toBe('macos');
   expect(asOs('linux')).toBe('linux');
   expect(asOs('freebsd')).toBe('windows');
+});
+
+// AC: CE-84.2
+test('app.quit is Mod+Q and the edit and help commands have no keys', () => {
+  expect(keyLabel('app.quit', 'windows')).toBe('Ctrl+Q');
+  expect(keyLabel('app.quit', 'macos')).toBe('⌘Q');
+  for (const id of ['help.about', 'edit.undo', 'edit.redo', 'edit.cut', 'edit.copy', 'edit.paste'] as const) {
+    expect(keysOf(id), id).toEqual([]);
+  }
+});
+
+// AC: CE-84.2
+test('accelerators are Tauri strings from the same bindings', () => {
+  expect(accelerator('Mod+Q')).toBe('CmdOrCtrl+Q');
+  expect(accelerator('Mod+Shift+P')).toBe('CmdOrCtrl+Shift+P');
+  expect(accelerator('Ctrl+Tab')).toBe('Ctrl+Tab');
+  expect(acceleratorOf('app.quit')).toBe('CmdOrCtrl+Q');
+  expect(acceleratorOf('help.about')).toBeNull();
+});
+
+// AC: CE-84.2
+test('the platform of the webview picks the first-paint OS', () => {
+  expect(platformOs('MacIntel')).toBe('macos');
+  expect(platformOs('Win32')).toBe('windows');
+  expect(platformOs('Linux x86_64')).toBe('linux');
+  expect(platformOs('')).toBe('windows');
 });

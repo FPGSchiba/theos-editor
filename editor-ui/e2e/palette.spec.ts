@@ -64,10 +64,18 @@ test('shortcuts_run_commands_on_windows', async ({ page }) => {
 
 // AC: CE-32.2
 test('mod_is_cmd_on_macos', async ({ page }) => {
-  await openProject(page, 'macos');
+  const { ipc } = await openProject(page, 'macos');
   await page.keyboard.press('Control+K');
   await expect(palette(page)).toBeHidden();
+  // The native menu owns the key it shows (Cmd+K), so the page leaves it alone and a click on the
+  // menu item runs the command; a second key of the command (Cmd+Shift+P) is the page's.
   await page.keyboard.press('Meta+K');
+  await expect(palette(page)).toBeHidden();
+  await ipc.emit('menu://command', { id: 'palette.open' });
+  await expect(palette(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(palette(page)).toBeHidden();
+  await page.keyboard.press('Meta+Shift+P');
   await expect(palette(page)).toBeVisible();
   await expect(palette(page).getByRole('option', { name: /Command palette/ })).toContainText('⌘K');
   await expect(page.locator('.tu-toolbar').getByRole('button', { name: /Save/ })).toContainText('⌘S');
@@ -171,6 +179,52 @@ test('the_palette_is_modal', async ({ page }) => {
 
   await page.keyboard.press('Control+K');
   await expect(palette(page)).toBeHidden();
+});
+
+const watchPrevented = (page: Page) =>
+  page.evaluate(() => {
+    const seen: Record<string, boolean> = {};
+    (window as unknown as { theosPrevented: Record<string, boolean> }).theosPrevented = seen;
+    window.addEventListener(
+      'keydown',
+      (event) => {
+        if (event.key !== 'Control' && event.key !== 'Alt') {
+          setTimeout(() => {
+            seen[event.code] = event.defaultPrevented;
+          });
+        }
+      },
+      { capture: true },
+    );
+  });
+const preventedKeys = (page: Page) =>
+  page.evaluate(() => (window as unknown as { theosPrevented: Record<string, boolean> }).theosPrevented);
+
+// AC: CE-32.2
+test('command_keys_stay_off_the_webview_while_a_modal_is_open', async ({ page }) => {
+  await openProject(page, 'windows');
+  await page.keyboard.press('Control+K');
+  await expect(palette(page)).toBeVisible();
+  // The webview's own use of Ctrl+R (reload), Ctrl+P (print) and Ctrl+W (close) stays off while
+  // the palette is open.
+  await watchPrevented(page);
+  await page.keyboard.press('Control+R');
+  await page.keyboard.press('Control+P');
+  await page.keyboard.press('Control+W');
+  await expect.poll(() => preventedKeys(page)).toEqual({ KeyR: true, KeyP: true, KeyW: true });
+  await expect(palette(page)).toBeVisible();
+});
+
+// AC: CE-84.2
+test('alt_with_an_access_letter_is_left_to_the_page_while_a_modal_is_open', async ({ page }) => {
+  await openProject(page, 'windows');
+  await page.keyboard.press('Control+K');
+  await expect(palette(page)).toBeVisible();
+  // The menu bar's Alt access letters do not act on a modal: the press stays unprevented.
+  await watchPrevented(page);
+  await page.keyboard.press('Alt+F');
+  await expect.poll(() => preventedKeys(page)).toEqual({ KeyF: false });
+  await expect(palette(page)).toBeVisible();
 });
 
 // AC: CE-32.2

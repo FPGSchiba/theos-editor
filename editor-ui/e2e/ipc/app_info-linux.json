@@ -5,6 +5,7 @@
   "result": "ok",
   "value": {
     "engine": false,
+    "license": "MIT",
     "os": "linux",
     "version": "<version>"
   }
