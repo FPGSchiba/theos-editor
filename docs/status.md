@@ -20,7 +20,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
 | P12 | Manuscript editor | theos-editor | spec-pr | | spec PR on `spec/P12-manuscript-editor` |
 | P13 | Changes and Review screens | theos-editor | todo | | |
-| P14 | Start and Settings | theos-editor | spec-pr | | spec on `spec/P14-start-and-settings` |
+| P14 | Start and Settings | theos-editor | in-progress | #82 | build on `phase/P14-start-and-settings` |
 | P15 | Lenses, Scripts, Graph | theos-editor | todo | | |
 | P16 | Generative screens | theos-editor | todo | | |
 | P17 | AI drafts and semantic search | theos-editor | todo | | |
