@@ -9,13 +9,21 @@
 # run is a deliberate request, so xtask runs every selected check even for a pull request that
 # changes no code.
 #
-# One job per OS, running its checks through `cargo xtask gate --only`: a macOS minute costs about
-# ten Linux minutes, so each OS is set up and built once, not once per check. The Intel macOS
-# runner runs the tests and the slow tests, and only when asked for in a manual run
-# (`macos_intel`): it is the dearest and its tests rarely differ from Apple silicon. A newer label
-# run for the same pull request and OS cancels the older one. Only the schedule saves a build
-# cache: a label or manual run restores the one of the last scheduled run and saves nothing. The
-# gate reads history for `slow-tests`, so the checkout fetches it.
+# One job per OS, created by the run that needs it. The `select` job asks `xtask platforms` which
+# OSes this run runs (`xtask::platforms::PLATFORMS`, which also holds each OS's runner, checks and
+# browsers folder) and the matrix job `platform` has one entry per answer. A job that a run does
+# not run is not created, so no run reports it as "skipped": the pull request shows one entry per
+# check name, and a skipped `windows` of the `macos` run would cover the real `windows` of the
+# other run. A label other than `windows` or `macos` skips `select` itself and builds nothing.
+#
+# Each OS is set up and built once and runs its checks through `cargo xtask gate --only`: a macOS
+# minute costs about ten Linux minutes, so not once per check. The Intel macOS runner runs the
+# tests and the slow tests, and only when asked for in a manual run (`macos_intel`): it is the
+# dearest and its tests rarely differ from Apple silicon. A newer label run for the same pull
+# request and OS cancels the older one. Only the schedule saves a build cache: a label or manual
+# run restores the one of the last scheduled run and saves nothing. The gate reads history for
+# `slow-tests`, so the checkout of the OS jobs fetches it. `select` only reads the event, so it
+# does not.
 name: platforms
 
 on:
@@ -42,13 +50,33 @@ permissions:
   contents: read
 
 jobs:
-  windows:
-    name: windows
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.windows) || (github.event_name == 'pull_request' && github.event.label.name == 'windows')
-    runs-on: windows-latest
+  select:
+    name: select
+    if: github.event_name != 'pull_request' || github.event.label.name == 'windows' || github.event.label.name == 'macos'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/xtask
+      - id: select
+        run: target/xtask-bin/debug/xtask --root . platforms
+
+  platform:
+    name: ${{ matrix.name }}
+    needs: select
+    if: needs.select.outputs.matrix != '[]'
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.matrix) }}
     concurrency:
-      group: platforms-${{ github.event.pull_request.number || github.run_id }}-windows
+      group: platforms-${{ github.event.pull_request.number || github.run_id }}-${{ matrix.name }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -57,58 +85,17 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          cache-key: windows
+          cache-key: ${{ matrix.name }}
           save-cache: ${{ github.event_name == 'schedule' }}
       - id: needs
+        if: matrix.ui
         run: cargo xtask needs ui
-      - if: steps.needs.outputs.needed == 'true' && hashFiles('editor-ui/package.json') != ''
+      - if: matrix.ui && steps.needs.outputs.needed == 'true' && hashFiles('editor-ui/package.json') != ''
         uses: ./.github/actions/ui
         with:
           save-cache: ${{ github.event_name == 'schedule' }}
-          browsers-path: ~/AppData/Local/ms-playwright
-      - run: cargo xtask gate --only clippy,test,slow-tests,lints,ac-trace,ui
-
-  macos:
-    name: macos
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.macos) || (github.event_name == 'pull_request' && github.event.label.name == 'macos')
-    runs-on: macos-latest
-    timeout-minutes: 150
-    concurrency:
-      group: platforms-${{ github.event.pull_request.number || github.run_id }}-macos
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          cache-key: macos
-          save-cache: ${{ github.event_name == 'schedule' }}
-      - id: needs
-        run: cargo xtask needs ui
-      - if: steps.needs.outputs.needed == 'true' && hashFiles('editor-ui/package.json') != ''
-        uses: ./.github/actions/ui
-        with:
-          save-cache: ${{ github.event_name == 'schedule' }}
-          browsers-path: ~/Library/Caches/ms-playwright
-      - run: cargo xtask gate --only clippy,test,slow-tests,lints,ac-trace,ui
-
-  macos-intel:
-    name: macos-intel
-    if: github.event_name == 'workflow_dispatch' && inputs.macos_intel
-    runs-on: macos-15-intel
-    timeout-minutes: 150
-    concurrency:
-      group: platforms-${{ github.event.pull_request.number || github.run_id }}-macos-intel
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          cache-key: macos-intel
-          save-cache: ${{ github.event_name == 'schedule' }}
-      - run: cargo xtask gate --only test,slow-tests
+          browsers-path: ${{ matrix.browsers-path }}
+      - shell: bash
+        env:
+          CHECKS: ${{ matrix.checks }}
+        run: cargo xtask gate --only "$CHECKS"
