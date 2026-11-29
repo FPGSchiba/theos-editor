@@ -69,9 +69,10 @@ const PLAN_VERSION: &str = "${{ steps.plan.outputs.version }}";
 /// the checkout of its branch would be `main`.
 const RELEASE_PR_EXISTS_IF: &str = "steps.release-pr.outputs.prs_created == 'true'";
 
-/// The steps of the jobs of `release-plz.yml`, as [`step_kind`] names them. `release-pr` ends
-/// with the steps of `changelog`: xtask from the cache on the workspace checkout, the checkout of
-/// the PR's branch into `pr/`, the plan, the changelog and the push. `changelog` makes the App
+/// The steps of the jobs of `release-plz.yml`, as [`step_kind`] names them. Both jobs that write
+/// the changelog take xtask from the cache on the untouched workspace checkout (`release-pr`
+/// before release-plz runs), then check the PR's branch out into `pr/`, run the plan, the
+/// changelog and the push. `changelog` makes the App
 /// token only for the push, after every step that runs code of the repository.
 const RELEASE_PLZ_STEPS: [(&str, &[&str]); 3] = [
     ("release", &["checkout", "app-token", "release-plz"]),
@@ -79,9 +80,9 @@ const RELEASE_PLZ_STEPS: [(&str, &[&str]); 3] = [
         "release-pr",
         &[
             "checkout",
+            "xtask",
             "app-token",
             "release-plz",
-            "xtask",
             "checkout",
             "run",
             "changelog",
@@ -127,14 +128,14 @@ fi
 /// `release_plz_writes_with_the_app_token_on_the_release_pr_branch` pins.
 const RELEASE_PLZ_TOKEN_STEPS: [(&str, usize); 4] = [
     ("release", 2),
-    ("release-pr", 2),
+    ("release-pr", 3),
     ("release-pr", 7),
     ("changelog", 6),
 ];
 
 /// The whole `env` of a step of [`RELEASE_PLZ_TOKEN_STEPS`].
 fn release_plz_token_env(job: &str, position: usize) -> BTreeMap<String, String> {
-    if matches!((job, position), ("release" | "release-pr", 2)) {
+    if matches!((job, position), ("release", 2) | ("release-pr", 3)) {
         map(&[("GITHUB_TOKEN", APP_TOKEN)])
     } else {
         map(&[
@@ -1382,7 +1383,7 @@ fn step_condition(file: &str, job: &str, position: usize) -> Option<&'static str
         ("platforms.yml", PLATFORM_NAME, PLATFORM_PENDING_AT) => Some(PLATFORM_STATUS_PENDING_IF),
         ("platforms.yml", PLATFORM_NAME, PLATFORM_RESULT_AT) => Some(PLATFORM_STATUS_RESULT_IF),
         // The changelog half of `release-pr` runs only when release-plz has a release PR.
-        (RELEASE_PLZ, "release-pr", 3..=7) => Some(RELEASE_PR_EXISTS_IF),
+        (RELEASE_PLZ, "release-pr", 4..=7) => Some(RELEASE_PR_EXISTS_IF),
         _ => None,
     }
 }
@@ -3035,8 +3036,8 @@ fn release_plz_writes_with_the_app_token_on_the_release_pr_branch() -> TestResul
     let changelog = release_plz_job("changelog")?;
 
     // The release-plz steps: `release` then `release-pr`, each with the App token.
-    for (job, command) in [(&release, "release"), (&release_pr, "release-pr")] {
-        let step = &job.steps()?[2];
+    for (job, at, command) in [(&release, 2, "release"), (&release_pr, 3, "release-pr")] {
+        let step = &job.steps()?[at];
         assert_eq!(step_kind(step)?, "release-plz");
         assert_eq!(step["with"]["command"].as_str(), Some(command));
         assert_eq!(
@@ -3047,7 +3048,7 @@ fn release_plz_writes_with_the_app_token_on_the_release_pr_branch() -> TestResul
         );
     }
     assert_eq!(
-        release_pr.steps()?[2]["id"].as_str(),
+        release_pr.steps()?[3]["id"].as_str(),
         Some("release-pr"),
         "the step whose outputs name the PR"
     );
@@ -3091,7 +3092,12 @@ fn release_plz_writes_with_the_app_token_on_the_release_pr_branch() -> TestResul
         (&changelog, 2, "${{ github.head_ref }}"),
     ] {
         let steps = job.steps()?;
-        assert_eq!(step_kind(&steps[position - 1])?, "xtask", "{}", job.id);
+        let xtask = steps
+            .iter()
+            .position(|step| step_kind(step).is_ok_and(|kind| kind == "xtask"))
+            .ok_or("no xtask step")?;
+        // xtask before the branch's checkout: its key hashes the untouched workspace checkout.
+        assert!(xtask < position, "{}", job.id);
         let checkout = &steps[position];
         assert_eq!(step_kind(checkout)?, "checkout");
         assert_eq!(
@@ -3211,7 +3217,7 @@ fn the_condition_exception_is_exactly_the_changelog_half_of_release_pr() -> Test
         .map(|(position, _)| position)
         .collect();
     // The steps after release-plz's own, to the end of the job.
-    assert_eq!(conditioned, [3, 4, 5, 6, 7]);
+    assert_eq!(conditioned, [4, 5, 6, 7]);
     assert_eq!(release_pr.steps()?.len(), 8);
     for job in ["release", "changelog"] {
         for step in release_plz_job(job)?.steps()? {
