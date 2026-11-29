@@ -21,6 +21,7 @@ mod pull;
 mod push;
 mod rename;
 mod repo;
+mod settings;
 mod staged;
 mod undo;
 mod verdict;

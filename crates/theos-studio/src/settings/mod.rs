@@ -8,6 +8,7 @@ pub mod pages;
 pub mod resolve;
 mod rules_page;
 pub mod view;
+pub mod write;
 
 use std::io;
 use std::path::PathBuf;

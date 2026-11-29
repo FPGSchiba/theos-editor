@@ -77,6 +77,15 @@ impl LayerFile {
         set_in(self.doc.as_table_mut(), &parts, value, key)
     }
 
+    /// Like [`LayerFile::set`], for a key given as its segments; a segment may hold a `.` or a
+    /// `/`, as a rule id does.
+    ///
+    /// # Errors
+    /// As [`LayerFile::set`].
+    pub fn set_path(&mut self, parts: &[&str], value: Value) -> Result<(), SettingsError> {
+        set_in(self.doc.as_table_mut(), parts, value, &parts.join("."))
+    }
+
     /// Removes the key and any table it leaves empty; whether it was there.
     pub fn remove(&mut self, key: &str) -> bool {
         let parts: Vec<&str> = key.split('.').collect();
