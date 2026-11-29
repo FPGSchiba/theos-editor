@@ -39,6 +39,8 @@ fn cache_writes_are_ignored() -> TestResult {
     let _watcher = Watcher::start(dir.path(), Duration::from_millis(100), move || {
         let _ = tx.send(());
     })?;
+    // Let events of the fixture files, if the platform replays them, settle first.
+    while rx.recv_timeout(Duration::from_millis(300)).is_ok() {}
     fs::write(dir.path().join(".theos/cache/x"), "cache")?;
     assert!(rx.recv_timeout(Duration::from_secs(1)).is_err());
     Ok(())

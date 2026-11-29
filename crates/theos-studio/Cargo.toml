@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 dirs.workspace = true
+dunce.workspace = true
 notify.workspace = true
 notify-debouncer-full.workspace = true
 pulldown-cmark.workspace = true

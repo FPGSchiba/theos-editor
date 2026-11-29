@@ -4681,6 +4681,7 @@ name = "theos-studio"
 version = "0.0.0"
 dependencies = [
  "dirs",
+ "dunce",
  "ignore",
  "notify",
  "notify-debouncer-full",

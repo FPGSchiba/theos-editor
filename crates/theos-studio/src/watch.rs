@@ -31,8 +31,8 @@ impl Watcher {
             root: root.to_path_buf(),
             message,
         };
-        let base = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
-        let handler_base = base.clone();
+        let canonical = dunce::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+        let bases = vec![root.to_path_buf(), canonical.clone()];
         let mut debouncer =
             new_debouncer(
                 debounce,
@@ -42,7 +42,7 @@ impl Watcher {
                         let matters = events
                             .iter()
                             .flat_map(|event| event.paths.iter())
-                            .filter_map(|path| relative(&handler_base, path))
+                            .filter_map(|path| relative(&bases, path))
                             .any(|path| kept(&path));
                         tracing::debug!(events = events.len(), matters, "watch batch");
                         if matters {
@@ -58,7 +58,7 @@ impl Watcher {
             )
             .map_err(|error| watch_error(error.to_string()))?;
         debouncer
-            .watch(&base, RecursiveMode::Recursive)
+            .watch(&canonical, RecursiveMode::Recursive)
             .map_err(|error| watch_error(error.to_string()))?;
         Ok(Watcher {
             _debouncer: debouncer,
@@ -66,43 +66,18 @@ impl Watcher {
     }
 }
 
-/// `path` relative to `base`, with `/`, or `None` outside it. Tolerates a `\?\` prefix and, on
-/// Windows, a different case.
-fn relative(base: &Path, path: &Path) -> Option<String> {
-    let stripped = path
-        .strip_prefix(base)
-        .map(Path::to_path_buf)
-        .ok()
-        .or_else(|| {
-            let (base, path) = (plain(base), plain(path));
-            path.strip_prefix(&base)
-                .ok()
-                .map(Path::to_path_buf)
-                .or_else(|| {
-                    if cfg!(windows) {
-                        let (b, p) = (
-                            base.to_string_lossy().to_lowercase(),
-                            path.to_string_lossy(),
-                        );
-                        let p_lower = p.to_lowercase();
-                        p_lower
-                            .strip_prefix(&b)
-                            .map(|rest| PathBuf::from(p[p.len() - rest.len()..].to_string()))
-                    } else {
-                        None
-                    }
-                })
-        })?;
-    let parts: Vec<_> = stripped
-        .components()
-        .map(|c| c.as_os_str().to_string_lossy().into_owned())
-        .collect();
-    Some(parts.join("/"))
-}
-
-fn plain(path: &Path) -> PathBuf {
-    let text = path.to_string_lossy();
-    PathBuf::from(text.strip_prefix(r"\?\").unwrap_or(&text).to_string())
+/// `path` relative to the first of `bases` that contains it, with `/`, or `None` when none does.
+/// Bases and path are compared without a verbatim prefix, whole components only.
+fn relative(bases: &[PathBuf], path: &Path) -> Option<String> {
+    let path = dunce::simplified(path);
+    bases.iter().find_map(|base| {
+        let rest = path.strip_prefix(dunce::simplified(base)).ok()?;
+        let parts: Vec<_> = rest
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        Some(parts.join("/"))
+    })
 }
 
 /// Whether a changed path (relative to the root, `/`) matters: records ([`is_record_path`]) and
@@ -118,6 +93,10 @@ pub(crate) fn kept(relative: &str) -> bool {
 mod tests {
     use super::*;
 
+    fn bases(base: &str) -> Vec<PathBuf> {
+        vec![PathBuf::from(base)]
+    }
+
     #[test]
     fn kept_paths() {
         assert!(kept("world/f04.md"));
@@ -129,11 +108,32 @@ mod tests {
 
     #[test]
     fn relative_strips_the_root() {
-        let base = Path::new("/p");
+        let root = bases("/p");
         assert_eq!(
-            relative(base, Path::new("/p/world/a.md")).as_deref(),
+            relative(&root, Path::new("/p/world/a.md")).as_deref(),
             Some("world/a.md")
         );
-        assert_eq!(relative(base, Path::new("/q/a.md")), None);
+        assert_eq!(relative(&root, Path::new("/q/a.md")), None);
+    }
+
+    #[test]
+    fn relative_matches_whole_components() {
+        assert_eq!(relative(&bases("/proj"), Path::new("/project2/x")), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn relative_ignores_the_verbatim_prefix() {
+        let plain = bases(r"C:\proj");
+        let verbatim = bases(r"\\?\C:\proj");
+        assert_eq!(
+            relative(&verbatim, Path::new(r"C:\proj\world\a.md")).as_deref(),
+            Some("world/a.md")
+        );
+        assert_eq!(
+            relative(&plain, Path::new(r"\\?\C:\proj\world\a.md")).as_deref(),
+            Some("world/a.md")
+        );
+        assert_eq!(relative(&plain, Path::new(r"C:\project2\x")), None);
     }
 }
