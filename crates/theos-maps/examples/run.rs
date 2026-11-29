@@ -1,12 +1,14 @@
-//! The developer example (spec §5.15): runs terrain recipes over a range of seeds.
+//! The developer example (spec §5.15): runs recipes over a range of seeds.
 //!
 //! ```text
-//! cargo run -p theos-maps --release --example run -- <recipe>… --seeds 1..8 --out <dir> [--recipes <dir>]
+//! cargo run -p theos-maps --release --example run -- <recipe>… --seeds 1..8 --out <dir> //!     [--recipes <dir>] [--from <package> --input <name>=<value>…]
 //! ```
 //!
 //! For each recipe and seed it writes the run's outputs and its `manifest.json` (canonical JSON)
 //! into `<out>/<recipe>/s<seed>/`, and for each recipe a contact sheet of the seeds' `truth`
-//! renders as `<out>/<recipe>/contact-sheet.png`. On stdout it writes a Markdown table of the
+//! renders (`plan` for a settlement) as `<out>/<recipe>/contact-sheet.png`. `--from` runs every
+//! recipe as a child map of that parent package, with the inputs of `--input` (a settlement's
+//! `feature`, for one). On stdout it writes a Markdown table of the
 //! parity metrics per seed, their medians and the number of seeds that pass the recipe's
 //! constraints. `--seeds` includes both ends; the runs go in `--jobs` threads, one world each.
 
@@ -22,7 +24,8 @@ use anyhow::{Context, Result, anyhow, bail};
 use clap::Parser;
 use serde_json::Value;
 use theos_maps::kernels::stats;
-use theos_maps::metrics::PATHS;
+use theos_maps::metrics::PATHS as TERRAIN_PATHS;
+use theos_maps::stages::settlement::metrics::PATHS as SETTLEMENT_PATHS;
 use theos_maps::{
     CancelToken, Progress, RunManifest, RunOptions, RunRequest, describe, render, run,
 };
@@ -32,7 +35,7 @@ const SHEET_COLUMNS: usize = 4;
 
 /// The command line.
 #[derive(Debug, Parser)]
-#[command(about = "Runs terrain recipes and writes each seed's outputs and a contact sheet")]
+#[command(about = "Runs recipes and writes each seed's outputs and a contact sheet")]
 struct Args {
     /// The ids of the recipes to run.
     #[arg(required = true)]
@@ -49,6 +52,26 @@ struct Args {
     /// How many runs go at once.
     #[arg(long, default_value_t = 4)]
     jobs: usize,
+    /// A failed run is reported and left out instead of stopping the others.
+    #[arg(long)]
+    keep_going: bool,
+    /// The parent package every run starts from (a child map).
+    #[arg(long)]
+    from: Option<PathBuf>,
+    /// A recipe input as `<name>=<value>`; the value is a string. May be given more than once.
+    #[arg(long = "input", value_name = "NAME=VALUE", value_parser = input)]
+    inputs: Vec<(String, String)>,
+}
+
+/// Parses `<name>=<value>`.
+fn input(text: &str) -> Result<(String, String), String> {
+    let (name, value) = text
+        .split_once('=')
+        .ok_or_else(|| format!("`{text}` is not <name>=<value>"))?;
+    if name.is_empty() {
+        return Err(format!("`{text}` names no input"));
+    }
+    Ok((name.to_owned(), value.to_owned()))
 }
 
 /// Parses `first..last` (both included) or a single seed.
@@ -122,8 +145,12 @@ fn run_seed(job: usize, recipe: &str, seed: u64, args: &Args) -> Result<Done> {
     let request = RunRequest {
         recipe: recipe.to_owned(),
         seed,
-        inputs: serde_json::Map::new(),
-        from: None,
+        inputs: args
+            .inputs
+            .iter()
+            .map(|(name, value)| (name.clone(), Value::String(value.clone())))
+            .collect(),
+        from: args.from.clone(),
         notes: Vec::new(),
         options: RunOptions::default(),
     };
@@ -158,7 +185,7 @@ fn run_seed(job: usize, recipe: &str, seed: u64, args: &Args) -> Result<Done> {
 }
 
 /// Runs every recipe and seed in `args.jobs` threads and returns the runs in job order. The
-/// first error stops the threads from taking more runs.
+/// first error stops the threads from taking more runs, unless `--keep-going` is given.
 fn run_all(args: &Args) -> Result<Vec<Done>> {
     let jobs: Vec<(&str, u64)> = args
         .recipe
@@ -176,6 +203,9 @@ fn run_all(args: &Args) -> Result<Vec<Done>> {
             };
             match run_seed(job, recipe, seed, args) {
                 Ok(d) => done.push(d),
+                Err(e) if args.keep_going => {
+                    writeln!(std::io::stdout().lock(), "{recipe} s{seed}: FAILED: {e:#}")?;
+                }
                 Err(e) => {
                     next.store(jobs.len(), Ordering::Relaxed);
                     return Err(e);
@@ -211,18 +241,34 @@ fn cell(value: Option<f64>) -> String {
     )
 }
 
-/// Writes the Markdown table: a row per run with the parity metrics and `pass`, then per
-/// recipe a row of the medians with the number of seeds that pass.
+/// The metric paths of the table: the terrain parity metrics and the settlement metrics that
+/// at least one run reports, terrain's first.
+fn table_paths(done: &[Done]) -> Vec<&'static str> {
+    TERRAIN_PATHS
+        .iter()
+        .chain(SETTLEMENT_PATHS.iter())
+        .copied()
+        .filter(|p| done.iter().any(|d| metric(&d.summary, p).is_some()))
+        .collect()
+}
+
+/// Writes the Markdown table: a row per run with the metrics of [`table_paths`] and `pass`,
+/// then per recipe a row of the medians with the number of seeds that pass.
 fn write_table(out: &mut impl Write, recipes: &[String], done: &[Done]) -> Result<()> {
-    writeln!(out, "| recipe | seed | {} | pass |", PATHS.join(" | "))?;
-    writeln!(out, "|---|---|{}---|", "---|".repeat(PATHS.len()))?;
+    let paths = table_paths(done);
+    let names: Vec<&str> = paths
+        .iter()
+        .map(|p| p.strip_prefix("stages.settlement_metrics.").unwrap_or(p))
+        .collect();
+    writeln!(out, "| recipe | seed | {} | pass |", names.join(" | "))?;
+    writeln!(out, "|---|---|{}---|", "---|".repeat(paths.len()))?;
     for recipe in recipes {
         let runs: Vec<&Done> = done.iter().filter(|d| d.recipe == *recipe).collect();
         let mut passes = 0;
         for d in &runs {
             let pass = d.manifest.results.get("pass").and_then(Value::as_bool);
             passes += usize::from(pass == Some(true));
-            let cells: Vec<String> = PATHS.iter().map(|p| cell(metric(&d.summary, p))).collect();
+            let cells: Vec<String> = paths.iter().map(|p| cell(metric(&d.summary, p))).collect();
             let pass = pass.map_or_else(|| "-".to_owned(), |p| p.to_string());
             writeln!(
                 out,
@@ -231,7 +277,7 @@ fn write_table(out: &mut impl Write, recipes: &[String], done: &[Done]) -> Resul
                 cells.join(" | ")
             )?;
         }
-        let medians: Vec<String> = PATHS
+        let medians: Vec<String> = paths
             .iter()
             .map(|p| {
                 let values: Vec<f64> = runs.iter().filter_map(|d| metric(&d.summary, p)).collect();
@@ -248,20 +294,29 @@ fn write_table(out: &mut impl Write, recipes: &[String], done: &[Done]) -> Resul
     Ok(())
 }
 
-/// Writes `<out>/<recipe>/contact-sheet.png` from the `truth` render of every seed of each
-/// recipe and names each sheet on `out`.
+/// The render a contact sheet shows: `truth` for a terrain map, `plan` for a settlement.
+const SHEET_RENDERS: [&str; 2] = ["truth", "plan"];
+
+/// Writes `<out>/<recipe>/contact-sheet.png` from the `truth` (or `plan`) render of every seed
+/// of each recipe and names each sheet on `out`.
 fn write_sheets(out: &mut impl Write, args: &Args, done: &[Done]) -> Result<()> {
     for recipe in &args.recipe {
         let tiles = done
             .iter()
             .filter(|d| d.recipe == *recipe)
             .map(|d| {
-                let truth = d.manifest.outputs.get("truth").with_context(|| {
-                    format!("{recipe} seed {}: the run wrote no truth render", d.seed)
-                })?;
-                Ok((format!("{recipe} s{}", d.seed), d.dir.join(truth)))
+                let render = SHEET_RENDERS
+                    .iter()
+                    .find_map(|role| d.manifest.outputs.get(*role))
+                    .with_context(|| {
+                        format!("{recipe} seed {}: the run wrote no truth or plan", d.seed)
+                    })?;
+                Ok((format!("{recipe} s{}", d.seed), d.dir.join(render)))
             })
             .collect::<Result<Vec<_>>>()?;
+        if tiles.is_empty() {
+            continue;
+        }
         let path = args.out.join(recipe).join("contact-sheet.png");
         render::contact_sheet(&tiles, SHEET_COLUMNS.min(tiles.len()), &path)
             .with_context(|| format!("cannot write {}", path.display()))?;

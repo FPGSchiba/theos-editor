@@ -229,10 +229,14 @@ fn open_parent(
         )
         .into()),
         (None, Some((input, _))) => {
-            let plan = recipe::plan(loaded, registry, &request.inputs, Planning::Standalone)?;
-            let standalone = plan.stages.iter().any(|s| {
-                registry
-                    .get(s.id)
+            // Read from the stage list, not a standalone plan: a child-only settlement recipe
+            // has no frame without a parent, so planning it would fail on the frame first and
+            // hide the missing `from` (P29 Task 31). A standalone recipe is planned by the run.
+            let standalone = loaded.recipe.stages.iter().any(|table| {
+                table
+                    .get("id")
+                    .and_then(toml::Value::as_str)
+                    .and_then(|id| registry.get(id))
                     .is_some_and(|st| st.runs() == Runs::Standalone)
             });
             match (standalone, request.inputs.contains_key(input)) {

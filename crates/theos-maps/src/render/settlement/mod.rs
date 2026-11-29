@@ -8,6 +8,7 @@
 //! Terrain's renders never run for a settlement: the kind's table lists only these two.
 
 mod base;
+mod labels;
 mod plan;
 mod style;
 #[cfg(test)]

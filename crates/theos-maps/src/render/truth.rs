@@ -145,8 +145,23 @@ pub(super) fn draw_name(
     mark_px: f64,
 ) -> Result<(), RenderError> {
     let origin = [to_f32(at[0] + mark_px * 0.9), to_f32(at[1] - mark_px * 0.9)];
+    draw_name_at(pixmap, face, name, size, origin)
+}
+
+/// The padding of the box behind a name, pixels.
+pub(super) const NAME_PAD_PX: f32 = 2.0;
+
+/// Draws `name` with its baseline starting at `origin`, on a translucent box that reaches
+/// `0.8·size + NAME_PAD_PX` above the baseline and `0.2·size + NAME_PAD_PX` below it.
+pub(super) fn draw_name_at(
+    pixmap: &mut Pixmap,
+    face: &Face,
+    name: &str,
+    size: f32,
+    origin: [f32; 2],
+) -> Result<(), RenderError> {
     let width = text::width(face, name, size);
-    let pad = 2.0;
+    let pad = NAME_PAD_PX;
     if let Some(rect) = Rect::from_xywh(
         origin[0] - pad,
         origin[1] - size * 0.8 - pad,

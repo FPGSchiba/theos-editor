@@ -14,6 +14,7 @@ use super::super::legend::{self, Entry, Swatch};
 use super::super::styles::INK;
 use super::super::truth::{self, TRUTH_TOP_PX};
 use super::super::view::View;
+use super::labels::Labels;
 use super::{base, metres_path, polygon_path, style};
 use crate::features::Geometry;
 use crate::kernels::geometry::lattice::point_m;
@@ -158,20 +159,25 @@ fn draw_wall(pixmap: &mut Pixmap, input: &RenderInput<'_>, view: &View) -> Resul
     Ok(())
 }
 
-/// Every landmark as its mark with its generated name.
+/// Every landmark as its mark with its generated name; a name goes where it covers no earlier
+/// name, or is left out (`labels`).
 fn draw_landmarks(
     pixmap: &mut Pixmap,
     input: &RenderInput<'_>,
     view: &View,
     face: &Face,
 ) -> Result<(), RenderError> {
+    let mut placed = Labels::default();
     for (feature, at) in feats::points(input.features, "landmark") {
         input.check_cancel()?;
         let mark = style::landmark_mark(&feature.ty);
         let at = view.px(at);
         mark.draw(pixmap, at);
         if let Some(name) = feats::text(feature, "name") {
-            truth::draw_name(pixmap, face, name, NAME_PX, at, f64::from(mark.size))?;
+            let width = text::width(face, name, NAME_PX);
+            if let Some(origin) = placed.place(at, f64::from(mark.size), width, NAME_PX) {
+                truth::draw_name_at(pixmap, face, name, NAME_PX, origin)?;
+            }
         }
     }
     Ok(())

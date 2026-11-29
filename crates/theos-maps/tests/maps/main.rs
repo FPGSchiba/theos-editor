@@ -7,4 +7,5 @@ mod golden;
 mod parity;
 mod recipes;
 mod resolution;
+mod settlements;
 mod support;

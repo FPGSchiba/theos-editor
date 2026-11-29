@@ -254,52 +254,12 @@ fn a_gate_on_a_missing_street_is_an_error() {
     ));
 }
 
-/// A town-1 child run end to end: the package's features parse, the kinds are there, every
-/// reference names an existing id and ids are unique.
+/// A town-1 child run of `market-town` end to end: the package's features parse, the kinds are
+/// there, every reference names an existing id and ids are unique.
 #[test]
 fn slow_town_1_run_writes_resolved_features() {
-    use crate::progress::CancelToken;
-    use crate::runner::RunOptions;
-    use crate::stages::settlement::buildings::tests::TOWN_RECIPE;
-    let parent_dir = tempfile::tempdir().unwrap();
-    let request = |recipe: &str, from: Option<std::path::PathBuf>, inputs| crate::RunRequest {
-        recipe: recipe.to_owned(),
-        seed: 1,
-        inputs,
-        from,
-        notes: Vec::new(),
-        options: RunOptions::default(),
-    };
-    let parent = crate::run(
-        &request("fixture-small", None, serde_json::Map::new()),
-        &[],
-        parent_dir.path(),
-        &mut |_| {},
-        &CancelToken::new(),
-    )
-    .unwrap();
-    let parent_path = parent_dir.path().join(&parent.outputs["package"]);
-    let recipes = tempfile::tempdir().unwrap();
-    // the package needs the settlement layers, so the probe runs the fields stage too (P29 Task 29)
-    let recipe = format!(
-        "{TOWN_RECIPE}
-[[stage]]
-id = \"fields\"
-"
-    );
-    std::fs::write(recipes.path().join("buildings-probe.toml"), recipe).unwrap();
-    let out = tempfile::tempdir().unwrap();
-    let mut inputs = serde_json::Map::new();
-    inputs.insert("feature".to_owned(), "town-1".into());
-    let manifest = crate::run(
-        &request("buildings-probe", Some(parent_path), inputs),
-        &[recipes.path().to_path_buf()],
-        out.path(),
-        &mut |_| {},
-        &CancelToken::new(),
-    )
-    .unwrap();
-    let text = std::fs::read_to_string(out.path().join(&manifest.outputs["features"])).unwrap();
+    let run = crate::full_runs::child_run("market-town", "town-1", 1);
+    let text = std::fs::read_to_string(run.output("features")).unwrap();
     let GeoJson::FeatureCollection(fc) = text.parse::<GeoJson>().unwrap() else {
         panic!("features.geojson is not a feature collection");
     };

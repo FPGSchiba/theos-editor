@@ -366,52 +366,13 @@ fn the_kind_table_lists_base_and_plan_as_standard_renders() {
     }
 }
 
-/// Slow: a town-1 child of `fixture-small` seed 1 run through `theos_maps::run` writes
-/// `s1-base.png` and `s1-plan.png`: the base is 2·cols x 2·rows and the plan has the margins.
-/// `THEOS_RENDER_OUT` names a folder to copy both PNGs into.
+/// Slow: a `market-town` child of `fixture-small` seed 1 `town-1` run through
+/// `theos_maps::run` writes `s1-base.png` and `s1-plan.png`: the base is 2·cols x 2·rows and the
+/// plan has the margins. `THEOS_RENDER_OUT` names a folder to copy both PNGs into.
 #[test]
 fn slow_town_1_run_writes_base_and_plan() -> TestResult {
-    use crate::runner::RunOptions;
-    use crate::stages::settlement::buildings::tests::TOWN_RECIPE;
-    let request = |recipe: &str, from: Option<PathBuf>, inputs| crate::RunRequest {
-        recipe: recipe.to_owned(),
-        seed: 1,
-        inputs,
-        from,
-        notes: Vec::new(),
-        options: RunOptions::default(),
-    };
-    let parent_dir = tempfile::tempdir()?;
-    let parent = crate::run(
-        &request("fixture-small", None, serde_json::Map::new()),
-        &[],
-        parent_dir.path(),
-        &mut |_| {},
-        &CancelToken::new(),
-    )?;
-    let recipes = tempfile::tempdir()?;
-    let recipe = format!(
-        "{TOWN_RECIPE}
-[[stage]]
-id = \"fields\"
-"
-    );
-    std::fs::write(recipes.path().join("town-probe.toml"), recipe)?;
-    let out = tempfile::tempdir()?;
-    let mut inputs = serde_json::Map::new();
-    inputs.insert("feature".to_owned(), "town-1".into());
-    let manifest = crate::run(
-        &request(
-            "buildings-probe",
-            Some(parent_dir.path().join(&parent.outputs["package"])),
-            inputs,
-        ),
-        &[recipes.path().to_path_buf()],
-        out.path(),
-        &mut |_| {},
-        &CancelToken::new(),
-    )?;
-    let read = |role: &str| std::fs::read(out.path().join(&manifest.outputs[role]));
+    let run = crate::full_runs::child_run("market-town", "town-1", 1);
+    let read = |role: &str| std::fs::read(run.output(role));
     let (base, plan) = (decode(&read("base")?), decode(&read("plan")?));
     assert_eq!((base.width, base.height), (800, 800));
     assert_eq!(plan.width, 800);
