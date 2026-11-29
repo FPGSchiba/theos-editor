@@ -56,6 +56,16 @@ impl LayerFile {
         None
     }
 
+    /// The table at a dotted key, however the file spells it; `None` when it is not a table.
+    #[must_use]
+    pub fn table(&self, key: &str) -> Option<&dyn TableLike> {
+        let mut table: &dyn TableLike = self.doc.as_table();
+        for part in key.split('.') {
+            table = table.get(part)?.as_table_like()?;
+        }
+        Some(table)
+    }
+
     /// Sets the value at a dotted key. An existing item is edited in place (its spelling and
     /// comment stay); a missing one is created, with a normal `[table]` for each missing level.
     ///

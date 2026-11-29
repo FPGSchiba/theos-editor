@@ -1,0 +1,137 @@
+// Synthetic fixtures: generator tables written for these tests only.
+use super::*;
+use crate::settings::layers::LayerFile;
+
+fn layered(project: &str) -> Layered {
+    Layered {
+        project: Some(LayerFile::parse(project).unwrap()),
+        ..Layered::default()
+    }
+}
+
+fn parts(p: &[&str]) -> Vec<String> {
+    p.iter().map(ToString::to_string).collect()
+}
+
+fn one(project: &str, root: Option<&Path>) -> GeneratorRow {
+    let mut r = rows(&layered(project), &[], root);
+    assert_eq!(r.len(), 1);
+    r.remove(0)
+}
+
+// AC: CE-39.4
+#[test]
+fn maps_default_listed_when_maps_enabled() {
+    let l = Layered::default();
+    let r = rows(&l, &parts(&["maps"]), None);
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].id, "maps");
+    assert_eq!(r[0].layer, Layer::Default);
+    assert_eq!(r[0].status, GeneratorStatus::BuiltIn);
+    assert_eq!(r[0].produces, vec!["map"]);
+    assert_eq!(rows(&l, &parts(&["codex"]), None).len(), 0);
+}
+
+// AC: CE-39.4
+#[test]
+fn project_entry_replaces_default() {
+    let l = layered("[generators.maps]\nadapter = \"process\"\ncommand = [\"cargo\"]\n");
+    let r = rows(&l, &parts(&["maps"]), None);
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].layer, Layer::Project);
+    assert_eq!(r[0].adapter, "process");
+    assert_eq!(r[0].produces.len(), 0);
+}
+
+// AC: CE-39.4
+#[test]
+fn builtin_known_and_unknown() {
+    let known = one(
+        "[generators.a]\nadapter = \"builtin\"\ngenerator = \"theos-maps\"\n",
+        None,
+    );
+    assert_eq!(known.status, GeneratorStatus::BuiltIn);
+    let unknown = one(
+        "[generators.a]\nadapter = \"builtin\"\ngenerator = \"nope\"\n",
+        None,
+    );
+    assert_eq!(unknown.status, GeneratorStatus::UnknownBuiltin);
+}
+
+// AC: CE-39.4
+#[test]
+fn process_command_found() {
+    let r = one(
+        "[generators.a]\nadapter = \"process\"\ncommand = [\"cargo\"]\n",
+        None,
+    );
+    assert_eq!(r.status, GeneratorStatus::Ready);
+}
+
+// AC: CE-39.4
+#[test]
+fn process_command_not_found() {
+    let r = one(
+        "[generators.a]\nadapter = \"process\"\ncommand = [\"no-such-theos-tool\"]\n",
+        None,
+    );
+    assert_eq!(
+        r.status,
+        GeneratorStatus::CommandNotFound("no-such-theos-tool".into())
+    );
+}
+
+// AC: CE-39.4
+#[test]
+fn relative_command_under_root() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("tools")).unwrap();
+    std::fs::write(dir.path().join("tools/gen.cmd"), "").unwrap();
+    let text = "[generators.a]\nadapter = \"process\"\ncommand = [\"tools/gen.cmd\"]\n";
+    assert_eq!(one(text, Some(dir.path())).status, GeneratorStatus::Ready);
+    assert!(matches!(
+        one(text, None).status,
+        GeneratorStatus::CommandNotFound(_)
+    ));
+}
+
+// AC: CE-39.4
+#[test]
+fn comfyui_is_configured_without_a_request() {
+    let ok = one(
+        "[generators.c]\nadapter = \"comfyui\"\nurl = \"http://127.0.0.1:1\"\n",
+        None,
+    );
+    assert_eq!(ok.status, GeneratorStatus::Configured);
+    let bad = one(
+        "[generators.c]\nadapter = \"comfyui\"\nurl = \"not a url\"\n",
+        None,
+    );
+    assert!(matches!(bad.status, GeneratorStatus::Invalid(_)));
+}
+
+// AC: CE-39.4
+#[test]
+fn missing_adapter_or_empty_command_is_invalid() {
+    for text in [
+        "[generators.a]\nproduces = [\"map\"]\n",
+        "[generators.a]\nadapter = \"process\"\ncommand = []\n",
+        "[generators.a]\nadapter = \"process\"\n",
+        "[generators.a]\nadapter = \"builtin\"\n",
+        "[generators.a]\nadapter = \"ftp\"\n",
+    ] {
+        assert!(
+            matches!(one(text, None).status, GeneratorStatus::Invalid(_)),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn status_serializes_adjacently_tagged() {
+    let json = serde_json::to_value(GeneratorStatus::CommandNotFound("x".into())).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!({"kind": "command_not_found", "detail": "x"})
+    );
+}

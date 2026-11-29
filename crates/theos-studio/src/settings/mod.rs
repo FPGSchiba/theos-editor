@@ -1,6 +1,7 @@
 //! Setting definitions and the pages that group them (P14 §5.3).
 
 mod def;
+pub mod generators;
 pub mod layers;
 mod mask;
 pub mod pages;

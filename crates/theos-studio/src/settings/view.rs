@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use serde::Serialize;
 use toml_edit::Value;
 
+use super::generators::{self, GeneratorRow};
 use super::layers::LayerFile;
 use super::mask::mask;
 use super::pages::PAGES;
@@ -63,6 +64,8 @@ pub enum RowView {
     Setting(SettingRow),
     /// A validation rule.
     Rule(RuleRow),
+    /// A generator.
+    Generator(GeneratorRow),
     /// A line of the About page.
     About(AboutRow),
 }
@@ -196,8 +199,13 @@ pub fn view(
                         rules.problems,
                     )
                 }
-                // Task 4 adds the generator rows.
-                Source::Generators => (Vec::new(), Vec::new()),
+                Source::Generators => (
+                    generators::rows(layered, enabled_parts, project_root(layered).as_deref())
+                        .into_iter()
+                        .map(RowView::Generator)
+                        .collect(),
+                    Vec::new(),
+                ),
                 Source::About => (about_rows(layered), Vec::new()),
             };
             let changed = rows.iter().filter(|row| is_changed(row)).count();
@@ -228,11 +236,17 @@ pub fn view(
     }
 }
 
+/// The project root, from the project file's path (`<root>/.theos/settings.toml`).
+fn project_root(layered: &Layered) -> Option<PathBuf> {
+    let root = layered.project_path.as_deref()?.parent()?.parent()?;
+    Some(root.to_path_buf())
+}
+
 fn is_changed(row: &RowView) -> bool {
     match row {
         RowView::Setting(s) => s.changed,
         RowView::Rule(r) => r.layer != Layer::Default,
-        RowView::About(_) => false,
+        RowView::Generator(_) | RowView::About(_) => false,
     }
 }
 

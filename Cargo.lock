@@ -4606,6 +4606,8 @@ dependencies = [
  "toml_edit 0.25.18+spec-1.1.0",
  "tracing",
  "tracing-subscriber",
+ "url",
+ "which",
 ]
 
 [[package]]
