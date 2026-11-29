@@ -4,6 +4,7 @@ mod def;
 pub mod generators;
 pub mod layers;
 mod mask;
+pub mod os_store;
 pub mod pages;
 pub mod resolve;
 mod rules_page;
@@ -16,6 +17,11 @@ use std::path::PathBuf;
 use thiserror::Error;
 
 use crate::command::CommandError;
+
+/// The file name of the user settings, inside the config folder.
+pub const USER_FILE: &str = "settings.toml";
+/// The project settings file, relative to the project root.
+pub const PROJECT_FILE: &str = theos_content::settings::SETTINGS;
 
 pub use def::{Choice, DefaultValue, Layer, Layers, Page, Setting, Source, ValueType};
 pub use pages::{PAGES, setting};

@@ -8,6 +8,7 @@
 pub mod app_state;
 pub mod ipc;
 pub mod menu;
+pub mod os_store;
 pub mod presets;
 #[cfg(windows)]
 pub mod snap;

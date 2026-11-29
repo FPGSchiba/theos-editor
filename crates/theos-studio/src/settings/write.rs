@@ -8,14 +8,9 @@ use theos_content::rules::{self, RuleClass};
 use toml_edit::Value;
 
 use super::layers::{LayerFile, write_user};
-use super::{Layer, Setting, SettingsError, ValueType, setting};
+use super::{Layer, PROJECT_FILE, Setting, SettingsError, USER_FILE, ValueType, setting};
 use crate::command::{Base, Command, Create, Write};
 use crate::workspace::Workspace;
-
-/// The settings file of a project, relative to its root.
-const PROJECT_FILE: &str = ".theos/settings.toml";
-/// The settings file of the user, inside the config folder.
-const USER_FILE: &str = "settings.toml";
 
 /// The layer file a write goes to.
 pub enum Target<'a> {

@@ -7,12 +7,7 @@ use std::path::{Path, PathBuf};
 use toml_edit::Value;
 
 use super::layers::LayerFile;
-use super::{DefaultValue, Layer, Setting, SettingsError, setting};
-
-/// The file name of the user settings and of the project settings.
-const FILE: &str = "settings.toml";
-/// Where the project file sits under the project root.
-const PROJECT_DIR: &str = ".theos";
+use super::{DefaultValue, Layer, PROJECT_FILE, Setting, SettingsError, USER_FILE, setting};
 
 /// The user and project layers as read from disk.
 #[derive(Debug, Clone, Default)]
@@ -53,8 +48,8 @@ pub fn load(
     user_dir: Option<&Path>,
     project_root: Option<&Path>,
 ) -> Result<Layered, SettingsError> {
-    let user_path = user_dir.map(|dir| dir.join(FILE));
-    let project_path = project_root.map(|root| root.join(PROJECT_DIR).join(FILE));
+    let user_path = user_dir.map(|dir| dir.join(USER_FILE));
+    let project_path = project_root.map(|root| root.join(PROJECT_FILE));
     let (user, user_problem) = read(user_path.as_deref())?;
     let (project, project_problem) = read(project_path.as_deref())?;
     Ok(Layered {

@@ -7,7 +7,8 @@ use toml_edit::Value;
 
 use super::generators::{self, GeneratorRow};
 use super::layers::LayerFile;
-use super::mask::mask;
+use super::mask::masked_text;
+use super::os_store::{IN_FILE, secret_lines};
 use super::pages::PAGES;
 use super::resolve::{Layered, resolve};
 use super::{Layer, Layers, Setting, Source, ValueType, rules_page};
@@ -219,8 +220,7 @@ pub fn view(
             }
         })
         .collect();
-    let secret_keys = secret_keys();
-    let raw = |file: &Option<LayerFile>| file.as_ref().map(|f| mask(&f.render(), &secret_keys));
+    let raw = |file: &Option<LayerFile>| file.as_ref().map(masked_text);
     SettingsView {
         changed: pages.iter().map(|p| p.changed).sum(),
         user_path: layered.user_path.as_ref().map(|p| p.display().to_string()),
@@ -250,24 +250,13 @@ fn is_changed(row: &RowView) -> bool {
     }
 }
 
-/// The keys of every secret setting.
-fn secret_keys() -> Vec<&'static str> {
-    PAGES
-        .iter()
-        .filter_map(|page| match page.source {
-            Source::Static(settings) => Some(settings),
-            _ => None,
-        })
-        .flat_map(|settings| settings.iter())
-        .filter(|s| s.value == ValueType::Secret)
-        .map(|s| s.key)
-        .collect()
-}
-
 fn setting_row(layered: &Layered, setting: &Setting, secrets: &dyn SecretState) -> SettingRow {
     let resolved = resolve(layered, setting);
     let secret = setting.value == ValueType::Secret;
     let mut problems = resolved.problems;
+    if secret && secret_lines(layered).iter().any(|(_, k)| k == setting.key) {
+        problems.push(IN_FILE.to_string());
+    }
     // A secret's file value is never shown.
     let (value, per_layer) = if secret {
         (None, Vec::new())

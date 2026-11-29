@@ -16,6 +16,7 @@ workspace = true
 
 [dependencies]
 dirs.workspace = true
+keyring-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 specta.workspace = true
@@ -31,6 +32,13 @@ tracing-subscriber.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-snap-layout.workspace = true
+windows-native-keyring-store.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus-secret-service-keyring-store.workspace = true
 
 [dev-dependencies]
 cargo_metadata.workspace = true
