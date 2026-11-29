@@ -33,7 +33,6 @@ fn with_side(sandbox: &Sandbox) -> Result<(PathBuf, CommitId)> {
     Ok((top, side))
 }
 
-// AC: CE-24.1
 #[test]
 fn trailers_go_last_with_hash_lines() -> Result {
     let sandbox = Sandbox::new()?;
@@ -59,7 +58,6 @@ fn trailers_go_last_with_hash_lines() -> Result {
     Ok(())
 }
 
-// AC: CE-24.1
 #[test]
 fn a_bad_trailer_key_is_refused() -> Result {
     let sandbox = Sandbox::new()?;
@@ -75,7 +73,6 @@ fn a_bad_trailer_key_is_refused() -> Result {
     Ok(())
 }
 
-// AC: CE-24.1
 #[test]
 fn update_ref_refuses_moved_head() -> Result {
     let sandbox = Sandbox::new()?;
@@ -94,7 +91,6 @@ fn update_ref_refuses_moved_head() -> Result {
     Ok(())
 }
 
-// AC: CE-24.1
 #[test]
 fn commit_tree_writes_a_commit_on_the_parent() -> Result {
     let sandbox = Sandbox::new()?;
@@ -119,7 +115,6 @@ fn commit_tree_writes_a_commit_on_the_parent() -> Result {
     Ok(())
 }
 
-// AC: CE-24.1
 #[test]
 fn checkout_paths_touches_only_given() -> Result {
     let sandbox = Sandbox::new()?;
@@ -140,7 +135,6 @@ fn checkout_paths_touches_only_given() -> Result {
     Ok(())
 }
 
-// AC: CE-24.1
 #[test]
 fn remove_paths_drops_index_entry_and_file() -> Result {
     let sandbox = Sandbox::new()?;
@@ -157,7 +151,6 @@ fn remove_paths_drops_index_entry_and_file() -> Result {
     Ok(())
 }
 
-// AC: CE-24.1
 #[test]
 fn committer_reads_env() -> Result {
     let sandbox = Sandbox::new()?;

@@ -37,7 +37,6 @@ fn moved_main(sandbox: &Sandbox) -> Result<(PathBuf, String, String, CommitId)> 
     Ok((top, p1, p2, onto))
 }
 
-// AC: CE-24.1
 #[test]
 fn applies_one_proposal_alone() -> Result {
     let sandbox = Sandbox::new()?;
@@ -63,7 +62,6 @@ fn applies_one_proposal_alone() -> Result {
     Ok(())
 }
 
-// AC: CE-24.1
 #[test]
 fn conflict_lists_paths() -> Result {
     let sandbox = Sandbox::new()?;
@@ -79,7 +77,6 @@ fn conflict_lists_paths() -> Result {
     Ok(())
 }
 
-// AC: CE-24.1
 #[test]
 fn already_applied_is_empty() -> Result {
     let sandbox = Sandbox::new()?;
@@ -95,7 +92,6 @@ fn already_applied_is_empty() -> Result {
     Ok(())
 }
 
-// AC: CE-24.1
 #[test]
 fn path_with_space_and_accent() -> Result {
     let sandbox = Sandbox::new()?;
@@ -116,6 +112,27 @@ fn path_with_space_and_accent() -> Result {
     assert_eq!(
         sandbox.run(&top, &["show", &format!("{tree}:notes/a b \u{e9}.txt")])?,
         "new\n"
+    );
+    Ok(())
+}
+
+#[test]
+fn user_diff_settings_do_not_change_the_patch() -> Result {
+    let sandbox = Sandbox::new()?;
+    let (top, _, p2, onto) = moved_main(&sandbox)?;
+    sandbox.run(&top, &["config", "diff.noprefix", "true"])?;
+    sandbox.run(&top, &["config", "diff.mnemonicPrefix", "true"])?;
+    sandbox.run(&top, &["config", "diff.renames", "copies"])?;
+    let git = sandbox.git()?;
+    let index = sandbox.path().join("tmp-index");
+
+    let outcome = apply_commit(&git, &top, &index, &onto, &p2)?;
+
+    assert_eq!(outcome, ApplyOutcome::Clean);
+    let tree = write_tree(&git, &top, &index)?;
+    assert_eq!(
+        sandbox.run(&top, &["show", &format!("{tree}:g.md")])?,
+        "g1\nG2\n"
     );
     Ok(())
 }

@@ -25,8 +25,9 @@ pub enum ApplyOutcome {
 }
 
 /// Applies the change that `commit` made against its first parent onto `onto`, in the temporary
-/// index file `index_file` (created or overwritten): `read-tree <onto>`, then `diff --binary
-/// --full-index <commit>~1 <commit>` piped to `apply --3way --cached`.
+/// index file `index_file` (an absolute path, created or overwritten; git runs in `top`): `read-tree
+/// <onto>`, then `diff-tree -p --binary --full-index <commit>~1 <commit>` piped to `apply --3way
+/// --cached`.
 ///
 /// # Errors
 ///
@@ -50,15 +51,22 @@ pub fn apply_commit(
     let args = write_args("read-tree", &[&onto.0]);
     checked(&args, git.output(&args, top, None, &env, &cancel)?)?;
 
+    // Plumbing with every option that user settings could change pinned.
     let parent = format!("{commit}~1");
     let flags = [
+        "-p",
         "--binary",
         "--full-index",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
         "--end-of-options",
         &parent,
         commit,
     ];
-    let patch = git.run(&read_args("diff", &flags), top, None, &env)?;
+    let patch = git.run(&read_args("diff-tree", &flags), top, None, &env)?;
 
     let args = write_args("apply", &["--3way", "--cached"]);
     let out = git.output(&args, top, Some(&patch), &env, &cancel)?;

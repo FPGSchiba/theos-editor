@@ -67,7 +67,8 @@ pub fn committer(git: &Git, top: &Path) -> Result<Ident, GitError> {
     shaped.ok_or_else(|| unusable("var", format!("unexpected identity {out:?}")))
 }
 
-/// Writes the index file `index_file` as a tree and returns the tree's id.
+/// Writes the index file `index_file` (an absolute path: git runs in `top`) as a tree and returns
+/// its id.
 ///
 /// # Errors
 ///
@@ -138,7 +139,7 @@ pub fn commit_tree(
     parent: &CommitId,
     message: &str,
 ) -> Result<CommitId, GitError> {
-    let flags = [tree, "-p", &parent.0, "-F", "-"];
+    let flags = ["-p", &parent.0, "-F", "-", "--end-of-options", tree];
     let out = run_write(
         git,
         top,
@@ -165,7 +166,7 @@ pub fn update_ref(
     old: &CommitId,
     reason: &str,
 ) -> Result<(), GitError> {
-    let flags = ["-m", reason, name, &new.0, &old.0];
+    let flags = ["-m", reason, "--end-of-options", name, &new.0, &old.0];
     run_write(git, top, "update-ref", &flags, None, &[]).map(drop)
 }
 
