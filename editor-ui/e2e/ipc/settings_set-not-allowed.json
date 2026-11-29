@@ -1,0 +1,13 @@
+{
+  "args": {
+    "key": "appearance.theme",
+    "scope": "project",
+    "value": "grid-noir"
+  },
+  "cmd": "settings_set",
+  "result": "error",
+  "value": {
+    "kind": "setting",
+    "message": "`appearance.theme` cannot be set in the Project layer"
+  }
+}

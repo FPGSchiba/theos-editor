@@ -21,6 +21,8 @@ pub struct AppState {
     pub(crate) state_file: StateFile,
     /// The folder named on the command line (`theos-editor <path>`), if any.
     pub(crate) argument: Option<PathBuf>,
+    /// The folder of the user settings file; none when the platform has no config folder.
+    pub(crate) config_folder: Option<PathBuf>,
 }
 
 impl AppState {
@@ -33,6 +35,16 @@ impl AppState {
             state_cycle: Mutex::new(()),
             state_file: StateFile::in_folder(data_folder),
             argument: None,
+            config_folder: theos_studio::user_settings::folder(),
+        }
+    }
+
+    /// The same state, with the user settings in `config_folder` (none: no user file).
+    #[must_use]
+    pub fn with_config_folder(self, config_folder: Option<PathBuf>) -> AppState {
+        AppState {
+            config_folder,
+            ..self
         }
     }
 

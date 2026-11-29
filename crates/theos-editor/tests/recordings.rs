@@ -571,6 +571,124 @@ schema_version = 1
     )
 }
 
+/// `value` with the folder `root` replaced by `<config>` and `/` separators in the strings that
+/// held it.
+fn under(root: &str, value: Value) -> Value {
+    match value {
+        Value::String(text) if text.contains(root) => {
+            Value::String(text.replace(root, "<config>").replace('\\', "/"))
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(|v| under(root, v)).collect()),
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .map(|(key, v)| (key, under(root, v)))
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
+/// The id of the first configurable rule in a `settings_view` answer.
+fn configurable_rule(view: &Value) -> Option<String> {
+    view["pages"].as_array()?.iter().find_map(|page| {
+        page["rows"].as_array()?.iter().find_map(|row| {
+            let configurable = row["kind"] == "rule" && row["class"] == "configurable";
+            configurable.then(|| row["id"].as_str().map(str::to_owned))?
+        })
+    })
+}
+
+/// The settings commands, on a copy of the fixture with one value from each layer: the theme in
+/// the user file (in a temporary config folder) and a rule severity in the project file. The
+/// credential store is the mock one, so no secret reaches this computer's.
+// AC: CE-39.1
+fn settings(recordings: &mut Recordings) -> Result<(), Error> {
+    keyring_core::set_default_store(keyring_core::mock::Store::new()?);
+    let config = tempfile::tempdir()?;
+    std::fs::write(
+        config.path().join("settings.toml"),
+        "[appearance]
+theme = \"grid-light\"
+",
+    )?;
+    let state = || AppState::new(None).with_config_folder(Some(config.path().to_path_buf()));
+    let root = config.path().display().to_string();
+    let portable = |project: &Project, value: Value| under(&root, project.portable(value));
+    let project = Project::copy(MAIN)?;
+    let (_app, window) = support::app_with(state())?;
+    ok(&window, "project_open", project.args())?;
+    let plain = ok(&window, "settings_view", json!({}))?;
+    let rule = configurable_rule(&plain).ok_or("no configurable rule")?;
+    std::fs::create_dir_all(project.path().join(".theos"))?;
+    std::fs::write(
+        project.path().join(".theos/settings.toml"),
+        format!(
+            "[validate.severity]
+\"{rule}\" = \"warning\"
+"
+        ),
+    )?;
+    let record = |recordings: &mut Recordings,
+                  name: &str,
+                  cmd: &str,
+                  args: Value,
+                  answer: Result<Value, Value>|
+     -> Result<(), Error> {
+        let answer = answer
+            .map(|v| portable(&project, v))
+            .map_err(|v| portable(&project, v));
+        recordings.add(name, cmd, portable(&project, args), answer, None)
+    };
+    let view = ok(&window, "settings_view", json!({}))?;
+    record(
+        recordings,
+        "settings_view",
+        "settings_view",
+        json!({}),
+        Ok(view),
+    )?;
+
+    let (_bare, window) = support::app_with(state())?;
+    let view = ok(&window, "settings_view", json!({}))?;
+    record(
+        recordings,
+        "settings_view-no-project",
+        "settings_view",
+        json!({}),
+        Ok(view),
+    )?;
+
+    let args = json!({ "scope": "user", "key": "appearance.theme", "value": "grid-noir" });
+    let answer = call(&window, "settings_set", args.clone());
+    record(recordings, "settings_set", "settings_set", args, answer)?;
+
+    let args = json!({ "scope": "project", "key": "appearance.theme", "value": "grid-noir" });
+    let (_open, window) = support::app_with(state())?;
+    ok(&window, "project_open", project.args())?;
+    let answer = call(&window, "settings_set", args.clone());
+    record(
+        recordings,
+        "settings_set-not-allowed",
+        "settings_set",
+        args,
+        answer,
+    )?;
+
+    let args = json!({ "rule": "lore/never-confirm", "severity": "warning" });
+    let answer = call(&window, "settings_rule", args.clone());
+    record(
+        recordings,
+        "settings_rule-guardrail",
+        "settings_rule",
+        args,
+        answer,
+    )?;
+
+    let args = json!({ "key": "llm.api_key", "value": "sk-synthetic" });
+    let answer = call(&window, "secret_set", args.clone());
+    record(recordings, "secret_set", "secret_set", args, answer)
+}
+
 #[test]
 fn ipc_recordings_are_current() -> TestResult {
     let mut recordings = Recordings::default();
@@ -580,5 +698,6 @@ fn ipc_recordings_are_current() -> TestResult {
     duplicate_id(&mut recordings)?;
     start(&mut recordings)?;
     new_projects(&mut recordings)?;
+    settings(&mut recordings)?;
     recordings.check()
 }

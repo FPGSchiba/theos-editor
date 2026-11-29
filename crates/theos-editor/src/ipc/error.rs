@@ -4,8 +4,10 @@ use std::path::Path;
 
 use serde::Serialize;
 use theos_content::{IndexError, ProjectError, ReadError};
+use theos_studio::CommandError;
 use theos_studio::StudioError;
 use theos_studio::new_project::NewProjectError;
+use theos_studio::settings::SettingsError;
 
 /// Why a command failed. It is serialised flat as `{ "kind": …, "message": … }`: `kind` is the
 /// variant in `snake_case` and `message` its text, which names the path or id. The UI shows the
@@ -58,6 +60,26 @@ pub enum IpcError {
         /// The studio's message.
         message: String,
     },
+    /// A setting was refused or its file could not be used.
+    #[error("{message}")]
+    Setting {
+        /// The setting's key; empty when the failure belongs to no one setting.
+        key: String,
+        /// The studio's message.
+        message: String,
+    },
+    /// The credential store failed.
+    #[error("{message}")]
+    Secret {
+        /// The studio's message.
+        message: String,
+    },
+    /// The file changed on disk since it was read.
+    #[error("`{path}` changed on disk since it was read; reload it")]
+    Stale {
+        /// The file.
+        path: String,
+    },
 }
 
 /// The shape the UI receives, which the bindings type.
@@ -91,6 +113,12 @@ pub mod wire {
         NeedsEngine,
         /// See [`crate::IpcError::NewProject`].
         NewProject,
+        /// See [`crate::IpcError::Setting`].
+        Setting,
+        /// See [`crate::IpcError::Secret`].
+        Secret,
+        /// See [`crate::IpcError::Stale`].
+        Stale,
     }
 }
 
@@ -106,6 +134,9 @@ impl IpcError {
             IpcError::Io { .. } => wire::IpcErrorKind::Io,
             IpcError::NeedsEngine { .. } => wire::IpcErrorKind::NeedsEngine,
             IpcError::NewProject { .. } => wire::IpcErrorKind::NewProject,
+            IpcError::Setting { .. } => wire::IpcErrorKind::Setting,
+            IpcError::Secret { .. } => wire::IpcErrorKind::Secret,
+            IpcError::Stale { .. } => wire::IpcErrorKind::Stale,
         }
     }
 
@@ -192,6 +223,26 @@ impl From<NewProjectError> for IpcError {
     }
 }
 
+impl From<SettingsError> for IpcError {
+    fn from(error: SettingsError) -> IpcError {
+        let message = error.to_string();
+        match error {
+            SettingsError::Command(CommandError::Stale { path }) => IpcError::Stale { path },
+            SettingsError::Store { .. } => IpcError::Secret { message },
+            SettingsError::NotAllowed { key, .. }
+            | SettingsError::Type { key, .. }
+            | SettingsError::Unknown { key }
+            | SettingsError::Rule { key, .. } => IpcError::Setting { key, message },
+            SettingsError::Toml { .. } | SettingsError::Io { .. } | SettingsError::Command(_) => {
+                IpcError::Setting {
+                    key: String::new(),
+                    message,
+                }
+            }
+        }
+    }
+}
+
 impl From<IndexError> for IpcError {
     fn from(error: IndexError) -> IpcError {
         IpcError::Index {
@@ -206,7 +257,7 @@ mod tests {
 
     use super::*;
 
-    fn every_variant() -> [IpcError; 7] {
+    fn every_variant() -> [IpcError; 10] {
         [
             IpcError::NoProject,
             IpcError::NotAProject {
@@ -229,6 +280,16 @@ mod tests {
             },
             IpcError::NewProject {
                 message: "synthetic refusal".to_owned(),
+            },
+            IpcError::Setting {
+                key: "appearance.theme".to_owned(),
+                message: "synthetic refusal".to_owned(),
+            },
+            IpcError::Secret {
+                message: "synthetic store failure".to_owned(),
+            },
+            IpcError::Stale {
+                path: ".theos/settings.toml".to_owned(),
             },
         ]
     }
@@ -262,6 +323,9 @@ mod tests {
             "io",
             "needs_engine",
             "new_project",
+            "setting",
+            "secret",
+            "stale",
         ];
         for (error, kind) in every_variant().into_iter().zip(kinds) {
             let value = serde_json::to_value(&error)?;
