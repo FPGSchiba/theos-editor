@@ -35,7 +35,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P26 | Style bible and briefs | theos-editor | todo | | |
 | P27 | Asset pipelines | theos-editor | todo | | |
 | P28 | Workflow catalogue and asset guide | tower-of-theos | todo | | |
-| P29 | Settlements and child maps | theos-editor | in-progress | #54 | |
+| P29 | Settlements and child maps | theos-editor | pr-open | #54 | branch `phase/P29-settlements-and-child-maps` |
 | P30 | Levels in the generator | theos-editor | todo | | |
 | P31 | Floor frame and places | theos-editor | todo | | |
 | P32 | Recipe families | theos-editor | todo | | |
@@ -58,6 +58,18 @@ umbrella version 9.
 
 ## Needs Jann
 
+- P29 (settlements) build PR: the CI `slow-tests` job runs in debug, so the 10 s budget of a
+  1,600 m town (spec §7; measured 1.6 s in release) is asserted only by a manual release run
+  (`slow_town_400_stays_within_the_speed_budget`). A release slow job would be a gate PR.
+- P29 spec errata, for a docs PR after the build PR, in both the P29 and P34 specs where shared:
+  class layers (with a legend) resample by nearest cell (§5.2 item 5, ruling L11); a child
+  recipe runs without `from` only when it has a standalone stage (§5.2 item 3, ruling L5);
+  `market-town` uses `access_m` 12 m, since 8 m is below a 4 m grid's resolution (§5.13);
+  `organic_streets` also reads `centre` (§5.3 table); joins are not checked against degenerate
+  discs (§5.7).
+- P29 known limit: the `village` recipe fails on 1 of 8 seeds of `fixture-small` `village-1`
+  (seed 6: a track entry cannot reach the square within its road class's grade). No AC run
+  uses it; a later tuning or a grade fallback in `main_streets` would close it.
 - P34 is merged (#69). Its spec erratum, `docs(spec): interiors as built (docs)`, waits for Jann:
   the drop check holds the start room's and the drop room's keys (§5.9 item 4, ruling 7; R54),
   `locked` is set for every room behind a lock (§5.4; R55), the leaf rule reads "non-locked"
