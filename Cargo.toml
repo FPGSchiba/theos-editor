@@ -48,6 +48,7 @@ geojson = { version = "1.0", default-features = false }
 git-conventional = "0.12"
 globset = "0.4"
 ignore = "0.4"
+keyring-core = "1.1"
 libm = "0.2.16"
 # Unix: stops git's process group on a cancel (P46 §5.3).
 nix = { version = "0.31", default-features = false, features = ["signal"] }
@@ -93,6 +94,7 @@ thiserror = "2.0"
 tiny-skia = { version = "0.12.0", default-features = false, features = ["no-std-float"] }
 tokio = { version = "1", features = ["rt", "io-std", "macros"] }
 toml = "1.1"
+toml_edit = "0.25.18"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-normalization = "0.1"

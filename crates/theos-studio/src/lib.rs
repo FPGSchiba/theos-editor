@@ -49,6 +49,7 @@ pub mod project;
 mod repo_path;
 pub mod report;
 pub mod schema;
+pub mod settings;
 pub mod staged;
 #[cfg(test)]
 mod test_support;
