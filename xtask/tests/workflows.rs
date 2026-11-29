@@ -110,7 +110,7 @@ impl Job {
     fn gate_command(&self) -> TestResult<String> {
         self.commands()?
             .into_iter()
-            .rfind(|command| !command.starts_with("gh api "))
+            .rfind(|command| !(self.name == PLATFORM_NAME && command.contains("gh api ")))
             .ok_or_else(|| format!("job {} runs no command", self.name).into())
     }
 }
@@ -236,11 +236,10 @@ const PLATFORM_CHECKS_ENV: &str = "${{ matrix.checks }}";
 /// commit: the first (before the checkout) writes `pending`, the last writes the state of the job.
 /// Both are `bash` and read every value through `env`, never through `${{ }}`.
 const PLATFORM_STATUS_PENDING: &str = "gh api --method POST \"repos/$GITHUB_REPOSITORY/statuses/$SHA\" -f state=pending -f context=\"platforms result / $NAME\" -f description=running -f target_url=\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"";
-const PLATFORM_STATUS_RESULT: &str = "gh api --method POST \"repos/$GITHUB_REPOSITORY/statuses/$SHA\" -f state=\"$STATE\" -f context=\"platforms result / $NAME\" -f description=\"finished with $STATE\" -f target_url=\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"";
-/// The conditions of those steps: a pull request run only, and the last also not when cancelled.
+const PLATFORM_STATUS_RESULT: &str = "case \"$STATE\" in cancelled) STATE=error ;; esac; gh api --method POST \"repos/$GITHUB_REPOSITORY/statuses/$SHA\" -f state=\"$STATE\" -f context=\"platforms result / $NAME\" -f description=\"finished with $STATE\" -f target_url=\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"";
+/// The conditions of those steps: a pull request run only; the last runs always, so a job that timed out or was cancelled by hand reports `error` and does not stay `pending`.
 const PLATFORM_STATUS_PENDING_IF: &str = "github.event_name == 'pull_request'";
-const PLATFORM_STATUS_RESULT_IF: &str =
-    "${{ !cancelled() && github.event_name == 'pull_request' }}";
+const PLATFORM_STATUS_RESULT_IF: &str = "${{ always() && github.event_name == 'pull_request' }}";
 /// The `env` of both steps: the head commit (not the merge commit), the OS and the token.
 const PLATFORM_STATUS_SHA: &str = "${{ github.event.pull_request.head.sha }}";
 const PLATFORM_STATUS_STATE: &str = "${{ job.status }}";
@@ -1198,7 +1197,7 @@ fn step_condition(file: &str, job: &str, position: usize) -> Option<&'static str
         // The matrix job asks and sets up only for a platform with `ui`.
         ("platforms.yml", PLATFORM_NAME, 3) => Some("matrix.ui"),
         ("platforms.yml", PLATFORM_NAME, 4) => Some(PLATFORM_UI_IF),
-        // The two status steps write only for a pull request, the last also not when cancelled.
+        // The two status steps write only for a pull request, the last also when cancelled.
         ("platforms.yml", PLATFORM_NAME, PLATFORM_PENDING_AT) => Some(PLATFORM_STATUS_PENDING_IF),
         ("platforms.yml", PLATFORM_NAME, PLATFORM_RESULT_AT) => Some(PLATFORM_STATUS_RESULT_IF),
         _ => None,
@@ -2546,7 +2545,7 @@ fn the_platform_job_writes_its_result_as_a_status() -> TestResult {
     assert_eq!(last["run"].as_str(), Some(PLATFORM_STATUS_RESULT));
     for step in [first, last] {
         let run = step["run"].as_str().ok_or("a status step runs nothing")?;
-        assert!(run.starts_with("gh api --method POST \"repos/$GITHUB_REPOSITORY/statuses/$SHA\""));
+        assert!(run.contains("gh api --method POST \"repos/$GITHUB_REPOSITORY/statuses/$SHA\""));
         assert!(
             run.contains("context=\"platforms result / $NAME\""),
             "{run}"
@@ -2567,9 +2566,13 @@ fn the_platform_job_writes_its_result_as_a_status() -> TestResult {
             .is_some_and(|run| run.contains("state=pending"))
     );
     assert_eq!(first["if"].as_str(), Some(PLATFORM_STATUS_PENDING_IF));
-    // A cancelled job writes nothing: the newer run already set `pending`.
+    // A cancelled or timed-out job reports `error`; the newer run of the same group starts only
+    // after it has finished, so its `pending` comes later.
     let condition = last["if"].as_str().ok_or("the result step has no if")?;
-    assert!(condition.contains("!cancelled()"));
+    assert!(condition.contains("always()"));
+    assert!(
+        PLATFORM_STATUS_RESULT.starts_with("case \"$STATE\" in cancelled) STATE=error ;; esac;")
+    );
     assert_eq!(condition, PLATFORM_STATUS_RESULT_IF);
     assert_eq!(string_map(&last["env"])?["STATE"], PLATFORM_STATUS_STATE);
     // The first step comes before the checkout.

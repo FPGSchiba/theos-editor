@@ -32,9 +32,11 @@ In the matrix job `platform` of `.github/workflows/platforms.yml`, on `pull_requ
   (`github.event.pull_request.head.sha`, not the merge commit) with context
   `platforms result / <matrix.name>`, state `pending`, description `running`, and `target_url`
   the run (`<server_url>/<repository>/actions/runs/<run_id>`).
-- **Last step**, `if: ${{ !cancelled() && github.event_name == 'pull_request' }}`: the same context
-  with state `success` or `failure` from `job.status`. A cancelled job writes nothing: the newer run
-  for that OS that cancelled it has already set `pending`, and a late `error` would overwrite it.
+- **Last step**, `if: ${{ always() && github.event_name == 'pull_request' }}`: the same context
+  with state `success` or `failure` from `job.status`; `cancelled` (also a timeout) becomes `error`
+  in the script, so a killed job does not stay `pending`. This is safe with `cancel-in-progress`:
+  the newer job of the same group starts only after the cancelled one has finished, so its
+  `pending` comes after the old `error`.
 - Tool: the GitHub CLI on the runner (`gh api --method POST repos/<repo>/statuses/<sha>`), token
   `github.token` through `env` (`GH_TOKEN`); values reach the script only through `env`, never
   through `${{ }}` inside `run:`. `shell: bash` (Windows' default is pwsh).
@@ -46,5 +48,5 @@ In the matrix job `platform` of `.github/workflows/platforms.yml`, on `pull_requ
 ## Left to the builder
 
 The exact step names and the assertions in `xtask/tests/workflows.rs` (pin: the two steps, their
-conditions, the context, the head SHA, the `!cancelled()` rule, the permissions of `platform`
+conditions, the context, the head SHA, the `always()` rule and the `cancelled` to `error` mapping, the permissions of `platform`
 only). `docs/gate.md` §1 (the Windows and macOS paragraph) says why the statuses exist.

@@ -20,7 +20,8 @@ CLI against the statuses API, job-level `statuses: write`; the workflow tests pi
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - No `${{ }}` expression inside a `run:` script; values through `env`. `shell: bash`.
 - Statuses only on `pull_request` events; head SHA (`github.event.pull_request.head.sha`).
-- A cancelled job writes no status (`!cancelled()`).
+- A cancelled or timed-out job writes `error` (`always()`, `cancelled` mapped to `error`); a newer
+  run's `pending` comes after it, because the group's next job starts only when the old one ended.
 - `statuses: write` on the `platform` job only; every other job keeps its current permissions.
 - No check is weakened: existing workflow assertions stay; new ones are added.
 - `cargo xtask gate` passes on Windows before the push.
@@ -28,7 +29,7 @@ CLI against the statuses API, job-level `statuses: write`; the workflow tests pi
 ## Review Focus
 
 1. A newer label run cancels an older one for the same OS → the older one must not overwrite the
-   newer `pending` (test: the last step's `if` contains `!cancelled()`).
+   newer `pending` (test: the last step's `if` contains `always()` and the script maps `cancelled` to `error`).
 2. The status lands on the head commit, not the merge commit `github.sha` (test pins the SHA
    expression).
 3. A schedule or manual run writes no status (test: both steps are conditioned on
@@ -55,7 +56,7 @@ CLI against the statuses API, job-level `statuses: write`; the workflow tests pi
     `platforms result / $NAME`; `env` maps `SHA` to `${{ github.event.pull_request.head.sha }}`,
     `NAME` to `${{ matrix.name }}`, `GH_TOKEN` to `${{ github.token }}`; first step
     `if: github.event_name == 'pull_request'`, state `pending`; last step
-    `if: ${{ !cancelled() && github.event_name == 'pull_request' }}`, state from `job.status`
+    `if: ${{ always() && github.event_name == 'pull_request' }}`, state from `job.status`
     (env `STATE: ${{ job.status }}`); both `shell: bash`; no `${{` in either `run:`
 - [ ] **Step 2:** `cargo nextest run -p xtask --test workflows` → fail.
 - [ ] **Step 3:** edit `platforms.yml`; update the header comment (why statuses) and

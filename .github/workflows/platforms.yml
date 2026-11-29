@@ -28,9 +28,11 @@
 # The pull request page lists the jobs of one run of a workflow per commit, and every label starts
 # a run of its own, so the check of one OS can be hidden behind the run of another label. Each
 # `platform` job therefore also writes its result as the commit status `platforms result / <OS>`
-# of the pull request's head commit: `pending` first, then `success` or `failure` at the end. A
-# cancelled job writes nothing, since the newer run has set `pending`. Schedule and manual runs
-# have no pull request and write no status. The statuses need `statuses: write` on that job.
+# of the pull request's head commit: `pending` first, then `success` or `failure` at the end, or
+# `error` for a job that was cancelled or timed out (the last step always runs). That `error`
+# cannot overwrite a newer `pending`: with `cancel-in-progress` the newer job of the same group
+# starts only after the cancelled one has finished. Schedule and manual runs have no pull request
+# and write no status. The statuses need `statuses: write` on that job.
 name: platforms
 
 on:
@@ -116,11 +118,11 @@ jobs:
         env:
           CHECKS: ${{ matrix.checks }}
         run: cargo xtask gate --only "$CHECKS"
-      - if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+      - if: ${{ always() && github.event_name == 'pull_request' }}
         shell: bash
         env:
           SHA: ${{ github.event.pull_request.head.sha }}
           NAME: ${{ matrix.name }}
           STATE: ${{ job.status }}
           GH_TOKEN: ${{ github.token }}
-        run: gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$STATE" -f context="platforms result / $NAME" -f description="finished with $STATE" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+        run: case "$STATE" in cancelled) STATE=error ;; esac; gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$STATE" -f context="platforms result / $NAME" -f description="finished with $STATE" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
