@@ -162,8 +162,10 @@ fn run_stage(
             progress,
         )
         .bound_to(run.level.as_deref());
-        let report = stage.run(&mut ctx, planned.params.as_ref())?;
+        let mut report = stage.run(&mut ctx, planned.params.as_ref())?;
         ctx.finish()?;
+        // Checks and metrics read the run's layers through `world.at(report.level())`.
+        report.level.clone_from(&run.level);
         Ok(report)
     }));
     match outcome {
