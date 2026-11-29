@@ -52,3 +52,18 @@ runs:
         VERSION: ${{ inputs.version }}
         ROOT: ${{ inputs.root }}
       run: cd "${ROOT}" && git cliff --unreleased --tag "v${VERSION}" --prepend CHANGELOG.md
+
+    # A release whose commits are all of skipped types (refactor, test, build, ci, chore) gets a
+    # heading and no group from git-cliff; its release notes would be empty. A section with
+    # commits has a `### ` group heading (cliff.toml body), so the lack of one decides.
+    - name: Say so when the section has no changes
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        ROOT: ${{ inputs.root }}
+      run: |
+        cd "${ROOT}"
+        if ! git cliff --unreleased --tag "v${VERSION}" | grep -qE '^### '; then
+          awk '!done && /^## \[/ { print; print ""; print "No user-facing changes."; done = 1; next } { print }' CHANGELOG.md > CHANGELOG.md.new
+          mv CHANGELOG.md.new CHANGELOG.md
+        fi

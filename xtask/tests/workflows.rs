@@ -3544,7 +3544,7 @@ fn the_changelog_action_writes_the_section_on_the_base_changelog() -> TestResult
     let steps = action["runs"]["steps"]
         .as_vec()
         .ok_or("the changelog action has no steps")?;
-    assert_eq!(steps.len(), 4);
+    assert_eq!(steps.len(), 5);
     for step in steps.iter().filter(|step| step["run"].as_str().is_some()) {
         assert_eq!(step["shell"].as_str(), Some("bash"));
     }
@@ -3585,6 +3585,23 @@ fn the_changelog_action_writes_the_section_on_the_base_changelog() -> TestResult
     );
     assert_eq!(
         string_map(&steps[3]["env"])?,
+        map(&[
+            ("VERSION", "${{ inputs.version }}"),
+            ("ROOT", "${{ inputs.root }}")
+        ])
+    );
+    // A section git-cliff writes without a group (all commits of skipped types) gets the line
+    // `No user-facing changes.` under its heading, so the release notes are never empty.
+    let fallback = steps[4]["run"].as_str().ok_or("no fallback step")?;
+    for part in [
+        "git cliff --unreleased --tag \"v${VERSION}\" | grep -qE '^### '",
+        "/^## \\[/ { print; print \"\"; print \"No user-facing changes.\"",
+        "mv CHANGELOG.md.new CHANGELOG.md",
+    ] {
+        assert!(fallback.contains(part), "{part} in {fallback}");
+    }
+    assert_eq!(
+        string_map(&steps[4]["env"])?,
         map(&[
             ("VERSION", "${{ inputs.version }}"),
             ("ROOT", "${{ inputs.root }}")
