@@ -21,6 +21,11 @@ import { mountSvelte } from './mount';
 /** The class of a chip's widget host. */
 const CHIP = 'cm-theos-chip';
 
+/** The class of a link's text, raw or under its chip: what a Mod+click must hit. */
+const LINK_TEXT = 'cm-theos-linktext';
+
+const linkText = Decoration.mark({ class: LINK_TEXT });
+
 /** The links of the draft in `state` that lie in the body and in the document. */
 function bodyLinks(state: EditorState): DraftLink[] {
   const draft = state.field(draftField, false) ?? null;
@@ -65,12 +70,24 @@ export function linkAt(state: EditorState, pos: number): DraftLink | null {
   return bodyLinks(state).find(({ range }) => range.from <= pos && pos <= range.to) ?? null;
 }
 
-/** The link under a mouse press: the chip pressed, or the raw link at the pointer. */
+/** Every body link's text marked, so a press can tell it hit a link and not the space beside it. */
+const linkTexts = EditorView.decorations.compute([draftField, 'doc'], (state) =>
+  Decoration.set(bodyLinks(state).map(({ range }) => linkText.range(range.from, range.to))),
+);
+
+/**
+ * The link under a mouse press: the chip pressed, or the raw link whose text was hit. A press in
+ * the empty space right of a line names no link, though the pointer's position is the line's end.
+ */
 function linkUnder(view: EditorView, event: MouseEvent): DraftLink | null {
-  const host = event.target instanceof Element ? event.target.closest(`.${CHIP}`) : null;
+  const hit = event.target instanceof Element ? event.target : null;
+  const host = hit?.closest(`.${CHIP}`) ?? null;
   if (host !== null) {
     const from = view.posAtDOM(host);
     return bodyLinks(view.state).find(({ range }) => range.from === from) ?? null;
+  }
+  if ((hit?.closest(`.${LINK_TEXT}`) ?? null) === null) {
+    return null;
   }
   const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
   return pos === null ? null : linkAt(view.state, pos);
@@ -94,6 +111,7 @@ export function linkChips(open: (target: RecordTarget) => void): Extension {
   });
   return [
     chips,
+    linkTexts,
     EditorView.domEventHandlers({
       mousedown(event, view) {
         if (event.button !== 0 || !modClick(event, app.os)) {

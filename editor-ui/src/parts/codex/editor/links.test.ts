@@ -115,3 +115,28 @@ test('the_link_at_a_position_includes_its_ends', () => {
   expect(linkAt(stateAt(0), 26)).toBeNull();
   expect(linkAt(stateAt(0), NOWHERE.from + 3)?.id).toBe('nowhere');
 });
+
+// AC: CE-35.2
+test('utf16_ranges_from_rust_put_the_chip_on_the_link', () => {
+  // Rust sends UTF-16 offsets (P02's `text::utf16`), which are JavaScript string indices: `ä` is
+  // one unit, the emoji two (a surrogate pair). Synthetic text, not canon.
+  const text = 'ä😀 see [[C-031]] here';
+  const from = text.indexOf('[[C-031]]');
+  expect(from).toBe(8);
+  const range = { from, to: from + '[[C-031]]'.length };
+  const start = EditorState.create({
+    doc: text,
+    selection: { anchor: 0 },
+    extensions: [draftField, linkChips(() => undefined)],
+  });
+  const link = { ...draft().links[0]!, range, shown: null };
+  const state = start.update({
+    effects: setDraft.of({ draft: { ...draft(), links: [link] }, at: start.doc }),
+  }).state;
+  const chips = replaced(state);
+  expect(chips).toEqual([range]);
+  const [chip] = chips;
+  expect(state.doc.sliceString(chip!.from, chip!.to)).toBe('[[C-031]]');
+  expect(state.doc.sliceString(0, chip!.from)).toBe('ä😀 see ');
+  expect(state.doc.sliceString(chip!.to)).toBe(' here');
+});

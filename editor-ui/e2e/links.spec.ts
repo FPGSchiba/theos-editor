@@ -91,6 +91,42 @@ test('mod_click_opens_the_target', async ({ page }) => {
   await expect(record(page).getByRole('tab')).toHaveText(['f04-choir-hall', 'C-031']);
 });
 
+test('mod_click_beside_a_line_end_link_opens_nothing', async ({ page }) => {
+  await openFloorInWrite(page);
+  const box = await listLine(page).boundingBox();
+  const chip = await clueChip(page).boundingBox();
+  if (box === null || chip === null) {
+    throw new Error('the list line or its chip is not drawn');
+  }
+  // Right of the chip, in the line's empty space: the pointer's position is the line's end.
+  const x = box.x + box.width - 4;
+  expect(x).toBeGreaterThan(chip.x + chip.width);
+  await page.mouse.move(x, box.y + box.height / 2);
+  await page.keyboard.down('Control');
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.keyboard.up('Control');
+  // A plain press: the caret lands at the line's end, behind the link, which shows raw.
+  await expect(listLine(page)).toContainText('[[C-031]]');
+  await expect(record(page).getByRole('tab')).toHaveText(['f04-choir-hall']);
+});
+
+test('mod_enter_off_a_link_is_left_to_a_text_field', async ({ page }) => {
+  await openFloorInWrite(page);
+  const field = page.getByRole('combobox', { name: 'Find record' });
+  await field.click();
+  const prevented = await page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        window.addEventListener('keydown', (event) => resolve(event.defaultPrevented), { once: true });
+        document.activeElement?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }),
+        );
+      }),
+  );
+  expect(prevented).toBe(false);
+});
+
 test('mod_enter_opens_the_link_at_the_caret', async ({ page }) => {
   await openFloorInWrite(page);
   await caretBehindTheClue(page);

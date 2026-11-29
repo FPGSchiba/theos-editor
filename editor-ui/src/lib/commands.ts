@@ -18,8 +18,12 @@ import {
   setTreeTab,
   TREE_TABS,
 } from '../parts/codex/tabs.svelte';
-import { canEdit, toggleMode } from '../parts/codex/editor/active.svelte';
-import { canOpenLink, openLinkAtCaret } from '../parts/codex/editor/active.svelte';
+import {
+  canEdit,
+  canOpenLink,
+  openLinkAtCaret,
+  toggleMode,
+} from '../parts/codex/editor/active.svelte';
 
 /** A command of the editor. */
 export interface Command {
@@ -33,6 +37,11 @@ export interface Command {
   enabled: () => boolean;
   /** The phase that builds the command, while it is not built (a rail entry's, for `rail.N`). */
   phase?: string | undefined;
+  /**
+   * Whether its keys stay the page's while it is disabled (`Mod+Enter`, which no webview takes
+   * for itself, belongs to a text field when no link is at the caret).
+   */
+  pageKeysWhenDisabled?: boolean;
 }
 
 /** The rail entry in place `slot` of the rail order (slot 1 is the first). */
@@ -145,8 +154,15 @@ export const commands: Record<CommandId, Command> = {
     label: 'Open link at caret',
     run: openLinkAtCaret,
     enabled: () => codexShown() && canOpenLink(),
+    pageKeysWhenDisabled: true,
   },
 };
+
+/** Whether the shell takes the keys of `id` now; else they stay the page's (`pageKeysWhenDisabled`). */
+export function claimsKeys(id: CommandId): boolean {
+  const command = commands[id];
+  return command.pageKeysWhenDisabled !== true || command.enabled();
+}
 
 /** Runs the command `id` when it is enabled; else does nothing. */
 export function runCommand(id: CommandId): void {

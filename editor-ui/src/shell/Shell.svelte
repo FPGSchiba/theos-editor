@@ -4,7 +4,7 @@
   import { pageOf } from '../parts/codex/pages.svelte';
   import { activeKey, codexTabs } from '../parts/codex/tabs.svelte';
   import { presetFor } from '../parts/presets';
-  import { runCommand } from '../lib/commands';
+  import { claimsKeys, runCommand } from '../lib/commands';
   import { createAltTracker, decide } from '../lib/menubar-keys';
   import { focusBar, openMenu } from '../lib/menubar-model';
   import { menus, resolve } from '../lib/menus';
@@ -63,6 +63,9 @@
     alt.down(event);
     const action = decide(event, app.os, accessKeys);
     if (action === null) {
+      return;
+    }
+    if (action.kind === 'command' && !claimsKeys(action.id)) {
       return;
     }
     // The native menu owns the keys it shows. The event is left alone, not defaultPrevented: the
