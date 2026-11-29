@@ -23,7 +23,9 @@ pub use plan::{MenuPlan, PlanItem, PlanMenu, Predefined, plan};
 #[cfg(target_os = "macos")]
 #[must_use]
 pub fn install<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
-    builder.menu(mac::initial).on_menu_event(mac::on_event)
+    builder
+        .menu(mac::initial)
+        .on_menu_event(|app, event| mac::on_event(app, &event))
 }
 
 /// Windows and Linux: no menu, as Tauri gives them none.

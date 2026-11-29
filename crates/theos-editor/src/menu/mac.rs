@@ -33,7 +33,7 @@ pub fn set<R: Runtime>(app: &AppHandle<R>, model: &MenuModel) -> tauri::Result<(
 }
 
 /// Sends [`EVENT`] for a click on one of our items; Tauri's own items do their work themselves.
-pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: MenuEvent) {
+pub fn on_event<R: Runtime>(app: &AppHandle<R>, event: &MenuEvent) {
     let clicked = Clicked {
         id: event.id().0.clone(),
     };
