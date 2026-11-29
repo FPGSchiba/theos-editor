@@ -35,6 +35,7 @@ use crate::stage::{
 };
 use crate::stages::settlement::barrier::Barrier;
 use crate::stages::settlement::graph::{Line, StreetClass, StreetGraph, rasterise};
+use crate::stages::settlement::planned::stubs;
 use crate::stages::settlement::route::{self, Start, centre, settlement_terrain};
 use crate::stages::settlement::values::{Centre, Wall, Zones};
 use crate::stages::settlement::zone::zone_area;
@@ -89,6 +90,7 @@ impl TypedStage for OrganicStreets {
         let draws = candidates::draw(ctx.rng(), params.attempts, frame.rows * frame.cols);
         let mut loop_rng = ctx.sub_rng("loops");
         let mut graph = *ctx.take_value::<StreetGraph>("street_graph")?;
+        let base = graph.clone();
         let roads_params = route::roads(&params.route, params.bridge_max_m);
         let cost = StepCost::new(owned.terrain(), &roads_params, &frame);
         let streets = rasterise(&graph, &frame);
@@ -100,6 +102,8 @@ impl TypedStage for OrganicStreets {
             network: Network::new(&cost, &frame, &barrier, &streets),
             loop_rng: &mut loop_rng,
             laid: 0,
+            lines: Vec::new(),
+            ids: Vec::new(),
         };
         let token = ctx.cancel_token();
         let cancel = || token.is_cancelled();
@@ -117,8 +121,14 @@ impl TypedStage for OrganicStreets {
                     GrowError::Other(message) => ctx.fail(message),
                 })?;
         }
+        // A laid street that never joined the graph is removed (the class of a join dropped
+        // quietly): the stage's streets all hang off what it started from.
+        let (graph, islands) =
+            stubs::remove_islands(&base, graph, &grow.lines, &grow.ids, OrganicStreets::ID)
+                .map_err(|e| ctx.fail(e.to_string()))?;
         let mut report = StageReport::default();
         report.put("streets_laid", crate::kernels::num::to_f64(grow.laid));
+        report.put("islands_removed", crate::kernels::num::to_f64(islands));
         let streets = rasterise(&graph, &frame);
         ctx.write("street_graph", Layer::Value(Box::new(graph)))?;
         ctx.write("streets", Layer::U8(streets))?;
@@ -160,6 +170,9 @@ struct Grow<'a, 'c> {
     network: Network<'c>,
     loop_rng: &'a mut StageRng,
     laid: usize,
+    /// The lines laid so far and their ids in the graph.
+    lines: Vec<Line>,
+    ids: Vec<u32>,
 }
 
 impl Grow<'_, '_> {
@@ -214,7 +227,7 @@ impl Grow<'_, '_> {
     /// Lays the way `cells` from `from` (the free end, or where it snapped) to `join` as lines
     /// of `class`, split at bridges; returns their ids.
     fn lay(
-        &self,
+        &mut self,
         graph: &mut StreetGraph,
         from: Point,
         first: usize,
@@ -245,7 +258,10 @@ impl Grow<'_, '_> {
                 entry: None,
             })
             .collect();
-        Ok(graph.add_lines(&lines)?)
+        let ids = graph.add_lines(&lines)?;
+        self.lines.extend(lines);
+        self.ids.extend(&ids);
+        Ok(ids)
     }
 
     /// From the free end `cells[0]`, joins the nearest node ahead in the cone that is not on the

@@ -36,7 +36,7 @@ mod simplify;
 mod stage;
 #[cfg(test)]
 mod stage_tests;
-mod stubs;
+pub(in crate::stages::settlement) mod stubs;
 #[cfg(test)]
 mod test_world;
 #[cfg(test)]

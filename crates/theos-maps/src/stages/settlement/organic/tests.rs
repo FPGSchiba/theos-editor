@@ -10,8 +10,9 @@ use crate::kernels::geometry::lattice::{Point, Polygon, point_m};
 use crate::kernels::geometry::predicates::{Crossing, segments};
 use crate::rng::StageRng;
 use crate::stage::StageError;
-use crate::stages::settlement::graph::{StreetClass, StreetGraph};
+use crate::stages::settlement::graph::{Line, StreetClass, StreetGraph};
 use crate::stages::settlement::main_streets::MainStreets;
+use crate::stages::settlement::planned::stubs;
 use crate::stages::settlement::site_plan::SitePlan;
 use crate::stages::settlement::test_support::{Town, lattice, metres, run};
 use crate::stages::settlement::values::{Centre, Gate, GateKind, Wall};
@@ -318,4 +319,44 @@ fn streets_never_cross_the_wall_except_at_gates() {
     }
     assert!(outside > 0, "no organic street outside the wall");
     assert!(organic(graph).count() > 10);
+}
+
+#[test]
+fn a_street_that_never_joined_is_removed() {
+    // The graph the stage started from, and a street of this stage that touches none of it.
+    let mut base = StreetGraph::new();
+    base.add_line(
+        &[lattice(0.0, 100.0), lattice(200.0, 100.0)],
+        StreetClass::MainStreet,
+        8.0,
+        false,
+        "main_streets",
+        None,
+    )
+    .unwrap();
+    let line = |a: [f64; 2], b: [f64; 2]| Line {
+        points: vec![lattice(a[0], a[1]), lattice(b[0], b[1])],
+        class: StreetClass::Lane,
+        width_m: 4.0,
+        bridge: false,
+        stage: ID.to_owned(),
+        entry: None,
+    };
+    // One street joins the main street, one floats.
+    let lines = [
+        line([100.0, 100.0], [100.0, 160.0]),
+        line([50.0, 300.0], [90.0, 300.0]),
+    ];
+    let mut graph = base.clone();
+    let ids = graph.add_lines(&lines).unwrap();
+    let (clean, removed) = stubs::remove_islands(&base, graph, &lines, &ids, ID).unwrap();
+    assert_eq!(removed, 1);
+    assert_eq!(organic(&clean).count(), 1);
+    assert_eq!(components(&clean), 1);
+    // Nothing floats: nothing goes.
+    let mut joined = base.clone();
+    let ids = joined.add_lines(&lines[..1]).unwrap();
+    let (same, removed) =
+        stubs::remove_islands(&base, joined.clone(), &lines[..1], &ids, ID).unwrap();
+    assert_eq!((removed, &same), (0, &joined));
 }

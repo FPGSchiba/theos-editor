@@ -23,7 +23,7 @@ use crate::stage::{Stage, StageError};
 use crate::stages::settlement::graph::{Edge, Line, StreetClass, StreetGraph};
 use crate::stages::settlement::main_streets::MainStreets;
 use crate::stages::settlement::site_plan::SitePlan;
-use crate::stages::settlement::test_support::{Town, lattice, metres, run};
+use crate::stages::settlement::test_support::{Town, lattice, metres, run, run_report};
 use crate::stages::settlement::zone::ZoneArea;
 use crate::world::{MapFrame, World};
 
@@ -57,9 +57,10 @@ fn middle(e: &Edge) -> [f64; 2] {
 #[test]
 fn bridges_keep_their_spacing() {
     // A river 12 m wide runs north–south through a 600 m window; horizontal major lines every
-    // 20 m (offset seeds every 30 m) all meet it.
+    // 20 m (offset seeds every 30 m) all meet it. The main street runs south from the north
+    // edge, so the lines cross it (a line that joins nothing is removed as an island).
     let town = Town::flat(150, CELL, 280.0)
-        .entry([0.0, 300.0], "road", "road-1")
+        .entry([300.0, 0.0], "road", "road-1")
         .water_where(2, |_, c| (100..103).contains(&c));
     let params = |spacing: f64| {
         format!(
@@ -155,6 +156,68 @@ fn no_seed_near_a_degenerate_point() {
     assert!(!ground.seed_ok(lattice(310.0, 100.0)));
     assert!(!ground.seed_ok(lattice(300.0, 130.0)));
     assert!(ground.seed_ok(lattice(300.0, 160.0)));
+}
+
+#[test]
+fn a_join_may_pass_a_disc_but_not_water() {
+    // A disc of 40 m around (200, 200); a river at x = 120..128 and a lake at x = 280..288.
+    let town = Town::flat(100, CELL, 330.0)
+        .entry([0.0, 200.0], "road", "road-1")
+        .water_where(2, |_, c| (30..32).contains(&c))
+        .water_where(3, |_, c| (70..72).contains(&c));
+    let world = planned(&town);
+    let at = [200.0, 200.0];
+    let field = flat_field(&world, &[(Basis::Radial { at }, 1.0, f64::INFINITY)]);
+    let ground = ground_of(&world, &field, 40.0);
+    let params = PlannedStreetsParams::default();
+    let planner = Planner::new(
+        &ground,
+        &field,
+        &params,
+        lattice(at[0], at[1]),
+        StreetGraph::new(),
+    );
+    let join = |a: f64, b: f64| planner.joinable(lattice(a, 200.0), lattice(b, 200.0));
+    assert!(
+        ground
+            .passed(lattice(170.0, 200.0), lattice(230.0, 200.0))
+            .disc
+    );
+    assert!(join(170.0, 230.0), "a disc refuses no join");
+    assert!(!join(100.0, 150.0), "a river refuses it");
+    assert!(!join(250.0, 300.0), "a lake refuses it");
+    assert!(join(20.0, 100.0));
+}
+
+#[test]
+fn a_disc_over_a_main_street_does_not_cut_the_lines_off() {
+    // A radial basis 30 m beside the main street: its 60 m disc covers the street. A disc that
+    // refused joins would cut the lines off; every planned edge still shares a component with a
+    // main street, and no island had to be removed.
+    let town = Town::flat(100, CELL, 330.0).entry([0.0, 200.0], "road", "road-1");
+    let mut world = planned(&town);
+    let report = run_report(
+        &PlannedStreets,
+        &mut world,
+        "bases = [{ type = \"radial\", at = [120.0, 230.0] }]
+d_sep_major = 20.0
+         d_sep_minor = 20.0
+degenerate_clear_m = 60.0",
+    )
+    .unwrap();
+    let graph = graph_of(&world);
+    assert!(ours(graph).count() > 5);
+    let comp = components(graph);
+    let main: std::collections::BTreeSet<u32> = graph
+        .edges
+        .iter()
+        .filter(|e| e.class == StreetClass::MainStreet)
+        .map(|e| comp[&e.a])
+        .collect();
+    for e in ours(graph) {
+        assert!(main.contains(&comp[&e.a]), "{:?} hangs free", e.line);
+    }
+    assert_eq!(report.values["islands_removed"], 0.0);
 }
 
 /// The field of `bases` on `world`'s water and graph (flat ground).
@@ -354,7 +417,7 @@ fn stubs_are_removed() {
     assert_eq!(stubs::stubs(&graph, STAGE, 10.0).len(), 1);
     let (clean, lines, removed) =
         stubs::remove(&base, graph, vec![ours_line], ids, STAGE, 10.0).unwrap();
-    assert_eq!(removed, 1);
+    assert_eq!(removed.stubs, 1);
     assert!(stubs::stubs(&clean, STAGE, 10.0).is_empty());
     assert_eq!(
         lines[0].points,

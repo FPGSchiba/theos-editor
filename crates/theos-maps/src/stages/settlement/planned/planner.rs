@@ -317,10 +317,11 @@ impl<'a> Planner<'a> {
         kept
     }
 
-    /// Whether the join `a`-`b` crosses no water, wall or disc.
-    fn joinable(&self, a: Point, b: Point) -> bool {
+    /// Whether the join `a`-`b` crosses no water or wall. A disc around a degenerate point does
+    /// not refuse it: a join is a straight segment, not a traced line (spec P29 §5.7).
+    pub(super) fn joinable(&self, a: Point, b: Point) -> bool {
         let passed = self.ground.passed(a, b);
-        a != b && !(passed.lake || passed.river || passed.disc) && self.ground.wall_clear(a, b)
+        a != b && !(passed.lake || passed.river) && self.ground.wall_clear(a, b)
     }
 }
 

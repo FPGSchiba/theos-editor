@@ -120,7 +120,8 @@ impl TypedStage for PlannedStreets {
         report.put("major_lines", num::to_f64(major));
         report.put("minor_lines", num::to_f64(minor));
         report.put("bridges", num::to_f64(bridges));
-        report.put("stubs_removed", num::to_f64(removed));
+        report.put("stubs_removed", num::to_f64(removed.stubs));
+        report.put("islands_removed", num::to_f64(removed.islands));
         let streets = rasterise(&graph, &frame);
         ctx.write("street_graph", Layer::Value(Box::new(graph)))?;
         ctx.write("streets", Layer::U8(streets))?;

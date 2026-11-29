@@ -105,8 +105,53 @@ fn trimmed(
     out
 }
 
+/// The (line id, part) of every edge of `stage` in a component of `graph` that holds no edge of
+/// another stage: a laid line that never joined what the stage started from. Nothing when the
+/// graph holds no edge of another stage at all.
+pub(super) fn islands(graph: &StreetGraph, stage: &str) -> BTreeSet<(u32, u32)> {
+    fn find(parent: &mut BTreeMap<u32, u32>, mut i: u32) -> u32 {
+        while parent[&i] != i {
+            let up = parent[&parent[&i]];
+            parent.insert(i, up);
+            i = up;
+        }
+        i
+    }
+    let mut parent: BTreeMap<u32, u32> = graph.nodes.iter().map(|n| (n.id, n.id)).collect();
+    for e in &graph.edges {
+        let (a, b) = (find(&mut parent, e.a), find(&mut parent, e.b));
+        if a != b {
+            parent.insert(a, b);
+        }
+    }
+    let anchored: BTreeSet<u32> = graph
+        .edges
+        .iter()
+        .filter(|e| e.stage != stage)
+        .map(|e| find(&mut parent, e.a))
+        .collect();
+    if anchored.is_empty() {
+        return BTreeSet::new();
+    }
+    graph
+        .edges
+        .iter()
+        .filter(|e| e.stage == stage && !anchored.contains(&find(&mut parent, e.a)))
+        .map(|e| (e.id, e.part))
+        .collect()
+}
+
+/// What [`remove`] took out, in edges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) struct Removed {
+    /// Edges of stubs shorter than the minimum.
+    pub(super) stubs: usize,
+    /// Edges of islands (see [`islands`]) that were not stub edges as well.
+    pub(super) islands: usize,
+}
+
 /// `graph` (which is `base` with `lines` laid) without the stubs of `stage` shorter than
-/// `min_m`, with the lines that remain and how many edges went.
+/// `min_m` and without its islands, with the lines that remain and how many edges went.
 ///
 /// # Errors
 /// The graph's errors when a line is laid again.
@@ -117,18 +162,42 @@ pub(super) fn remove(
     ids: Vec<u32>,
     stage: &str,
     min_m: f64,
-) -> Result<(StreetGraph, Vec<Line>, usize), GraphError> {
+) -> Result<(StreetGraph, Vec<Line>, Removed), GraphError> {
     let (mut graph, mut lines, mut ids) = (graph, lines, ids);
-    let mut removed = 0;
+    let mut removed = Removed::default();
     for _ in 0..ROUNDS {
-        let gone = stubs(&graph, stage, min_m);
-        if gone.is_empty() {
+        let stubs = stubs(&graph, stage, min_m);
+        let islands = islands(&graph, stage);
+        if stubs.is_empty() && islands.is_empty() {
             break;
         }
-        removed += gone.len();
+        removed.stubs += stubs.len();
+        removed.islands += islands.difference(&stubs).count();
+        let gone: BTreeSet<(u32, u32)> = stubs.union(&islands).copied().collect();
         lines = trimmed(&graph, &lines, &ids, &gone);
         graph = base.clone();
         ids = graph.add_lines(&lines)?;
     }
     Ok((graph, lines, removed))
+}
+
+/// `graph` (which is `base` with `lines` laid) without the islands of `stage`, with the lines
+/// that remain and how many edges went.
+///
+/// # Errors
+/// The graph's errors when a line is laid again.
+pub(in crate::stages::settlement) fn remove_islands(
+    base: &StreetGraph,
+    graph: StreetGraph,
+    lines: &[Line],
+    ids: &[u32],
+    stage: &str,
+) -> Result<(StreetGraph, usize), GraphError> {
+    let gone = islands(&graph, stage);
+    if gone.is_empty() {
+        return Ok((graph, 0));
+    }
+    let mut out = base.clone();
+    out.add_lines(&trimmed(&graph, lines, ids, &gone))?;
+    Ok((out, gone.len()))
 }
