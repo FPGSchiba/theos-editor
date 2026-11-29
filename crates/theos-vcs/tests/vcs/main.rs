@@ -11,6 +11,7 @@ mod history;
 mod index;
 mod merge;
 mod push;
+mod range;
 mod read;
 mod remote;
 mod repo;

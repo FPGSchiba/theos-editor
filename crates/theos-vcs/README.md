@@ -29,6 +29,12 @@ and the writes: stage and unstage, commit, merge, fetch, push and housekeeping.
 | `repo::first_parent` | The first parent of a commit, `None` for a root commit: what a commit's diff compares with |
 | Read options | Every read passes `--no-optional-locks`, `--literal-pathspecs` and the `-c` settings that keep a user's colour, signatures, path quoting and output encoding out of git's answers, and show the root commit (`log.showRoot=true`) |
 
+## What P07 provides
+
+| Item | What it does |
+|---|---|
+| `range::log` | `log(git, top, base, tip)`: the non-merge commits of `base..tip` on the first-parent line, newest first, as `RangeCommit`s with id, subject, whole message, `Trailer`s and every `RangeFile` (`change`, `path`, `from`). Renames are found with `--find-renames` whatever `diff.renames` says. It shares `history`'s format and parser |
+
 ## What P47 provides
 
 Every write starts with the same options (`write_args`): literal pathspecs, no colour, no path

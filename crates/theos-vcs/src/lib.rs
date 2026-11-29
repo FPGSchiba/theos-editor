@@ -26,6 +26,7 @@ pub mod index;
 pub mod merge;
 mod no_hooks;
 pub mod push;
+pub mod range;
 pub mod read;
 mod read_args;
 pub mod remote;
