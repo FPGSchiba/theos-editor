@@ -1,4 +1,4 @@
-# Map package — format `theos-map` 1.1
+# Map package — format `theos-map` 1.2
 
 Status: proposed with decision 0003 (`docs/decisions/0003-map-generator-in-rust.md`) and umbrella
 spec version 3; binding once Jann merges it. Changes need Jann's approval (`docs/gate.md`).
@@ -19,6 +19,10 @@ hash per layer.
 
 Format 1.1 (P29 and P34) only adds: the settlement and interior feature properties and types
 marked "1.1" in §4.4 and §5. It defines no capability, so 1.0 readers read 1.1 packages (§6).
+
+Format 1.2 (P30) only adds: the interior layer `links` and the link, connection and route
+properties of interiors with stacked levels, marked "1.2" in §4.4 and §5. It defines no
+capability, so 1.0 and 1.1 readers read 1.2 packages (§6).
 
 ## 1. Container
 
@@ -56,7 +60,7 @@ marked "1.1" in §4.4 and §5. It defines no capability, so 1.0 readers read 1.1
 | Field | Type | Meaning |
 |---|---|---|
 | `format` | `"theos-map"` | |
-| `format_version` | `"MAJOR.MINOR"` | `"1.1"` for this document (§6) |
+| `format_version` | `"MAJOR.MINOR"` | `"1.2"` for this document (§6) |
 | `generator` | `name@version` | As the generator's `describe` reports it, for example `theos-maps@1.0.0` (`docs/generators.md` §6) |
 | `requires` | array of strings | The capabilities a reader must implement to build this map correctly (§6), sorted; empty when the package uses none. Format 1.0 defines none yet |
 | `kind` | text | `terrain`, `settlement`, `interior`, … (the map's `type` in the data model) |
@@ -200,6 +204,7 @@ ignore layers they do not know.
 | interior | `rooms` | u16 | Room number + 1 per cell, 0 for none; the room features carry the number |
 | interior | `corridors`, `cover` | u8 | Masks |
 | interior | `walls` | u8 | Mask of built wall cells (1.1) |
+| interior | `links` | u8 | On a map with levels, per level: 0 none, 1 stair, 2 ladder, 3 lift, 4 drop shaft, 5 drop landing (legend; 1.2) |
 
 ### 4.5 Snapshot layers
 
@@ -240,9 +245,9 @@ longitude and latitude: an alternative coordinate reference by prior arrangement
 | `gate` | `gate`; `water-gate` (1.1) | Point | `wall`, and for `gate` the `street` it carries (1.1) |
 | `room` | room type from the recipe | Polygon | `number` (as in the `rooms` layer), `role`, `keys`, `locked`; 1.1 adds `shape` (`rect`, `round`, `ragged`, `passage`) and `area_m2` |
 | `door` | `open`, `locked`, `drop`, … | Point | `rooms` (the two room ids), `key`; for a drop, `from` (the room it can be passed from) (1.1) |
-| `connection` | `open`, `locked`, `oneway` | null | `from`, `to` (room ids), `key`; 1.1 adds `door` (the door's id) |
-| `route` | `critical` | LineString | `rooms` (ids in order); 1.1 adds `length_m` |
-| `link` | `stair`, `ladder`, `lift`, `drop` | Point or LineString | `from_level`, `to_level` |
+| `connection` | `open`, `locked`, `oneway` | null | `from`, `to` (room ids), `key`; 1.1 adds `door` (the door's id); 1.2 adds `link` (the link's id) for a connection between levels, in place of `door` |
+| `route` | `critical` | LineString | `rooms` (ids in order); 1.1 adds `length_m`; on a map with levels, one route per stretch on one level, in walking order, and 1.2 adds `part` (1, 2, …) |
+| `link` | `stair`, `ladder`, `lift`, `drop` | Point or LineString | `from_level`, `to_level` (for a two-way link the lower level; for a drop the upper level is `from_level`); its `level` is `from_level`; 1.2 adds `rooms` (the two room ids, `from_level`'s first) and `connection` (the connection's id) |
 
 The generator's phase specs (P08, P29, P30) define each type's properties in full. A new kind,
 type or property is an addition (§6).
