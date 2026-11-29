@@ -84,7 +84,7 @@ pub fn run_with(
     output_file: Option<&std::ffi::OsStr>,
     out: &mut dyn Write,
 ) -> Result<bool> {
-    let answer = needed_under(&scope::for_run(root, ci), root, checks)
+    let answer = needed_under(&scope::for_run(root, ci, false), root, checks)
         && requires_package.is_none_or(|name| lock_names(root, name));
     writeln!(out, "{answer}").map_err(|source| Error::Io {
         path: "stdout".into(),

@@ -32,6 +32,8 @@ pub struct Selection {
     pub only: Vec<Check>,
     /// Leave these checks out.
     pub skip: Vec<Check>,
+    /// Run every selected check whatever the change touches (a release run, `--every`).
+    pub every: bool,
 }
 
 impl Selection {
@@ -100,7 +102,7 @@ pub fn run(
     let shared = Shared::new();
     run_scoped(
         &selection.checks(),
-        &scope::for_run(root, ci),
+        &scope::for_run(root, ci, selection.every),
         |check, out| run_check(check, root, ci, &shared, out),
         out,
     )
@@ -534,6 +536,7 @@ mod tests {
         Selection {
             only: only.to_vec(),
             skip: skip.to_vec(),
+            every: false,
         }
     }
 

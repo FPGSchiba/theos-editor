@@ -460,6 +460,7 @@ fn selection_of(command: &str) -> TestResult<Selection> {
         return Ok(Selection {
             only: vec![Check::Ui],
             skip: Vec::new(),
+            every: false,
         });
     }
     let rest = command

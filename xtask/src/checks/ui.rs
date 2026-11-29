@@ -182,7 +182,7 @@ pub fn run_scoped(
     ci: Option<&CiEvent>,
     out: &mut dyn Write,
 ) -> Result<(Verdict, Option<String>)> {
-    let scope = scope::for_run(root, ci);
+    let scope = scope::for_run(root, ci, false);
     let every_because = scope::every_note(&scope);
     if let Some(note) = &every_because {
         report::write_every_note(out, note)?;
