@@ -35,6 +35,7 @@ pub mod codex_view;
 mod command;
 pub mod create;
 pub mod diff;
+pub mod draft;
 pub mod error;
 pub mod git_write;
 pub mod guides;
