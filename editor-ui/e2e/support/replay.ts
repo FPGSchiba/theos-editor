@@ -11,7 +11,7 @@
 // value given there, so a test can show how the page handles a call that fails. A command named
 // in `answer` (a plugin's command, such as the folder dialog's `plugin:dialog|open`, which no
 // recording can hold) answers with the value given there. Events are mocked in the page:
-// `emit(name)` sends one to the app's listeners, as the window's focus does. The window plugin's
+// `emit(name, payload?)` sends one to the app's listeners, as the window's focus does. The window plugin's
 // commands (`plugin:window|minimize`, `toggle_maximize`, `close`, `is_maximized`) are answered
 // without a recording (`is_maximized` with `false`) and show in `calls`; `answer(cmd, value)` of
 // the replay changes an answer from then on, so a test can maximize the window.
@@ -69,8 +69,8 @@ export interface Replay {
   use(...names: string[]): void;
   /** From now on, `cmd` answers with `value` (such as `plugin:window|is_maximized`). */
   answer(cmd: string, value: unknown): void;
-  /** Sends the event `name` (such as `tauri://focus`) to the page's listeners. */
-  emit(name: string): Promise<void>;
+  /** Sends the event `name` (such as `tauri://focus`), with `payload`, to the page's listeners. */
+  emit(name: string, payload?: unknown): Promise<void>;
 }
 
 /** The window plugin's commands the title bar calls, with their default answers. */
@@ -79,6 +79,8 @@ const WINDOW_ANSWERS: Readonly<Record<string, unknown>> = {
   'plugin:window|toggle_maximize': null,
   'plugin:window|close': null,
   'plugin:window|is_maximized': false,
+  // The native macOS menu (P51 §5.4): the model changes with the project, so no recording holds it.
+  menu_set: null,
 };
 
 const SUPPORT = fileURLToPath(new URL('.', import.meta.url));
@@ -188,7 +190,7 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
     return { result: chosen.result, value: chosen.value };
   });
   await page.addInitScript({ content: await installScript() });
-  const emit = (name: string): Promise<void> =>
-    page.evaluate((event) => window.theosReplayEmit(event), name);
+  const emit = (name: string, payload?: unknown): Promise<void> =>
+    page.evaluate(([event, data]) => window.theosReplayEmit(event as string, data), [name, payload]);
   return { calls, use, answer, emit };
 }

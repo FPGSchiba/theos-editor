@@ -349,3 +349,18 @@ test('macos_alt_and_f10_do_not_focus_a_menu_bar', async ({ page }) => {
   await expect(page.getByRole('menubar')).toHaveCount(0);
   await expect(page.getByRole('menu')).toHaveCount(0);
 });
+
+// AC: CE-84.2
+test('macos_sends_the_native_menu_model_and_other_systems_do_not', async ({ page }) => {
+  const mac = await open(page, 'macos');
+  await expect.poll(() => mac.calls.filter((c) => c.cmd === 'menu_set').length).toBeGreaterThan(0);
+  const sent = mac.calls.find((c) => c.cmd === 'menu_set')?.args as { model: { menus: { id: string }[] } };
+  expect(sent.model.menus.map((menu) => menu.id)).toEqual(['file', 'edit', 'view', 'go', 'help']);
+});
+
+// AC: CE-84.2
+test('windows_sends_no_native_menu_model', async ({ page }) => {
+  const run = await open(page, 'windows');
+  await expect(page.getByRole('menubar')).toBeVisible();
+  expect(run.calls.filter((c) => c.cmd === 'menu_set')).toEqual([]);
+});

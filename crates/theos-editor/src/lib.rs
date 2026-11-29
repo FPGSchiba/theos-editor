@@ -42,6 +42,7 @@ pub fn specta_builder<R: Runtime>() -> tauri_specta::Builder<R> {
             ipc::codex::codex_tree,
             ipc::codex::record_view,
             ipc::codex::codex_search,
+            ipc::menu::menu_set,
         ])
 }
 
@@ -93,7 +94,8 @@ pub fn argument(args: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
 }
 
 /// Sets up the app on `builder` with the given state: the folder dialog, the window state
-/// ([`window_state`]), the snap-layout flyout on Windows ([`snap`]) and the commands.
+/// ([`window_state`]), the snap-layout flyout on Windows ([`snap`]), the native menu ([`menu`]) and
+/// the commands.
 #[must_use]
 pub fn builder_with<R: Runtime>(builder: tauri::Builder<R>, state: AppState) -> tauri::Builder<R> {
     let builder = builder
@@ -102,6 +104,7 @@ pub fn builder_with<R: Runtime>(builder: tauri::Builder<R>, state: AppState) -> 
     #[cfg(windows)]
     let builder = builder.plugin(snap::plugin());
     builder
+        .plugin(menu::plugin())
         .manage(state)
         .invoke_handler(specta_builder::<R>().invoke_handler())
 }

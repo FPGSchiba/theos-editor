@@ -64,10 +64,18 @@ test('shortcuts_run_commands_on_windows', async ({ page }) => {
 
 // AC: CE-32.2
 test('mod_is_cmd_on_macos', async ({ page }) => {
-  await openProject(page, 'macos');
+  const { ipc } = await openProject(page, 'macos');
   await page.keyboard.press('Control+K');
   await expect(palette(page)).toBeHidden();
+  // The native menu owns the key it shows (Cmd+K), so the page leaves it alone and a click on the
+  // menu item runs the command; a second key of the command (Cmd+Shift+P) is the page's.
   await page.keyboard.press('Meta+K');
+  await expect(palette(page)).toBeHidden();
+  await ipc.emit('menu://command', { id: 'palette.open' });
+  await expect(palette(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(palette(page)).toBeHidden();
+  await page.keyboard.press('Meta+Shift+P');
   await expect(palette(page)).toBeVisible();
   await expect(palette(page).getByRole('option', { name: /Command palette/ })).toContainText('⌘K');
   await expect(page.locator('.tu-toolbar').getByRole('button', { name: /Save/ })).toContainText('⌘S');

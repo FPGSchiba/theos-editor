@@ -7,11 +7,12 @@
   import { runCommand } from '../lib/commands';
   import { createAltTracker, decide } from '../lib/menubar-keys';
   import { focusBar, openMenu } from '../lib/menubar-model';
-  import { menus, resolve } from '../lib/menus';
+  import { menus, nativeOwns, resolve } from '../lib/menus';
   import { activeEntry } from '../lib/rail';
   import { about } from '../lib/state/about.svelte';
   import { app } from '../lib/state/app.svelte';
   import { bar, enterBar, leaveBar } from '../lib/state/menubar.svelte';
+  import { nativeModel } from '../lib/state/native-menu.svelte';
   import { palette } from '../lib/state/palette.svelte';
   import { notice } from '../lib/state/notice.svelte';
   import { activate, CODEX, dismissError, project } from '../lib/state/project.svelte';
@@ -42,6 +43,8 @@
       ? []
       : resolve(menus, app.os, { view: project.view, active: project.active, tree: codexTabs.tree }),
   );
+  /** The native menu (macOS) owns the keys it shows: the listener leaves them to it. */
+  const native = $derived(app.os === 'macos' ? nativeModel() : null);
   const accessKeys = menus.map((menu) => menu.accessKey);
   const alt = createAltTracker();
 
@@ -63,6 +66,11 @@
       return;
     }
     event.preventDefault();
+    // The native menu runs the command of a key it shows; a disabled item leaves the key unused,
+    // and it must still not reach the webview (reload, print).
+    if (native !== null && nativeOwns(native, event, app.os)) {
+      return;
+    }
     if (event.repeat) {
       return;
     }

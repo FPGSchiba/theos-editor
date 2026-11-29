@@ -16,8 +16,8 @@ declare global {
   interface Window {
     /** Exposed by `replay.ts`: the recorded answer to `cmd` with `args`. */
     theosReplayAnswer: (cmd: string, args: unknown) => Promise<Answer>;
-    /** Sends the event `name` to the page's listeners, as the app's window would. */
-    theosReplayEmit: (name: string) => Promise<void>;
+    /** Sends the event `name` (with `payload`) to the page's listeners, as the app would. */
+    theosReplayEmit: (name: string, payload?: unknown) => Promise<void>;
   }
 }
 
@@ -33,4 +33,4 @@ mockIPC(async (cmd, args) => {
 
 mockWindows('main');
 
-window.theosReplayEmit = (name) => emit(name);
+window.theosReplayEmit = (name, payload) => emit(name, payload);

@@ -7,6 +7,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 use support::{TestResult, app, app_with, call, copy_fixture, default_app};
 use theos_editor::AppState;
+use theos_editor::menu::{MenuItemView, MenuModel, MenuView};
 
 /// The rail of the fixture, whose `enabled` is tower-of-theos's.
 const RAIL: [&str; 9] = [
@@ -325,5 +326,33 @@ fn a_project_without_a_name_takes_its_folder_name() -> TestResult {
     let (_app, window) = app()?;
     let project = open(&window, &root)?;
     assert_eq!(project["name"], "Synthetic Projekt Ä");
+    Ok(())
+}
+
+/// A one-menu model, as the UI would send it.
+fn menu_model() -> MenuModel {
+    MenuModel {
+        menus: vec![MenuView {
+            id: "go".into(),
+            label: "Go".into(),
+            items: vec![MenuItemView::Command {
+                id: "tab.next".into(),
+                label: "Next Tab".into(),
+                accelerator: Some("Ctrl+Tab".into()),
+                enabled: true,
+            }],
+        }],
+    }
+}
+
+// AC: CE-84.2
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn menu_set_off_macos_answers_ok_and_builds_nothing() -> TestResult {
+    let (app, window) = default_app()?;
+    let sent = serde_json::to_value(menu_model())?;
+    let answer = call(&window, "menu_set", json!({ "model": sent }));
+    assert_eq!(answer, Ok(serde_json::Value::Null));
+    assert!(app.menu().is_none(), "no menu was set");
     Ok(())
 }

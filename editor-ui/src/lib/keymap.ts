@@ -167,6 +167,11 @@ function pressed(press: KeyPress, combo: Combo): boolean {
   return MODIFIERS.every((m) => press[m] === combo.modifiers.has(m)) && sameKey(press, combo.key);
 }
 
+/** Whether `press` is the Tauri accelerator `accelerator` (what `accelerator()` writes) on `os`. */
+export function pressesAccelerator(press: KeyPress, accelerator: string, os: Os): boolean {
+  return pressed(press, parse(accelerator.replaceAll('CmdOrCtrl', 'Mod'), os));
+}
+
 /** The command whose keys `press` is on `os`, or `null`. */
 export function match(press: KeyPress, os: Os): CommandId | null {
   const found = keymap.find((binding) => binding.keys.some((keys) => pressed(press, parse(keys, os))));
