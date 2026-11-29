@@ -462,7 +462,7 @@ fn an_unknown_landmark_type_is_refused() {
 }
 
 /// The recipe of the slow test: market-town's stages on the town of `fixture-small` seed 1.
-const TOWN_RECIPE: &str = r#"id = "buildings-probe"
+pub(in crate::stages::settlement) const TOWN_RECIPE: &str = r#"id = "buildings-probe"
 title = "Buildings probe (synthetic)"
 kind = "settlement"
 [inputs.feature]
@@ -548,7 +548,9 @@ id = "fields"
 "#;
 
 /// Runs `recipe` on `town-1` of `fixture-small` seed 1; returns the world and per-stage seconds.
-fn town_1_with(recipe: &str) -> (World, std::collections::BTreeMap<String, f64>) {
+pub(in crate::stages::settlement) fn town_1_with(
+    recipe: &str,
+) -> (World, std::collections::BTreeMap<String, f64>) {
     use crate::child::ParentContext;
     use crate::progress::CancelToken;
     use crate::recipe::{Planning, RecipeOrigin, parse, plan};

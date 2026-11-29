@@ -9,6 +9,7 @@ pub mod fields;
 pub mod graph;
 pub mod local_terrain;
 pub mod main_streets;
+pub mod metrics;
 pub mod organic;
 pub mod parcels;
 pub mod planned;

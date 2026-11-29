@@ -8,6 +8,7 @@ use crate::error::RunError;
 use crate::features::output;
 use crate::recipe::{Plan, RecipeError};
 use crate::stage::{LayerSpec, MapKind};
+use crate::stages::settlement::metrics;
 use crate::world::Layer;
 
 /// The settlement entry.
@@ -18,7 +19,7 @@ pub(super) const TABLE: KindTable = KindTable {
     renders: &[],
     types: &[],
     ids: IdScheme::ByType,
-    summary_paths: &[],
+    summary_paths: &metrics::PATHS,
     metrics: no_metrics,
     features: output::build_set,
     title: plain_title,
