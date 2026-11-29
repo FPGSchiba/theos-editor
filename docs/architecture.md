@@ -115,9 +115,10 @@ made outside the editor cannot commit a guardrail violation.
 - One repo lock (`.theos/cache/lock`) for git writes across the editor, CLI and all `theos-mcp`
   processes.
 - Session registry `.theos/sessions/<id>.json`: brief, scope, reserved id block, tool log, pause flag.
-- Review entries are derived from agent-branch commits. Approve = merge with an `Approved-by:`
-  trailer after re-validating the merged result; waits if the human has uncommitted edits to the
-  same records. Significance is a level (low, medium, high); canon truths and `never` truths are high.
+- Review entries are derived from agent-branch commits, one entry per proposal. Approve = apply
+  that one proposal three-way onto the human's branch as a commit with an `Approved-by:` trailer,
+  after re-validating the merged result; waits if the human has uncommitted edits to the same
+  records. Significance is a level (low, medium, high); canon truths and `never` truths are high.
 - `theos review` offers the same from the CLI. Shared `ReviewPayload` has `Content` and `Engine`
   variants (engine entries keep the JSONL flow of the Tauri GUI page).
 
