@@ -24,7 +24,7 @@ mod plots;
 #[cfg(test)]
 mod rule_tests;
 #[cfg(test)]
-pub(in crate::stages::settlement) mod tests;
+pub(crate) mod tests;
 mod town;
 
 pub use params::{BuildingsParams, LANDMARK_TYPES, LandmarkSpec};

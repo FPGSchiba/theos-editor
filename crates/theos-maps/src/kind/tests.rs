@@ -43,7 +43,9 @@ fn the_other_tables_are_empty_for_now() {
     for kind in [MapKind::Settlement, MapKind::Interior] {
         let t = table(kind);
         assert!(t.layers.is_empty() && t.optional_layers.is_empty());
-        assert!(t.renders.is_empty() && t.types.is_empty());
+        assert!(t.renders.is_empty());
+        // The settlement kind lists its feature types (spec 5.14); interior has none yet.
+        assert_eq!(t.types.is_empty(), kind == MapKind::Interior);
         // The settlement kind names the metrics of `settlement_metrics`; interior has none yet.
         assert_eq!(t.summary_paths.is_empty(), kind == MapKind::Interior);
         assert_eq!(

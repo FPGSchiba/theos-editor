@@ -90,6 +90,14 @@ pub enum FeaturesError {
         /// What holds the reference, as text.
         by: String,
     },
+    /// A parcel or a gate names a street line that has no street feature.
+    #[error("{by} refers to street line {line}, which has no feature")]
+    UnknownStreet {
+        /// The line id of the street graph.
+        line: u32,
+        /// What holds the reference, as text.
+        by: String,
+    },
     /// A lake has no exterior ring.
     #[error("lake {lake} has no outline")]
     NoOutline {

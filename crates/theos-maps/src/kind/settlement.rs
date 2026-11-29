@@ -5,7 +5,7 @@ use super::{FrameRule, IdScheme, KindTable, OwnSeed, no_metrics, plain_title};
 use crate::child::values::CLASS_FRAME;
 use crate::child::{ClassSource, ParentContext, class_frame_of};
 use crate::error::RunError;
-use crate::features::output;
+use crate::features::settlement;
 use crate::recipe::{Plan, RecipeError};
 use crate::stage::{LayerSpec, MapKind};
 use crate::stages::settlement::metrics;
@@ -17,11 +17,11 @@ pub(super) const TABLE: KindTable = KindTable {
     layers: &[],
     optional_layers: &[],
     renders: &[],
-    types: &[],
+    types: settlement::TYPES,
     ids: IdScheme::ByType,
     summary_paths: &metrics::PATHS,
     metrics: no_metrics,
-    features: output::build_set,
+    features: settlement::build,
     title: plain_title,
     frame: FrameRule::SettlementClass,
     own_seeds: &[OwnSeed {

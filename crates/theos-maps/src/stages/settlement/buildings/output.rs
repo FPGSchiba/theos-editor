@@ -3,9 +3,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::features::{Feature, FeatureSet, Geometry, Prop, generated_name};
+use crate::features::settlement::shape::polygon_m;
+use crate::features::{Feature, FeatureSet, Prop, generated_name};
 use crate::grid::Grid;
-use crate::kernels::geometry::lattice::{Point, Polygon, point_m};
+use crate::kernels::geometry::lattice::{Polygon, point_m};
 use crate::kernels::num;
 use crate::rng::StageRng;
 use crate::world::MapFrame;
@@ -23,24 +24,6 @@ pub(super) struct Landmark {
     pub ty: String,
     /// The index of its parcel in the final list.
     pub parcel: usize,
-}
-
-/// A ring in metres, closed (the first point repeated at the end, as `GeoJSON` writes it).
-fn ring_m(ring: &[Point]) -> Vec<[f64; 2]> {
-    ring.iter()
-        .chain(ring.first())
-        .map(|&p| point_m(p))
-        .collect()
-}
-
-/// The polygon geometry of `polygon`.
-fn polygon_m(polygon: &Polygon) -> Geometry {
-    Geometry::Polygon(
-        std::iter::once(&polygon.outer)
-            .chain(&polygon.holes)
-            .map(|r| ring_m(r))
-            .collect(),
-    )
 }
 
 /// A reference to parcel `k`.

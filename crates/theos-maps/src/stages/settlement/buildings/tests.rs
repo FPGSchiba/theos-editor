@@ -462,7 +462,7 @@ fn an_unknown_landmark_type_is_refused() {
 }
 
 /// The recipe of the slow test: market-town's stages on the town of `fixture-small` seed 1.
-pub(in crate::stages::settlement) const TOWN_RECIPE: &str = r#"id = "buildings-probe"
+pub(crate) const TOWN_RECIPE: &str = r#"id = "buildings-probe"
 title = "Buildings probe (synthetic)"
 kind = "settlement"
 [inputs.feature]
