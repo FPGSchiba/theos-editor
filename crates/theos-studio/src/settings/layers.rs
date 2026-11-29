@@ -1,0 +1,170 @@
+//! Reading and writing one settings layer file, format-preserving (P14 §5.2).
+
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+
+use tempfile::NamedTempFile;
+use toml_edit::{DocumentMut, Item, Table, TableLike, Value};
+
+use super::SettingsError;
+
+const BOM: char = '\u{feff}';
+
+/// A parsed settings file that remembers its BOM and line ends.
+#[derive(Debug, Clone)]
+pub struct LayerFile {
+    doc: DocumentMut,
+    crlf: bool,
+    bom: bool,
+}
+
+impl LayerFile {
+    /// Parses `text`, noting a leading BOM and CRLF line ends.
+    ///
+    /// # Errors
+    /// [`SettingsError::Toml`] (with an empty path) when the text is not TOML.
+    pub fn parse(text: &str) -> Result<Self, SettingsError> {
+        let (bom, body) = match text.strip_prefix(BOM) {
+            Some(rest) => (true, rest),
+            None => (false, text),
+        };
+        let doc = body
+            .parse::<DocumentMut>()
+            .map_err(|e| SettingsError::Toml {
+                path: PathBuf::new(),
+                message: e.to_string(),
+            })?;
+        Ok(Self {
+            doc,
+            crlf: body.contains("\r\n"),
+            bom,
+        })
+    }
+
+    /// The value at a dotted key, however the file spells the nesting.
+    #[must_use]
+    pub fn get(&self, key: &str) -> Option<Value> {
+        let mut table: &dyn TableLike = self.doc.as_table();
+        let mut parts = key.split('.').peekable();
+        while let Some(part) = parts.next() {
+            let item = table.get(part)?;
+            if parts.peek().is_none() {
+                return item.as_value().cloned();
+            }
+            table = item.as_table_like()?;
+        }
+        None
+    }
+
+    /// Sets the value at a dotted key. An existing item is edited in place (its spelling and
+    /// comment stay); a missing one is created, with a normal `[table]` for each missing level.
+    pub fn set(&mut self, key: &str, value: Value) {
+        let parts: Vec<&str> = key.split('.').collect();
+        set_in(self.doc.as_table_mut(), &parts, value);
+    }
+
+    /// Removes the key and any table it leaves empty; whether it was there.
+    pub fn remove(&mut self, key: &str) -> bool {
+        let parts: Vec<&str> = key.split('.').collect();
+        remove_in(self.doc.as_table_mut(), &parts)
+    }
+
+    /// Every leaf key, dotted, in file order.
+    #[must_use]
+    pub fn keys(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        collect(self.doc.as_table(), "", &mut out);
+        out
+    }
+
+    /// The file text with the BOM and line ends it was read with.
+    #[must_use]
+    pub fn render(&self) -> String {
+        let mut text = self.doc.to_string();
+        if self.crlf {
+            text = text.replace("\r\n", "\n").replace('\n', "\r\n");
+        }
+        if self.bom {
+            text.insert(0, BOM);
+        }
+        text
+    }
+}
+
+fn set_in(table: &mut dyn TableLike, parts: &[&str], value: Value) {
+    let Some((first, rest)) = parts.split_first() else {
+        return;
+    };
+    if rest.is_empty() {
+        match table.get_mut(first) {
+            Some(Item::Value(old)) => {
+                let mut value = value;
+                *value.decor_mut() = old.decor().clone();
+                *old = value;
+            }
+            _ => {
+                table.insert(first, Item::Value(value));
+            }
+        }
+        return;
+    }
+    if !table.get(first).is_some_and(Item::is_table_like) {
+        table.insert(first, Item::Table(Table::new()));
+    }
+    if let Some(child) = table.get_mut(first).and_then(Item::as_table_like_mut) {
+        set_in(child, rest, value);
+    }
+}
+
+fn remove_in(table: &mut dyn TableLike, parts: &[&str]) -> bool {
+    let Some((first, rest)) = parts.split_first() else {
+        return false;
+    };
+    if rest.is_empty() {
+        return table.remove(first).is_some();
+    }
+    let Some(child) = table.get_mut(first).and_then(Item::as_table_like_mut) else {
+        return false;
+    };
+    let removed = remove_in(child, rest);
+    if removed && child.is_empty() {
+        table.remove(first);
+    }
+    removed
+}
+
+fn collect(table: &dyn TableLike, prefix: &str, out: &mut Vec<String>) {
+    for (name, item) in table.iter() {
+        let key = format!("{prefix}{name}");
+        match item {
+            Item::Value(Value::InlineTable(inline)) => collect(inline, &format!("{key}."), out),
+            Item::Value(_) => out.push(key),
+            Item::Table(child) => collect(child, &format!("{key}."), out),
+            Item::ArrayOfTables(_) | Item::None => {}
+        }
+    }
+}
+
+/// Writes `text` to the user file atomically: a temp file in the same folder, then a rename.
+/// The folder is created when missing; on failure the old file stays and no temp file is left.
+///
+/// # Errors
+/// [`SettingsError::Io`] for any file system failure.
+pub fn write_user(path: &Path, text: &str) -> Result<(), SettingsError> {
+    let io = |source| SettingsError::Io {
+        path: path.to_path_buf(),
+        source,
+    };
+    let parent = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    std::fs::create_dir_all(parent).map_err(io)?;
+    let mut file = NamedTempFile::new_in(parent).map_err(io)?;
+    file.write_all(text.as_bytes()).map_err(io)?;
+    file.persist(path).map_err(|e| io(e.error))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;
