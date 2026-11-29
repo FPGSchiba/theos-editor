@@ -102,3 +102,11 @@
     <WindowControls {maximized} />
   </header>
 {/if}
+
+<style>
+  /* Window chrome text is never selectable. */
+  .tu-titlebar {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+</style>

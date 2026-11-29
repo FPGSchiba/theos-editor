@@ -201,6 +201,12 @@
 </div>
 
 <style>
+  /* Window chrome text is never selectable. */
+  .tu-menu {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
   /* The focus is on the list, with the highlighted row named by aria-activedescendant. */
   .tu-menu__list:focus {
     outline: none;

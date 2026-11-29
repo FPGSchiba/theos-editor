@@ -118,6 +118,43 @@ test('macos_title_bar_is_inset_without_menu_or_controls', async ({ page }) => {
   await expect(bar.getByRole('img', { name: 'Theos' })).toBeVisible();
 });
 
+/** The computed `user-select` values of an element: the standard and the WebKit-prefixed one. */
+function selectable(locator: Locator): Promise<{ standard: string; webkit: string }> {
+  return locator.evaluate((el) => {
+    const css = getComputedStyle(el);
+    return {
+      standard: css.userSelect,
+      webkit: css.getPropertyValue('-webkit-user-select') || css.userSelect,
+    };
+  });
+}
+
+for (const os of ['windows', 'macos'] as const) {
+  // AC: CE-84.1
+  test(`${os}_window_chrome_text_cannot_be_selected`, async ({ page }) => {
+    await open(page, os);
+    const bar = page.locator('header.tu-titlebar');
+    expect(await selectable(bar)).toEqual({ standard: 'none', webkit: 'none' });
+
+    if (os === 'windows') {
+      await menubar(page).getByRole('menuitem', { name: 'File' }).click();
+      const menu = page.locator('.tu-menu').first();
+      await expect(menu).toBeVisible();
+      expect(await selectable(menu)).toEqual({ standard: 'none', webkit: 'none' });
+      await page.keyboard.press('Escape');
+    }
+
+    const from = await bar.locator('.tu-titlebar__brand').boundingBox();
+    const to = await bar.locator('.tu-titlebar__drag').boundingBox();
+    if (from === null || to === null) throw new Error('title bar parts have no box');
+    await page.mouse.move(from.x + 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => window.getSelection()?.toString() ?? '')).toBe('');
+  });
+}
+
 /** The menu bar of the open page. */
 function menubar(page: Page): Locator {
   return page.getByRole('menubar', { name: 'Main menu' });
