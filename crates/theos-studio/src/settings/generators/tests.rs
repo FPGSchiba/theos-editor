@@ -181,3 +181,18 @@ command = [\"tools/run.cmd\"]
     );
     assert!(matches!(r.status, GeneratorStatus::CommandNotFound(_)));
 }
+
+// AC: CE-39.4
+#[test]
+fn absolute_command_without_root_is_ready() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("run.cmd");
+    std::fs::write(&file, "").unwrap();
+    let mut text = toml_edit::DocumentMut::new();
+    text["generators"]["a"]["adapter"] = toml_edit::value("process");
+    let mut command = toml_edit::Array::new();
+    command.push(file.to_str().unwrap());
+    text["generators"]["a"]["command"] = toml_edit::value(command);
+    let r = one(&text.to_string(), None);
+    assert_eq!(r.status, GeneratorStatus::Ready);
+}

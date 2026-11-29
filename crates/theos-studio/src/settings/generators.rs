@@ -144,10 +144,15 @@ fn status(adapter: &str, entry: &dyn TableLike, root: Option<&Path>) -> Generato
     }
 }
 
-/// A path with a separator is looked up under the project root; a bare name only on `PATH`.
+/// An absolute path must be a file; a relative one is looked up under the project root; a bare name only on `PATH`.
 fn found(program: &str, root: Option<&Path>) -> bool {
     if program.contains(['/', '\\']) {
-        root.is_some_and(|root| root.join(program).is_file())
+        let path = Path::new(program);
+        if path.is_absolute() {
+            path.is_file()
+        } else {
+            root.is_some_and(|root| root.join(path).is_file())
+        }
     } else {
         which::which(program).is_ok()
     }
