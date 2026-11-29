@@ -2,7 +2,11 @@
 
 mod def;
 pub mod layers;
+mod mask;
 pub mod pages;
+pub mod resolve;
+mod rules_page;
+pub mod view;
 
 use std::io;
 use std::path::PathBuf;
