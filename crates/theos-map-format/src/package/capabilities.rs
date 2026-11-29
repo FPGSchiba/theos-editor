@@ -6,26 +6,34 @@ use crate::{DType, FormatError, LayerData, LayerKey, Package};
 /// Checks what every capability in `requires` promises. A capability this crate does not know has
 /// no check here: the reader refuses it earlier, and the writer lists only what it implements.
 pub(super) fn check(package: &Package) -> Result<(), FormatError> {
-    if package.manifest.requires.iter().any(|name| name == VOID) {
+    let requires_void = package.manifest.requires.iter().any(|name| name == VOID);
+    if requires_void {
         check_void(package)?;
+    } else if package.layers.contains_key(&void_key()) {
+        return Err(FormatError::VoidLayerWithoutCapability);
     }
     Ok(())
 }
 
-/// `void`: a map-scoped `u8` layer `void` of 0 and 1, and `frame.edges`.
-fn check_void(package: &Package) -> Result<(), FormatError> {
-    let capability = VOID.to_owned();
-    let key = LayerKey {
+/// The key of the map-scoped `void` layer.
+fn void_key() -> LayerKey {
+    LayerKey {
         level: None,
         name: VOID.to_owned(),
-    };
-    let data = package
-        .layers
-        .get(&key)
-        .ok_or_else(|| FormatError::CapabilityLayerMissing {
-            capability: capability.clone(),
-            layer: VOID.to_owned(),
-        })?;
+    }
+}
+
+/// `void`: a map-scoped `u8` layer `void` of 0 and 1 with at least one 1, and `frame.edges`.
+fn check_void(package: &Package) -> Result<(), FormatError> {
+    let capability = VOID.to_owned();
+    let data =
+        package
+            .layers
+            .get(&void_key())
+            .ok_or_else(|| FormatError::CapabilityLayerMissing {
+                capability: capability.clone(),
+                layer: VOID.to_owned(),
+            })?;
     let LayerData::U8(values) = data else {
         return Err(FormatError::CapabilityLayerType {
             capability,
@@ -39,6 +47,11 @@ fn check_void(package: &Package) -> Result<(), FormatError> {
             layer: VOID.to_owned(),
             index,
             value,
+        });
+    }
+    if !values.contains(&1) {
+        return Err(FormatError::CapabilityWithoutVoidCell {
+            capability: capability.clone(),
         });
     }
     if package.manifest.frame.edges.is_none() {

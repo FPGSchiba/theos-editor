@@ -388,3 +388,46 @@ fn a_writer_cannot_list_void_without_its_layer() -> TestResult {
     ));
     Ok(())
 }
+
+/// The fixture with a map-scoped `void` layer of `values`.
+fn with_void(values: Vec<u8>) -> Result<Package, Box<dyn std::error::Error>> {
+    let mut package = fixture()?;
+    let mut entry = package.manifest.layers[1].clone();
+    "void".clone_into(&mut entry.name);
+    entry.legend = None;
+    package.manifest.layers.push(entry);
+    package.layers.insert(key("void"), LayerData::U8(values));
+    Ok(package)
+}
+
+// AC: CE-81.2
+#[test]
+fn a_writer_cannot_write_a_void_layer_without_the_capability() -> TestResult {
+    let package = with_void([0, 1].repeat(6))?;
+    let err = write(&package, Cursor::new(Vec::new())).err();
+    assert!(matches!(err, Some(FormatError::VoidLayerWithoutCapability)));
+    Ok(())
+}
+
+// AC: CE-81.2
+#[test]
+fn a_writer_cannot_list_void_without_a_void_cell() -> TestResult {
+    let mut package = with_void(vec![0; 12])?;
+    package.manifest.requires = vec!["void".to_owned()];
+    package.manifest.frame.edges = Some(Sides {
+        north: SideKind::Rim,
+        east: SideKind::Rim,
+        south: SideKind::Rim,
+        west: SideKind::Rim,
+    });
+    let err = write(&package, Cursor::new(Vec::new())).err();
+    assert!(matches!(
+        err,
+        Some(FormatError::CapabilityWithoutVoidCell { capability }) if capability == "void"
+    ));
+    package
+        .layers
+        .insert(key("void"), LayerData::U8([0, 1].repeat(6)));
+    assert!(write(&package, Cursor::new(Vec::new())).is_ok());
+    Ok(())
+}

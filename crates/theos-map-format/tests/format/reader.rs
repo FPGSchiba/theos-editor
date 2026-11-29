@@ -371,6 +371,7 @@ fn void_error(
         .ok_or_else(|| "read must fail".into())
 }
 
+// AC: CE-81.2
 #[test]
 fn a_package_requiring_void_reads() -> TestResult {
     let void = LayerData::U8([0, 1].repeat(6));
@@ -382,8 +383,25 @@ fn a_package_requiring_void_reads() -> TestResult {
 
 // AC: CE-81.2
 #[test]
+fn a_reader_refuses_a_void_layer_without_the_capability_and_an_empty_one() -> TestResult {
+    let mut no_capability = void_manifest()?;
+    no_capability["requires"] = json!([]);
+    let void = LayerData::U8([0, 1].repeat(6));
+    assert!(matches!(
+        void_error(&no_capability, &[("void", void)])?,
+        FormatError::VoidLayerWithoutCapability
+    ));
+    assert!(matches!(
+        void_error(&void_manifest()?, &[("void", LayerData::U8(vec![0; 12]))])?,
+        FormatError::CapabilityWithoutVoidCell { capability } if capability == "void"
+    ));
+    Ok(())
+}
+
+// AC: CE-81.2
+#[test]
 fn a_reader_refuses_void_without_its_layer() -> TestResult {
-    let ok = LayerData::U8(vec![0; 12]);
+    let ok = LayerData::U8([0, 1].repeat(6));
     let mut no_layer = void_manifest()?;
     no_layer["layers"].as_array_mut().ok_or("layers")?.pop();
     assert!(matches!(
