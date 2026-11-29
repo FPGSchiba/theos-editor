@@ -7,7 +7,6 @@ use super::{METRIC_NAMES, SettlementMetrics};
 use crate::features::{Feature, FeatureSet, Geometry, Prop};
 use crate::grid::Grid;
 use crate::kernels::geometry::lattice::{Point, Polygon};
-use crate::kernels::geometry::raster::cells_of;
 use crate::stages::settlement::buildings::tests::{TOWN_RECIPE, town_1_with};
 use crate::stages::settlement::graph::{StreetClass, StreetGraph};
 use crate::stages::settlement::test_support::{lattice, run_report};
@@ -459,8 +458,8 @@ fn grid_index_is_1_for_a_grid_and_near_0_for_a_radial_fan() {
 
 // The shared case: a 16 x 16 world of 4 m cells whose values come from the 0.3.0 reference
 // driver's own function `extra_metrics` (`research/P29-settlements/settle_baseline.py`), run with
-//   uv run --with numpy --with scipy python shared_case.py research/P29-settlements/settle_baseline.py
-// where `shared_case.py` builds the same world as `shared()` below (a street along row 8, a
+//   uv run --with numpy --with scipy python research/P29-settlements/shared_case.py \n//       research/P29-settlements/settle_baseline.py
+// where `research/P29-settlements/shared_case.py` builds the same world as `shared()` below (a street along row 8, a
 // separate lane in column 3 rows 0..4, a 0.4 m/m slope east of column 9, water on rows 0..2 and
 // columns 12..14, six footprints, three entries, the centre in cell (9, 6), the required landmarks
 // `market` and `inn` with only `market` placed). The driver printed:
@@ -528,16 +527,12 @@ fn the_settlement_kind_names_every_metric_as_a_summary_path() {
 /// Slow: the metrics of the town of `fixture-small` seed 1 (`town-1`), the Rust child of the
 /// P29 build, measured at market-town's `access_m` of 12 m.
 ///
-/// Every defect metric is 0. `street_access_pct` is below 100 only by the footprints that hold
-/// no cell centre (spec 5.13 pins them as failing access, as the 0.3.0 driver does); every
-/// footprint that has a cell has a street cell within 12 m.
+/// Every defect metric is 0, the streets form one component, every entry reaches the centre and
+/// every building has a street cell within 12 m (spec 5.13 table).
 #[test]
 fn slow_town_1_has_no_defects() {
     let (mut world, _) = town_1_with(TOWN_RECIPE);
     let report = run_report(&SettlementMetrics, &mut world, "access_m = 12.0").unwrap();
-    for (name, value) in &report.values {
-        eprintln!("town-1 {name} = {value}");
-    }
     let m = &report.values;
     for name in [
         "buildings_on_water",
@@ -549,19 +544,8 @@ fn slow_town_1_has_no_defects() {
     ] {
         assert_eq!(m[name], 0.0, "{name}");
     }
-    let polygons = super::footprints(world.value::<FeatureSet>("features").unwrap()).unwrap();
-    let cell_less = polygons
-        .iter()
-        .filter(|p| cells_of(p, world.frame()).is_empty())
-        .count();
-    eprintln!(
-        "town-1: {cell_less} of {} footprints hold no cell",
-        polygons.len()
-    );
-    let failing = m["buildings"] * (100.0 - m["street_access_pct"]) / 100.0;
-    assert!(
-        (failing - usize_f(cell_less)).abs() < 1e-6,
-        "{failing} fail access, {cell_less} hold no cell"
-    );
+    assert_eq!(m["street_components"], 1.0);
+    assert_eq!(m["entries_connected"], 1.0);
+    assert_eq!(m["street_access_pct"], 100.0);
     assert!(m["buildings"] >= 100.0);
 }
