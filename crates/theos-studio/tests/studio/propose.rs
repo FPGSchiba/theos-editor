@@ -558,10 +558,11 @@ fn behind_then_cleared_by_approval_or_rejection() -> TestResult {
 }
 
 /// The human approves the first of two proposals on the same line: the human's branch then
-/// holds "Agent one." where the session holds "Agent two.", so the next call is `Behind` until
-/// the second entry is approved too.
+/// holds "Agent one." where the session holds "Agent two.". Before ruling R14 the next call was
+/// `Behind` until the second entry was approved; the session now absorbs its own approval, so the
+/// next call commits, and the second entry still approves.
 #[test]
-fn behind_cleared_by_approval() -> TestResult {
+fn approval_of_a_stacked_entry_leaves_no_behind() -> TestResult {
     let repo = project()?;
     let git = git_of(&repo)?;
     let mut session = open(&repo, &git, &[])?;
@@ -585,21 +586,61 @@ fn behind_cleared_by_approval() -> TestResult {
         "Synthetic retitle",
         json!([set_title("T-001", "Synthetic retitle")]),
     )?;
-    let error = propose(&mut session, &git, &next)
-        .err()
-        .ok_or("committed")?;
-    assert!(
-        matches!(&error, ProposeError::Behind { records } if records == &["fates-shrine"]),
-        "{error}"
-    );
 
-    approve("s-0001.2")?;
     let proposed = propose(&mut session, &git, &next)?;
 
     assert_eq!(proposed.entry, "s-0001.3");
     let shrine = std::fs::read_to_string(worktree(&repo, &session).join(SHRINE))?;
     assert!(shrine.contains("Agent two."), "{shrine}");
     assert_clean(&repo, &session)?;
+    approve("s-0001.2")?;
+    let human = std::fs::read_to_string(repo.top().join(SHRINE))?;
+    assert!(human.contains("Agent two."), "{human}");
+    session.close(&git)?;
+    Ok(())
+}
+
+/// The human approves an entry, then edits the same line on their branch: the session absorbs
+/// its own approval first, so the human's edit merges and the next proposal commits (ruling R14).
+#[test]
+fn behind_cleared_after_approval_and_human_edit() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    let one = request(
+        "Synthetic one",
+        json!([edit("fates-shrine", SHRINE_LINE, "Agent one.")]),
+    )?;
+    propose(&mut session, &git, &one)?;
+    let mut workspace = theos_studio::Workspace::open(repo.top())?;
+    theos_studio::review::approve(&mut workspace, &git, "s-0001.1")?;
+    drop(workspace);
+    let human =
+        std::fs::read_to_string(repo.top().join(SHRINE))?.replace("Agent one.", "Human line.");
+    human_commit(
+        &repo,
+        SHRINE,
+        &human,
+        "the human rewrites the approved line",
+    )?;
+    let next = request(
+        "Synthetic retitle",
+        json!([set_title("T-001", "Synthetic retitle")]),
+    )?;
+
+    let proposed = propose(&mut session, &git, &next)?;
+
+    assert_eq!(proposed.entry, "s-0001.2");
+    let shrine = std::fs::read_to_string(worktree(&repo, &session).join(SHRINE))?;
+    assert!(shrine.contains("Human line."), "{shrine}");
+    assert!(!shrine.contains("Agent one."), "{shrine}");
+    assert_clean(&repo, &session)?;
+    // A second proposal does not absorb the approval again.
+    let again = request(
+        "Synthetic retitle again",
+        json!([set_title("T-001", "Synthetic retitle two")]),
+    )?;
+    assert_eq!(propose(&mut session, &git, &again)?.entry, "s-0001.3");
     session.close(&git)?;
     Ok(())
 }

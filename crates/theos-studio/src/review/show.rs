@@ -41,7 +41,8 @@ pub enum MergedResult {
 }
 
 /// The entry `entry` with its diff and its merged result. Nothing is locked; the only file
-/// written is the temporary index `.theos/cache/show-<entry>.index`, removed before returning.
+/// written is the temporary index `.theos/cache/show-<entry>-<process id>.index`, removed before
+/// returning; two processes showing one entry use two files.
 ///
 /// # Errors
 ///
@@ -50,7 +51,7 @@ pub enum MergedResult {
 pub fn show(workspace: &mut Workspace, git: &Git, entry: &str) -> Result<Shown, ReviewError> {
     let found = find(workspace, git, entry)?;
     let root = workspace.project().root().to_path_buf();
-    let index = TempIndex::new(&root, &format!("show-{entry}"))?;
+    let index = TempIndex::new(&root, &format!("show-{entry}-{}", std::process::id()))?;
     let (prepared, outcome) = prepare(workspace, git, &found, &index)?;
     drop(index);
     let mut files = Vec::new();

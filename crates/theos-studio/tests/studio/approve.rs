@@ -372,6 +372,33 @@ fn head_moved_during_approval() -> TestResult {
 }
 
 #[test]
+fn landed_names_commit_and_paths_when_the_checkout_fails() -> TestResult {
+    let (repo, git, session) = retitled()?;
+    let mut workspace = Workspace::open(repo.top())?;
+    let lock = repo.top().join(".git/index.lock");
+    // Taken after the commit is made: `update-ref` lands, the checkout cannot take the index.
+    let take_index = || {
+        let taken = std::fs::write(&lock, b"");
+        assert!(taken.is_ok(), "{taken:?}");
+    };
+
+    let error = approve_with(&mut workspace, &git, "s-0001.1", &take_index)
+        .err()
+        .ok_or("approved")?;
+    std::fs::remove_file(&lock)?;
+
+    let ReviewError::Landed { commit, paths, .. } = &error else {
+        return Err(format!("expected Landed, got {error}").into());
+    };
+    assert_eq!(*commit, head(&repo)?);
+    assert_eq!(paths, &[T001]);
+    assert!(error.to_string().contains(commit.as_str()), "{error}");
+    assert_eq!(state(&repo, &git, "s-0001.1")?, EntryState::Approved);
+    session.close(&git)?;
+    Ok(())
+}
+
+#[test]
 fn crlf_autocrlf_checkout() -> TestResult {
     let repo = project()?;
     let git = git_of(&repo)?;

@@ -1,11 +1,14 @@
 //! Bringing a session current before its steps run (spec §5.5 step 2): rejected entries are
-//! reverted on `agent/<id>`, then the human's `HEAD` is merged in. Both commits pass P05's rule
-//! (§5.6 "Errors"); neither is a review entry. The caller holds the repo lock and resets the
+//! reverted on `agent/<id>`, then the human's `HEAD` is merged in, after the approvals of the
+//! session's own entries. Revert and merge commits pass P05's rule (§5.6 "Errors"); none is a
+//! review entry. The caller holds the repo lock and resets the
 //! worktree when this fails.
 
 use std::path::Path;
 
-use theos_vcs::merge::{Merged, abort_merge, conclude, merge, unmerged_paths};
+use theos_vcs::merge::{
+    Merged, abort_merge, conclude, merge, merge_base, merge_ours, unmerged_paths,
+};
 use theos_vcs::revert::{Reverted, abort_revert, revert};
 use theos_vcs::{Git, range, repo};
 
@@ -108,14 +111,71 @@ fn revert_entry(session: &mut Session, git: &Git, entry: &str) -> Result<(), Pro
     }
 }
 
-/// Merges the human's `HEAD` (read on the main project) into the session's branch.
+/// Merges the human's `HEAD` (read on the main project) into the session's branch. Approval
+/// commits of this session's entries on the human's branch come first, oldest first: their parent
+/// is merged as usual, then the approval itself with the `ours` strategy (its change is the
+/// session's own entry, on the branch already), so a later human edit of the same lines merges
+/// without a conflict.
 fn merge_human(session: &mut Session, git: &Git) -> Result<(), ProposeError> {
     let Some(human) = repo::head(git, session.project_root())? else {
         return Ok(());
     };
+    for approval in approvals(session, git, &human.0)? {
+        if is_merged(session, git, &approval)? {
+            continue;
+        }
+        merge_one(session, git, &format!("{approval}~1"), false)?;
+        merge_one(session, git, &approval, true)?;
+    }
+    merge_one(session, git, &human.0, false)?;
+    session.workspace()?.write(theos_content::Index::sync)?;
+    Ok(())
+}
+
+/// The approval commits of this session's entries on the human's first-parent line since the
+/// session's `base`, oldest first: they carry `Approved-by:` and a `Proposal:` of this session.
+fn approvals(session: &mut Session, git: &Git, human: &str) -> Result<Vec<String>, ProposeError> {
+    let base = session.file.base.clone();
+    let prefix = format!("{}.", session.file.id);
+    let root = session.workspace()?.project().root().to_path_buf();
+    let log = range::log(git, &root, &base, human)?;
+    Ok(log
+        .into_iter()
+        .rev()
+        .filter(|commit| {
+            commit.trailers.iter().any(|t| t.key == "Approved-by")
+                && commit
+                    .trailers
+                    .iter()
+                    .any(|t| t.key == "Proposal" && t.value.starts_with(&prefix))
+        })
+        .map(|commit| commit.id)
+        .collect())
+}
+
+/// Whether `commit` is an ancestor of the session's branch.
+fn is_merged(session: &mut Session, git: &Git, commit: &str) -> Result<bool, ProposeError> {
+    let root = session.workspace()?.project().root().to_path_buf();
+    let base = merge_base(git, &root, commit, "HEAD")?;
+    Ok(base.is_some_and(|base| base.0 == commit))
+}
+
+/// Merges `upstream` into the session's branch, with the `ours` strategy when `ours`; a staged
+/// merge is checked and committed. A conflict is aborted and gives `Behind`.
+fn merge_one(
+    session: &mut Session,
+    git: &Git,
+    upstream: &str,
+    ours: bool,
+) -> Result<(), ProposeError> {
     let workspace = session.workspace()?;
     let root = workspace.project().root().to_path_buf();
-    match merge(git, &root, &human.0)? {
+    let merged = if ours {
+        merge_ours(git, &root, upstream)?
+    } else {
+        merge(git, &root, upstream)?
+    };
+    match merged {
         Merged::UpToDate | Merged::FastForward { .. } => {}
         Merged::Conflicts => {
             let records = conflicted(git, &root)?;
@@ -133,7 +193,6 @@ fn merge_human(session: &mut Session, git: &Git) -> Result<(), ProposeError> {
             }
         }
     }
-    workspace.write(theos_content::Index::sync)?;
     Ok(())
 }
 

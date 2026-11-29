@@ -61,6 +61,21 @@ pub enum ReviewError {
     /// The human's `HEAD` moved while the approval ran; nothing was written.
     #[error("the human's HEAD moved during the approval; nothing was written, approve again")]
     HeadMoved,
+    /// The approval commit landed on the human's branch, but bringing the touched paths of the
+    /// human's tree in line failed: they still show the old content until checked out.
+    #[error(
+        "the approval landed as {commit}, but these paths could not be checked out: {}; run          `git checkout HEAD -- <path>` for each",
+        .paths.join(", ")
+    )]
+    Landed {
+        /// The approval commit, now the human's `HEAD`.
+        commit: String,
+        /// The paths of the entry (git's paths) still to check out from `commit`.
+        paths: Vec<String>,
+        /// Why the checkout failed.
+        #[source]
+        source: GitError,
+    },
     /// The human's `HEAD` is not a commit on a branch.
     #[error("HEAD is not a commit on a branch")]
     NoBranch,

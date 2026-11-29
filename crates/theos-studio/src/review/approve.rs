@@ -15,7 +15,7 @@ use theos_vcs::{CommitId, Git, GitError, repo};
 use super::entries::{EntryState, ReviewPayload};
 use super::error::ReviewError;
 use super::errors_view::errors_view;
-use super::merged::{Outcome, Prepared, prepare};
+use super::merged::{Outcome, Prepared, prepare, touched};
 use super::query::{find, list};
 use super::temp_index::TempIndex;
 use crate::lock::{COMMAND_WAIT, acquire};
@@ -45,7 +45,8 @@ pub struct Approved {
 ///
 /// [`ReviewError::UnknownEntry`], [`ReviewError::NotPending`], [`ReviewError::NoBranch`],
 /// [`ReviewError::Waiting`], [`ReviewError::Conflict`], [`ReviewError::AlreadyApplied`],
-/// [`ReviewError::Errors`], [`ReviewError::HeadMoved`], and the errors of git, the lock and the
+/// [`ReviewError::Errors`], [`ReviewError::HeadMoved`], [`ReviewError::Landed`] when the commit
+/// landed but the human's tree could not be brought in line, and the errors of git, the lock and the
 /// index.
 pub fn approve(workspace: &mut Workspace, git: &Git, entry: &str) -> Result<Approved, ReviewError> {
     approve_with(workspace, git, entry, &|| {})
@@ -88,9 +89,19 @@ pub fn approve_with(
         return Err(ReviewError::Errors(Box::new(view)));
     }
     let commit = commit(git, &prepared, &index, entry, before_update)?;
-    bring_in_line(git, &prepared.top, &commit, &prepared.commit)?;
+    let in_line = bring_in_line(git, &prepared.top, &commit, &prepared.commit);
     if let Err(error) = workspace.write(Index::sync) {
         tracing::warn!(%error, "the index could not sync after the approval");
+    }
+    if let Err(source) = in_line {
+        return Err(ReviewError::Landed {
+            commit: commit.0,
+            paths: touched(&prepared.commit)
+                .iter()
+                .map(|path| String::from_utf8_lossy(path).into_owned())
+                .collect(),
+            source,
+        });
     }
     drop(index);
     drop(held);
