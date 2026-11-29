@@ -20,8 +20,10 @@ on:
 permissions:
   contents: read
 
+# Per label: another label on the pull request (windows, macos, approved, needs-jann) starts a run
+# that skips at `plan`, and must not cancel a running dry run. Empty on a tag or a manual run.
 concurrency:
-  group: release-${{ github.event.pull_request.number || github.ref }}
+  group: release-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

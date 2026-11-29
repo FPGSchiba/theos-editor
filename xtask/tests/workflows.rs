@@ -3937,14 +3937,23 @@ fn release_runs_on_the_label_on_demand_and_on_tags() -> TestResult {
         }
     }
 
-    // A newer label run of the same pull request cancels the older one; a tag run is never
-    // cancelled.
+    // A newer `release` label run of the same pull request cancels the older one; a tag run is
+    // never cancelled. The group carries the label, so another label (whose run skips at `plan`)
+    // never cancels a running dry run.
+    let group = release["concurrency"]["group"]
+        .as_str()
+        .ok_or("release.yml has no concurrency group")?;
+    assert!(
+        group.contains("${{ github.event.label.name }}"),
+        "the concurrency group of release.yml does not carry the label: {group}"
+    );
     assert_eq!(
         string_map(&release["concurrency"])?,
         map(&[
             (
                 "group",
-                "release-${{ github.event.pull_request.number || github.ref }}"
+                "release-${{ github.event.pull_request.number || github.ref }}-${{ \
+                 github.event.label.name }}"
             ),
             (
                 "cancel-in-progress",
