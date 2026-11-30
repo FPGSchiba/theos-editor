@@ -1,0 +1,254 @@
+{
+  "args": {
+    "path": "lore/clues/C-031.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: C-031\nkind: clue\ntitle: A spirit murmurs a word in a dead tongue\nstatus: draft\nreveals: T-012\nmoves_to: hinted\nwhere: [fates-shrine]\ngate: T1\nvector: spirit murmur under the shrine, in the Tuners' language\n---\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 50
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "C-031"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 51,
+          "to": 61
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "clue"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 62,
+          "to": 109
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "A spirit murmurs a word in a dead tongue"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status",
+        "range": {
+          "from": 110,
+          "to": 123
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "draft"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "truth"
+          ],
+          "type": "link"
+        },
+        "key": "reveals",
+        "range": {
+          "from": 124,
+          "to": 138
+        },
+        "required": true,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "T-012",
+            "shown": null,
+            "target": null
+          }
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "hinted",
+            "suspected",
+            "confirmed"
+          ]
+        },
+        "key": "moves_to",
+        "range": {
+          "from": 139,
+          "to": 155
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "hinted"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "band",
+            "floor",
+            "location"
+          ],
+          "type": "links"
+        },
+        "key": "where",
+        "range": {
+          "from": 156,
+          "to": 177
+        },
+        "required": true,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "fates-shrine",
+                "shown": null,
+                "target": null
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "T1",
+            "T2",
+            "T3"
+          ]
+        },
+        "key": "gate",
+        "range": {
+          "from": 178,
+          "to": 186
+        },
+        "required": true,
+        "value": {
+          "type": "tier",
+          "value": "T1"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "vector",
+        "range": {
+          "from": 187,
+          "to": 250
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "spirit murmur under the shrine, in the Tuners' language"
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "`T-012` names no record",
+        "range": {
+          "from": 133,
+          "to": 138
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`fates-shrine` names no record",
+        "range": {
+          "from": 164,
+          "to": 176
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 254
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "T-012",
+        "range": {
+          "from": 133,
+          "to": 138
+        },
+        "shown": null,
+        "slot": "`reveals`",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "fates-shrine",
+        "range": {
+          "from": 164,
+          "to": 176
+        },
+        "shown": null,
+        "slot": "`where`",
+        "target": null
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "clue"
+          ],
+          "type": "links"
+        },
+        "key": "after"
+      }
+    ]
+  }
+}

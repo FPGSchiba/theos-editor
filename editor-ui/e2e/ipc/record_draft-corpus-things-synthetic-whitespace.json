@@ -1,0 +1,206 @@
+{
+  "args": {
+    "path": "things/synthetic-whitespace.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: synthetic-whitespace\nkind: thing\ntitle: Synthetic whitespace\ntype: document\nwhere: [fates-shrine]\n---\nA paragraph with a single trailing space on its first line \nand a tab\tinside its second line.\n\nA paragraph whose last line ends with three spaces.   \n\n\nTwo blank lines sit above this paragraph.\n\n\n\nThree blank lines sit above this paragraph.\n\nA line ended by two spaces  \nis a hard break that must survive.\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "A paragraph with a single trailing space on its first line and a tab\tinside its second line.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "A paragraph whose last line ends with three spaces.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Two blank lines sit above this paragraph.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Three blank lines sit above this paragraph.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "A line ended by two spaces",
+            "type": "text"
+          },
+          {
+            "type": "break"
+          },
+          {
+            "text": "is a hard break that must survive.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 65
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "synthetic-whitespace"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 66,
+          "to": 77
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "thing"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 78,
+          "to": 105
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic whitespace"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "type",
+        "range": {
+          "from": 106,
+          "to": 120
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "document"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "band",
+            "floor",
+            "location"
+          ],
+          "type": "links"
+        },
+        "key": "where",
+        "range": {
+          "from": 121,
+          "to": 142
+        },
+        "required": false,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "fates-shrine",
+                "shown": null,
+                "target": null
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "`fates-shrine` names no record",
+        "range": {
+          "from": 129,
+          "to": 141
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 146
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "fates-shrine",
+        "range": {
+          "from": 129,
+          "to": 141
+        },
+        "shown": null,
+        "slot": "`where`",
+        "target": null
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      }
+    ]
+  }
+}

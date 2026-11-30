@@ -89,7 +89,8 @@ pub fn copy_fixture(name: &str, into: &Path) -> std::io::Result<()> {
     copy_dir(&fixtures().join(name), into)
 }
 
-fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+/// Copies the folder `from` into `to`, byte for byte, leaving out a `.theos/cache` folder.
+pub fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;

@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde_json::{Value, json};
-use support::{TestResult, app, app_with, call, copy_fixture, default_app};
+use support::{TestResult, app, app_with, call, copy_dir, copy_fixture, default_app};
 use tauri::WebviewWindow;
 use tauri::test::MockRuntime;
 use theos_editor::AppState;
@@ -42,6 +42,21 @@ const SEARCHES: [(&str, &str); 6] = [
 /// The fixture the page tests open; recordings of other fixtures name theirs.
 const MAIN: &str = "editor-codex";
 
+/// The byte tests' corpus (P10's, copied for P12's CE-34.1 tests), relative to the repository
+/// root; [`Project::corpus`] makes a project of it.
+const CORPUS: &str = "editor-ui/e2e/bytes/corpus/records";
+
+/// The name the corpus project's recordings carry in their `fixture` key.
+const CORPUS_FIXTURE: &str = "editor-corpus";
+
+/// The corpus project's `theos.toml`, which the corpus itself does not have.
+const CORPUS_TOML: &str = r#"# Synthetic fixture (P10's corpus, copied for P12): not canon.
+[project]
+name           = "synthetic-editor-corpus"
+kind           = "content"
+schema_version = 1
+"#;
+
 /// The tabs of the Codex tree.
 const TABS: [&str; 4] = ["where", "who", "lore", "things"];
 
@@ -62,6 +77,11 @@ impl Project {
     fn copy(fixture: &'static str) -> Result<Project, Error> {
         let temp = tempfile::tempdir()?;
         copy_fixture(fixture, temp.path())?;
+        Project::at(temp, fixture)
+    }
+
+    /// The project in `temp`, a copy of `fixture`.
+    fn at(temp: tempfile::TempDir, fixture: &'static str) -> Result<Project, Error> {
         let mut roots = vec![
             temp.path().display().to_string(),
             std::path::absolute(temp.path())?.display().to_string(),
@@ -76,6 +96,15 @@ impl Project {
             roots,
             fixture,
         })
+    }
+
+    /// A project made of the byte tests' corpus ([`CORPUS`]), copied byte for byte, with a
+    /// `theos.toml` of its own: the corpus stays in one place, where the page tests read it.
+    fn corpus() -> Result<Project, Error> {
+        let temp = tempfile::tempdir()?;
+        copy_dir(&generated::repo().join(CORPUS), temp.path())?;
+        std::fs::write(temp.path().join("theos.toml"), CORPUS_TOML)?;
+        Project::at(temp, CORPUS_FIXTURE)
     }
 
     /// The fixture's name when it is not [`MAIN`].
@@ -657,6 +686,52 @@ fn patches(
     Ok(())
 }
 
+/// The project-relative paths of the `.md` files under `root`, `/`-separated and sorted.
+fn markdown_files(root: &Path, under: &str, into: &mut Vec<String>) -> Result<(), Error> {
+    for entry in std::fs::read_dir(root.join(under))? {
+        let entry = entry?;
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| "a non-UTF-8 file name")?;
+        let path = if under.is_empty() {
+            name
+        } else {
+            format!("{under}/{name}")
+        };
+        if entry.file_type()?.is_dir() {
+            markdown_files(root, &path, into)?;
+        } else if Path::new(&path)
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+        {
+            into.push(path);
+        }
+    }
+    into.sort();
+    Ok(())
+}
+
+/// The first draft of every file of the byte tests' corpus (CE-34.1 with the widgets drawn):
+/// `record_draft` of the text `record_open` gives, as `record_draft-corpus-<path>`, the path's
+/// `/` turned into `-` and its `.md` left out.
+fn corpus_drafts(recordings: &mut Recordings) -> Result<(), Error> {
+    let project = Project::corpus()?;
+    let (_app, window, _) = project.open()?;
+    let mut paths = Vec::new();
+    markdown_files(project.path(), "", &mut paths)?;
+    for path in paths {
+        let opened = ok(&window, "record_open", json!({ "path": path }))?;
+        let args = json!({ "path": path, "text": string_of(&opened, "text")? });
+        let name = format!(
+            "record_draft-corpus-{}",
+            path.trim_end_matches(".md").replace('/', "-")
+        );
+        recordings.call(&project, &window, &name, "record_draft", args)?;
+    }
+    Ok(())
+}
+
 #[test]
 fn ipc_recordings_are_current() -> TestResult {
     let mut recordings = Recordings::default();
@@ -665,5 +740,6 @@ fn ipc_recordings_are_current() -> TestResult {
     edges(&mut recordings)?;
     duplicate_id(&mut recordings)?;
     manuscript(&mut recordings)?;
+    corpus_drafts(&mut recordings)?;
     recordings.check()
 }

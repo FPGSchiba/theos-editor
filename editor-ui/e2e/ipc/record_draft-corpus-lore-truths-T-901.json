@@ -1,0 +1,635 @@
+{
+  "args": {
+    "path": "lore/truths/T-901.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: T-901\nkind: truth\ntitle: 'Synthetic truth: lists, a quote, a table and breaks'\nstatus: draft\ntarget: suspected\nrequires: [T-012, T-001]\ncites: [E7]\n---\nA synthetic paragraph before the lists.\n\n- first dash item\n- second dash item\n  - a nested dash item\n    - a doubly nested dash item\n- third dash item\n\n* first star item\n* second star item\n  * a nested star item\n\n+ first plus item\n+ second plus item\n\n1. first numbered item\n2. second numbered item\n3. third numbered item\n\n1) first parenthesis item\n2) second parenthesis item\n\n1. first item of a list of ones\n1. second item of a list of ones\n1. third item of a list of ones\n\nA synthetic paragraph between two lists.\n\n1. an ordered item with a nested list\n   - a dash item nested under it\n   - another dash item\n2. the next ordered item\n\n> A plain block quote that wraps over\n> two lines of text.\n\n| Column A | Column B | Column C |\n| --- | :---: | ---: |\n| a1 | b1 | c1 |\n| a2 | b2 | c2 |\n\n---\n\nA paragraph after the dash thematic break.\n\n***\n\nA paragraph after the star thematic break.\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "A synthetic paragraph before the lists.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "items": [
+          [
+            {
+              "inlines": [
+                {
+                  "text": "first dash item",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ],
+          [
+            {
+              "inlines": [
+                {
+                  "text": "second dash item",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            },
+            {
+              "items": [
+                [
+                  {
+                    "inlines": [
+                      {
+                        "text": "a nested dash item",
+                        "type": "text"
+                      }
+                    ],
+                    "type": "paragraph"
+                  },
+                  {
+                    "items": [
+                      [
+                        {
+                          "inlines": [
+                            {
+                              "text": "a doubly nested dash item",
+                              "type": "text"
+                            }
+                          ],
+                          "type": "paragraph"
+                        }
+                      ]
+                    ],
+                    "ordered": false,
+                    "type": "list"
+                  }
+                ]
+              ],
+              "ordered": false,
+              "type": "list"
+            }
+          ],
+          [
+            {
+              "inlines": [
+                {
+                  "text": "third dash item",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ]
+        ],
+        "ordered": false,
+        "type": "list"
+      },
+      {
+        "items": [
+          [
+            {
+              "inlines": [
+                {
+                  "text": "first star item",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ],
+          [
+            {
+              "inlines": [
+                {
+                  "text": "second star item",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            },
+            {
+              "items": [
+                [
+                  {
+                    "inlines": [
+                      {
+                        "text": "a nested star item",
+                        "type": "text"
+                      }
+                    ],
+                    "type": "paragraph"
+                  }
+                ]
+              ],
+              "ordered": false,
+              "type": "list"
+            }
+          ]
+        ],
+        "ordered": false,
+        "type": "list"
+      },
+      {
+        "items": [
+          [
+            {
+              "inlines": [
+                {
+                  "text": "first plus item",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ],
+          [
+            {
+              "inlines": [
+                {
+                  "text": "second plus item",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ]
+        ],
+        "ordered": false,
+        "type": "list"
+      },
+      {
+        "items": [
+          [
+            {
+              "inlines": [
+                {
+                  "text": "first numbered item",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ],
+          [
+            {
+              "inlines": [
+                {
+                  "text": "second numbered item",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ],
+          [
+            {
+              "inlines": [
+                {
+                  "text": "third numbered item",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ]
+        ],
+        "ordered": true,
+        "type": "list"
+      },
+      {
+        "items": [
+          [
+            {
+              "inlines": [
+                {
+                  "text": "first parenthesis item",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ],
+          [
+            {
+              "inlines": [
+                {
+                  "text": "second parenthesis item",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ]
+        ],
+        "ordered": true,
+        "type": "list"
+      },
+      {
+        "items": [
+          [
+            {
+              "inlines": [
+                {
+                  "text": "first item of a list of ones",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ],
+          [
+            {
+              "inlines": [
+                {
+                  "text": "second item of a list of ones",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ],
+          [
+            {
+              "inlines": [
+                {
+                  "text": "third item of a list of ones",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ]
+        ],
+        "ordered": true,
+        "type": "list"
+      },
+      {
+        "inlines": [
+          {
+            "text": "A synthetic paragraph between two lists.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "items": [
+          [
+            {
+              "inlines": [
+                {
+                  "text": "an ordered item with a nested list",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            },
+            {
+              "items": [
+                [
+                  {
+                    "inlines": [
+                      {
+                        "text": "a dash item nested under it",
+                        "type": "text"
+                      }
+                    ],
+                    "type": "paragraph"
+                  }
+                ],
+                [
+                  {
+                    "inlines": [
+                      {
+                        "text": "another dash item",
+                        "type": "text"
+                      }
+                    ],
+                    "type": "paragraph"
+                  }
+                ]
+              ],
+              "ordered": false,
+              "type": "list"
+            }
+          ],
+          [
+            {
+              "inlines": [
+                {
+                  "text": "the next ordered item",
+                  "type": "text"
+                }
+              ],
+              "type": "paragraph"
+            }
+          ]
+        ],
+        "ordered": true,
+        "type": "list"
+      },
+      {
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "A plain block quote that wraps over two lines of text.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "quote"
+      },
+      {
+        "inlines": [
+          {
+            "text": "| Column A | Column B | Column C | | --- | :---: | ---: | | a1 | b1 | c1 | | a2 | b2 | c2 |",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "type": "rule"
+      },
+      {
+        "inlines": [
+          {
+            "text": "A paragraph after the dash thematic break.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "type": "rule"
+      },
+      {
+        "inlines": [
+          {
+            "text": "A paragraph after the star thematic break.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 50
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "T-901"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 51,
+          "to": 62
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "truth"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 63,
+          "to": 123
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic truth: lists, a quote, a table and breaks"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status",
+        "range": {
+          "from": 124,
+          "to": 137
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "draft"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "hinted",
+            "suspected",
+            "confirmed",
+            "never"
+          ]
+        },
+        "key": "target",
+        "range": {
+          "from": 138,
+          "to": 155
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "suspected"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "truth"
+          ],
+          "type": "links"
+        },
+        "key": "requires",
+        "range": {
+          "from": 156,
+          "to": 180
+        },
+        "required": false,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "T-012",
+                "shown": null,
+                "target": null
+              }
+            },
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "T-001",
+                "shown": null,
+                "target": null
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "equation"
+          ],
+          "type": "links"
+        },
+        "key": "cites",
+        "range": {
+          "from": 181,
+          "to": 192
+        },
+        "required": false,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "E7",
+                "shown": null,
+                "target": null
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "`T-012` names no record",
+        "range": {
+          "from": 167,
+          "to": 172
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`T-001` names no record",
+        "range": {
+          "from": 174,
+          "to": 179
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`E7` names no record",
+        "range": {
+          "from": 189,
+          "to": 191
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "No clue moves T-901 to suspected. The three-clue rule asks for three.",
+        "range": {
+          "from": 146,
+          "to": 155
+        },
+        "rule": "lore/three-clue",
+        "severity": "warning"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 196
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "T-012",
+        "range": {
+          "from": 167,
+          "to": 172
+        },
+        "shown": null,
+        "slot": "`requires`",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "T-001",
+        "range": {
+          "from": 174,
+          "to": 179
+        },
+        "shown": null,
+        "slot": "`requires`",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "E7",
+        "range": {
+          "from": 189,
+          "to": 191
+        },
+        "shown": null,
+        "slot": "`cites`",
+        "target": null
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "topic"
+          ],
+          "type": "link"
+        },
+        "key": "topic"
+      }
+    ]
+  }
+}

@@ -5,9 +5,12 @@
 //
 // Each corpus file opens in the floor's tab of the recorded project: the tree row "The Choir-Hall"
 // is clicked, and `record_open` answers with the corpus file instead of the recording (its LF
-// text, a synthetic base, `was_crlf`, and the front range Rust would give). `record_draft` answers
-// `null`, so the draft check is skipped (no chips, callouts or beat rows: Write mode shows the front
-// matter widget and the Markdown marks). The CRLF file opens as its LF text, as Rust's `open`
+// text, a synthetic base, `was_crlf`, and the front range Rust would give). The first
+// `record_draft` answers with the file's real draft, recorded on a project made of the corpus
+// (`record_draft-corpus-<path>`, fixture `editor-corpus`), so Write mode draws what P10 measured
+// with: link chips, callouts, beat rows, the front matter widget and the Markdown marks. Later
+// draft calls answer `null` (skipped): the editor keeps the first draft, mapped through each
+// change, which is what it shows while Rust's next answer is on its way. The CRLF file opens as its LF text, as Rust's `open`
 // gives it, and its oracle is the LF text too: a CRLF record saves with LF (spec §4.2, the one
 // exception to G5 Jann has made; Rust's tests prove the write itself).
 //
@@ -22,20 +25,60 @@ import { expect, test, type Page } from '@playwright/test';
 import { corpusFiles, openAnswer, sourceOf, type CorpusFile } from './bytes/corpus';
 import { DRIVERS, editor, makeEdit, recordTab, type Driver } from './bytes/drivers';
 import { oracle, toLf, type ScriptedEdit } from './bytes/oracle';
-import { replay, type Replay } from './support/replay';
+import { loadRecordings, replay, type Replay } from './support/replay';
 
 /** Long enough for a save that would be sent to show in the calls. */
 const NO_CALL_WAIT_MS = 400;
 
-/** Opens `file` in the floor's tab, in Write mode with the focus. */
+/** A link, callout or beat range of a draft. */
+interface Ranged {
+  range: { from: number; to: number } | null;
+}
+
+/** The parts of a recorded draft the test looks at. */
+interface Draft {
+  front: { from: number; to: number } | null;
+  links: Ranged[];
+  callouts: unknown[];
+  beats: unknown[];
+}
+
+/** The recorded first draft of `file` (`crates/theos-editor/tests/recordings.rs`). */
+function draftOf(file: CorpusFile): Draft {
+  const name = `record_draft-corpus-${file.path.replace(/^records\//, '').replace(/\.md$/, '').replaceAll('/', '-')}`;
+  const found = loadRecordings().find((r) => r.name === name);
+  if (found === undefined) {
+    throw new Error(`no recording ${name}: run the recordings test with UPDATE_BINDINGS=1`);
+  }
+  return found.value as Draft;
+}
+
+/**
+ * Whether Write mode draws a widget for `draft` with the caret at the body's start: a callout, a
+ * beat row, or a chip of a body link the caret does not touch.
+ */
+function hasWidgets(draft: Draft): boolean {
+  const body = draft.front === null ? 0 : draft.front.to + 1;
+  return (
+    draft.callouts.length > 0 ||
+    draft.beats.length > 0 ||
+    draft.links.some(({ range }) => range !== null && range.from > body)
+  );
+}
+
+/** The widgets Rust's draft brings: link chips, callout lines and beat rows. */
+const WIDGETS = '.cm-theos-chip, .cm-theos-callout, .cm-theos-beat';
+
+/** Opens `file` in the floor's tab, in Write mode with the focus and its first draft drawn. */
 async function openInWrite(page: Page, file: CorpusFile): Promise<Replay> {
+  const draft = draftOf(file);
   const mock = await replay(page, {
     os: 'linux',
     use: ['project_last', 'codex_tree-who'],
     tolerate: ['record_suggest'],
     answer: {
       record_open: openAnswer(file),
-      record_draft: null,
+      record_draft: draft,
       // Synthetic answer: the test reads the text the save sends.
       record_save: { base: 'synthetic-saved-base', findings: [], introduced: [] },
     },
@@ -49,6 +92,12 @@ async function openInWrite(page: Page, file: CorpusFile): Promise<Replay> {
   await page.keyboard.press('Control+E');
   await expect(editor(page)).toHaveClass(/cm-mode-write/);
   await expect(editor(page)).toHaveClass(/cm-focused/);
+  // The draft is drawn: its field count is in the front matter widget, and its widgets show.
+  await expect(editor(page).locator('.cm-theos-front-widget')).toContainText('fields');
+  if (hasWidgets(draft)) {
+    await expect(editor(page).locator(WIDGETS).first()).toBeVisible();
+  }
+  mock.answer('record_draft', null);
   return mock;
 }
 
