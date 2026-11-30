@@ -21,6 +21,7 @@ import { bodyStartOf, frontField, frontOf } from './front';
 import { frontGuard } from './guard';
 import { modeExtension, type Mode } from './modes';
 import { spellcheck } from './spell';
+import { linkSuggest } from './suggest';
 import { theme } from './theme';
 
 /** The editor's history; a save reconfigures it with a fresh `history()` (spec §5.7). */
@@ -31,6 +32,8 @@ export const keysSlot = new Compartment();
 
 /** What a record's editor starts with. */
 export interface EditorSeed {
+  /** The record's file, project-relative. */
+  path: string;
   /** The file as LF text. */
   text: string;
   /** Its front matter, from P02; `null` for a text without one. */
@@ -64,6 +67,7 @@ function extensions(seed: EditorSeed): Extension {
     draftField,
     findingMarks,
     devWordMarks,
+    linkSuggest(seed),
     theme,
     EditorView.updateListener.of((update) => {
       if (update.docChanged) {

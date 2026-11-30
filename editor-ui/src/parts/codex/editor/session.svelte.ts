@@ -71,6 +71,7 @@ async function load(tab: RecordTab, path: string): Promise<Session> {
   }
   let view: EditorView | null = null;
   const state = editorState({
+    path,
     text: opened.text,
     front: opened.front,
     mode: 'read',
