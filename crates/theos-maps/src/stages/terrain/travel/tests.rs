@@ -24,7 +24,7 @@ fn at(r: usize, c: usize) -> usize {
 fn flat() -> World {
     let mut w = world(N, N);
     w.insert("height", Layer::F64(grid(|_, _| 100.0))).unwrap();
-    for name in ["river", "big_river", "lake"] {
+    for name in ["river", "big_river", "lake", "void"] {
         w.insert(name, Layer::Mask(grid(|_, _| false))).unwrap();
     }
     w.insert("features", Layer::Value(Box::new(FeatureSet::default())))
@@ -257,4 +257,66 @@ fn a_bridge_is_walked_at_road_speed_without_a_ford() {
         "{}",
         reach(&w, 32, 40)
     );
+}
+
+fn set_void(w: &mut World, is_void: impl Fn(usize, usize) -> bool) {
+    w.insert("void", Layer::Mask(grid(is_void))).unwrap();
+}
+
+fn hub(w: &mut World, (r, c): (usize, usize)) {
+    let mut set = w.value::<FeatureSet>("features").unwrap().clone();
+    let mut props = BTreeMap::new();
+    props.insert("hub".to_owned(), crate::features::Prop::Bool(true));
+    set.add(Feature {
+        kind: "settlement",
+        ty: "town".to_owned(),
+        geometry: Geometry::Point(w.frame().centre_m(r, c)),
+        props,
+    });
+    w.insert("features", Layer::Value(Box::new(set))).unwrap();
+}
+
+#[test]
+fn travel_never_enters_void() {
+    let mut w = flat();
+    chime(&mut w, (20, 5));
+    // A void column with one floor cell, the gap at row 30.
+    set_void(&mut w, |r, c| c == 10 && r != 30);
+    run(&mut w, "");
+    for r in (0..N).filter(|&r| r != 30) {
+        assert!(reach(&w, r, 10).to_bits() == (-1.0_f64).to_bits(), "{r}");
+    }
+    assert!(reach(&w, 30, 10) > 0.0);
+    // Six cells east of the Chime, but only through the gap: longer than six cells south.
+    assert!(reach(&w, 20, 11) > reach(&w, 26, 5) * 1.5);
+    assert!(reach(&w, 20, 11) > 0.0);
+    // The corner pair blocks the diagonal step.
+    let mut w = flat();
+    chime(&mut w, (10, 10));
+    set_void(&mut w, |r, c| (r, c) == (10, 11) || (r, c) == (11, 10));
+    run(&mut w, "");
+    assert!(reach(&w, 11, 11) > reach(&w, 9, 9) * 1.2);
+}
+
+#[test]
+fn hub_chime_min_is_the_reach_at_the_hub() {
+    let mut w = flat();
+    chime(&mut w, (20, 20));
+    hub(&mut w, (20, 30));
+    let report = run(&mut w, "");
+    let expected = reach(&w, 20, 30);
+    assert!(expected > 0.0);
+    assert!((report.values["hub_chime_min"] - expected).abs() < 1e-12);
+    let mut w = flat();
+    chime(&mut w, (20, 20));
+    assert!(!run(&mut w, "").values.contains_key("hub_chime_min"));
+}
+
+#[test]
+fn the_floor_share_counts_floor_cells() {
+    let mut w = flat();
+    chime(&mut w, (4, 4));
+    set_void(&mut w, |r, c| r >= 8 || c >= 8);
+    let report = run(&mut w, "");
+    assert!((report.values["floor_pct_within_15_min"] - 100.0).abs() < 1e-9);
 }
