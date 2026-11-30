@@ -108,7 +108,8 @@ impl TypedStage for Mission {
     ) -> Result<StageReport, StageError> {
         let lattice = ctx.value::<Lattice>("lattice")?.clone();
         let program = ProgramQueue::new(&p.room, ctx.rng());
-        let mut state = MissionState::new(lattice, program);
+        let levels = ctx.levels().iter().map(|l| l.id.clone()).collect();
+        let mut state = MissionState::new(lattice, program).with_levels(levels);
         let done = run_mission(&mut state, &p.rule, &rules(), ctx.rng())
             .map_err(|e| ctx.fail(e.to_string()))?;
         if !state.graph.rooms.iter().any(|r| r.role == Role::Start) {

@@ -17,6 +17,7 @@ use crate::rooms::graph::type_ok;
 use crate::rooms::lattice::Lattice;
 use crate::rooms::{Cell, Passage, Role, Room, RoomId, Shape};
 use crate::stage::ParamError;
+use crate::stages::interior::level_filter::LevelFilter;
 use crate::stages::interior::mission_core::{
     Match, MissionState, Rule, RuleParams, params_of, parse_params,
 };
@@ -60,6 +61,9 @@ struct Params {
     min_arc: u32,
     #[serde(default)]
     risk_type: Option<String>,
+    /// The level of the start and the goal; the lowest when left out.
+    #[serde(default)]
+    level: LevelFilter,
 }
 
 /// Where the goal and the two arcs go for one start.
@@ -72,22 +76,25 @@ struct Layout {
 /// The cells still free for the cycle: enabled and without a room, row-major.
 #[derive(Clone)]
 struct Free {
+    level: u8,
     rows: u16,
     cols: u16,
     cells: Vec<bool>,
 }
 
 impl Free {
-    fn of(s: &MissionState) -> Self {
+    /// The free cells of `level`.
+    fn of(s: &MissionState, level: u8) -> Self {
         Self {
+            level,
             rows: s.lattice.rows,
             cols: s.lattice.cols,
-            cells: s.lattice.cells().map(|c| s.is_free(c)).collect(),
+            cells: s.lattice.cells_on(level).map(|c| s.is_free(c)).collect(),
         }
     }
 
     fn index(&self, c: Cell) -> Option<usize> {
-        (c.row < self.rows && c.col < self.cols)
+        (c.level == self.level && c.row < self.rows && c.col < self.cols)
             .then(|| usize::from(c.row) * usize::from(self.cols) + usize::from(c.col))
     }
 
@@ -124,8 +131,9 @@ impl Free {
 /// have a rim too.
 fn rim_cells(lattice: &Lattice, free: &Free, side: Side) -> Vec<Cell> {
     let (rows, cols) = (lattice.rows, lattice.cols);
-    let column = |col: u16| (0..rows).map(move |row| Cell { level: 0, row, col });
-    let row = |row: u16| (0..cols).map(move |col| Cell { level: 0, row, col });
+    let level = free.level;
+    let column = |col: u16| (0..rows).map(move |row| Cell { level, row, col });
+    let row = |row: u16| (0..cols).map(move |col| Cell { level, row, col });
     let enabled = |c: &Cell| lattice.is_enabled(*c);
     let mut cells: Vec<Cell> = match side {
         Side::North => (0..cols).filter_map(|c| column(c).find(enabled)).collect(),
@@ -159,7 +167,7 @@ fn goal_blocks(free: &Free, footprint: (u8, u8)) -> Vec<Vec<Cell>> {
             let cells: Vec<Cell> = (row..row.saturating_add(h))
                 .flat_map(|r| {
                     (col..col.saturating_add(w)).map(move |c| Cell {
-                        level: 0,
+                        level: free.level,
                         row: r,
                         col: c,
                     })
@@ -241,7 +249,7 @@ fn arcs(free: &Free, start: Cell, goal: &[Cell], p: &Params) -> Option<(Vec<Cell
 /// Every layout from `start`: the nearest goal blocks from which both arcs can be placed.
 fn layouts(s: &MissionState, start: Cell, p: &Params) -> Vec<Layout> {
     let footprint = s.program.peek(Role::Goal).map_or((1, 1), |r| r.footprint);
-    let mut free = Free::of(s);
+    let mut free = Free::of(s, start.level);
     free.take(start);
     goal_blocks(&free, footprint)
         .into_iter()
@@ -329,6 +337,9 @@ impl Rule for MainCycle {
         if p.min_arc == 0 {
             return Err(ParamError::at(self.id(), "min_arc", "must be at least 1"));
         }
+        if p.level.names().is_some_and(|names| names.len() != 1) {
+            return Err(ParamError::at(self.id(), "level", "must name one level"));
+        }
         match (p.cycle, p.risk_type.as_deref()) {
             (Cycle::RiskReward, None) => Err(ParamError::at(
                 self.id(),
@@ -357,7 +368,7 @@ impl Rule for MainCycle {
         if s.graph.rooms.iter().any(|r| r.role == Role::Start) {
             return Vec::new();
         }
-        rim_cells(&s.lattice, &Free::of(s), p.side)
+        rim_cells(&s.lattice, &Free::of(s, p.level.lowest(&s.levels)), p.side)
             .into_iter()
             .filter(|&c| !layouts(s, c, p).is_empty())
             .map(|c| Match {
@@ -654,5 +665,57 @@ cycle = \"lock_key\""
         assert_eq!(json(1), json(1));
         let distinct: std::collections::BTreeSet<String> = (1..=6).map(json).collect();
         assert!(distinct.len() > 1);
+    }
+
+    #[test]
+    fn main_cycle_on_upper_level() {
+        use crate::stages::interior::rules::testkit::{stacked, state_on_levels};
+        let params = "side = \"south\"
+cycle = \"two_routes\"
+level = \"upper\"";
+        for seed in 1..=4 {
+            let mut s = state_on_levels(stacked(6, 6, 2), &program(&[]));
+            let r = run(&mut s, &[entry("main_cycle", 1, true, params)], seed);
+            assert_eq!(r.applied, 1);
+            assert!(
+                s.graph
+                    .rooms
+                    .iter()
+                    .all(|r| r.cells.iter().all(|c| c.level == 1))
+            );
+            let (start, goal) = (room_of(&s, Role::Start), room_of(&s, Role::Goal));
+            assert_eq!(s.graph.rooms[usize::from(start)].cells[0].level, 1);
+            assert_eq!(s.graph.rooms[usize::from(goal)].cells[0].level, 1);
+            valid_and_solvable(&s);
+        }
+        let mut s = state_on_levels(stacked(6, 6, 2), &program(&[]));
+        run(
+            &mut s,
+            &[entry(
+                "main_cycle",
+                1,
+                true,
+                "side = \"south\"
+cycle = \"two_routes\"",
+            )],
+            1,
+        );
+        assert!(
+            s.graph
+                .rooms
+                .iter()
+                .all(|r| r.cells.iter().all(|c| c.level == 0))
+        );
+        let err = MainCycle
+            .params(
+                &toml::from_str(
+                    "side = \"south\"
+cycle = \"two_routes\"
+level = [\"ground\", \"upper\"]",
+                )
+                .unwrap(),
+            )
+            .unwrap_err();
+        assert_eq!(err.parameter.as_deref(), Some("level"));
     }
 }

@@ -254,7 +254,7 @@ impl Lattice {
         while self.enabled.len() <= usize::from(level) {
             self.enabled.push(vec![false; size]);
         }
-        let cells: Vec<Cell> = self.cells().collect();
+        let cells: Vec<Cell> = self.cells_on(0).collect();
         for c in cells {
             let b = self.block(c);
             let inside = b.r1 as usize <= envelope.rows()
@@ -281,10 +281,24 @@ impl Lattice {
                 .unwrap_or(false)
     }
 
-    /// Every cell of level 0, row-major (the cells of one level; all levels share the grid).
-    pub fn cells(&self) -> impl Iterator<Item = Cell> + use<> {
+    /// The number of levels the lattice holds (at least 1).
+    #[must_use]
+    pub fn level_count(&self) -> u8 {
+        u8::try_from(self.enabled.len()).unwrap_or(u8::MAX)
+    }
+
+    /// Every cell of `level`, row-major (all levels share the grid).
+    pub fn cells_on(&self, level: u8) -> impl Iterator<Item = Cell> + use<> {
         let cols = self.cols;
-        (0..self.rows).flat_map(move |row| (0..cols).map(move |col| Cell { level: 0, row, col }))
+        (0..self.rows).flat_map(move |row| (0..cols).map(move |col| Cell { level, row, col }))
+    }
+
+    /// Every cell of every level, in `(level, row, col)` order.
+    pub fn cells(&self) -> impl Iterator<Item = Cell> + use<> {
+        let (rows, cols) = (self.rows, self.cols);
+        (0..self.level_count()).flat_map(move |level| {
+            (0..rows).flat_map(move |row| (0..cols).map(move |col| Cell { level, row, col }))
+        })
     }
 }
 

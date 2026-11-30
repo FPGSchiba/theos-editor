@@ -6,10 +6,12 @@ mod close_loop;
 mod extend_arc;
 mod insert_cycle;
 mod leaf;
+mod lift;
 mod locked_leaf;
 mod main_cycle;
 mod merge_hall;
 mod shortcut;
+mod stair;
 #[cfg(test)]
 pub(crate) mod testkit;
 
@@ -25,5 +27,7 @@ pub fn rules() -> Vec<Box<dyn Rule>> {
         Box::new(close_loop::CloseLoop),
         Box::new(shortcut::Shortcut),
         Box::new(merge_hall::MergeHall),
+        Box::new(stair::Stair),
+        Box::new(lift::Lift),
     ]
 }

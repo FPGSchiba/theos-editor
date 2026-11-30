@@ -13,6 +13,27 @@ pub fn lattice(rows: usize, cols: usize) -> Lattice {
     Lattice::new(rows * 6, cols * 6, 6, 0, Stagger::Rows, &mut rng).unwrap()
 }
 
+/// The level ids of the stacked fixtures, bottom first.
+pub const LEVEL_IDS: [&str; 3] = ["ground", "upper", "attic"];
+
+/// A `rows` x `cols` lattice of `levels` levels, every cell enabled on every level.
+pub fn stacked(rows: usize, cols: usize, levels: usize) -> Lattice {
+    let mut l = lattice(rows, cols);
+    l.enabled = vec![vec![true; rows * cols]; levels];
+    l
+}
+
+/// An empty mission state on `lattice` with `program` and the first level ids of [`LEVEL_IDS`]
+/// that the lattice has levels.
+pub fn state_on_levels(lattice: Lattice, program: &[ProgramRoom]) -> MissionState {
+    let ids = LEVEL_IDS
+        .iter()
+        .take(lattice.enabled.len())
+        .map(|&id| id.to_owned())
+        .collect();
+    state_on(lattice, program).with_levels(ids)
+}
+
 /// A synthetic 2 x 3 lattice of 6-cell blocks (staggered by rows) whose vertical neighbours in
 /// columns 0 and 2 share only 3 raster cells of wall, below `MIN_SPAN`, so they have no shared
 /// segment; column 1's vertical pair and every horizontal pair have one. The offsets of ±3
@@ -109,6 +130,11 @@ pub fn arcs(s: &MissionState) -> Vec<(Vec<RoomId>, Passage)> {
 /// A hand-made cell.
 pub fn cell(row: u16, col: u16) -> Cell {
     Cell { level: 0, row, col }
+}
+
+/// A hand-made cell on `level`.
+pub fn cell_at(level: u8, row: u16, col: u16) -> Cell {
+    Cell { level, row, col }
 }
 
 /// A hand-made 1x1 room (synthetic fixture types).

@@ -10,6 +10,7 @@ use crate::rooms::measure::hop_distance;
 use crate::rooms::solve::later_order;
 use crate::rooms::{Passage, Role, RoomId};
 use crate::stage::ParamError;
+use crate::stages::interior::level_filter::LevelFilter;
 use crate::stages::interior::mission_core::{
     Match, MissionState, Rule, RuleParams, near_far, params_of, parse_params,
 };
@@ -28,6 +29,9 @@ struct Params {
     /// The least hop distance between the two rooms before the drop.
     #[serde(default = "four")]
     min_route: u32,
+    /// The levels the rule acts on; every level when left out.
+    #[serde(default)]
+    level: LevelFilter,
 }
 
 impl Rule for Shortcut {
@@ -81,7 +85,7 @@ impl Rule for Shortcut {
                 }
             }
         }
-        out
+        params.level.retain(s, out)
     }
 
     /// Joins the two rooms by a drop from the later room, off the main cycle.

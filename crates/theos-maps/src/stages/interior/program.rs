@@ -268,6 +268,15 @@ impl ProgramQueue {
         }
     }
 
+    /// Takes the next room of `role` and type `ty` (a room type the program names, such as
+    /// `lift`), else a generic room of `role`.
+    pub fn take_typed(&mut self, role: Role, ty: &str) -> Room {
+        match self.take_first(role, |room| room.ty == ty) {
+            Some(room) => room,
+            None => self.generic(role),
+        }
+    }
+
     /// Whether the program has a room of `role` left whose `locked` flag equals `locked`, so
     /// that [`ProgramQueue::take_with_lock`] takes it from the program, not a generic room.
     #[must_use]

@@ -17,6 +17,7 @@ use crate::rooms::lattice::Lattice;
 use crate::rooms::solve::solvable;
 use crate::rooms::{Cell, Connection, KeyId, LatticeRef, Passage, Role, Room, RoomGraph, RoomId};
 use crate::stage::{ParamError, parse_table};
+use crate::stages::interior::level_filter::LevelFilter;
 use crate::stages::interior::program::{CountSpec, ProgramQueue};
 use crate::world::{ValueType, WorldValue};
 
@@ -38,6 +39,22 @@ pub struct MissionState {
     pub program: ProgramQueue,
     /// The number [`MissionState::new_key`] hands out next, from 1.
     pub next_key: KeyId,
+    /// The ids of the map's levels, bottom first: what a rule's `level` parameter names. Empty
+    /// for a map without levels (see [`MissionState::with_levels`]).
+    pub levels: Vec<String>,
+}
+
+/// Which way [`MissionState::vertical_free`] looks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    /// The level above.
+    Up,
+    /// The level below.
+    Down,
+    /// Both, the lower level first.
+    #[default]
+    Any,
 }
 
 impl MissionState {
@@ -57,7 +74,16 @@ impl MissionState {
             lattice,
             program,
             next_key: 1,
+            levels: Vec::new(),
         }
+    }
+
+    /// The same state on a map with the levels `ids`, bottom first (the plan's level ids, from
+    /// the stage context). A map without levels keeps none, so its rules take no `level`.
+    #[must_use]
+    pub fn with_levels(mut self, ids: Vec<String>) -> Self {
+        self.levels = ids;
+        self
     }
 
     /// A new key number. [`key_budget`] keeps the total at most [`MAX_KEYS`].
@@ -118,14 +144,33 @@ impl MissionState {
         .collect()
     }
 
+    /// The free cells one level above or below `c` (as `direction` says) in the same row and
+    /// column, lower level first; `c` itself need not be free.
+    #[must_use]
+    pub fn vertical_free(&self, c: Cell, direction: Direction) -> Vec<Cell> {
+        let below = c.level.checked_sub(1);
+        let above = c.level.checked_add(1);
+        let levels = match direction {
+            Direction::Up => [None, above],
+            Direction::Down => [below, None],
+            Direction::Any => [below, above],
+        };
+        levels
+            .into_iter()
+            .flatten()
+            .map(|level| Cell { level, ..c })
+            .filter(|&n| self.is_free(n))
+            .collect()
+    }
+
     /// Whether a connection between cells `a` and cells `b` can have a door: some pair, one cell
-    /// from each, shares a wall segment of at least `MIN_SPAN` raster cells (ruling R1). Every
+    /// from each, lies on one level and shares a wall segment of at least `MIN_SPAN` raster cells (ruling R1). Every
     /// rule that creates a connection asks this.
     #[must_use]
     pub fn joinable(&self, a: &[Cell], b: &[Cell]) -> bool {
         a.iter().any(|&x| {
             b.iter()
-                .any(|&y| self.lattice.shared_segment(x, y).is_some())
+                .any(|&y| x.level == y.level && self.lattice.shared_segment(x, y).is_some())
         })
     }
 
@@ -403,6 +448,20 @@ fn budget(resolved: &[Resolved<'_>], entries: &[RuleEntry]) -> Result<u32, Param
     Ok(u32::try_from(total).unwrap_or(MAX_KEYS))
 }
 
+/// Refuses a `level` parameter that names no level of the map; a map without levels or with one
+/// has none to name (the parameter is shared by every rule, see [`LevelFilter`]).
+fn check_levels(levels: &[String], entries: &[RuleEntry]) -> Result<(), ParamError> {
+    for (i, e) in entries.iter().enumerate() {
+        let Some(filter) = LevelFilter::of_entry(&e.params) else {
+            continue;
+        };
+        filter
+            .check(levels)
+            .map_err(|msg| ParamError::at(STAGE, format!("rule[{i}].level"), msg))?;
+    }
+    Ok(())
+}
+
 /// The most keys `entries` can make, each at its largest count.
 ///
 /// # Errors
@@ -472,6 +531,7 @@ pub fn run_mission(
     }
     let resolved = resolve(rules, entries)?;
     budget(&resolved, entries)?;
+    check_levels(&state.levels, entries)?;
     let mut report = MissionReport {
         applied: 0,
         short: 0,

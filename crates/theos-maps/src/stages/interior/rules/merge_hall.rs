@@ -10,6 +10,7 @@ use serde::Deserialize;
 use crate::rng::StageRng;
 use crate::rooms::{Cell, Connection, Passage, Role, RoomId};
 use crate::stage::ParamError;
+use crate::stages::interior::level_filter::LevelFilter;
 use crate::stages::interior::mission_core::{
     Match, MissionState, Rule, RuleParams, params_of, parse_params, sorted,
 };
@@ -34,6 +35,9 @@ struct Params {
     /// The mode; `grow` when left out.
     #[serde(default)]
     mode: Mode,
+    /// The levels the rule acts on; every level when left out.
+    #[serde(default)]
+    level: LevelFilter,
 }
 
 impl Rule for MergeHall {
@@ -49,11 +53,14 @@ impl Rule for MergeHall {
     /// cells are free. `merge`: every open connection between two `path` rooms without keys,
     /// neither `locked`. Weight 1.
     fn matches(&self, s: &MissionState, p: &dyn RuleParams) -> Vec<Match> {
-        match params_of::<Params>(p).map(|p| p.mode) {
-            Some(Mode::Grow) => grow_matches(s),
-            Some(Mode::Merge) => merge_matches(s),
-            None => Vec::new(),
-        }
+        let Some(p) = params_of::<Params>(p) else {
+            return Vec::new();
+        };
+        let found = match p.mode {
+            Mode::Grow => grow_matches(s),
+            Mode::Merge => merge_matches(s),
+        };
+        p.level.retain(s, found)
     }
 
     /// `grow`: the room's cells become the block. `merge`: the higher room joins the lower.
@@ -77,7 +84,13 @@ impl Rule for MergeHall {
 /// The cells of the `h` x `w` block whose top-left cell is `at`, sorted.
 fn block(at: Cell, h: u16, w: u16) -> Vec<Cell> {
     (at.row..at.row + h)
-        .flat_map(|row| (at.col..at.col + w).map(move |col| Cell { level: 0, row, col }))
+        .flat_map(|row| {
+            (at.col..at.col + w).map(move |col| Cell {
+                level: at.level,
+                row,
+                col,
+            })
+        })
         .collect()
 }
 
@@ -105,6 +118,7 @@ fn grow_matches(s: &MissionState) -> Vec<Match> {
         ) else {
             continue;
         };
+        let level = room.cells.first().map_or(0, |c| c.level);
         let mut blocks = BTreeSet::new();
         for (bh, bw) in [(h, w), (w, h)] {
             if bh > s.lattice.rows || bw > s.lattice.cols {
@@ -115,7 +129,7 @@ fn grow_matches(s: &MissionState) -> Vec<Match> {
                 let cols =
                     (right + 1).saturating_sub(bw)..=left.min(s.lattice.cols.saturating_sub(bw));
                 for col in cols {
-                    let cells = block(Cell { level: 0, row, col }, bh, bw);
+                    let cells = block(Cell { level, row, col }, bh, bw);
                     let fits = cells
                         .iter()
                         .all(|c| room.cells.binary_search(c).is_ok() || s.is_free(*c));
