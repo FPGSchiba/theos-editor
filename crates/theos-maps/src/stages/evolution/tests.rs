@@ -10,7 +10,7 @@ use crate::progress::CancelToken;
 use crate::recipe::{RecipeError, RecipeOrigin, parse, plan};
 use crate::runner::{RunOptions, execute};
 use crate::stage::{LayerSpec, ParamError, Registry, Stage, StageParams};
-use crate::stages::terrain::grid::GridStage;
+use crate::stages::terrain::grid::{GridStage, SOUTH_OPEN};
 
 fn table(text: &str) -> toml::Table {
     toml::from_str(text).unwrap()
@@ -209,7 +209,7 @@ fn the_plan_refuses_a_process_before_its_input() {
     registry.add(Box::new(test_evolution()));
     let text = format!(
         "id = \"t\"\ntitle = \"T\"\nkind = \"terrain\"\ngrid = [8, 8]\nsize_km = [1.0, 1.0]\n\
-         [[stage]]\nid = \"grid\"\n[[stage]]\nid = \"landscape_evolution\"\n{}",
+         [[stage]]\nid = \"grid\"\n{SOUTH_OPEN}\n[[stage]]\nid = \"landscape_evolution\"\n{}",
         listing(&["erode", "route"]).replace("[[process]]", "[[stage.process]]")
     );
     let recipe = parse(&text, RecipeOrigin::Builtin).unwrap();
@@ -333,6 +333,7 @@ fn a_panicking_process_fails_the_run_as_a_stage_panic() {
     registry.add(Box::new(test_evolution()));
     let text = "id = \"t\"\ntitle = \"T\"\nkind = \"terrain\"\ngrid = [8, 8]\n\
                 size_km = [1.0, 1.0]\n[[stage]]\nid = \"grid\"\n\
+                sides = { north = \"wall\", east = \"wall\", south = \"open\", west = \"wall\" }\n\
                 [[stage]]\nid = \"landscape_evolution\"\nsteps = 3\n\
                 [[stage.process]]\nid = \"boom\"\n";
     let recipe = parse(text, RecipeOrigin::Builtin).unwrap();

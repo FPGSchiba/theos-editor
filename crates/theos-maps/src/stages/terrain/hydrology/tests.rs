@@ -692,7 +692,9 @@ fn missing_thresholds_are_parameter_errors() {
     }
     // A recipe without the thresholds fails before any stage runs, naming the parameter.
     let recipe = "id = \"t\"\ntitle = \"T\"\nkind = \"terrain\"\ngrid = [8, 8]\n\
-                  size_km = [1.0, 1.0]\n[[stage]]\nid = \"grid\"\n[[stage]]\n\
+                  size_km = [1.0, 1.0]\n[[stage]]\nid = \"grid\"\n\
+                  sides = { north = \"wall\", east = \"wall\", south = \"open\", west = \"wall\" }\n\
+                  [[stage]]\n\
                   id = \"climate_model\"\n[[stage]]\nid = \"landscape_evolution\"\nsteps = 1\n\
                   [[stage]]\nid = \"hydrology\"\nbig_river_q = 2.0\n";
     let loaded = parse(recipe, RecipeOrigin::Builtin).unwrap();

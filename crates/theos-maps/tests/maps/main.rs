@@ -3,6 +3,7 @@
 mod api;
 mod determinism;
 mod fixture_pairs;
+mod floor;
 mod golden;
 mod interiors;
 mod parity;
