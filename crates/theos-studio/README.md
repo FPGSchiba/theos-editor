@@ -68,12 +68,12 @@ Spec: `docs/specs/phases/P07-agent-sessions-review-mcp-propose.md`.
 
 - **Sessions** (`session`): one per `theos-mcp` process, each with its own git worktree under
   `.theos/cache/worktrees/<id>` and branch `agent/<id>`, a registry file, reserved id blocks, and
-  pause, resume and close. Sessions never touch the human working tree or each other (ง5.2).
+  pause, resume and close. Sessions never touch the human working tree or each other (ยง5.2).
 - **Proposals** (`propose`): `codex_propose` and `script_propose` run steps in the session's
-  worktree and commit one entry per call, after the same checks as a human edit (ง5.5, ง5.6).
+  worktree and commit one entry per call, after the same checks as a human edit (ยง5.5, ยง5.6).
 - **Review** (`review`): `list` and `show` read the queue from git; `approve` applies one entry
   onto the human's branch as a commit with `Approved-by:` and `Proposal:` trailers, `reject`
-  records a note (ง5.9). Used by `theos review`, `theos session` and `theos-mcp`.
+  records a note (ยง5.9). Used by `theos review`, `theos session` and `theos-mcp`.
 
 ## Who uses what
 

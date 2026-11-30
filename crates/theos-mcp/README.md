@@ -21,8 +21,8 @@ theos-mcp [--project <folder>]
 ## Tools
 
 The server never changes the project's files: the read tools only read, and the propose tools
-write to a session's own worktree and branch, never to the human's working tree. Every tool's parameters are a JSON object,
-and an unknown parameter is an error result.
+write to a session's own worktree and branch, never to the human's working tree. Every tool's
+parameters are a JSON object, and an unknown parameter is an error result.
 
 | Tool | Parameters | Answers |
 |---|---|---|
@@ -39,7 +39,7 @@ and an unknown parameter is an error result.
 
 One `theos-mcp` process is one session: it opens on the first propose call and closes when stdin
 closes. The human decides with `theos review` (spec `docs/specs/phases/P07-agent-sessions-review-mcp-propose.md`
-ง5.12).
+ยง5.12).
 
 ## Marks
 
