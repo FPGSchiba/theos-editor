@@ -44,9 +44,9 @@ mod tests {
 
     type Res = Result<(), Box<dyn std::error::Error>>;
 
+    // AC: CE-35.1
     #[test]
     fn slots_match_the_index_rows() -> Res {
-        // AC: CE-35.1
         let text = "---\n# synthetic fixture (P12), not canon\nid: x\nkind: npc\n\
             title: Synthetic\nhome: \"[[f04]]\"\nlens:\n  rejects: [B-016]\n---\n\
             > [!voice] [[mother-ilse]] · [[B-016]]\n> Words.\n\nprose [[T-012]]\n";
@@ -66,9 +66,9 @@ mod tests {
         Ok(())
     }
 
+    // AC: CE-35.1
     #[test]
     fn beat_attribute_slot() -> Res {
-        // AC: CE-35.1
         let text = "---\n# synthetic fixture (P12), not canon\nid: S-930\nkind: script\n\
             title: synthetic script\n---\n## Beat 1 — Arrival\nat:: [[f04]]\n";
         let links = links_with_slots("story/scripts/S-930.md", text, &builtin()?);
@@ -78,9 +78,9 @@ mod tests {
         Ok(())
     }
 
+    // AC: CE-35.1
     #[test]
     fn broken_text_gives_no_links() -> Res {
-        // AC: CE-35.1
         let text = "---\nid: x\nkind: npc\nhome: \"[[f04]]\"\n";
         assert_eq!(links_with_slots("codex/x.md", text, &builtin()?), vec![]);
         Ok(())
