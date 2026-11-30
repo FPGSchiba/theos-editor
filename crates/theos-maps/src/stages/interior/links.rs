@@ -197,6 +197,18 @@ pub fn is_link(g: &RoomGraph, a: RoomId, b: RoomId) -> bool {
     level_of(g, a) != level_of(g, b)
 }
 
+/// The classes of a link of `kind` in the `links` layer, `(lower level, upper level)`: a stair,
+/// ladder or lift has its own class on both levels, a drop is a landing below and a shaft above.
+#[must_use]
+pub fn classes(kind: Passage) -> (u8, u8) {
+    match kind {
+        Passage::Link(LinkKind::Stair) => (STAIR, STAIR),
+        Passage::Link(LinkKind::Ladder) => (LADDER, LADDER),
+        Passage::Link(LinkKind::Lift) => (LIFT, LIFT),
+        Passage::Drop { .. } | Passage::Open | Passage::Locked(_) => (LANDING, SHAFT),
+    }
+}
+
 /// The first pair of a cell of `a` and a cell of `b` (both in their order) one above the other.
 fn stacked(a: &Room, b: &Room) -> Option<(Cell, Cell)> {
     a.cells
@@ -270,12 +282,7 @@ pub fn plan_patches(g: &RoomGraph, inputs: &PatchInputs<'_>) -> Result<Vec<Patch
         } else {
             (c.b, c.a)
         };
-        let (low, high) = match c.kind {
-            Passage::Link(LinkKind::Stair) => (STAIR, STAIR),
-            Passage::Link(LinkKind::Ladder) => (LADDER, LADDER),
-            Passage::Link(LinkKind::Lift) => (LIFT, LIFT),
-            Passage::Drop { .. } | Passage::Open | Passage::Locked(_) => (LANDING, SHAFT),
-        };
+        let (low, high) = classes(c.kind);
         patches.push((
             flat,
             Patch {

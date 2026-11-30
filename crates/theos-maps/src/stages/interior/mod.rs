@@ -14,6 +14,7 @@ pub mod mission_core;
 mod outline;
 pub mod playability;
 pub mod playability_core;
+pub mod playability_links;
 pub mod program;
 pub mod rules;
 pub mod shapes;

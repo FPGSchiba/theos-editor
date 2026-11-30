@@ -25,8 +25,8 @@ pub(super) const LINKS: LayerSpec = LayerSpec::u8("links").optional().per_level(
 pub(super) const ROOM_GRAPH: LayerSpec = LayerSpec::value("room_graph", RoomGraph::NAME);
 
 /// The fixture interior on two levels, `ground` and `upper` (synthetic, not canon): the stages
-/// up to `cover` (no `playability`, whose analysis across levels is not built yet), with a
-/// stair up from the ground floor and `extra_rules` appended to the mission's rules.
+/// of the interior, `playability` across both levels included, with a stair up from the ground
+/// floor and `extra_rules` appended to the mission's rules.
 #[cfg(test)]
 pub(super) fn two_level_fixture(extra_rules: &str) -> String {
     include_str!("../../../tests/fixtures/recipes/fixture-interior.toml")
@@ -42,8 +42,6 @@ pub(super) fn two_level_fixture(extra_rules: &str) -> String {
                  {extra_rules}"
             ),
         )
-        .replace("[[stage]]\nid = \"playability\"\n", "")
-        .replace("\"stages.playability.rooms\"  = [8, 13]\n", "")
 }
 
 /// Plans `text` (a recipe) with `registry`, for the tests of plan-time refusals.
@@ -102,26 +100,38 @@ pub(super) fn cells(
     units::cells(ctx.stage(), parameter, metres, ctx.frame()).map_err(|e| ctx.fail(e.to_string()))
 }
 
-/// The rasters and doors `space` wrote on the run's level, with the room centres computed
-/// from `rooms` for the graph's `n` rooms (the same centres `space` used, [`room_centres`]) and
-/// the `links` classes (all 0 when absent). The patches themselves are not read back; their
-/// cells are the non-zero `links` cells.
+/// The rasters and doors `space` wrote on the run's level ([`read_space_at`] of the run's level).
+///
+/// # Errors
+/// As [`read_space_at`].
+pub(super) fn read_space(ctx: &StageContext<'_>, n: usize) -> Result<SpaceOut, StageError> {
+    read_space_at(ctx, ctx.level(), n)
+}
+
+/// The rasters and doors `space` wrote on `level` (`None`: a map without levels), with the room
+/// centres computed from `rooms` for the graph's `n` rooms (the same centres `space` used,
+/// [`room_centres`]) and the `links` classes (all 0 when absent). The patches themselves are not
+/// read back; their cells are the non-zero `links` cells.
 ///
 /// # Errors
 /// [`StageError`] when a layer of [`SPACE_LAYERS`] or [`LINKS`] is not declared, or one of
-/// [`SPACE_LAYERS`] is missing.
-pub(super) fn read_space(ctx: &StageContext<'_>, n: usize) -> Result<SpaceOut, StageError> {
-    let rooms = ctx.u32("rooms")?.clone();
+/// [`SPACE_LAYERS`] is missing, or `level` is not one the map can address.
+pub(super) fn read_space_at(
+    ctx: &StageContext<'_>,
+    level: Option<&str>,
+    n: usize,
+) -> Result<SpaceOut, StageError> {
+    let rooms = ctx.u32_at(level, "rooms")?.clone();
     let centres = room_centres(&rooms, n);
-    let links = match ctx.u8_opt(LINKS.name)? {
+    let links = match ctx.u8_opt_at(level, LINKS.name)? {
         Some(links) => links.clone(),
         None => Grid::filled(rooms.rows(), rooms.cols(), 0),
     };
     Ok(SpaceOut {
-        walkable: ctx.mask("walkable")?.clone(),
-        walls: ctx.mask("walls")?.clone(),
-        corridors: ctx.mask("corridors")?.clone(),
-        doors: ctx.value::<Doors>("doors")?.clone(),
+        walkable: ctx.mask_at(level, "walkable")?.clone(),
+        walls: ctx.mask_at(level, "walls")?.clone(),
+        corridors: ctx.mask_at(level, "corridors")?.clone(),
+        doors: ctx.value_at::<Doors>(level, "doors")?.clone(),
         rooms,
         centres,
         links,

@@ -1,5 +1,6 @@
 //! Measures of a [`RoomGraph`]: cycles, chokepoints, dead ends and hop distances.
 
+use crate::kernels::mst::UnionFind;
 use crate::rooms::graph::{RoomGraph, RoomId};
 
 /// Per room, the rooms joined to it (every passage counts, both directions).
@@ -53,6 +54,28 @@ pub fn cycles(g: &RoomGraph) -> usize {
         }
     }
     (g.connections.len() + components).saturating_sub(g.rooms.len())
+}
+
+/// The cycles that need more than one level (P30 spec §5.10): the graph's [`cycles`] minus the
+/// sum of each level's own cycles, the cycles of its rooms and the connections between rooms
+/// of that level. A one-level graph has none.
+#[must_use]
+pub fn cross_level_cycles(g: &RoomGraph) -> usize {
+    let level = |r: RoomId| {
+        g.rooms
+            .get(usize::from(r))
+            .and_then(|room| room.cells.first())
+            .map(|c| c.level)
+    };
+    // Each level's cycles are its own connections that close a loop (E - V + C per level).
+    let mut sets = UnionFind::new(g.rooms.len());
+    let own = g
+        .connections
+        .iter()
+        .filter(|c| usize::from(c.a.max(c.b)) < g.rooms.len() && level(c.a) == level(c.b))
+        .filter(|c| !sets.union(usize::from(c.a), usize::from(c.b)))
+        .count();
+    cycles(g).saturating_sub(own)
 }
 
 /// The rooms whose removal splits their component, in room order (iterative Tarjan).
@@ -194,6 +217,31 @@ mod tests {
         g.connections[1].kind = Passage::Locked(1);
         assert_eq!(hop_distance(&g, 0), [Some(0), Some(1), Some(2), None]);
         assert_eq!(hop_distance(&g, 9), [None, None, None, None]);
+    }
+
+    // AC: CE-79.2
+    #[test]
+    fn cross_level_cycles_count_only_loops_through_two_levels() {
+        // Rooms 0-1 on level 0, 2-3 on level 1; 0-1 and 2-3 flat, 0-2 and 1-3 vertical: one loop
+        // that needs both levels.
+        let mut g = graph(4, &[(0, 1), (0, 2), (1, 3), (2, 3)]);
+        for r in [2, 3] {
+            g.rooms[r].cells[0].level = 1;
+        }
+        assert_eq!(cycles(&g), 1);
+        assert_eq!(cross_level_cycles(&g), 1);
+        // A loop on level 0 alone (0-1-4) adds a cycle, but not one across levels.
+        g.rooms.push(g.rooms[1].clone());
+        g.connections
+            .extend([(0, 4), (1, 4)].map(|(a, b)| Connection {
+                a,
+                b,
+                kind: Passage::Open,
+                main: false,
+            }));
+        assert_eq!(cycles(&g), 2);
+        assert_eq!(cross_level_cycles(&g), 1);
+        assert_eq!(cross_level_cycles(&figure_eight()), 0, "one level");
     }
 
     /// A long chain must not overflow the stack.

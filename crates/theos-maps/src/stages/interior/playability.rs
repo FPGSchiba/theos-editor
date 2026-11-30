@@ -5,6 +5,9 @@
 //! and `envelope` (for `footprint_used_pct`), writes the `analysis` value, reports §5.9's
 //! metrics (the two exit distances only when the graph has a reachable exit room) and turns
 //! every finding of the analysis into an error finding, whose message starts with its code.
+//!
+//! On a map with levels (P30 spec §5.10) it still runs once: it reads the layers of every level
+//! with the `_at` accessors, analyses the whole graph across them, and adds the level metrics.
 
 use serde::{Deserialize, Serialize};
 
@@ -12,8 +15,8 @@ use crate::rooms::RoomGraph;
 use crate::stage::{
     Finding, LayerSpec, MapKind, StageContext, StageError, StageReport, TypedStage,
 };
-use crate::stages::interior::playability_core::{Analysis, analyse};
-use crate::stages::interior::support::{LINKS, ROOM_GRAPH, SPACE_LAYERS, read_space};
+use crate::stages::interior::playability_core::{Analysis, Floor, analyse};
+use crate::stages::interior::support::{LINKS, ROOM_GRAPH, SPACE_LAYERS, read_space_at};
 use crate::world::{Layer, ValueType, World};
 
 /// The metric names of §5.9, in its order.
@@ -31,6 +34,17 @@ const METRICS: [&str; 13] = [
     "longest_sightline_m",
     "start_to_exit_min_m",
     "goal_to_exit_min_m",
+];
+
+/// The metric names of a map with levels (P30 spec §5.10), after [`METRICS`].
+const LEVEL_METRICS: [&str; 7] = [
+    "levels_used",
+    "links",
+    "stairs",
+    "ladders",
+    "lifts",
+    "level_drops",
+    "cross_level_cycles",
 ];
 
 /// The parameters of `playability`: none.
@@ -54,6 +68,17 @@ fn metrics_of(a: &Analysis) -> Vec<(&'static str, f64)> {
     ];
     out.extend(a.start_to_exit_min_m.map(|m| ("start_to_exit_min_m", m)));
     out.extend(a.goal_to_exit_min_m.map(|m| ("goal_to_exit_min_m", m)));
+    if let Some(l) = &a.levels {
+        out.extend([
+            ("levels_used", l.levels_used),
+            ("links", l.links),
+            ("stairs", l.stairs),
+            ("ladders", l.ladders),
+            ("lifts", l.lifts),
+            ("level_drops", l.level_drops),
+            ("cross_level_cycles", l.cross_level_cycles),
+        ]);
+    }
     out
 }
 
@@ -83,7 +108,7 @@ impl TypedStage for Playability {
     }
 
     fn metric_names(&self, _: &PlayabilityParams) -> Vec<&'static str> {
-        METRICS.to_vec()
+        METRICS.iter().chain(&LEVEL_METRICS).copied().collect()
     }
 
     fn run(
@@ -92,18 +117,38 @@ impl TypedStage for Playability {
         _: &PlayabilityParams,
     ) -> Result<StageReport, StageError> {
         let frame = *ctx.frame();
+        let with_levels = !ctx.levels().is_empty();
+        // The levels bottom first with their elevations; one unnamed level without levels.
+        let levels: Vec<(Option<String>, f64)> = if with_levels {
+            ctx.levels()
+                .iter()
+                .map(|l| (Some(l.id.clone()), l.elevation_m))
+                .collect()
+        } else {
+            vec![(None, 0.0)]
+        };
         let analysis = {
             let graph = ctx.value::<RoomGraph>("room_graph")?;
-            let space = read_space(ctx, graph.rooms.len())?;
-            let cover = ctx.mask("cover")?;
-            let envelope = ctx.mask("envelope")?;
+            let mut spaces = Vec::with_capacity(levels.len());
+            for (id, _) in &levels {
+                spaces.push(read_space_at(ctx, id.as_deref(), graph.rooms.len())?);
+            }
+            let mut floors = Vec::with_capacity(levels.len());
+            for ((id, elevation_m), space) in levels.iter().zip(&spaces) {
+                floors.push(Floor {
+                    id: id.as_deref().unwrap_or(""),
+                    space,
+                    cover: ctx.mask_at(id.as_deref(), "cover")?,
+                    envelope: ctx.mask_at(id.as_deref(), "envelope")?,
+                    elevation_m: *elevation_m,
+                });
+            }
             analyse(
                 graph,
-                &space,
-                cover,
-                envelope,
+                &floors,
                 frame.cell_m,
                 (frame.rows, frame.cols),
+                with_levels,
             )
             .map_err(|e| ctx.kernel_failed(e))?
         };
@@ -151,12 +196,31 @@ mod tests {
             route: Vec::new(),
             route_points: Vec::new(),
             findings: Vec::new(),
+            levels: None,
         };
         let names: Vec<&str> = metrics_of(&a).iter().map(|(n, _)| *n).collect();
         let mut want: Vec<&str> = METRICS.to_vec();
         want.retain(|&n| n != "start_to_exit_min_m");
         assert_eq!(names, want);
         let stage = Playability;
-        assert_eq!(stage.metric_names(&PlayabilityParams {}), METRICS.to_vec());
+        let mut declared = METRICS.to_vec();
+        declared.extend(LEVEL_METRICS);
+        assert_eq!(stage.metric_names(&PlayabilityParams {}), declared);
+        // With levels, the level metrics follow in their order.
+        let with = Analysis {
+            levels: Some(crate::stages::interior::playability_links::LevelMetrics {
+                levels_used: 2.0,
+                links: 3.0,
+                stairs: 1.0,
+                ladders: 1.0,
+                lifts: 1.0,
+                level_drops: 1.0,
+                cross_level_cycles: 1.0,
+            }),
+            ..a
+        };
+        let names: Vec<&str> = metrics_of(&with).iter().map(|(n, _)| *n).collect();
+        want.extend(LEVEL_METRICS);
+        assert_eq!(names, want);
     }
 }
