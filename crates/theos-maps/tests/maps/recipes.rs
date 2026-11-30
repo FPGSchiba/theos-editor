@@ -29,7 +29,7 @@ const TERRAIN: [&str; 3] = ["fixture-small", "hearth-valley", "hearth-valley-ome
 /// The built-in interior recipes; their first stage is `envelope`, a terrain's is `grid`.
 const INTERIORS: [&str; 3] = ["choir-hall-ruin", "ruin-undercroft", "works-halls"];
 
-const GRID: &str = "\n[[stage]]\nid = \"grid\"\nedges = [\"south\"]\n";
+const GRID: &str = "\n[[stage]]\nid = \"grid\"\nsides = { north = \"wall\", east = \"wall\", south = \"open\", west = \"wall\" }\n";
 const TECTONICS: &str = "\n[[stage]]\nid = \"tectonics\"\n";
 
 /// A folder with the recipe file `name` holding `text`.
@@ -228,7 +228,7 @@ fn an_unknown_stage_fails_before_any_stage_runs() -> TestResult {
 // AC: CE-28.3
 #[test]
 fn an_unknown_parameter_fails_before_any_stage_runs() -> TestResult {
-    let rest = "\n[[stage]]\nid = \"grid\"\nedges = [\"south\"]\nroughness = 3\n";
+    let rest = "\n[[stage]]\nid = \"grid\"\nsides = { north = \"wall\", east = \"wall\", south = \"open\", west = \"wall\" }\nroughness = 3\n";
     let text = recipe_text("unknown-parameter", "Unknown parameter", rest);
     let dir = folder_with("u.toml", &text)?;
     let (stage, parameter, _) = invalid(run_from(&request("unknown-parameter", 1), dir.path())?)?;
@@ -434,7 +434,7 @@ fn evolution_recipe(id: &str, processes: &[&str]) -> String {
 }
 
 /// The stages before the evolution: grid, then tectonics.
-const TECTONICS_FIRST: &str = "\n[[stage]]\nid = \"grid\"\nedges = [\"south\"]\n\
+const TECTONICS_FIRST: &str = "\n[[stage]]\nid = \"grid\"\nsides = { north = \"wall\", east = \"wall\", south = \"open\", west = \"wall\" }\n\
                                \n[[stage]]\nid = \"tectonics\"\n";
 
 /// The fixture `api-small` under the id `id`, without the stages `left_out`.

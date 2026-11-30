@@ -10,7 +10,7 @@ use crate::rng::StageRng;
 use crate::stage::{LayerSpec, Stage, StageError};
 use crate::stages::evolution::flow::{FlowWeights, accumulate, outflow};
 use crate::stages::evolution::test_support::{evolve, processes};
-use crate::stages::terrain::grid::GridStage;
+use crate::stages::terrain::grid::{GridStage, sides_for_edges};
 use crate::stages::terrain::support::{run_stage, world};
 use crate::world::{Layer, ValueType, World, WorldValue};
 
@@ -34,7 +34,7 @@ fn recipe(exponent: &str) -> String {
 /// A 64 x 64 world whose drained `edges` are fixed, holding smooth noise with 1 m of jitter.
 fn noisy(edges: &str, seed: u64) -> World {
     let mut w = world(N, N);
-    run_stage(&mut w, &GridStage, &format!("edges = {edges}")).unwrap();
+    run_stage(&mut w, &GridStage, &sides_for_edges(edges)).unwrap();
     let mut rng = StageRng::for_key(seed, "smooth");
     let smooth = spectral_noise(N, N, &mut rng, 3.0, 0.0, None);
     let data = (0..N * N)
