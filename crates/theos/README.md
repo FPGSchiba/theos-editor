@@ -12,6 +12,9 @@ theos formalism [<folder>] [--json]
 theos schema    [<kind>] [--project <folder>] [--json]
 theos new       <kind> [<id>] [--title <text>] [--set <field>=<value>]... [--project <folder>] [--json]
 theos hook install [<folder>] [--force] [--json]
+theos review  list [--all] | show <entry> | approve <entry> | reject <entry> --note <text>
+              [--project <folder>] [--json]
+theos session list | pause <id> | resume <id> | close <id> [--remove] [--project <folder>] [--json]
 ```
 
 - `check` prints every finding of the project, with the severities the project configures. With
@@ -31,6 +34,17 @@ theos hook install [<folder>] [--force] [--json]
   prints the path of each, then any backup. A hook that is not ours is refused unless `--force`
   keeps it as `<hook>.before-theos`; when either file is refused, neither is written.
   Cherry-pick, rebase and revert run neither hook.
+
+- `review` works the queue of agent proposals. `list` prints one line per pending entry (`--all`
+  adds approved and rejected ones): id, significance, state, summary, records. `show` prints per
+  file a header `path (id)`, the changed fields (`~ key: old -> new`) and the body word by word as
+  `[-old-]{+new+}`, then the findings of the merged result; a wait or a conflict is a note on
+  stderr instead. `approve` prints the new commit's id; when the human has uncommitted edits to a
+  record it touches it prints `approval waits: uncommitted edits to <ids>; ...` on stderr and exits
+  3. `reject` needs `--note`.
+- `session` lists the agent sessions, pauses and resumes one (a paused session's propose calls
+  fail with "paused"), and closes one. `close --remove` also deletes the branch and registry file
+  of a session whose entries are all approved or rejected; a pending entry refuses it.
 
 A `<folder>` or `--project` given is the project root and must hold `theos.toml` (else exit 2).
 Without one, the project is the nearest folder at or above the current one that holds
@@ -59,7 +73,8 @@ matcher reads these lines, so the format does not change without it.
 |---|---|
 | 0 | The command ran and found no error. Warnings are allowed. |
 | 1 | `check` ran and found at least one error. No other command uses 1. |
-| 2 | The command could not run: no project, git missing or failing, an I/O error, an invalid flag, a refused `new` or a refused `hook install`. |
+| 2 | The command could not run: no project, git missing or failing, an I/O error, an invalid flag, a refused `new`, `hook install`, `review` or `session` command. |
+| 3 | `review approve` waits: the human has uncommitted edits to a record the entry touches. |
 
 ## Tests
 

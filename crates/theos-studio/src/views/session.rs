@@ -102,3 +102,13 @@ pub fn session_list(
     }
     Ok(SessionListView { sessions })
 }
+
+/// What a session command did to one session (`theos session pause | resume | close --json`).
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+pub struct SessionActionView {
+    /// The session id.
+    pub id: String,
+    /// `paused`, `resumed`, `closed`, `closing` (a running process closes it at its next call)
+    /// or `removed`.
+    pub action: String,
+}

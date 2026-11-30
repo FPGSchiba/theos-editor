@@ -1,5 +1,9 @@
 //! The JSON view of the review queue (P07 §5.12): `theos review list --json`.
 
+mod show;
+
+pub use show::{ApprovedView, DiffView, FieldChangeView, FileView, MergedView, ShowView, WordView};
+
 use schemars::JsonSchema;
 use serde::Serialize;
 
