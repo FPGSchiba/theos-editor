@@ -115,3 +115,26 @@ fn close_remove_deletes_a_reviewed_session() -> TestResult {
     assert_eq!(branches.trim(), "");
     Ok(())
 }
+
+// AC: CE-23.4
+#[test]
+fn close_of_a_dead_session_removes_worktree_keeps_branch() -> TestResult {
+    let sandbox = Sandbox::new()?;
+    let mut agent = Agent::open(&sandbox)?;
+    agent.retitle()?;
+    let id = agent.session.id().to_owned();
+    let worktree = agent.top.join(".theos/cache/worktrees").join(&id);
+    assert!(worktree.is_dir());
+    // The owning process ends without closing, as a killed one does: its liveness lock is freed.
+    let crate::agent::Agent { top, session, .. } = agent;
+    drop(session);
+
+    let closed = sandbox.run(&["session", "close", &id], &top)?;
+
+    assert_eq!(closed.status.code(), Some(0), "{}", stderr(&closed));
+    assert!(stdout(&closed).contains("closed"), "{}", stdout(&closed));
+    assert!(!worktree.exists());
+    let branches = sandbox.git(&["branch", "--list", &format!("agent/{id}")], &top)?;
+    assert!(branches.contains(&format!("agent/{id}")), "{branches}");
+    Ok(())
+}

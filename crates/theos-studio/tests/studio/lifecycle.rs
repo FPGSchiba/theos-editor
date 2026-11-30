@@ -356,3 +356,29 @@ fn orphan_worktree_that_cannot_go_does_not_block_cleanup() -> TestResult {
     repo.run(&["worktree", "unlock", path])?;
     Ok(())
 }
+
+// AC: CE-23.4
+#[test]
+fn close_from_outside_of_a_killed_session_is_now() -> TestResult {
+    let repo = project()?;
+    let git = repo.git()?;
+    let scratch = tempfile::tempdir()?;
+    let (mut child, id) = session_helper(&repo, scratch.path())?;
+    pending_entry(&repo, &id)?;
+    child.kill()?;
+    child.wait()?;
+    let start = Instant::now();
+    while session::is_alive(repo.top(), &id)? {
+        if start.elapsed() > Duration::from_secs(10) {
+            return Err("the lock of a killed helper was never freed".into());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    assert_eq!(close_from_outside(repo.top(), &git, &id)?, Closed::Now);
+
+    assert!(!worktree_dir(&repo, &id).exists());
+    assert!(worktree::branches(&git, repo.top(), "agent/")?.contains(&format!("agent/{id}")));
+    assert!(Registry::at(repo.top()).read(&id)?.closed_at.is_some());
+    Ok(())
+}
