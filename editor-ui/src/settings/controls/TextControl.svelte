@@ -8,13 +8,21 @@
   /** What the field holds: the saved text until the user types, and again when the saved text changes. */
   let draft = $derived(saved);
 
+  /** Whether a save is in flight: Enter and the blur after it save once. */
+  let saving = false;
+
   /** Saves the draft when it differs from the saved text; a refusal restores the saved text. */
   async function commit(): Promise<void> {
-    if (draft === saved) {
+    if (saving || draft === saved) {
       return;
     }
-    if (!(await save(draft))) {
-      draft = saved;
+    saving = true;
+    try {
+      if (!(await save(draft))) {
+        draft = saved;
+      }
+    } finally {
+      saving = false;
     }
   }
 </script>

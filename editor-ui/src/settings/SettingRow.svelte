@@ -3,11 +3,11 @@
 <script lang="ts">
   import type { SettingEntry } from '../lib/ipc/bindings';
   import {
-    activeScope,
     clearSecret,
     lockedReason,
     resetSetting,
     saveSetting,
+    scopeFor,
     settings,
   } from '../lib/state/settings.svelte';
   import { CONTROLS, controlKind } from './controls';
@@ -22,7 +22,7 @@
   const kind = $derived(controlKind(entry.value_type));
   const Control = $derived(CONTROLS[kind]);
   /** A secret lives in the credential store, so a broken settings file does not lock it. */
-  const locked = $derived(kind === 'secret' ? null : lockedReason(activeScope()));
+  const locked = $derived(kind === 'secret' ? null : lockedReason(scopeFor(entry)));
 </script>
 
 <Row

@@ -230,6 +230,7 @@ test('binaries_folder_on_storage_page', async ({ page }) => {
   await showPage(page, 'Storage');
   const folder = row(page, 'binaries_root');
   await expect(folder.getByRole('textbox', { name: 'Binaries folder' })).toHaveValue('');
+  await expect(folder.locator('[data-folder-state]')).toHaveText('not set');
   await folder.getByRole('button', { name: 'Browse…' }).click();
   await expect.poll(() => callsOf(ipc, 'settings_set').length).toBe(1);
   expect(callsOf(ipc, 'settings_set')[0]?.args).toEqual({
@@ -271,7 +272,14 @@ test('a_generator_that_cannot_run_says_why', async ({ page }) => {
 
 // AC: CE-39.1
 test('refused_write_shows_reason', async ({ page }) => {
-  const ipc = await openSettings(page, { use: ['settings_set-not-allowed'] });
+  // The backend refuses the theme in the project layer (a recording of its answer); the view is
+  // changed to allow both layers, so the screen sends the write to the scope shown.
+  const view = recorded('settings_view');
+  rowOf(view, 'appearance.theme')['layers'] = 'both';
+  const ipc = await openSettings(page, {
+    use: ['settings_set-not-allowed'],
+    answer: { settings_view: view },
+  });
   await showPage(page, 'Appearance');
   await page.getByRole('group', { name: 'Showing' }).getByRole('button', { name: 'Project' }).click();
   const theme = row(page, 'appearance.theme');
@@ -403,4 +411,76 @@ test('the_settings_command_opens_the_preset_with_a_project', async ({ page }) =>
   await page.keyboard.press('Control+,');
   await expect(page.locator('.tu-titlebar')).toContainText('layout · Settings');
   await expect(tree(page)).toBeVisible();
+});
+
+// AC: CE-39.4
+test('the_folder_says_whether_it_exists', async ({ page }) => {
+  const view = recorded('settings_view');
+  const folder = rowOf(view, 'binaries_root');
+  folder['value'] = 'D:/tools/bins';
+  folder['folder'] = 'exists';
+  await openSettings(page, { answer: { settings_view: view } });
+  await showPage(page, 'Storage');
+  await expect(row(page, 'binaries_root').locator('[data-folder-state]')).toHaveText('exists');
+});
+
+// AC: CE-39.4
+test('a_missing_folder_says_so', async ({ page }) => {
+  const view = recorded('settings_view');
+  const folder = rowOf(view, 'binaries_root');
+  folder['value'] = 'D:/gone';
+  folder['folder'] = 'missing';
+  await openSettings(page, { answer: { settings_view: view } });
+  await showPage(page, 'Storage');
+  await expect(row(page, 'binaries_root').locator('[data-folder-state]')).toHaveText('missing');
+});
+
+// AC: CE-39.2
+test('rule_reset_restores_default', async ({ page }) => {
+  const ipc = await openSettings(page, { use: ['settings_rule_reset'] });
+  await showPage(page, 'Validation rules');
+  const rule = row(page, 'lore/requires');
+  await expect(rule).toContainText('changed ·');
+  await expect(row(page, 'lore/reveal-order')).not.toContainText('changed ·');
+  const view = recorded('settings_view');
+  Object.assign(rowOf(view, 'lore/requires'), { layer: 'default', severity: 'error' });
+  ipc.answer('settings_view', view);
+  await rule.getByRole('button', { name: 'reset' }).click();
+  await expect(rule.locator('[data-layer]')).toHaveText('default');
+  await expect(rule).not.toContainText('changed ·');
+  expect(callsOf(ipc, 'settings_rule_reset').map((c) => c.args)).toEqual([{ rule: 'lore/requires' }]);
+});
+
+// AC: CE-39.1
+test('user_only_setting_writes_user_while_project_shows', async ({ page }) => {
+  const ipc = await openSettings(page, { use: ['settings_set'] });
+  await showPage(page, 'Appearance');
+  await page.getByRole('group', { name: 'Showing' }).getByRole('button', { name: 'Project' }).click();
+  await row(page, 'appearance.theme').getByRole('button', { name: 'Grid Noir' }).click();
+  await expect.poll(() => callsOf(ipc, 'settings_set').length).toBe(1);
+  expect(callsOf(ipc, 'settings_set')[0]?.args).toEqual({
+    scope: 'user',
+    key: 'appearance.theme',
+    value: 'grid-noir',
+  });
+  await expect(row(page, 'appearance.theme').getByRole('alert')).toHaveCount(0);
+});
+
+// AC: CE-39.1
+test('enter_then_blur_saves_once', async ({ page }) => {
+  const view = recorded('settings_view');
+  rowOf(view, 'llm.endpoint')['value'] = 'http://typed';
+  const ipc = await openSettings(page, { answer: { settings_set: null } });
+  await showPage(page, 'LLM endpoint');
+  ipc.answer('settings_view', view);
+  const field = page.getByRole('textbox', { name: 'Endpoint URL' });
+  await field.fill('http://typed');
+  // Enter and the blur that follows it arrive in the same turn, while the first save is in flight.
+  await field.evaluate((input) => {
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    (input as HTMLInputElement).blur();
+  });
+  await expect(field).toHaveValue('http://typed');
+  await page.waitForTimeout(200);
+  expect(callsOf(ipc, 'settings_set')).toHaveLength(1);
 });

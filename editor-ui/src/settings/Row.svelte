@@ -77,6 +77,7 @@
     display: flex;
     align-items: center;
     gap: var(--sp-6);
+    flex-wrap: wrap;
     min-width: 0;
   }
 

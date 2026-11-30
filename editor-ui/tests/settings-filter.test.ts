@@ -6,7 +6,7 @@ import { expect, test } from 'vitest';
 import type { SettingsRow } from '../src/lib/ipc/bindings';
 import { filterRows, isChanged, parseQuery } from '../src/settings/filter';
 
-const theme: SettingsRow = {
+const theme: Extract<SettingsRow, { kind: 'setting' }> = {
   kind: 'setting',
   key: 'appearance.theme',
   label: 'Theme',
@@ -19,9 +19,10 @@ const theme: SettingsRow = {
   changed: true,
   problems: [],
   secret_set: null,
+  folder: null,
 };
 const endpoint: SettingsRow = { ...theme, key: 'llm.endpoint', label: 'Endpoint URL', help: '', changed: false };
-const rule: SettingsRow = {
+const rule: Extract<SettingsRow, { kind: 'rule' }> = {
   kind: 'rule',
   id: 'lore/requires',
   group: 'lore',

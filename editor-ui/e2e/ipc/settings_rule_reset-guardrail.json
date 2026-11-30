@@ -1,0 +1,11 @@
+{
+  "args": {
+    "rule": "lore/never-confirm"
+  },
+  "cmd": "settings_rule_reset",
+  "result": "error",
+  "value": {
+    "kind": "setting",
+    "message": "`validate.severity.lore/never-confirm`: always blocks"
+  }
+}

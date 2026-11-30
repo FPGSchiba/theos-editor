@@ -13,6 +13,7 @@
         "rows": [
           {
             "changed": true,
+            "folder": null,
             "help": "System follows the operating system and changes with it.",
             "key": "appearance.theme",
             "kind": "setting",
@@ -900,6 +901,7 @@
         "rows": [
           {
             "changed": false,
+            "folder": "not_set",
             "help": "Where large binary files live, outside git.",
             "key": "binaries_root",
             "kind": "setting",
@@ -931,6 +933,7 @@
         "rows": [
           {
             "changed": false,
+            "folder": null,
             "help": "The URL of the LLM service.",
             "key": "llm.endpoint",
             "kind": "setting",
@@ -945,6 +948,7 @@
           },
           {
             "changed": false,
+            "folder": null,
             "help": "API keys live in the OS credential store, never in a file.",
             "key": "llm.api_key",
             "kind": "setting",

@@ -8,6 +8,9 @@
 
   let props: ControlProps = $props();
 
+  /** What the backend's folder state says, in words. */
+  const FOLDER_TEXT = { exists: 'exists', missing: 'missing', not_set: 'not set' } as const;
+
   /** Asks for a folder and saves it; a cancelled dialog changes nothing. */
   async function browse(): Promise<void> {
     try {
@@ -28,3 +31,19 @@
   disabled={props.disabled}
   onclick={() => void browse()}>Browse…</button
 >
+<span
+  class="tu-label tu-label--xs state"
+  class:missing={props.entry.folder === 'missing'}
+  data-folder-state>{FOLDER_TEXT[props.entry.folder ?? 'not_set']}</span
+>
+
+<style>
+  .state {
+    flex-basis: 100%;
+    color: var(--textDim);
+  }
+
+  .state.missing {
+    color: var(--sig-warn);
+  }
+</style>

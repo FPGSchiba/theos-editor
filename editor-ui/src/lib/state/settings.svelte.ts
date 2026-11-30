@@ -141,14 +141,29 @@ async function write(key: string, action: () => Promise<unknown>): Promise<boole
   return true;
 }
 
-/** Saves `value` for the setting `entry` in the scope in use; a secret goes to the credential store. */
+/**
+ * The file a write of `entry` goes to: the only layer it allows, else the scope shown. A setting
+ * that lives in one layer is written there whatever "Showing" says.
+ */
+export function scopeFor(entry: SettingEntry): Scope {
+  switch (entry.layers) {
+    case 'user_only':
+      return 'user';
+    case 'project_only':
+      return 'project';
+    case 'both':
+      return activeScope();
+  }
+}
+
+/** Saves `value` for the setting `entry` in the file `scopeFor` picks; a secret goes to the credential store. */
 export function saveSetting(entry: SettingEntry, value: SettingValue): Promise<boolean> {
   if (entry.value_type === 'secret') {
     return write(entry.key, () =>
       call(commands.secretSet(entry.key, typeof value === 'string' ? value : '')),
     );
   }
-  return write(entry.key, () => call(commands.settingsSet(activeScope(), entry.key, value)));
+  return write(entry.key, () => call(commands.settingsSet(scopeFor(entry), entry.key, value)));
 }
 
 /** Removes the value of the setting `entry` from the file its value comes from. */
@@ -160,6 +175,11 @@ export function resetSetting(entry: SettingEntry): Promise<boolean> {
 /** Removes the secret `entry` from the credential store. */
 export function clearSecret(entry: SettingEntry): Promise<boolean> {
   return write(entry.key, () => call(commands.secretClear(entry.key)));
+}
+
+/** Removes the severity of the rule `id` from the project file, so its default shows again. */
+export function resetRule(id: string): Promise<boolean> {
+  return write(id, () => call(commands.settingsRuleReset(id)));
 }
 
 /** Sets the severity of the rule `id` in the project file. */

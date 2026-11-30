@@ -148,6 +148,15 @@ export const commands = {
 	 */
 	settingsRule: (rule: string, severity: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_rule", { rule, severity }, options)),
 	/**
+	 *  Removes the severity of a configurable rule from the project file, so its default shows again.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NoProject`] without a project; [`IpcError::Setting`] for a guardrail, a fixed or
+	 *  an unknown rule.
+	 */
+	settingsRuleReset: (rule: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_rule_reset", { rule }, options)),
+	/**
 	 *  Stores the secret `key` in the OS credential store. The value is never logged and never in a
 	 *  file.
 	 * 
@@ -263,6 +272,15 @@ export type Finding = {
 	/**  What is wrong. */
 	message: string,
 };
+
+/**  What the folder of a folder setting is on this computer. */
+export type FolderView = 
+/**  The value names a folder that exists. */
+"exists" | 
+/**  The value names something that is not a folder here. */
+"missing" | 
+/**  There is no value. */
+"not_set";
 
 /**  One generator of the page. */
 export type GeneratorEntry = {
@@ -682,6 +700,8 @@ export type SettingEntry = {
 	problems: string[],
 	/**  For a secret: whether it is stored; `null` without a store or for other settings. */
 	secret_set: boolean | null,
+	/**  For a folder: whether it exists here, is missing or is not set; `null` for other settings. */
+	folder: FolderView | null,
 };
 
 /**  The type of a setting's value. */

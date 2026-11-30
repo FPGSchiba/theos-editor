@@ -7,6 +7,7 @@
   import {
     hasProject,
     lockedReason,
+    resetRule,
     saveRule,
     settings,
   } from '../lib/state/settings.svelte';
@@ -62,5 +63,30 @@
   {/snippet}
   {#snippet scope()}
     <span data-layer>{entry.layer}</span>
+    {#if entry.layer === 'project' && entry.class === 'configurable'}
+      <br />changed ·
+      <button
+        class="reset data-xs"
+        type="button"
+        disabled={reason !== null}
+        onclick={() => void resetRule(entry.id)}>reset</button
+      >
+    {/if}
   {/snippet}
 </Row>
+
+<style>
+  .reset {
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: var(--sig-info);
+    cursor: pointer;
+    text-decoration: underline;
+  }
+
+  .reset:disabled {
+    color: var(--textMute);
+    cursor: not-allowed;
+  }
+</style>
