@@ -87,16 +87,14 @@ const APP_ANSWERS: Readonly<Record<string, unknown>> = {
 };
 
 /**
- * The app reads the saved theme with `settings_view` once at start (P14 §5.7). When a test names no
- * `settings_view` recording and gives no answer for it, that first call gets the recorded view
- * without a project, emptied of pages, which keeps the theme. Every later call needs a recording.
+ * The app reads the saved theme with `settings_theme` once at start (P14 §5.7). When a test names no
+ * `settings_theme` recording and gives no answer for it, that first call gets the theme the init
+ * script left in the page (`grid-noir` without one), so the theme stays. Every later call needs a
+ * recording.
  */
-function themeReadAnswer(recordings: readonly Recording[]): unknown {
-  const base = recordings.find((r) => r.name === 'settings_view-no-project');
-  if (base === undefined) {
-    throw new Error('no recording named settings_view-no-project in e2e/ipc/');
-  }
-  return { ...(base.value as object), pages: [], changed: 0 };
+async function themeReadAnswer(page: Page): Promise<string> {
+  const left = await page.evaluate(() => (window as unknown as { __THEOS_THEME__?: string }).__THEOS_THEME__);
+  return left ?? 'grid-noir';
 }
 
 const SUPPORT = fileURLToPath(new URL('.', import.meta.url));
@@ -191,7 +189,7 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
     answers[cmd] = value;
   };
 
-  await page.exposeFunction('theosReplayAnswer', (cmd: string, args: unknown): Answer => {
+  await page.exposeFunction('theosReplayAnswer', async (cmd: string, args: unknown): Promise<Answer> => {
     const call = { cmd, args };
     calls.push(call);
     if (options.fail !== undefined && Object.hasOwn(options.fail, cmd)) {
@@ -200,10 +198,10 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
     if (Object.hasOwn(answers, cmd)) {
       return { result: 'ok', value: answers[cmd] };
     }
-    if (cmd === 'settings_view' && themeReadPending) {
+    if (cmd === 'settings_theme' && themeReadPending) {
       themeReadPending = false;
-      if (!preferred.some((name) => name.startsWith('settings_view'))) {
-        return { result: 'ok', value: themeReadAnswer(recordings) };
+      if (!preferred.some((name) => name.startsWith('settings_theme'))) {
+        return { result: 'ok', value: await themeReadAnswer(page) };
       }
     }
     const chosen = choose(recordings, preferred, call);

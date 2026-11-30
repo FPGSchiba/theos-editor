@@ -75,15 +75,15 @@ export function applyInitialTheme(): void {
 }
 
 /**
- * Reads the saved choice from the backend and applies it: the init script's value is from the start
+ * Reads the saved choice (`settings_theme`: no project, no secrets) from the backend and applies it: the init script's value is from the start
  * of the app, so a reload or a later window may hold an older one. A failure keeps the theme.
  */
 export async function rereadTheme(): Promise<void> {
   const seen = eventsApplied;
   try {
-    const choice = themeOf(await call(commands.settingsView()));
+    const choice = await call(commands.settingsTheme());
     // An event that came while the read was on its way is newer than the read.
-    if (choice !== null && eventsApplied === seen) {
+    if (isThemeChoice(choice) && eventsApplied === seen) {
       applyTheme(choice);
     }
   } catch {

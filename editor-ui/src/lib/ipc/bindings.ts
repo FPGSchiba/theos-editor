@@ -122,6 +122,15 @@ export const commands = {
 	 */
 	settingsView: (options?: InvokeOptions) => typedError<SettingsView, IpcError>(__TAURI_INVOKE("settings_view", undefined, options)),
 	/**
+	 *  The saved theme: the choice of the user layer, `system` when there is none. The app reads it
+	 *  once at start; it touches no project and no credential store.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Never fails; the result type is the one every command has.
+	 */
+	settingsTheme: (options?: InvokeOptions) => typedError<string, IpcError>(__TAURI_INVOKE("settings_theme", undefined, options)),
+	/**
 	 *  Sets `key` to `value` in the file of `scope`.
 	 * 
 	 *  # Errors

@@ -137,17 +137,31 @@ test('an ambiguous call fails the test', async ({ page }) => {
   await invoke(page, 'project_sync', { reason: 'focus' });
 });
 
-test('the theme read at start is answered once, and a later settings_view needs a recording', async ({
-  page,
-}) => {
-  // The second call has no recording, so the replay fails the test; that failure is the proof.
-  test.fail();
+test('the first settings_theme call is answered by the default, not the recording', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __THEOS_THEME__?: string }).__THEOS_THEME__ = 'grid-noir';
+  });
   const r = await replay(page, { os: 'linux', use: START });
   await page.goto('/');
   await started(page);
-  await expect.poll(() => r.calls.filter((c) => c.cmd === 'settings_view').length).toBe(1);
-  const second = (await invoke(page, 'settings_view')) as { rejected?: unknown };
-  expect(second.rejected).toMatchObject({ kind: 'replay' });
+  await expect.poll(() => r.calls.filter((c) => c.cmd === 'settings_theme').length).toBe(1);
+  // The recording says grid-light; the default says what the init script left.
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'grid-noir');
+});
+
+test('a second settings_theme call without a recording fails the test', async ({ page }, testInfo) => {
+  test.fail(true, 'only the first settings_theme call has a default; the second needs a recording');
+  const dir = testInfo.outputPath('ipc');
+  mkdirSync(dir, { recursive: true });
+  const shipped = join(import.meta.dirname, 'ipc');
+  for (const name of ['app_info-linux', 'project_argument-none', ...START]) {
+    copyFileSync(join(shipped, `${name}.json`), join(dir, `${name}.json`));
+  }
+  const r = await replay(page, { os: 'linux', use: START, dir });
+  await page.goto('/');
+  await started(page);
+  await expect.poll(() => r.calls.filter((c) => c.cmd === 'settings_theme').length).toBe(1);
+  await invoke(page, 'settings_theme');
 });
 
 test('a recording named later still answers settings_view', async ({ page }) => {

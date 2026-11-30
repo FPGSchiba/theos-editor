@@ -28,7 +28,7 @@ async function open(page: Page, saved = 'grid-noir'): Promise<Replay> {
     os: 'windows',
     use: ['project_last', 'codex_tree-where', 'settings_view'],
     // The saved choice the app reads at start, as the init script left it.
-    answer: { settings_view: viewWith(saved), settings_set: null },
+    answer: { settings_theme: saved, settings_view: viewWith(saved), settings_set: null },
   });
   await page.goto('/');
   await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');
@@ -87,13 +87,23 @@ test('theme_reread_after_start', async ({ page }) => {
   const ipc = await replay(page, {
     os: 'windows',
     use: ['project_last', 'codex_tree-where'],
-    answer: { settings_view: viewWith('grid-light') },
+    answer: { settings_theme: 'grid-light' },
   });
   await page.goto('/');
   await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');
   // The init script's theme is from the start of the app; the saved choice is read again.
   await expect(root(page)).toHaveAttribute('data-theme', 'grid-light');
-  expect(ipc.calls.filter((c) => c.cmd === 'settings_view')).toHaveLength(1);
+  expect(ipc.calls.filter((c) => c.cmd === 'settings_theme')).toHaveLength(1);
+});
+
+// AC: CE-39.3
+test('start_reads_the_theme_without_the_settings_view', async ({ page }) => {
+  // The full view reads the credential store; the theme read at start must not.
+  const ipc = await replay(page, { os: 'windows', use: ['project_last', 'codex_tree-where'] });
+  await page.goto('/');
+  await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');
+  await expect.poll(() => ipc.calls.filter((c) => c.cmd === 'settings_theme').length).toBe(1);
+  expect(ipc.calls.filter((c) => c.cmd === 'settings_view')).toHaveLength(0);
 });
 
 // AC: CE-39.5
