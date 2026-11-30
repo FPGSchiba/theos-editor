@@ -11,6 +11,7 @@ use crate::progress::CancelToken;
 use crate::recipe::{LoadedRecipe, Plan, RecipeOrigin, parse, plan};
 use crate::runner::{RunOptions, execute};
 use crate::stage::{MapKind, Registry};
+use crate::stages::terrain::grid::FrameValue;
 use crate::stages::terrain::roads::RoadClass;
 use crate::stages::terrain::rocks::Rock;
 use crate::world::{Layer, MapFrame, World};
@@ -114,6 +115,59 @@ fn the_package_holds_the_standard_terrain_layers_in_order() -> TestResult {
     assert_eq!(ROCK_LEGEND.len(), Rock::ALL.len());
     assert_eq!(ROADS_LEGEND.len(), RoadClass::ALL.len() + 1);
     assert_eq!(ROADS_LEGEND[0], ("0", "none"));
+    Ok(())
+}
+
+/// Sets three cells of the world's `void` mask.
+fn with_void_cells(world: &mut World) -> TestResult {
+    let mut mask = world.mask("void").ok_or("no void mask")?.clone();
+    for c in 0..3 {
+        mask.set(0, c, true);
+    }
+    world.insert("void", Layer::Mask(mask))?;
+    Ok(())
+}
+
+// AC: CE-81.1
+#[test]
+fn a_package_with_void_requires_it() -> TestResult {
+    let (mut world, planned, loaded) = run(1)?;
+    with_void_cells(&mut world)?;
+    let frame = *world.value::<FrameValue>("frame").ok_or("no frame value")?;
+    let package = package_of(&world, &planned, &loaded)?;
+    assert_eq!(package.manifest.requires, ["void"]);
+    assert_eq!(package.manifest.frame.edges, Some(frame.sides));
+    let entry = package
+        .manifest
+        .layers
+        .iter()
+        .find(|l| l.name == "void")
+        .ok_or("no void entry")?;
+    assert_eq!(entry.dtype, DType::U8);
+    let mask = world.mask("void").ok_or("no void mask")?;
+    let LayerData::U8(data) = &package.layers[&key("void")] else {
+        return Err("void is not u8".into());
+    };
+    let expected: Vec<u8> = mask.as_slice().iter().map(|&on| u8::from(on)).collect();
+    assert_eq!(*data, expected);
+    assert_eq!(expected.iter().map(|&v| usize::from(v)).sum::<usize>(), 3);
+    let mut bytes = Vec::new();
+    theos_map_format::write(&package, Cursor::new(&mut bytes))?;
+    let back = theos_map_format::read(Cursor::new(bytes))?;
+    assert_eq!(back.manifest.requires, ["void"]);
+    Ok(())
+}
+
+#[test]
+fn a_package_without_void_lists_no_capability() -> TestResult {
+    let (world, planned, loaded) = run(1)?;
+    let package = package_of(&world, &planned, &loaded)?;
+    assert_eq!(package.manifest.requires, Vec::<String>::new());
+    assert!(!names(&package).contains(&"void"));
+    assert!(package.manifest.frame.edges.is_some());
+    let mut bytes = Vec::new();
+    theos_map_format::write(&package, Cursor::new(&mut bytes))?;
+    theos_map_format::read(Cursor::new(bytes))?;
     Ok(())
 }
 
@@ -375,6 +429,7 @@ fn slow_town_1_package_holds_the_five_settlement_layers() -> TestResult {
     let run = crate::full_runs::child_run("market-town", "town-1", 1);
     let package = theos_map_format::read(std::fs::File::open(run.output("package"))?)?;
     assert_eq!(package.manifest.kind, "settlement");
+    assert!(package.manifest.frame.edges.is_none() && package.manifest.requires.is_empty());
     let names: Vec<&str> = package
         .manifest
         .layers
