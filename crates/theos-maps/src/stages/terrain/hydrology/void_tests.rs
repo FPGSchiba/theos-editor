@@ -111,9 +111,9 @@ fn a_source_next_to_the_void_makes_no_line() {
 
 #[test]
 fn a_lake_spilling_into_the_void_stays_on_floor() {
-    // The bowl's pass leads to a channel down column 32; its cells from row 44 are the void, so
+    // The bowl's pass leads to a channel down column 32; its cells from the pass on (row 40) are the void, so
     // the lake spills into the void.
-    let void = mask(|r, c| (31..=33).contains(&c) && r >= 44);
+    let void = mask(|r, c| (31..=33).contains(&c) && r >= 40);
     let fixed = fixed_with(&void);
     let water = compute(&bowl(), &fixed, WET);
     let r = rasters(&water, &LEVELS, &void);
@@ -124,10 +124,38 @@ fn a_lake_spilling_into_the_void_stays_on_floor() {
     for line in &features {
         assert!(line.points.iter().all(|p| !void.as_slice()[cell_of(p)]));
     }
+    // The scenario holds: a lake's spill cell drains into the void.
+    let receivers = &water.routing.drainage.receivers;
+    let exit = water
+        .basins
+        .iter()
+        .filter(|b| b.lake.is_some())
+        .map(|b| b.depression.exit)
+        .find(|&e| void.as_slice()[receivers[e]]);
+    assert!(exit.is_some(), "a lake spills into the void");
     let frame = frame_of(&void);
-    for shape in super::outlines::outlines(&water, &frame) {
-        let json = serde_json::to_value(&shape).unwrap();
-        assert!(json.is_object());
+    let shapes = super::outlines::outlines(&water, &frame);
+    assert_ne!(shapes.len(), 0);
+    for shape in &shapes {
+        for ring in &shape.rings {
+            for p in ring {
+                // A shore vertex lies half-way between a lake cell and its neighbour, on the
+                // edge they share: it is in the closed square of a lake cell, never inside a
+                // void cell's interior.
+                let touches = lake_cells.iter().any(|&i| {
+                    let [cx, cy] = frame.centre_m(i / N, i % N);
+                    (p[0] - cx).abs() <= CELL_M / 2.0 && (p[1] - cy).abs() <= CELL_M / 2.0
+                });
+                assert!(touches, "outline vertex {p:?} is not on a lake cell");
+                let inside = |m: f64| to_index((m / CELL_M).clamp(0.0, to_f64(N) - 1e-9), N);
+                let (r, c) = (inside(p[1]), inside(p[0]));
+                let strict = (p[0] / CELL_M).fract() != 0.0 && (p[1] / CELL_M).fract() != 0.0;
+                assert!(
+                    !(strict && void.as_slice()[r * N + c]),
+                    "outline vertex {p:?} inside the void"
+                );
+            }
+        }
     }
 }
 
@@ -138,7 +166,9 @@ fn the_stage_writes_a_dry_void() {
     w.remove("void");
     w.insert("void", Layer::Mask(void.clone())).unwrap();
     run_stage(&mut w, &super::Hydrology, THRESHOLDS).unwrap();
-    for name in ["river", "big_river"] {
+    // `water` classes (package/encode.rs) come from `lake`, `big_river` and `river` alone, so
+    // dry masks give class 0 on every void cell.
+    for name in ["river", "big_river", "lake"] {
         let layer = w.mask(name).unwrap();
         assert!((0..N * N).all(|i| !(layer.as_slice()[i] && void.as_slice()[i])));
     }
