@@ -210,11 +210,6 @@ pub(crate) fn base(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
     let metres_per_px = canvas::metres_per_px(&frame);
     draw_rivers(&mut pixmap, &layers.water.rivers, metres_per_px, check)?;
     fill_lakes(&mut pixmap, layers.lake, check)?;
-    void::paint(
-        &mut pixmap,
-        &View::new(&frame, [0.0, 0.0]),
-        &frame,
-        input.mask("void")?,
-    );
+    void::paint_input(&mut pixmap, input, &View::new(&frame, [0.0, 0.0]))?;
     Ok(pixmap)
 }

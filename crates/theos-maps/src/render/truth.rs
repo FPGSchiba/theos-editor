@@ -66,10 +66,10 @@ pub(crate) fn truth(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
         .collect();
     roads::draw(&mut pixmap, input, &view, &plan, &|_| true)?;
     draw_features(&mut pixmap, input, &view, face)?;
-    let frame = *input.world.frame();
-    void::paint(&mut pixmap, &view, &frame, input.mask("void")?);
+    void::paint_input(&mut pixmap, input, &view)?;
+    // `frame` is not in NEEDS: a world without the grid stage has no sides, so none are drawn.
     if let Ok(value) = input.value::<FrameValue>("frame") {
-        sides::draw(&mut pixmap, &view, &frame, value);
+        sides::draw(&mut pixmap, &view, input.world.frame(), value);
     }
     draw_title(&mut pixmap, face, &input.title)?;
     draw_scale_bar(&mut pixmap, face, &view, &SCALE_STEPS_M)?;

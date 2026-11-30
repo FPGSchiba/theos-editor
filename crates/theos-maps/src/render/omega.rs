@@ -46,7 +46,6 @@ pub(crate) fn omega(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
             ruin.draw(&mut pixmap, view.px(at));
         }
     }
-    let frame = *input.world.frame();
-    void::paint(&mut pixmap, &view, &frame, input.mask("void")?);
+    void::paint_input(&mut pixmap, input, &view)?;
     Ok(pixmap)
 }

@@ -3,10 +3,13 @@
 
 use tiny_skia::Pixmap;
 
+use super::RenderError;
+use super::RenderInput;
 use super::canvas;
 use super::palette;
 use super::view::View;
 use crate::grid::Grid;
+use crate::kernels::num::to_f64;
 use crate::world::MapFrame;
 
 /// Paints every pixel of the map area whose cell is void in [`palette::VOID`]. The map lies on
@@ -16,15 +19,15 @@ pub(crate) fn paint(pixmap: &mut Pixmap, view: &View, frame: &MapFrame, void: &G
     if !any(void) {
         return;
     }
-    let width_m = crate::kernels::num::to_f64(frame.cols) * frame.cell_m;
-    let height_m = crate::kernels::num::to_f64(frame.rows) * frame.cell_m;
+    let width_m = to_f64(frame.cols) * frame.cell_m;
+    let height_m = to_f64(frame.rows) * frame.cell_m;
     for (y, row) in canvas::rows_mut(pixmap).enumerate() {
-        let my = (crate::kernels::num::to_f64(y) + 0.5 - view.offset[1]) * view.metres_per_px;
+        let my = (to_f64(y) + 0.5 - view.offset[1]) * view.metres_per_px;
         if my < 0.0 || my >= height_m {
             continue;
         }
         for (x, px) in row.iter_mut().enumerate() {
-            let mx = (crate::kernels::num::to_f64(x) + 0.5 - view.offset[0]) * view.metres_per_px;
+            let mx = (to_f64(x) + 0.5 - view.offset[0]) * view.metres_per_px;
             if mx < 0.0 || mx >= width_m {
                 continue;
             }
@@ -34,6 +37,20 @@ pub(crate) fn paint(pixmap: &mut Pixmap, view: &View, frame: &MapFrame, void: &G
             }
         }
     }
+}
+
+/// [`paint`] with the frame and the mask `void` of `input`'s world: the one call every terrain
+/// render makes.
+///
+/// # Errors
+/// [`RenderError::MissingLayer`] when the world has no mask `void`.
+pub(crate) fn paint_input(
+    pixmap: &mut Pixmap,
+    input: &RenderInput<'_>,
+    view: &View,
+) -> Result<(), RenderError> {
+    paint(pixmap, view, input.world.frame(), input.mask("void")?);
+    Ok(())
 }
 
 /// Whether any cell of `void` is void.
