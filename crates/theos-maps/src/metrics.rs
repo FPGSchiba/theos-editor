@@ -19,7 +19,8 @@ pub const VOID_PCT: &str = "void_pct";
 pub const CHIME_WALK: &str = "travel.chime_to_chime_min";
 
 /// The summary paths a constraint may name besides `features.<type>` and `stages.<id>.<metric>`.
-/// [`CHIME_WALK`] counts only when a `travel` stage is planned.
+/// [`CHIME_WALK`] counts only when a `travel` stage is planned; [`VOID_PCT`] when the world holds
+/// `void` (every terrain run, since `grid` writes it).
 pub const PATHS: &[&str] = &[
     RELIEF,
     LAKE_PCT,
@@ -49,14 +50,22 @@ fn share_pct(cells: impl Iterator<Item = bool>, total: usize) -> f64 {
     to_f64(cells.filter(|&c| c).count()) / to_f64(total) * 100.0
 }
 
-/// The lowest and highest value of a grid over the cells `keep` accepts; `None` when none is.
-fn extent(grid: &Grid<f64>, keep: &impl Fn(usize) -> bool) -> Option<(f64, f64)> {
-    let mut it = grid
-        .as_slice()
+/// The floor cells of a layer as `(index, value)`, in index order: every cell whose `void` flag
+/// is not set; all cells when there is no `void` mask.
+fn floor_cells<'a, T: Copy>(
+    cells: &'a [T],
+    void: Option<&'a [bool]>,
+) -> impl Iterator<Item = (usize, T)> + 'a {
+    cells
         .iter()
+        .copied()
         .enumerate()
-        .filter(|&(i, _)| keep(i))
-        .map(|(_, &v)| v);
+        .filter(move |&(i, _)| !void.is_some_and(|v| v[i]))
+}
+
+/// The lowest and highest floor value of a grid; `None` when no cell is floor.
+fn extent(grid: &Grid<f64>, void: Option<&[bool]>) -> Option<(f64, f64)> {
+    let mut it = floor_cells(grid.as_slice(), void).map(|(_, v)| v);
     let first = it.next()?;
     Some(it.fold((first, first), |(lo, hi), v| {
         (
@@ -86,8 +95,9 @@ pub(crate) fn precipitation(world: &World) -> Option<Grid<f64>> {
 /// share of `vegetation > 0.5`, one decimal (line 299); `precip_mm_yr.median` is
 /// `int(median(precipitation))` (line 280); `travel.chime_to_chime_min` is the `travel` stage's
 /// metric, one decimal. Void cells are left out of every measure and `void_pct` is their share
-/// of all cells, two decimals (present when a `void` mask exists). A metric whose input is absent is left out, never 0. The object is built
-/// by the checked conversion, as every number bound for JSON is.
+/// of all cells, two decimals (present when a `void` mask exists). A metric whose input is
+/// absent is left out, never 0. The object is built by the checked conversion, as every number
+/// bound for JSON is.
 ///
 /// # Errors
 /// [`FormatError::JsonNotFinite`] when a metric is NaN or an infinity (spec §5.13), as a relief
@@ -99,10 +109,9 @@ pub(crate) fn compute(world: &World, travel: Option<&Metrics>) -> Result<Value, 
     };
     // Void cells are left out of every measure (spec §5.7); without a void mask all cells count.
     let void = world.mask("void").map(Grid::as_slice);
-    let on_floor = |i: usize| !void.is_some_and(|v| v[i]);
-    let floor_total = (0..world.frame().rows * world.frame().cols)
-        .filter(|&i| on_floor(i))
-        .count();
+    let floor_total = void.map_or(world.frame().rows * world.frame().cols, |v| {
+        v.iter().filter(|&&x| !x).count()
+    });
     if let Some(void) = void {
         let n = void.iter().filter(|&&v| v).count();
         put(
@@ -110,37 +119,23 @@ pub(crate) fn compute(world: &World, travel: Option<&Metrics>) -> Result<Value, 
             round_to(to_f64(n) / to_f64(void.len()) * 100.0, 100.0),
         );
     }
-    if let Some((lo, hi)) = world.f64("height").and_then(|h| extent(h, &on_floor)) {
+    if let Some((lo, hi)) = world.f64("height").and_then(|h| extent(h, void)) {
         put(RELIEF, canonical((hi - lo).trunc()));
     }
     let lake = world.mask("lake");
     if floor_total > 0 {
         if let Some(lake) = lake {
-            let cells = lake
-                .as_slice()
-                .iter()
-                .enumerate()
-                .filter(|&(i, _)| on_floor(i))
-                .map(|(_, &l)| l);
+            let cells = floor_cells(lake.as_slice(), void).map(|(_, l)| l);
             put(LAKE_PCT, round_to(share_pct(cells, floor_total), 100.0));
         }
         if let Some(river) = world.mask("river") {
             let lakes = lake.map(Grid::as_slice);
-            let wet = river
-                .as_slice()
-                .iter()
-                .enumerate()
-                .filter(|&(i, _)| on_floor(i))
-                .map(|(i, &r)| r && !lakes.is_some_and(|l| l[i]));
+            let wet =
+                floor_cells(river.as_slice(), void).map(|(i, r)| r && !lakes.is_some_and(|l| l[i]));
             put(RIVERS_PCT, round_to(share_pct(wet, floor_total), 100.0));
         }
         if let Some(vegetation) = world.f64("vegetation") {
-            let covered = vegetation
-                .as_slice()
-                .iter()
-                .enumerate()
-                .filter(|&(i, _)| on_floor(i))
-                .map(|(_, &v)| v > 0.5);
+            let covered = floor_cells(vegetation.as_slice(), void).map(|(_, v)| v > 0.5);
             put(
                 VEGETATION_COVER_PCT,
                 round_to(share_pct(covered, floor_total), 10.0),
@@ -148,11 +143,8 @@ pub(crate) fn compute(world: &World, travel: Option<&Metrics>) -> Result<Value, 
         }
     }
     let floor_precipitation = precipitation(world).map(|p| {
-        p.as_slice()
-            .iter()
-            .enumerate()
-            .filter(|&(i, _)| on_floor(i))
-            .map(|(_, &v)| v)
+        floor_cells(p.as_slice(), void)
+            .map(|(_, v)| v)
             .collect::<Vec<f64>>()
     });
     if let Some(m) = floor_precipitation.and_then(|p| median(&p).ok()) {
@@ -381,8 +373,9 @@ mod tests {
             w
         };
         let with = compute(&with_void(build(true), &void), None).unwrap();
-        // The same 8 floor cells alone: floor-only values, the void fraction aside.
-        let floor = compute(&build(false), None).unwrap();
+        // The same world with ordinary values in the 8 void cells and no void mask: it measures
+        // all 16 cells, so the void cells' lakes and rivers change the shares.
+        let all = compute(&build(false), None).unwrap();
         // Floor-only reference over 8 cells: lake 1/8, river 2/8, vegetation 4/8 -> 0.5 not > 0.5.
         assert!((num(&with, "lake_pct") - 12.5).abs() < 1e-12);
         assert!((num(&with, "rivers_pct") - 25.0).abs() < 1e-12);
@@ -390,9 +383,8 @@ mod tests {
         assert!((num(&with, "elevation_m.relief") - 7.0).abs() < 1e-12);
         assert!((num(&with, "precip_mm_yr.median") - 1150.0).abs() < 1e-12);
         assert!((num(&with, "void_pct") - 50.0).abs() < 1e-12);
-        // The 4 x 4 world without void measures all 16 cells, so differs from the floor only
-        // by the cells left out.
-        assert!((num(&floor, "lake_pct") - 6.25).abs() < 1e-12);
+        assert!((num(&all, "lake_pct") - 6.25).abs() < 1e-12);
+        assert!(all.get("void_pct").is_none());
     }
 
     #[test]
