@@ -62,6 +62,23 @@ umbrella version 9.
   - New record (P06 `Create`) has no phase. Jann left it out of P12 (P12 spec §4.1), and P11's
     toolbar button still names P12. Proposed: a small phase of its own, or P14 beside the Start
     screen's "new content project". Jann decides; P12 relabels the button to say "not built yet".
+- P12 (build PR, 30 Nov 2026):
+  - Manual checks the build cannot run here (spec §5.12 and the rulings):
+    - Windows (WebView2), in the built app: spelling marks and suggestions in prose, none on links
+      or attribute lines; Swiss German dead keys and the Japanese IME, also right after a chip and
+      inside a typed `[[query`. WebView2's spelling language follows the Windows UI language.
+    - macOS: spell check on; no smart quotes or dashes when typing `"` and `--`; Cmd+Z right after
+      a save runs the command undo (WKWebView may disable the native Undo item when WebKit's own
+      stack is empty); menu Paste into the editor.
+    - Linux: one start with spell check (the webview test only proves there is no panic).
+  - Design additions proposed for Theos UI (built from tokens in the app, not patched into
+    `design/`): the inline developer-word mark `cm-theos-devword`; the merge bar and the compare
+    view (`merge-bar`, `merge-compare`); the link popover's empty row and kind filter
+    (`LinkPopover.svelte`, local classes `empty` and `kinds` beside `tu-pop`).
+  - Known limits left for later phases: the callout head widget shows no note title (the draft has
+    no title inlines); the voice caption is unstyled in Write mode; beat rows are display-only
+    (the beat editor is P15); a line typed inside a callout gets its look with the next draft
+    (about 300 ms).
 - P34 is merged (#69). Its spec erratum, `docs(spec): interiors as built (docs)`, waits for Jann:
   the drop check holds the start room's and the drop room's keys (§5.9 item 4, ruling 7; R54),
   `locked` is set for every room behind a lock (§5.4; R55), the leaf rule reads "non-locked"
