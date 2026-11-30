@@ -27,6 +27,8 @@ mod rename;
 mod repo;
 mod review;
 mod session;
+mod sessions;
+mod sessions_helper;
 mod staged;
 mod undo;
 mod verdict;

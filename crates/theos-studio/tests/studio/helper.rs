@@ -59,6 +59,25 @@ pub enum HelperTask {
         /// Receives the session id once the session is open.
         ready: PathBuf,
     },
+    /// Opens a session once `barrier` exists, creates `creates` truths and clues without ids and
+    /// proposes edits to the shared shrine and to a record of its own (named with `tag`), writes
+    /// the session id and the new ids to `done`, and closes the session once `release` exists.
+    OpenAndPropose {
+        /// The project folder (the top of the repository).
+        project: PathBuf,
+        /// An empty git configuration file.
+        git_config: PathBuf,
+        /// The helper starts when this file exists.
+        barrier: PathBuf,
+        /// A word in the titles and in the id of the helper's own records.
+        tag: String,
+        /// How many truths and how many clues to create.
+        creates: usize,
+        /// Receives the session id and the ids.
+        done: PathBuf,
+        /// The helper closes its session when this file exists.
+        release: PathBuf,
+    },
 }
 
 /// How long each of the two writers waits for the repo lock. The holder of the lock takes it
@@ -160,6 +179,23 @@ fn helper() -> TestResult {
             std::thread::sleep(Duration::from_secs(60));
             drop(session);
         }
+        HelperTask::OpenAndPropose {
+            project,
+            git_config,
+            barrier,
+            tag,
+            creates,
+            done,
+            release,
+        } => crate::sessions_helper::run(&crate::sessions_helper::Job {
+            root: project,
+            git_config,
+            barrier,
+            tag,
+            creates,
+            done,
+            release,
+        })?,
     }
     Ok(())
 }
