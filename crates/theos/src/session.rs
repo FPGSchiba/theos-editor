@@ -78,10 +78,11 @@ pub(crate) fn run(
         } => {
             let workspace = output::workspace(project)?;
             let payloads = review::list(&workspace, &git)?;
-            let all_reviewed = contents(&payloads)
-                .filter(|entry| entry.session == session)
-                .all(|entry| entry.state != EntryState::Pending);
-            session::remove(&root, &git, &session, all_reviewed)?;
+            let pending: Vec<String> = contents(&payloads)
+                .filter(|entry| entry.session == session && entry.state == EntryState::Pending)
+                .map(|entry| entry.id.clone())
+                .collect();
+            session::remove(&root, &git, &session, &pending)?;
             done(out, json, &session, "removed")?;
         }
     }

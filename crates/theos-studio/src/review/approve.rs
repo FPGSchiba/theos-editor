@@ -191,7 +191,7 @@ fn remove_when_reviewed(
         })
         .collect();
     if !states.is_empty() && states.iter().all(|state| *state == EntryState::Approved) {
-        remove(root, git, session, true)?;
+        remove(root, git, session, &[])?;
     }
     Ok(())
 }

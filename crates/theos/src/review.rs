@@ -5,8 +5,9 @@ use std::path::Path;
 
 use anyhow::Context;
 use clap::Subcommand;
+use theos_content::Severity;
 use theos_studio::review::{self, ContentEntry, EntryState, ReviewError, ReviewPayload};
-use theos_studio::views::review::{ApprovedView, ReviewListView, ShowView};
+use theos_studio::views::review::{ApprovedView, RejectedView, ReviewListView, ShowView};
 use theos_studio::{Marks, Workspace};
 use theos_vcs::Git;
 
@@ -143,8 +144,14 @@ fn approve(
             if json {
                 output::json(out, &ApprovedView::from(&approved))?;
             } else {
-                output::findings(out, &approved.check.findings)
-                    .context("cannot write the output")?;
+                for warning in approved
+                    .check
+                    .findings
+                    .iter()
+                    .filter(|finding| finding.severity == Severity::Warning)
+                {
+                    writeln!(err, "{warning}").context("cannot write the output")?;
+                }
                 writeln!(out, "{}", approved.commit.0).context("cannot write the output")?;
             }
             Ok(Exit::Ok)
@@ -173,10 +180,7 @@ fn reject(
 ) -> anyhow::Result<Exit> {
     review::reject(workspace, git, entry, note)?;
     if json {
-        output::json(
-            out,
-            &serde_json::json!({ "entry": entry, "state": "rejected", "note": note }),
-        )?;
+        output::json(out, &RejectedView::new(entry, note))?;
     } else {
         writeln!(out, "rejected {entry}").context("cannot write the output")?;
     }

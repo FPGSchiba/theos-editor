@@ -39,7 +39,7 @@ pub struct FileView {
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 pub struct DiffView {
     /// `record`, `text` or `binary`.
-    pub kind: String,
+    pub kind: DiffKind,
     /// The texts differ, but no field value and no word does.
     pub layout_only: bool,
     /// The changed fields of a record.
@@ -50,13 +50,86 @@ pub struct DiffView {
     pub words: Vec<WordView>,
 }
 
+/// What a diff is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DiffKind {
+    /// A record: fields and body.
+    Record,
+    /// A text file, or a file whose side is no record.
+    Text,
+    /// A side is not text.
+    Binary,
+}
+
+/// How a field changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldChangeKind {
+    /// Only the new record has it.
+    Added,
+    /// Only the old record has it.
+    Removed,
+    /// Both have it with different values.
+    Changed,
+}
+
+/// What a run of words is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum WordKind {
+    /// Kept.
+    Equal,
+    /// Removed.
+    Delete,
+    /// Added.
+    Insert,
+}
+
+/// What an approval would do now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MergedState {
+    /// It would go on; the findings are those of the merged result.
+    Findings,
+    /// Uncommitted edits to records of the entry.
+    Waiting,
+    /// The proposal conflicts with the human's branch.
+    Conflict,
+    /// The human's branch holds the changes already.
+    AlreadyApplied,
+}
+
+/// A rejected entry (`theos review reject --json`).
+#[derive(Clone, Debug, Serialize, JsonSchema)]
+pub struct RejectedView {
+    /// The entry.
+    pub entry: String,
+    /// Always `rejected`.
+    pub state: String,
+    /// The human's note.
+    pub note: String,
+}
+
+impl RejectedView {
+    /// The view of the rejection of `entry` with `note`.
+    #[must_use]
+    pub fn new(entry: &str, note: &str) -> RejectedView {
+        RejectedView {
+            entry: entry.to_owned(),
+            state: "rejected".to_owned(),
+            note: note.to_owned(),
+        }
+    }
+}
+
 /// One changed field.
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 pub struct FieldChangeView {
     /// The field's key.
     pub key: String,
     /// `added`, `removed` or `changed`.
-    pub change: String,
+    pub change: FieldChangeKind,
     /// The old value as written; `null` for an added field.
     pub old: Option<String>,
     /// The new value as written; `null` for a removed field.
@@ -71,7 +144,7 @@ pub struct FieldChangeView {
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 pub struct WordView {
     /// `equal`, `delete` or `insert`.
-    pub op: String,
+    pub op: WordKind,
     /// The words; an `equal` run reads from the new text.
     pub text: String,
 }
@@ -80,7 +153,7 @@ pub struct WordView {
 #[derive(Debug, Serialize, JsonSchema)]
 pub struct MergedView {
     /// `findings`, `waiting`, `conflict` or `already_applied`.
-    pub state: String,
+    pub state: MergedState,
     /// The findings of the merged result; empty unless the state is `findings`.
     pub findings: Vec<FindingView>,
     /// How many of them are errors.
@@ -151,7 +224,7 @@ impl DiffView {
                     FieldsDiff::Text(words) => (Vec::new(), word_views(words, old, new)),
                 };
                 DiffView {
-                    kind: "record".to_owned(),
+                    kind: DiffKind::Record,
                     layout_only: *layout_only,
                     fields: changes,
                     front_words,
@@ -160,14 +233,14 @@ impl DiffView {
             }
             FileDiff::Record(RecordDiff::Text { old, new, words })
             | FileDiff::Text { old, new, words } => DiffView {
-                kind: "text".to_owned(),
+                kind: DiffKind::Text,
                 layout_only: false,
                 fields: Vec::new(),
                 front_words: Vec::new(),
                 words: word_views(words, old, new),
             },
             FileDiff::Binary => DiffView {
-                kind: "binary".to_owned(),
+                kind: DiffKind::Binary,
                 layout_only: false,
                 fields: Vec::new(),
                 front_words: Vec::new(),
@@ -180,16 +253,24 @@ impl DiffView {
 impl FieldChangeView {
     fn new(change: &FieldChange, old: &str, new: &str) -> FieldChangeView {
         let (kind, old_text, new_text, items) = match &change.delta {
-            FieldDelta::Added { new: field } => ("added", None, Some(value_text(new, field)), None),
-            FieldDelta::Removed { old: field } => {
-                ("removed", Some(value_text(old, field)), None, None)
-            }
+            FieldDelta::Added { new: field } => (
+                FieldChangeKind::Added,
+                None,
+                Some(value_text(new, field)),
+                None,
+            ),
+            FieldDelta::Removed { old: field } => (
+                FieldChangeKind::Removed,
+                Some(value_text(old, field)),
+                None,
+                None,
+            ),
             FieldDelta::Changed {
                 old: before,
                 new: after,
                 items,
             } => (
-                "changed",
+                FieldChangeKind::Changed,
                 Some(value_text(old, before)),
                 Some(value_text(new, after)),
                 items.as_ref(),
@@ -197,7 +278,7 @@ impl FieldChangeView {
         };
         FieldChangeView {
             key: change.key.clone(),
-            change: kind.to_owned(),
+            change: kind,
             old: old_text,
             new: new_text,
             added: items.map(|i| i.added.clone()).unwrap_or_default(),
@@ -220,15 +301,15 @@ fn word_views(diff: &WordDiff, old: &str, new: &str) -> Vec<WordView> {
         .iter()
         .map(|op| match *op {
             WordOp::Equal { new: span, .. } => WordView {
-                op: "equal".to_owned(),
+                op: WordKind::Equal,
                 text: text(new, span),
             },
             WordOp::Delete { old: span } => WordView {
-                op: "delete".to_owned(),
+                op: WordKind::Delete,
                 text: text(old, span),
             },
             WordOp::Insert { new: span } => WordView {
-                op: "insert".to_owned(),
+                op: WordKind::Insert,
                 text: text(new, span),
             },
         })
@@ -241,18 +322,24 @@ impl MergedView {
     pub fn new(merged: &MergedResult) -> MergedView {
         let (state, findings, errors, warnings, records) = match merged {
             MergedResult::Findings(check) => (
-                "findings",
+                MergedState::Findings,
                 check.findings.iter().map(FindingView::from).collect(),
                 check.errors(),
                 check.warnings(),
                 Vec::new(),
             ),
-            MergedResult::Waiting(records) => ("waiting", Vec::new(), 0, 0, records.clone()),
-            MergedResult::Conflict(records) => ("conflict", Vec::new(), 0, 0, records.clone()),
-            MergedResult::AlreadyApplied => ("already_applied", Vec::new(), 0, 0, Vec::new()),
+            MergedResult::Waiting(records) => {
+                (MergedState::Waiting, Vec::new(), 0, 0, records.clone())
+            }
+            MergedResult::Conflict(records) => {
+                (MergedState::Conflict, Vec::new(), 0, 0, records.clone())
+            }
+            MergedResult::AlreadyApplied => {
+                (MergedState::AlreadyApplied, Vec::new(), 0, 0, Vec::new())
+            }
         };
         MergedView {
-            state: state.to_owned(),
+            state,
             findings,
             errors,
             warnings,

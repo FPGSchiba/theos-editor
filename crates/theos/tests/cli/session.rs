@@ -60,7 +60,7 @@ fn close_remove_refuses_with_a_pending_entry() -> TestResult {
     let refused = sandbox.run(&["session", "close", &id, "--remove"], &agent.top)?;
     assert_eq!(refused.status.code(), Some(2), "{}", stdout(&refused));
     assert!(
-        stderr(&refused).starts_with("error: "),
+        stderr(&refused).starts_with("error: ") && stderr(&refused).contains(&proposed.entry),
         "{}",
         stderr(&refused)
     );

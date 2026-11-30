@@ -221,7 +221,7 @@ fn close_from_outside_live_is_when_idle() -> TestResult {
     assert!(file.closing && file.closed_at.is_none());
     assert!(worktree_dir(&repo, &id).is_dir());
     assert!(matches!(
-        remove(repo.top(), &git, &id, true),
+        remove(repo.top(), &git, &id, &[]),
         Err(SessionError::Live { .. })
     ));
     child.kill()?;
@@ -245,11 +245,11 @@ fn remove_refuses_pending() -> TestResult {
     let session = open(&repo, &git)?;
     session.close(&git)?;
     assert!(matches!(
-        remove(repo.top(), &git, "s-0001", false),
-        Err(SessionError::Pending { .. })
+        remove(repo.top(), &git, "s-0001", &["s-0001.2".to_owned()]),
+        Err(SessionError::Pending { entries, .. }) if entries == ["s-0001.2"]
     ));
     assert!(repo.run(&["rev-parse", "agent/s-0001"]).is_ok());
-    remove(repo.top(), &git, "s-0001", true)?;
+    remove(repo.top(), &git, "s-0001", &[])?;
     assert!(repo.run(&["rev-parse", "agent/s-0001"]).is_err());
     assert!(Registry::at(repo.top()).all()?.is_empty());
     Ok(())

@@ -2,7 +2,10 @@
 
 mod show;
 
-pub use show::{ApprovedView, DiffView, FieldChangeView, FileView, MergedView, ShowView, WordView};
+pub use show::{
+    ApprovedView, DiffKind, DiffView, FieldChangeKind, FieldChangeView, FileView, MergedState,
+    MergedView, RejectedView, ShowView, WordKind, WordView,
+};
 
 use schemars::JsonSchema;
 use serde::Serialize;

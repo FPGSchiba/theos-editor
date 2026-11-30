@@ -149,3 +149,30 @@ fn list_reject_approve_session_cmds() -> TestResult {
     agent.session.close(&agent.git)?;
     Ok(())
 }
+
+#[test]
+fn reject_json_prints_the_rejected_view() -> TestResult {
+    let sandbox = Sandbox::new()?;
+    let mut agent = Agent::open(&sandbox)?;
+    let proposed = agent.retitle()?;
+
+    let output = sandbox.run(
+        &[
+            "review",
+            "reject",
+            &proposed.entry,
+            "--note",
+            "synthetic note",
+            "--json",
+        ],
+        &agent.top,
+    )?;
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let json: Value = serde_json::from_str(&stdout(&output))?;
+    assert_eq!(json["entry"], proposed.entry.as_str());
+    assert_eq!(json["state"], "rejected");
+    assert_eq!(json["note"], "synthetic note");
+    agent.session.close(&agent.git)?;
+    Ok(())
+}

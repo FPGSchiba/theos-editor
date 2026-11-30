@@ -245,19 +245,19 @@ pub fn close_from_outside(
     Ok(Closed::Now)
 }
 
-/// Deletes the branch and the registry file of a session. The review layer decides
-/// `all_reviewed`; an open session that is dead is closed first.
+/// Deletes the branch and the registry file of a session. The review layer names the entries of
+/// the session that are still `pending`; an open session that is dead is closed first.
 ///
 /// # Errors
 ///
-/// [`SessionError::Live`] for a running session, [`SessionError::Pending`] when `all_reviewed`
-/// is false, [`SessionError::NotFound`] without such a session; the errors of git, the lock and
+/// [`SessionError::Live`] for a running session, [`SessionError::Pending`] naming `pending`
+/// when it is not empty, [`SessionError::NotFound`] without such a session; the errors of git, the lock and
 /// the registry.
 pub fn remove(
     project_root: &Path,
     git: &Git,
     id: &str,
-    all_reviewed: bool,
+    pending: &[String],
 ) -> Result<(), SessionError> {
     let held = acquire(project_root, "remove session", COMMAND_WAIT)?;
     let registry = Registry::at(project_root);
@@ -265,10 +265,10 @@ pub fn remove(
     if file.closed_at.is_none() && is_alive(project_root, id)? {
         return Err(SessionError::Live { id: id.to_owned() });
     }
-    if !all_reviewed {
+    if !pending.is_empty() {
         return Err(SessionError::Pending {
             id: id.to_owned(),
-            entries: file.rejected.keys().cloned().collect(),
+            entries: pending.to_vec(),
         });
     }
     if file.closed_at.is_none() {
