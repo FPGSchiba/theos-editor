@@ -542,12 +542,25 @@ fn pois_imply_a_constraint_per_asked_type() {
     assert_eq!(implied("gates_up = 3"), [up]);
 }
 
+/// The hub at `HUB`, its own cell without a Chime score, so the pick cannot be the hub's cell.
+fn hub_world() -> World {
+    let mut w = setup();
+    let mut temperature = Grid::filled(N, N, 10.0);
+    let (row, col) = w.frame().cell_at_m(HUB[0], HUB[1]);
+    temperature.set(row, col, -1.0);
+    w.insert("temperature", Layer::F64(temperature)).unwrap();
+    with_hub(&mut w, HUB);
+    w
+}
+
 #[test]
 fn the_hub_chime_is_the_best_cell_within_the_walk() {
-    let mut w = setup();
-    with_hub(&mut w, HUB);
+    let mut w = hub_world();
     let model = WalkModel::default();
-    let params = "ruins = 0\nchimes = 2\nhub_chime_max_min = 10.0\nmin_chime_sep_km = 2.0";
+    let params = "ruins = 0
+chimes = 2
+hub_chime_max_min = 10.0
+min_chime_sep_km = 2.0";
     let report = run_stage_with_walk(&mut w, &Pois, params, &model).unwrap();
     let chimes = points(&w, "chime");
     assert_eq!(chimes.len(), 2, "{chimes:?}");
@@ -560,6 +573,71 @@ fn the_hub_chime_is_the_best_cell_within_the_walk() {
     assert!(dist(chimes[0], HUB) < 3000.0, "{chimes:?}");
     // The later Chime keeps the rule.
     assert!(dist(chimes[1], HUB) >= 3000.0, "{chimes:?}");
+    // It is not the hub's own cell, and it is the best-scoring cell within reach: with every
+    // cell out of reach (and the hub's cell) unscored, the best cell of the whole map is the same.
+    let hub_cell = w.frame().index_at_m(HUB);
+    assert_ne!(w.frame().index_at_m(chimes[0]), hub_cell);
+    let mut only_reach = hub_world();
+    let reach: Vec<bool> = to_hub.iter().map(|&m| m <= 10.0).collect();
+    let mut temperature = Grid::filled(N, N, 10.0);
+    for (i, t) in temperature.as_mut_slice().iter_mut().enumerate() {
+        if !reach[i] || i == hub_cell {
+            *t = -1.0;
+        }
+    }
+    only_reach
+        .insert("temperature", Layer::F64(temperature))
+        .unwrap();
+    let plain = "ruins = 0
+chimes = 1
+chime_min_km_from_settlement = 0.0";
+    run_stage(&mut only_reach, &Pois, plain).unwrap();
+    assert_eq!(points(&only_reach, "chime"), [chimes[0]]);
+}
+
+#[test]
+fn a_hub_chime_limit_without_a_walk_model_fails_naming_travel() {
+    let mut w = hub_world();
+    let params = "ruins = 0
+chimes = 1
+hub_chime_max_min = 10.0";
+    let err = run_stage(&mut w, &Pois, params).unwrap_err();
+    assert!(err.to_string().contains("travel"), "{err}");
+}
+
+#[test]
+fn the_hub_is_the_settlement_that_carries_it() {
+    let far = [4050.0, 3250.0];
+    let run = |first_hub: bool, second_hub: bool| {
+        let mut w = hub_world();
+        let mut set = FeatureSet::default();
+        set.add(settlement("hamlet", HUB, first_hub));
+        set.add(settlement("hamlet", far, second_hub));
+        w.remove("features");
+        w.insert("features", Layer::Value(Box::new(set))).unwrap();
+        let params = "ruins = 0
+chimes = 1
+hub_chime_max_min = 10.0";
+        run_stage_with_walk(&mut w, &Pois, params, &WalkModel::default()).unwrap();
+        let chimes = points(&w, "chime");
+        assert_eq!(chimes.len(), 1, "{chimes:?}");
+        (
+            walk_to(&w, HUB)[w.frame().index_at_m(chimes[0])],
+            walk_to(&w, far)[w.frame().index_at_m(chimes[0])],
+        )
+    };
+    // Only the second settlement is the hub: the Chime is within reach of it, not of the first.
+    let (to_first, to_second) = run(false, true);
+    assert!(
+        to_second <= 10.0 && to_first > 10.0,
+        "{to_first} {to_second}"
+    );
+    // Two hubs: the first one counts.
+    let (to_first, to_second) = run(true, true);
+    assert!(
+        to_first <= 10.0 && to_second > 10.0,
+        "{to_first} {to_second}"
+    );
 }
 
 #[test]
