@@ -168,6 +168,8 @@ pub(super) fn setup(height: &Grid<f64>, fixed: &Grid<bool>, weather: Weather) ->
     let mut w = world(N, N);
     w.insert("height", Layer::F64(height.clone())).unwrap();
     w.insert("fixed", Layer::Mask(fixed.clone())).unwrap();
+    w.insert("void", Layer::Mask(Grid::filled(N, N, false)))
+        .unwrap();
     let climate = Climate {
         params: ClimateParams::default(),
         fields: Some(fields(weather)),
@@ -867,6 +869,7 @@ fn missing_climate_fields_are_computed_without_writing_climate() {
     let mut bare = world(N, N);
     bare.insert("height", Layer::F64(height.clone())).unwrap();
     bare.insert("fixed", Layer::Mask(fixed.clone())).unwrap();
+    bare.insert("void", Layer::Mask(closed())).unwrap();
     let params = ClimateParams::default();
     let unfilled = Climate {
         params: params.clone(),
@@ -880,6 +883,7 @@ fn missing_climate_fields_are_computed_without_writing_climate() {
     let mut given = world(N, N);
     given.insert("height", Layer::F64(height.clone())).unwrap();
     given.insert("fixed", Layer::Mask(fixed)).unwrap();
+    given.insert("void", Layer::Mask(closed())).unwrap();
     let full = Climate {
         fields: Some(climate::fields(&height, given.frame(), &params)),
         params,
@@ -940,7 +944,7 @@ fn hydrology_declares_its_layers() {
     let names = |specs: Vec<LayerSpec>| specs.iter().map(|s| s.name).collect::<Vec<_>>();
     assert_eq!(
         names(Stage::reads(&Hydrology, params.as_ref())),
-        ["height", "climate", "fixed"]
+        ["height", "climate", "fixed", "void"]
     );
     assert_eq!(
         names(Stage::writes(&Hydrology, params.as_ref())),
