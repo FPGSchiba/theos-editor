@@ -3,9 +3,11 @@
 use super::mission_core::Rule;
 
 mod close_loop;
+mod drop_shaft;
 mod extend_arc;
 mod insert_cycle;
 mod leaf;
+mod level_cycle;
 mod lift;
 mod locked_leaf;
 mod main_cycle;
@@ -29,5 +31,7 @@ pub fn rules() -> Vec<Box<dyn Rule>> {
         Box::new(merge_hall::MergeHall),
         Box::new(stair::Stair),
         Box::new(lift::Lift),
+        Box::new(drop_shaft::DropShaft),
+        Box::new(level_cycle::LevelCycle),
     ]
 }
