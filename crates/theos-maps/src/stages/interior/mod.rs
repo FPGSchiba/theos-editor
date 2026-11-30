@@ -3,10 +3,11 @@
 
 pub mod cover;
 pub mod cover_core;
+pub mod crossings;
 pub mod envelope;
 pub(crate) mod fit;
 #[cfg(test)]
-mod hand_graph;
+pub(crate) mod hand_graph;
 pub mod level_filter;
 pub mod links;
 pub mod mission;
@@ -16,6 +17,7 @@ pub mod playability;
 pub mod playability_core;
 pub mod playability_links;
 pub mod program;
+pub mod route_split;
 pub mod rules;
 pub mod shapes;
 pub mod space;

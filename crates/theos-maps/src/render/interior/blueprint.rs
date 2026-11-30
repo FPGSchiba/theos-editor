@@ -8,7 +8,9 @@ use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use super::cells::{self, Masks};
 use super::doors::{self, Present};
+use super::floor::Floor;
 use super::geo::{self, Cell2, Placement};
+use super::links;
 use super::skin::{BLUEPRINT, RUIN, Theme};
 use super::{canvas_with_margins, critical_path_title, legend_beside};
 use crate::kernels::num::to_f32;
@@ -70,10 +72,12 @@ pub(crate) fn blueprint_ruin(input: &RenderInput<'_>) -> Result<Pixmap, RenderEr
 fn draw(input: &RenderInput<'_>, theme: &Theme) -> Result<Pixmap, RenderError> {
     input.check_cancel()?;
     let masks = Masks::read(input)?;
-    let graph = input.value::<RoomGraph>("room_graph")?;
-    let lattice = input.value::<Lattice>("lattice")?;
+    // The room graph, lattice and analysis belong to the whole map; the doors to this level.
+    let graph = input.map_value::<RoomGraph>("room_graph")?;
+    let lattice = input.map_value::<Lattice>("lattice")?;
     let doors = input.value::<Doors>("doors")?;
-    let analysis = input.value::<Analysis>("analysis")?;
+    let analysis = input.map_value::<Analysis>("analysis")?;
+    let floor = Floor::of(input);
     let ground = cells::paint(input, &masks, &theme.ground)?;
     let mut pixmap = canvas_with_margins(&ground, TRUTH_TOP_PX, TRUTH_BOTTOM_PX)?;
     pixmap.draw_pixmap(
@@ -89,7 +93,8 @@ fn draw(input: &RenderInput<'_>, theme: &Theme) -> Result<Pixmap, RenderError> {
     };
     let face = &fonts()?.inter;
     let centres = geo::centres(graph, lattice);
-    let route = route_line(&mut pixmap, analysis, place, theme);
+    let stretches = floor.route_lines(input, graph, analysis);
+    let route = route_lines(&mut pixmap, stretches, place, theme);
     let present = doors::draw(
         &mut pixmap,
         input,
@@ -103,9 +108,22 @@ fn draw(input: &RenderInput<'_>, theme: &Theme) -> Result<Pixmap, RenderError> {
         input,
         face,
         (graph, lattice, &centres),
+        floor,
         place,
         theme,
     )?;
+    let crossings = floor.links(input, graph);
+    let links = match floor.level() {
+        Some(level) => links::draw(
+            &mut pixmap,
+            input,
+            (graph, &crossings, level),
+            place,
+            face,
+            &theme.ink,
+        )?,
+        None => BTreeSet::new(),
+    };
     let view = View::new(input.world.frame(), place.offset);
     draw_title(&mut pixmap, face, &critical_path_title(input, analysis))?;
     draw_scale_bar(&mut pixmap, face, &view, &SCALE_STEPS_M)?;
@@ -122,6 +140,7 @@ fn draw(input: &RenderInput<'_>, theme: &Theme) -> Result<Pixmap, RenderError> {
             .map(|(_, i)| i)
             .collect(),
         doors: present,
+        links,
     };
     legend_beside(&pixmap, face, &entries(theme, &found))
 }
@@ -133,20 +152,28 @@ fn has_cover(input: &RenderInput<'_>) -> bool {
         .is_ok_and(|m| m.as_slice().iter().any(|&b| b))
 }
 
-/// Draws the critical route as a dashed line; whether there is one.
-fn route_line(pixmap: &mut Pixmap, analysis: &Analysis, place: Placement, theme: &Theme) -> bool {
-    let points: Vec<[f64; 2]> = analysis
-        .route_points
-        .iter()
-        .map(|&(r, c)| place.px([f64::from(r) + 0.5, f64::from(c) + 0.5]))
-        .collect();
+/// Draws the critical route's lines as dashed lines; whether there is one.
+fn route_lines(
+    pixmap: &mut Pixmap,
+    lines: Vec<Vec<(u32, u32)>>,
+    place: Placement,
+    theme: &Theme,
+) -> bool {
     let style = LineStyle {
         width_px: ROUTE_PX,
         colour: theme.ink.route,
         dash: Some(ROUTE_DASH),
     };
-    canvas::polyline(pixmap, &points, &style);
-    points.len() > 1
+    let mut any = false;
+    for line in lines {
+        let points: Vec<[f64; 2]> = line
+            .iter()
+            .map(|&(r, c)| place.px([f64::from(r) + 0.5, f64::from(c) + 0.5]))
+            .collect();
+        canvas::polyline(pixmap, &points, &style);
+        any |= points.len() > 1;
+    }
+    any
 }
 
 /// Draws the room labels, key marks and exit rings; whether there were keys and exits.
@@ -155,15 +182,19 @@ fn rooms(
     input: &RenderInput<'_>,
     face: &Face,
     parts: (&RoomGraph, &Lattice, &[Option<Cell2>]),
+    floor: Floor,
     place: Placement,
     theme: &Theme,
 ) -> Result<(bool, bool), RenderError> {
     let (graph, lattice, centres) = parts;
     let (mut keys, mut exits) = (false, false);
-    for (room, centre) in graph.rooms.iter().zip(centres) {
+    for (number, (room, centre)) in graph.rooms.iter().zip(centres).enumerate() {
         input.check_cancel()?;
-        let Some(centre) = centre else { continue };
-        let at = place.px(*centre);
+        let on_floor = u16::try_from(number).is_ok_and(|n| floor.holds(graph, n));
+        let Some(centre) = centre.filter(|_| on_floor) else {
+            continue;
+        };
+        let at = place.px(centre);
         let width = f64::from(lattice.pitch) * 2.0 * LABEL_OVERHANG;
         if let Some(name) = label(room) {
             let size = text::fit(face, name, LABEL_PX, to_f32(width));
@@ -212,6 +243,8 @@ enum Item {
 struct Found {
     items: BTreeSet<Item>,
     doors: Present,
+    /// The link kinds drawn, by their legend word.
+    links: BTreeSet<&'static str>,
 }
 
 /// The legend: what is present on the map.
@@ -239,6 +272,10 @@ fn entries(theme: &Theme, found: &Found) -> Vec<Entry> {
     }
     if found.doors.drop {
         out.push(Entry::new(line(ink.drop, None), "drop"));
+    }
+    for name in &found.links {
+        let colour = if *name == "drop" { ink.drop } else { ink.door };
+        out.push(Entry::new(line(colour, None), *name));
     }
     if found.items.contains(&Item::Key) {
         let mark = Mark {
@@ -270,6 +307,7 @@ mod tests {
         let none = Found {
             items: BTreeSet::new(),
             doors: Present::default(),
+            links: BTreeSet::new(),
         };
         let labels = |f: &Found| {
             entries(&BLUEPRINT, f)

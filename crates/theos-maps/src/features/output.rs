@@ -362,6 +362,7 @@ fn set_feature(f: &Feature, id: &str, named: &Named) -> Result<Gj, FeaturesError
     props.extend(base(f.kind, &f.ty));
     let geometry = match &f.geometry {
         Geometry::Point(p) => Some(GeometryValue::new_point(position(p, id)?)),
+        Geometry::PointZ(p) => Some(GeometryValue::new_point(position(p, id)?)),
         Geometry::Line(points) => Some(GeometryValue::new_line_string(
             points
                 .iter()

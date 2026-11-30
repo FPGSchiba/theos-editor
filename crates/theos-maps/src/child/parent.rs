@@ -205,6 +205,7 @@ impl ParentContext {
 pub(crate) fn anchor_of(geometry: &Geometry) -> Option<[f64; 2]> {
     match geometry {
         Geometry::Point(at) => Some(*at),
+        Geometry::PointZ([x, y, _]) => Some([*x, *y]),
         Geometry::Polygon(rings) => rings.first().and_then(|ring| bbox_centre(ring)),
         Geometry::Line(_) | Geometry::None => None,
     }

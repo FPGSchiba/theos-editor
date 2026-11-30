@@ -364,6 +364,7 @@ mod tests {
             &planned.stages,
             serde_json::json!({}),
             &std::collections::BTreeMap::new(),
+            true,
             &done.stage_metrics,
             &[],
         )

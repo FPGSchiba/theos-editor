@@ -84,7 +84,10 @@ pub(crate) fn is_known_path(
             .and_then(|rest| rest.strip_prefix('.'))
     };
     if let Some(kind) = under(summary::FEATURES) {
-        return table.known_types(stages).iter().any(|t| t == kind);
+        return table
+            .known_types(stages, !levels.is_empty())
+            .iter()
+            .any(|t| t == kind);
     }
     if let Some((id, metric)) = under(summary::STAGES).and_then(|rest| rest.split_once('.')) {
         return stages

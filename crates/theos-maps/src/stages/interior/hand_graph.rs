@@ -26,7 +26,7 @@ use crate::stages::interior::playability_core::Analysis;
 use crate::stages::interior::support::{ROOM_GRAPH, execute_recipe};
 use crate::world::{Layer, ValueType};
 
-mod levels;
+pub(crate) mod levels;
 
 /// The parameters of `hand_graph`.
 #[derive(Debug, Default, Deserialize, Serialize)]

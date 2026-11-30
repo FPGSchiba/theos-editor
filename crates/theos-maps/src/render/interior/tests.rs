@@ -172,3 +172,52 @@ fn the_legend_sits_beside_the_plan() -> TestResult {
     assert_eq!(none.width(), plan.width(), "no strip without entries");
     Ok(())
 }
+
+// AC: CE-79.1
+#[test]
+fn graph_render_puts_levels_in_columns() -> TestResult {
+    use crate::stages::interior::hand_graph::levels::run_outputs;
+    let (d1, m1) = run_outputs("passes")?;
+    let (d2, m2) = run_outputs("passes")?;
+    let graph = output(d1.path(), &m1, "graph")?;
+    assert_eq!(graph, output(d2.path(), &m2, "graph")?, "not repeatable");
+    let png = decode(&graph);
+    let one_level = {
+        let (dir, manifest) = run_recipe("fixture-interior", &recipes())?;
+        decode(&output(dir.path(), &manifest, "graph")?)
+    };
+    assert!(
+        png.width > one_level.width,
+        "{} is not wider than {}",
+        png.width,
+        one_level.width
+    );
+    // Two columns of a level's plan side by side, the legend beside them.
+    let plan = decode(&output(d1.path(), &m1, "base-ground")?);
+    assert!(
+        png.width >= 2 * plan.width,
+        "{} < 2 x {}",
+        png.width,
+        plan.width
+    );
+    Ok(())
+}
+
+// AC: CE-79.1
+#[test]
+fn per_level_pictures_draw_their_own_level() -> TestResult {
+    use crate::stages::interior::hand_graph::levels::run_outputs;
+    let (dir, manifest) = run_outputs("passes")?;
+    let (again, again_manifest) = run_outputs("passes")?;
+    for name in ["base", "blueprint"] {
+        let ground = output(dir.path(), &manifest, &format!("{name}-ground"))?;
+        let upper = output(dir.path(), &manifest, &format!("{name}-upper"))?;
+        assert_ne!(ground, upper, "{name}: both levels look the same");
+        assert_eq!(
+            ground,
+            output(again.path(), &again_manifest, &format!("{name}-ground"))?
+        );
+        assert!(!manifest.outputs.contains_key(name));
+    }
+    Ok(())
+}

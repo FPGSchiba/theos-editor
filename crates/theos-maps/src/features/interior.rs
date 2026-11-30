@@ -17,6 +17,11 @@
 //!   `length_m` the analysis's `critical_path_m` (ruling R26: the line itself is shorter where
 //!   legs bend). A world without `analysis`, or with no route, has no route feature.
 //!
+//! On a map with levels (P30 spec §5.11, [`levels`]) every feature carries `level`; the rooms and
+//! doors come from the rasters and doors of each level; a connection between levels has `link`
+//! instead of `door`; the link features follow the connections, and the route is one feature
+//! per level stretch with `part`.
+//!
 //! A world without `room_graph` has no features.
 
 use std::collections::BTreeMap;
@@ -33,6 +38,10 @@ use crate::rooms::{Passage, Role, Room, RoomGraph, RoomId, Shape};
 use crate::stages::interior::playability_core::Analysis;
 use crate::stages::interior::space_core::{Door, Doors};
 use crate::world::{MapFrame, ValueType, World};
+
+use levels::Stacked;
+
+mod levels;
 
 /// The features output of an interior `world`, numbered by `scheme`, and how many features each
 /// type has.
@@ -58,23 +67,28 @@ pub(crate) fn interior_features(world: &World) -> Result<Assembly, FeaturesError
     let Some(graph) = world.value::<RoomGraph>(RoomGraph::NAME) else {
         return Ok(Assembly::default());
     };
-    let raster = world
-        .u32("rooms")
-        .ok_or(FeaturesError::MissingLayer { name: "rooms" })?;
-    let doors = world
-        .value::<Doors>(Doors::NAME)
-        .ok_or(FeaturesError::MissingLayer { name: "doors" })?;
+    let stacked = Stacked::new(world, graph);
+    let doors = all_doors(world)?;
     let frame = *world.frame();
     let n_rooms = graph.rooms.len();
     let room = |r: RoomId| FeatureHandle(u32::from(r));
     let door = |i: usize| FeatureHandle(to_u32(n_rooms + i));
+    let connection = |i: usize| FeatureHandle(to_u32(n_rooms + doors.len() + i));
+    let link =
+        |k: usize| FeatureHandle(to_u32(n_rooms + doors.len() + graph.connections.len() + k));
 
     let mut features = Vec::new();
     for (number, r) in graph.rooms.iter().enumerate() {
-        features.push(room_feature(number, r, raster, frame)?);
+        let id = RoomId::try_from(number).unwrap_or(RoomId::MAX);
+        let raster = rooms_raster(world, stacked.level_id(id))?;
+        let mut feature = room_feature(number, r, raster, frame)?;
+        stacked.tag(&mut feature.props, id);
+        features.push(feature);
     }
-    for d in &doors.0 {
-        features.push(door_feature(d, frame, room));
+    for d in &doors {
+        let mut feature = door_feature(d, frame, room);
+        stacked.tag(&mut feature.props, d.rooms.0);
+        features.push(feature);
     }
     for (i, c) in graph.connections.iter().enumerate() {
         let (ty, from, to) = match c.kind {
@@ -89,9 +103,12 @@ pub(crate) fn interior_features(world: &World) -> Result<Assembly, FeaturesError
         if let Passage::Locked(k) = c.kind {
             props.insert("key".to_owned(), Prop::Text(RoomGraph::key_name(k)));
         }
-        if let Some(d) = doors.0.iter().position(|d| d.connection == i) {
+        if let Some(k) = stacked.link_of(i) {
+            props.insert("link".to_owned(), Prop::Ref(link(k)));
+        } else if let Some(d) = doors.iter().position(|d| d.connection == i) {
             props.insert("door".to_owned(), Prop::Ref(door(d)));
         }
+        stacked.tag(&mut props, from);
         features.push(Feature {
             kind: "connection",
             ty: ty.to_owned(),
@@ -99,16 +116,51 @@ pub(crate) fn interior_features(world: &World) -> Result<Assembly, FeaturesError
             props,
         });
     }
+    features.extend(stacked.links(&room, &connection)?);
     if let Some(analysis) = world.value::<Analysis>(Analysis::NAME)
         && !analysis.route.is_empty()
     {
-        features.push(route_feature(analysis, frame, room));
+        if stacked.is_on() {
+            features.extend(stacked.routes(analysis, &room));
+        } else {
+            features.push(route_feature(analysis, frame, room));
+        }
     }
     Ok(Assembly {
         features,
         lists: BTreeMap::new(),
     })
 }
+
+/// The `rooms` raster of `level` (`None`: the map's), where a room's cells are.
+fn rooms_raster<'w>(world: &'w World, level: Option<&str>) -> Result<&'w Grid<u32>, FeaturesError> {
+    world
+        .at(level)
+        .u32("rooms")
+        .ok_or(FeaturesError::MissingLayer { name: "rooms" })
+}
+
+/// Every door of `world`, in connection order: the map's doors, or those of every level merged.
+fn all_doors(world: &World) -> Result<Vec<Door>, FeaturesError> {
+    let missing = FeaturesError::MissingLayer { name: "doors" };
+    if world.levels().is_empty() {
+        let doors = world.value::<Doors>(Doors::NAME).ok_or(missing)?;
+        return Ok(doors.0.clone());
+    }
+    let mut out = Vec::new();
+    for level in world.levels() {
+        let doors = world
+            .at(Some(&level.id))
+            .value::<Doors>(Doors::NAME)
+            .ok_or(FeaturesError::MissingLayer { name: "doors" })?;
+        out.extend(doors.0.iter().cloned());
+    }
+    out.sort_by_key(|d| d.connection);
+    Ok(out)
+}
+
+#[cfg(test)]
+mod levels_tests;
 
 /// The name of a room's role.
 fn role_name(role: Role) -> &'static str {

@@ -7,8 +7,10 @@ mod base;
 mod blueprint;
 mod cells;
 mod doors;
+mod floor;
 mod geo;
 mod graph;
+mod links;
 mod skin;
 #[cfg(test)]
 mod tests;
@@ -51,7 +53,7 @@ pub(crate) const RENDERS: &[Render] = &[
         role: Role::Extra,
         draw: blueprint::blueprint_ruin,
         needs: blueprint::NEEDS,
-        per_level: false,
+        per_level: true,
     },
 ];
 
@@ -69,8 +71,11 @@ fn canvas_with_margins(ground: &Pixmap, top: u32, bottom: u32) -> Result<Pixmap,
 
 /// The title of a plan render: the run's title and the critical path in metres.
 fn critical_path_title(input: &RenderInput<'_>, analysis: &Analysis) -> String {
+    let level = input
+        .level
+        .map_or(String::new(), |id| format!(" \u{b7} level {id}"));
     format!(
-        "{} \u{b7} critical path {:.0} m",
+        "{}{level} \u{b7} critical path {:.0} m",
         input.title, analysis.critical_path_m
     )
 }

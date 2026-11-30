@@ -9,6 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::grid::Grid;
 use crate::rooms::measure::cross_level_cycles;
 use crate::rooms::{LinkKind, Passage, RoomGraph, RoomId};
 use crate::stages::interior::links::{self, level_of};
@@ -80,13 +81,27 @@ fn shared_cells(
     b: &Floor<'_>,
     (room_b, class_b): (RoomId, u8),
 ) -> Vec<(u32, u32)> {
-    let holds = |f: &Floor<'_>, i: usize, room: RoomId, class: u8| {
-        f.space.links.as_slice().get(i) == Some(&class)
-            && f.space.rooms.as_slice().get(i) == Some(&(u32::from(room) + 1))
+    cells_on_both(
+        (&a.space.links, &a.space.rooms, room_a, class_a),
+        (&b.space.links, &b.space.rooms, room_b, class_b),
+    )
+}
+
+/// The `(row, col)` cells, row-major, that carry the class of `a` in the room of `a` on one level
+/// and the class of `b` in the room of `b` on the other: each side is (`links`, `rooms`, room,
+/// class). Shared with [`crate::stages::interior::crossings`], which reads the world, not floors.
+#[must_use]
+pub fn cells_on_both(
+    a: (&Grid<u8>, &Grid<u32>, RoomId, u8),
+    b: (&Grid<u8>, &Grid<u32>, RoomId, u8),
+) -> Vec<(u32, u32)> {
+    let holds = |(links, rooms, room, class): (&Grid<u8>, &Grid<u32>, RoomId, u8), i: usize| {
+        links.as_slice().get(i) == Some(&class)
+            && rooms.as_slice().get(i) == Some(&(u32::from(room) + 1))
     };
-    let cols = a.space.links.cols().max(1);
-    (0..a.space.links.len())
-        .filter(|&i| holds(a, i, room_a, class_a) && holds(b, i, room_b, class_b))
+    let cols = a.0.cols().max(1);
+    (0..a.0.len())
+        .filter(|&i| holds(a, i) && holds(b, i))
         .map(|i| (to_u32(i / cols), to_u32(i % cols)))
         .collect()
 }

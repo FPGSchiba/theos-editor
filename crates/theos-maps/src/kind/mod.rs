@@ -81,6 +81,9 @@ pub(crate) struct KindTable {
     pub renders: &'static [Render],
     /// The feature types as `(kind, type)`; the paths `features.<type>` of constraints.
     pub types: &'static [(&'static str, &'static str)],
+    /// The feature types a map with levels adds to [`KindTable::types`], so that a map without
+    /// levels keeps its summary, and with it its package bytes.
+    pub level_types: &'static [(&'static str, &'static str)],
     /// The feature types a recipe adds to [`KindTable::types`].
     pub recipe_types: RecipeTypesFn,
     /// How feature ids are numbered.
@@ -109,9 +112,15 @@ pub(crate) struct KindTable {
 
 impl KindTable {
     /// Every feature type a recipe of this kind with the planned `stages` knows: the static
-    /// types, then the recipe's own.
-    pub(crate) fn known_types(&self, stages: &[PlannedStage]) -> Vec<String> {
-        let mut out: Vec<String> = self.types.iter().map(|(_, t)| (*t).to_owned()).collect();
+    /// types, those of a map with levels when `with_levels`, then the recipe's own.
+    pub(crate) fn known_types(&self, stages: &[PlannedStage], with_levels: bool) -> Vec<String> {
+        let levels: &[(&str, &str)] = if with_levels { self.level_types } else { &[] };
+        let mut out: Vec<String> = self
+            .types
+            .iter()
+            .chain(levels)
+            .map(|(_, t)| (*t).to_owned())
+            .collect();
         out.extend((self.recipe_types)(stages));
         out
     }

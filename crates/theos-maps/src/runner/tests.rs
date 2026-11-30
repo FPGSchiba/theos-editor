@@ -908,6 +908,7 @@ fn per_level_metrics_land_under_the_level() {
         &plan.stages,
         serde_json::json!({}),
         &BTreeMap::new(),
+        true,
         &run.stage_metrics,
         &run.findings,
     )

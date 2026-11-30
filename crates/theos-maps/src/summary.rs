@@ -50,6 +50,7 @@ pub(crate) fn summary(
     planned: &[PlannedStage],
     metrics: Value,
     feature_counts: &BTreeMap<String, usize>,
+    with_levels: bool,
     stage_metrics: &[(String, Metrics)],
     findings: &[StageFinding],
 ) -> Result<Value, FormatError> {
@@ -61,7 +62,7 @@ pub(crate) fn summary(
     }
     // Every type of `TYPES` with 0 first (ledger ruling, Task 11): a count constraint must see 0.
     let mut features: Map<String, Value> = kind::table(kind)
-        .known_types(planned)
+        .known_types(planned, with_levels)
         .into_iter()
         .map(|ty| (ty, Value::from(0)))
         .collect();
@@ -102,7 +103,16 @@ mod tests {
             stage: "travel".to_owned(),
             message: "slow".to_owned(),
         }];
-        let s = summary(MapKind::Terrain, &[], metrics, &counts, &stages, &findings).unwrap();
+        let s = summary(
+            MapKind::Terrain,
+            &[],
+            metrics,
+            &counts,
+            false,
+            &stages,
+            &findings,
+        )
+        .unwrap();
         assert_eq!(s["elevation_m"]["relief"], 1134.0);
         assert_eq!(s["precip_mm_yr"]["median"], 751.0);
         assert_eq!(s["lake_pct"], 6.25);
@@ -144,6 +154,7 @@ mod tests {
                 &[],
                 serde_json::json!({}),
                 &BTreeMap::new(),
+                false,
                 &stages,
                 &[],
             );
@@ -160,6 +171,7 @@ mod tests {
             &[],
             serde_json::json!({}),
             &BTreeMap::new(),
+            false,
             &stages,
             &[],
         )
@@ -180,6 +192,7 @@ mod tests {
             &[],
             serde_json::json!({}),
             &counts,
+            false,
             &[],
             &[],
         )

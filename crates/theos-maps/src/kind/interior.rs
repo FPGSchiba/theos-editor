@@ -23,6 +23,7 @@ pub(super) const TABLE: KindTable = KindTable {
     level_layers: INTERIOR_LEVEL_LAYERS,
     renders: crate::render::interior::RENDERS,
     types: TYPES,
+    level_types: LEVEL_TYPES,
     recipe_types: room_types,
     ids: IdScheme::ByKind,
     summary_paths: &[],
@@ -36,7 +37,7 @@ pub(super) const TABLE: KindTable = KindTable {
     check_plan: Some(crate::stages::interior::fit::check_plan),
 };
 
-/// The static feature types of an interior: the door, connection and route types. The room
+/// The static feature types of an interior: the door, connection, route and link types. The room
 /// types come from the recipe ([`room_types`]).
 const TYPES: &[(&str, &str)] = &[
     ("door", "open"),
@@ -46,6 +47,14 @@ const TYPES: &[(&str, &str)] = &[
     ("connection", "locked"),
     ("connection", "oneway"),
     ("route", "critical"),
+];
+
+/// The feature types of a map with levels besides [`TYPES`]: the links between levels.
+const LEVEL_TYPES: &[(&str, &str)] = &[
+    ("link", "stair"),
+    ("link", "ladder"),
+    ("link", "lift"),
+    ("link", "drop"),
 ];
 
 /// The room types of the recipe's program: every `[[stage.room]]` type of its `mission` stages,

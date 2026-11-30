@@ -194,7 +194,7 @@ impl TypedStage for HandGraphLevels {
 
 /// A 48 x 48 interior at 1 m on two levels 6 m apart: a 6 x 6 rect lattice of 8 m without
 /// offsets, `hand_graph_levels` in place of `mission`.
-fn recipe(variant: &str) -> String {
+pub(crate) fn recipe(variant: &str) -> String {
     format!(
         "id = \"hand-levels\"\ntitle = \"Hand-made graph on two levels\"\nkind = \"interior\"\n\
          grid = [48, 48]\nsize_km = [0.048, 0.048]\n\
@@ -208,11 +208,16 @@ fn recipe(variant: &str) -> String {
     )
 }
 
-/// Plans and runs the recipe with the built-in stages plus `hand_graph_levels`.
-fn run(variant: &str) -> Result<Execution, RunError> {
+/// The built-in stages plus `hand_graph_levels`.
+pub(crate) fn registry() -> Registry {
     let mut registry = Registry::builtin();
     registry.add(Box::new(HandGraphLevels));
-    execute_recipe(&recipe(variant), &registry, 1)
+    registry
+}
+
+/// Plans and runs the recipe with the built-in stages plus `hand_graph_levels`.
+pub(crate) fn run(variant: &str) -> Result<Execution, RunError> {
+    execute_recipe(&recipe(variant), &registry(), 1)
 }
 
 /// The metric `name` of `playability` in a finished run.
@@ -318,4 +323,31 @@ fn level_reached_only_by_drop() {
     // that falls without it is stranded.
     let message = failed_finding(run("drop_only_locked"), "playability");
     assert!(message.starts_with("unsafe_drop"), "{message}");
+}
+
+/// A finished run of the hand-made recipe through the public run path (`run_inner`): the folder
+/// of its outputs and the manifest. The recipe is written to a folder of its own for the catalog.
+pub(crate) fn run_outputs(
+    variant: &str,
+) -> Result<(tempfile::TempDir, crate::RunManifest), Box<dyn std::error::Error>> {
+    let recipes = tempfile::tempdir()?;
+    std::fs::write(recipes.path().join("hand-levels.toml"), recipe(variant))?;
+    let out = tempfile::tempdir()?;
+    let request = crate::RunRequest {
+        recipe: "hand-levels".to_owned(),
+        seed: 1,
+        inputs: serde_json::Map::new(),
+        from: None,
+        notes: Vec::new(),
+        options: crate::RunOptions::default(),
+    };
+    let (manifest, _) = crate::api::run_inner(
+        &registry(),
+        &request,
+        &[recipes.path().to_path_buf()],
+        out.path(),
+        &mut |_: &crate::Progress| {},
+        &crate::CancelToken::new(),
+    )?;
+    Ok((out, manifest))
 }

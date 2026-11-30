@@ -21,6 +21,7 @@ pub(super) const TABLE: KindTable = KindTable {
     level_layers: &[],
     renders: SETTLEMENT_RENDERS,
     types: settlement::TYPES,
+    level_types: &[],
     recipe_types: no_recipe_types,
     ids: IdScheme::ByType,
     summary_paths: &metrics::PATHS,

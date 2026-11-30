@@ -169,6 +169,17 @@ impl<'a> RenderInput<'a> {
             .ok_or(RenderError::MissingLayer { layer })
     }
 
+    /// The map's world value `layer` as a `T`, whatever level this render draws: values that
+    /// belong to the whole map (an interior's room graph and analysis).
+    pub(crate) fn map_value<T: ValueType>(
+        &self,
+        layer: &'static str,
+    ) -> Result<&'a T, RenderError> {
+        self.world
+            .value::<T>(layer)
+            .ok_or(RenderError::MissingLayer { layer })
+    }
+
     /// The world value `layer` as a `T`.
     pub(crate) fn value<T: ValueType>(&self, layer: &'static str) -> Result<&'a T, RenderError> {
         self.world

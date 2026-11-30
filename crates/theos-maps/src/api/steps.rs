@@ -140,6 +140,7 @@ pub(super) fn constraints(
         &plan.stages,
         metrics,
         &counts,
+        !plan.levels.is_empty(),
         &execution.stage_metrics,
         &execution.findings,
     )
