@@ -1,10 +1,7 @@
 // The editor core (spec §5.2): one CodeMirror view per record tab, Write and Source mode in the
 // same view (text and history carry over), the front-matter guard, and spell check off where the
-// text is no prose. The records are the synthetic Codex fixture's, through recorded IPC.
-//
-// The page says it runs on Linux, and the browser's platform is pinned to Linux too, because
-// CodeMirror reads its own default keys (Ctrl+Shift+Z for redo) from the browser's platform; the
-// app's keymap gives redo its keys everywhere later in P12 (spec §5.13).
+// text is no prose. The records are the synthetic Codex fixture's, through recorded IPC. Undo and
+// redo are the app's keys (Ctrl+Z, Ctrl+Shift+Z), whatever the browser's platform.
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
@@ -21,9 +18,6 @@ function opened(name: string): { text: string; front: { from: number; to: number
 
 /** Opens the app on the recorded last project, with the Codex. */
 async function openProject(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'platform', { get: () => 'Linux x86_64' });
-  });
   await replay(page, {
     os: 'linux',
     use: ['project_last', 'codex_tree-who'],

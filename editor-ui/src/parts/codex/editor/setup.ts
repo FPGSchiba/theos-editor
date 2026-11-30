@@ -9,7 +9,13 @@
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { markdownLanguage } from '@codemirror/lang-markdown';
 import { LanguageSupport } from '@codemirror/language';
-import { Compartment, EditorState, Text, type Extension } from '@codemirror/state';
+import {
+  Compartment,
+  EditorState,
+  Text,
+  type Extension,
+  type TransactionSpec,
+} from '@codemirror/state';
 import { EditorView, keymap } from '@codemirror/view';
 
 import type { Range } from '../../../lib/ipc/bindings';
@@ -26,6 +32,16 @@ import { theme } from './theme';
 
 /** The editor's history; a save reconfigures it with a fresh `history()` (spec §5.7). */
 export const historySlot = new Compartment();
+
+/**
+ * Empties the history of an editor (after a save or a command undo, spec §5.7). A compartment
+ * that gets the same history again keeps the history's state, so the history leaves the editor
+ * in one transaction and a fresh one comes back in the next.
+ */
+export function resetHistory(view: { dispatch(spec: TransactionSpec): void }): void {
+  view.dispatch({ effects: historySlot.reconfigure([]) });
+  view.dispatch({ effects: historySlot.reconfigure(history()) });
+}
 
 /** The app's keys (`appKeys`), set by the editor's component for the OS of the moment. */
 export const keysSlot = new Compartment();

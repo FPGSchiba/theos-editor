@@ -1,0 +1,128 @@
+// Saving a record tab (spec §5.7, CE-34.1): the document as it is goes to `record_save`, which
+// runs P06's `Write` against the tab's base. Saved: the tab takes the new base and the text as its
+// clean text and merge base, the history starts afresh (so the next undo is the command undo), and
+// Validation shows the record's findings after the write. Rejected: nothing is written, the
+// blocking findings join the draft's (Validation and the inline marks), and the buffer keeps its
+// history. Stale and deleted say so; the merge offer for a stale save is the caller's (§5.9). An
+// unchanged buffer saves nothing.
+
+import {
+  commands,
+  type DraftFinding,
+  type Finding,
+  type SavedView,
+} from '../../../lib/ipc/bindings';
+import { call, failureText, IpcFailure } from '../../../lib/ipc/client';
+import { say } from '../../../lib/state/notice.svelte';
+import { pageOf } from '../pages.svelte';
+import { draftField, setDraft } from './context';
+import type { DocumentView, EditTarget } from './session.svelte';
+import { resetHistory } from './setup';
+
+/** How a save ended; `failed` is a failure of another kind, which the status bar names. */
+export type SaveOutcome = 'saved' | 'rejected' | 'stale' | 'deleted' | 'unchanged' | 'failed';
+
+/** The record's id: its file's stem. */
+export function idOf(path: string): string {
+  return (path.split('/').pop() ?? path).replace(/\.md$/, '');
+}
+
+/** `count` and `noun`, with the noun's plural from two on. */
+function counted(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+/** Saves the document of `s` with `record_save`. */
+export async function saveSession(s: EditTarget): Promise<SaveOutcome> {
+  const view = s.view;
+  if (view === null) {
+    return 'unchanged';
+  }
+  const id = idOf(s.path);
+  if (s.deleted) {
+    say(`${id} was deleted on disk, so it cannot be saved. Restore the file to save it.`);
+    return 'deleted';
+  }
+  const doc = view.state.doc;
+  const text = doc.toString();
+  if (text === s.clean) {
+    return 'unchanged';
+  }
+  let saved: SavedView;
+  try {
+    saved = await call(commands.recordSave(s.path, s.base, text));
+  } catch (failure) {
+    return refused(s, view, failure);
+  }
+  s.base = saved.base;
+  s.clean = text;
+  s.mergeBase = text;
+  // Keys typed while the save ran stay undoable: the history starts afresh only when the document
+  // is the text that was written.
+  if (s.view === view && view.state.doc.eq(doc)) {
+    resetHistory(view);
+  }
+  s.dirty = !view.state.doc.eq(doc);
+  const page = pageOf(s.key);
+  if (page !== null) {
+    page.findings = saved.findings;
+  }
+  say(savedText(id, saved.introduced));
+  return 'saved';
+}
+
+/** The status bar's text after a save, naming the warnings it introduced. */
+function savedText(id: string, introduced: readonly Finding[]): string {
+  const first = introduced[0];
+  if (first === undefined) {
+    return `Saved ${id}.`;
+  }
+  return `Saved ${id} · ${counted(introduced.length, 'new warning')}: ${first.message}`;
+}
+
+/** What a refused save does: says why, and keeps a rejected save's findings in the draft. */
+function refused(s: EditTarget, view: DocumentView, failure: unknown): SaveOutcome {
+  const id = idOf(s.path);
+  if (!(failure instanceof IpcFailure)) {
+    say(`${id} was not saved: ${failureText(failure)}`);
+    return 'failed';
+  }
+  switch (failure.kind) {
+    case 'rejected': {
+      const blocking = failure.findings ?? [];
+      addToDraft(view, blocking);
+      say(`Not saved: ${counted(blocking.length, 'error')} this change adds`);
+      return 'rejected';
+    }
+    case 'stale':
+      say(`${id} changed on disk since it was opened, so it was not saved.`);
+      return 'stale';
+    case 'deleted':
+      s.deleted = true;
+      say(`${id} was deleted on disk, so it cannot be saved. Restore the file to save it.`);
+      return 'deleted';
+    default:
+      say(`${id} was not saved: ${failure.message}`);
+      return 'failed';
+  }
+}
+
+/**
+ * Adds the blocking findings of a rejected save to the editor's draft, each one the draft does not
+ * list yet (same rule and message) as a finding on the whole record, so Validation lists it.
+ */
+function addToDraft(view: DocumentView, blocking: readonly Finding[]): void {
+  const draft = view.state.field(draftField, false);
+  if (draft === undefined || draft === null) {
+    return;
+  }
+  const known = new Set(draft.findings.map((f) => `${f.rule}\n${f.message}`));
+  const added: DraftFinding[] = blocking
+    .filter((f) => !known.has(`${f.rule}\n${f.message}`))
+    .map((f) => ({ rule: f.rule, severity: f.severity, message: f.message, range: null }));
+  if (added.length === 0) {
+    return;
+  }
+  const findings = [...added, ...draft.findings];
+  view.dispatch({ effects: setDraft.of({ draft: { ...draft, findings }, at: view.state.doc }) });
+}

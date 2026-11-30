@@ -1,7 +1,7 @@
 // The one place that awaits the results of the generated commands (P11 §5.6): a screen calls
 // `call(commands.recordView(id))` and gets the data, or an `IpcFailure` it can show.
 
-import type { IpcError, IpcErrorKind } from './bindings';
+import type { Finding, IpcError, IpcErrorKind } from './bindings';
 
 /** What a generated command with a typed error resolves to (tauri-specta's `typedError`). */
 export type Result<T, E> = { status: 'ok'; data: T } | { status: 'error'; error: E };
@@ -11,10 +11,14 @@ export class IpcFailure extends Error {
   /** What kind of failure. */
   readonly kind: IpcErrorKind;
 
+  /** The blocking findings of a rejected save; `null` for every other kind. */
+  readonly findings: Finding[] | null;
+
   constructor(error: IpcError) {
     super(error.message);
     this.name = 'IpcFailure';
     this.kind = error.kind;
+    this.findings = error.findings ?? null;
   }
 }
 

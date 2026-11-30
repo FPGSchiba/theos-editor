@@ -1,5 +1,5 @@
-// The app's keymap inside CodeMirror (spec §5.2): every row of the one keymap (keymap.ts) becomes
-// a CodeMirror binding with the OS's Mod written out (Ctrl, or Meta on macOS), because
+// The app's keymap inside CodeMirror (spec §5.2): every row of the one keymap (keymap.ts) on the
+// OS becomes a CodeMirror binding with the OS's Mod written out (Ctrl, or Meta on macOS), because
 // CodeMirror's own `Mod` follows the browser, while the app's OS comes from `app_info`. The
 // bindings sit at the highest precedence, so where a CodeMirror default and the app share keys,
 // the app wins. A press the caller handles goes no further: the shell's window listener would run
@@ -8,7 +8,7 @@
 import { Prec, type Extension } from '@codemirror/state';
 import { EditorView, keymap, type KeyBinding } from '@codemirror/view';
 
-import { keymap as appKeymap, type CommandId, type Os } from '../../../lib/keymap';
+import { keymapFor, type CommandId, type Os } from '../../../lib/keymap';
 
 /** The CodeMirror name of a modifier of the keymap on `os`. */
 function modifier(part: string, os: Os): string {
@@ -33,7 +33,7 @@ export function codemirrorKey(keys: string, os: Os): string {
  */
 export function appKeys(os: Os, run: (id: CommandId) => boolean): Extension {
   let held = false;
-  const bindings: KeyBinding[] = appKeymap.flatMap(({ command, keys }) =>
+  const bindings: KeyBinding[] = keymapFor(os).flatMap(({ command, keys }) =>
     keys.map(
       (combo): KeyBinding => ({
         key: codemirrorKey(combo, os),

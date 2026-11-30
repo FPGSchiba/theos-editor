@@ -2,10 +2,8 @@
 // from its draft and a field edit asks Rust's span patcher (`record_patch`) for the new buffer
 // text, which lands in the editor as one undoable change. The patches and the drafts of their
 // results are recorded (`record_patch-status-canon`, `record_patch-add-tags` and the matching
-// `record_draft-*`), so the panel follows the text as it would in the app.
-//
-// The page says it runs on Linux and the browser's platform is pinned to Linux, as in
-// editor.spec.ts, so CodeMirror's own undo key is Ctrl+Z.
+// `record_draft-*`), so the panel follows the text as it would in the app. The page says it runs
+// on Linux, so the app's keys are Ctrl+…, whatever the browser's platform.
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
@@ -37,13 +35,12 @@ const row = (page: Page, key: string): Locator => panel(page).locator(`.tu-fm__r
 
 /** Opens the app on the recorded project and the floor, in Read mode. */
 async function openFloor(page: Page): Promise<Replay> {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'platform', { get: () => 'Linux x86_64' });
-  });
   const mock = await replay(page, {
     os: 'linux',
     use: ['project_last', 'codex_tree-who'],
     tolerate: ['record_draft', 'record_suggest'],
+    // Synthetic answer, with a made-up base: the test reads the text a save sends.
+    answer: { record_save: { base: 'synthetic-saved-base', findings: [], introduced: [] } },
   });
   await page.goto('/');
   await page
@@ -83,14 +80,18 @@ test('editing_a_field_changes_only_its_bytes', async ({ page }) => {
     text: floorText(),
     ops: [{ op: 'set', key: 'status', value: { type: 'text', value: 'canon' } }],
   });
-  // The buffer, which Ctrl+S saves as it is (Task 15), differs from the opened text only on the
-  // `status` line.
+  // The buffer differs from the opened text only on the `status` line; Ctrl+S saves it as it is.
   const before = floorText().split('\n');
-  const after = (await sourceText(page)).split('\n');
+  const buffer = await sourceText(page);
+  const after = buffer.split('\n');
   expect(after).toHaveLength(before.length);
   const changed = after.flatMap((line, index) => (line === before[index] ? [] : [index]));
   expect(changed).toEqual([before.indexOf('status: draft')]);
   expect(after[changed[0] ?? -1]).toBe('status: canon');
+  await page.keyboard.press('Control+S');
+  await expect
+    .poll(() => mock.calls.filter((call) => call.cmd === 'record_save').map((call) => call.args))
+    .toEqual([{ path: 'world/hearth/f04-choir-hall.md', base: expect.any(String), text: buffer }]);
 });
 
 // AC: CE-34.3

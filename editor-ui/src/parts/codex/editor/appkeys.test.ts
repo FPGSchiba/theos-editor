@@ -5,7 +5,7 @@ import { EditorState } from '@codemirror/state';
 import { runScopeHandlers, type EditorView } from '@codemirror/view';
 import { expect, test } from 'vitest';
 
-import { keymap as appKeymap, type CommandId, type Os } from '../../../lib/keymap';
+import { keymapFor, type CommandId, type Os } from '../../../lib/keymap';
 import { appKeys } from './appkeys';
 
 const OSES: readonly Os[] = ['windows', 'macos', 'linux'];
@@ -74,10 +74,17 @@ test('a command the caller leaves alone falls through', () => {
 
 test('every keymap row that reaches the editor resolves to its command', () => {
   for (const os of OSES) {
-    for (const { command, keys } of appKeymap) {
+    for (const { command, keys } of keymapFor(os)) {
       for (const combo of keys) {
         expect(press(combo, os).ran, `${combo} on ${os}`).toEqual([command]);
       }
     }
   }
+});
+
+test('Mod+Y redoes in the editor on windows and linux, not on macos', () => {
+  expect(press('Mod+Y', 'windows').ran).toEqual(['edit.redo']);
+  expect(press('Mod+Y', 'linux').ran).toEqual(['edit.redo']);
+  expect(press('Mod+Y', 'macos')).toEqual({ ran: [], handled: false });
+  expect(press('Mod+Shift+Z', 'macos').ran).toEqual(['edit.redo']);
 });

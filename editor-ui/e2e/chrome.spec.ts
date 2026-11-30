@@ -175,14 +175,15 @@ for (const os of ['windows', 'linux'] as const) {
     await expect(file.getByRole('menuitem')).toHaveText([
       'Open project…Ctrl+O',
       'Reload projectCtrl+R',
-      'Savearrives with P12Ctrl+S',
+      'SaveCtrl+S',
       'Close tabCtrl+W',
       'QuitCtrl+Q',
     ]);
     const save = file.getByRole('menuitem', { name: /^Save/ });
     await expect(save).toHaveAttribute('aria-disabled', 'true');
     await expect(save).toHaveClass(/is-disabled/);
-    await expect(save.locator('.tu-menu__phase')).toHaveText('arrives with P12');
+    // Save is built (P12) and disabled while no record has unsaved changes: no phase to name.
+    await expect(save.locator('.tu-menu__phase')).toHaveCount(0);
     // A disabled row does nothing, and the menu stays open (Playwright treats aria-disabled as
     // not actionable, so the click is forced).
     await save.click({ force: true });
@@ -411,7 +412,8 @@ for (const os of ['windows', 'linux'] as const) {
       await expect(rows.filter({ hasText: new RegExp(`^${name}`) })).toHaveCount(1);
     }
     await expect(rows.filter({ hasText: /^Quit/ })).toContainText('Ctrl+Q');
-    await expect(rows.filter({ hasText: /^Undo/ })).toContainText('arrives with P12');
+    await expect(rows.filter({ hasText: /^Undo/ })).toContainText('Ctrl+Z');
+    await expect(rows.filter({ hasText: /^Undo/ })).not.toContainText('arrives with');
   });
 }
 

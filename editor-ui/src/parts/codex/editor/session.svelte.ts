@@ -40,6 +40,12 @@ export interface Session {
   mergeBase: string;
 }
 
+/**
+ * What saving and the undo handover need of a session (a `Session` is one): its file, base and
+ * texts, and an editor that has a state and a dispatch.
+ */
+export type EditTarget = Omit<Session, 'view' | 'mode'> & { view: DocumentView | null };
+
 /** What `replaceDocument` needs of an editor: its state and a dispatch (an `EditorView` has both). */
 export interface DocumentView {
   /** The current state. */

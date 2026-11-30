@@ -11,7 +11,6 @@ import { focusFindField } from './state/find-field';
 import { togglePalette } from './state/palette.svelte';
 import { activate, chooseProject, CODEX, project, reloadProject } from './state/project.svelte';
 import {
-  closeTab,
   codexTabs,
   nextTab,
   previousTab,
@@ -24,6 +23,18 @@ import {
   openLinkAtCaret,
   toggleMode,
 } from '../parts/codex/editor/active.svelte';
+import { closeActiveAsking } from '../parts/codex/editor/closing';
+import {
+  canClip,
+  canSave,
+  canUndo,
+  copyActive,
+  cutActive,
+  pasteActive,
+  redoActive,
+  saveActive,
+  undoActive,
+} from '../parts/codex/editor/edit';
 
 /** A command of the editor. */
 export interface Command {
@@ -42,6 +53,13 @@ export interface Command {
    * for itself, belongs to a text field when no link is at the caret).
    */
   pageKeysWhenDisabled?: boolean;
+  /**
+   * Whether its keys are the editor's only (the edit commands, P12 §5.7): the shell never takes
+   * them, so in a text field they stay the field's own. `run`: in the editor the key runs the
+   * command (Undo, Redo). `native`: in the editor too the key does what the webview does (Cut,
+   * Copy and Paste reach CodeMirror as clipboard events); the menus and the palette run it.
+   */
+  editorKeys?: 'run' | 'native';
 }
 
 /** The rail entry in place `slot` of the rail order (slot 1 is the first). */
@@ -83,7 +101,6 @@ function codexShown(): boolean {
 }
 
 const always = (): boolean => true;
-const never = (): boolean => false;
 const nothing = (): void => undefined;
 /** Closes the window through Tauri; a window that cannot close has nothing to report. */
 const closeWindow = (): void => void close().catch(nothing);
@@ -123,21 +140,46 @@ export const commands: Record<CommandId, Command> = {
   },
   'tab.close': {
     label: 'Close tab',
-    run: closeTab,
+    run: () => void closeActiveAsking(),
     enabled: () => codexShown() && codexTabs.active >= 0,
   },
   'tree.where': treeCommand('where'),
   'tree.who': treeCommand('who'),
   'tree.lore': treeCommand('lore'),
   'tree.things': treeCommand('things'),
-  'file.save': { label: 'Save', run: nothing, enabled: never, phase: 'P12' },
+  'file.save': { label: 'Save', run: saveActive, enabled: () => codexShown() && canSave() },
   'app.quit': { label: 'Quit', run: closeWindow, enabled: always },
   'help.about': { label: 'About Theos Editor', run: openAbout, enabled: always },
-  'edit.undo': { label: 'Undo', run: nothing, enabled: never, phase: 'P12' },
-  'edit.redo': { label: 'Redo', run: nothing, enabled: never, phase: 'P12' },
-  'edit.cut': { label: 'Cut', run: nothing, enabled: never, phase: 'P12' },
-  'edit.copy': { label: 'Copy', run: nothing, enabled: never, phase: 'P12' },
-  'edit.paste': { label: 'Paste', run: nothing, enabled: never, phase: 'P12' },
+  'edit.undo': {
+    label: 'Undo',
+    run: undoActive,
+    enabled: () => codexShown() && canUndo(),
+    editorKeys: 'run',
+  },
+  'edit.redo': {
+    label: 'Redo',
+    run: redoActive,
+    enabled: () => codexShown() && canUndo(),
+    editorKeys: 'run',
+  },
+  'edit.cut': {
+    label: 'Cut',
+    run: cutActive,
+    enabled: () => codexShown() && canClip(),
+    editorKeys: 'native',
+  },
+  'edit.copy': {
+    label: 'Copy',
+    run: copyActive,
+    enabled: () => codexShown() && canClip(),
+    editorKeys: 'native',
+  },
+  'edit.paste': {
+    label: 'Paste',
+    run: pasteActive,
+    enabled: () => codexShown() && canClip(),
+    editorKeys: 'native',
+  },
   'mode.write': {
     label: 'Write mode',
     menuLabel: 'Write',
@@ -158,9 +200,15 @@ export const commands: Record<CommandId, Command> = {
   },
 };
 
-/** Whether the shell takes the keys of `id` now; else they stay the page's (`pageKeysWhenDisabled`). */
+/**
+ * Whether the shell takes the keys of `id` now; else they stay the page's (`pageKeysWhenDisabled`,
+ * `editorKeys`).
+ */
 export function claimsKeys(id: CommandId): boolean {
   const command = commands[id];
+  if (command.editorKeys !== undefined) {
+    return false;
+  }
   return command.pageKeysWhenDisabled !== true || command.enabled();
 }
 

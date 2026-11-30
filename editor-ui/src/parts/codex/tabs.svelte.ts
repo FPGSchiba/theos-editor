@@ -8,7 +8,7 @@ import { commands, type TreeTab } from '../../lib/ipc/bindings';
 import { recordKey, type RecordTarget } from '../../lib/record-key';
 import type { RecordTabTitle, TabSelection } from '../layout';
 import { loadKinds, treeTabOf } from './kinds.svelte';
-import { closeSession } from './editor/session.svelte';
+import { closeSession, sessionOf } from './editor/session.svelte';
 import { forgetPage, pages, storePage } from './pages.svelte';
 import { expandTo, loadTree, tree } from './tree.svelte';
 
@@ -191,11 +191,19 @@ export const recordSelection: TabSelection = {
   },
 };
 
-/** The record window's tab titles: a glyph and id per open file, else the window's title. */
+/**
+ * The record window's tab titles: a glyph and id per open file, and whether it has unsaved
+ * changes, else the window's title.
+ */
 export function recordTabTitles(): readonly (RecordTabTitle | string)[] {
   return codexTabs.records.length === 0
     ? ['Record']
-    : codexTabs.records.map((tab) => ({ title: tab.id, kind: tab.kind, key: tab.key }));
+    : codexTabs.records.map((tab) => ({
+        title: tab.id,
+        kind: tab.kind,
+        key: tab.key,
+        dirty: sessionOf(tab.key)?.dirty === true,
+      }));
 }
 
 /** The side window's active tab: 0 for Front matter, 1 for Links in. */

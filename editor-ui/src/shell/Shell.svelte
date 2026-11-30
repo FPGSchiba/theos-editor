@@ -18,6 +18,7 @@
   import { notice } from '../lib/state/notice.svelte';
   import { activate, CODEX, dismissError, project } from '../lib/state/project.svelte';
   import About from './About.svelte';
+  import Dialog from './Dialog.svelte';
   import Dock from './Dock.svelte';
   import EmptyWork from './EmptyWork.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
@@ -145,6 +146,7 @@
 {#if about.open}
   <About />
 {/if}
+<Dialog />
 
 <style>
   .tu-shell {

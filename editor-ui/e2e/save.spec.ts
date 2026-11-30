@@ -1,0 +1,200 @@
+// Saving and the undo handover (spec §5.7): Mod+S hands the document as it is to `record_save`;
+// Mod+Z is the editor's undo while its history has entries and P06's command undo (`record_undo`)
+// once a save emptied it; a dirty tab shows a dot and asks before it closes. The save of the floor
+// with one word typed is recorded (`record_save-word`), and so is the command undo right after it
+// (`record_undo`); `record_redo` is answered by the test.
+
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+import { loadRecordings, replay, type Replay, type ReplayOptions } from './support/replay';
+
+/** The value and args of the recording `name`. */
+function recording<V, A = unknown>(name: string): { value: V; args: A } {
+  const found = loadRecordings().find((r) => r.name === name);
+  if (found === undefined) {
+    throw new Error(`no recording ${name}`);
+  }
+  return { value: found.value as V, args: found.args as A };
+}
+
+interface SaveArgs {
+  path: string;
+  base: string;
+  text: string;
+}
+
+const PATH = 'world/hearth/f04-choir-hall.md';
+const opened = (): string => recording<{ text: string }>('record_open-f04-choir-hall').value.text;
+const save = (): { value: { base: string }; args: SaveArgs } =>
+  recording<{ base: string }, SaveArgs>('record_save-word');
+/** The word the recorded save adds, and where. */
+const WORD = 'quietly ';
+
+/** Opens the app on the recorded project and the floor, in Read mode. */
+async function openFloor(page: Page, options: Partial<ReplayOptions> = {}): Promise<Replay> {
+  const mock = await replay(page, {
+    os: 'linux',
+    use: ['project_last', 'codex_tree-who'],
+    tolerate: ['record_draft', 'record_suggest'],
+    ...options,
+  });
+  await page.goto('/');
+  await page
+    .locator('[data-window="codex-tree"] .tu-tree__row')
+    .filter({ has: page.locator('.tu-tree__name', { hasText: 'The Choir-Hall' }) })
+    .click();
+  await expect(record(page).locator('.tu-rechead__id')).toHaveText('f04-choir-hall');
+  return mock;
+}
+
+/** The record window. */
+const record = (page: Page): Locator => page.locator('[data-window="codex-record"]');
+
+/** The editor in the record window. */
+const editor = (page: Page): Locator => record(page).locator('.cm-editor');
+
+/** The floor's tab. */
+const tab = (page: Page): Locator => record(page).getByRole('tab', { name: /f04-choir-hall/ });
+
+/** The status bar. */
+const status = (page: Page): Locator => page.locator('.tu-statusbar');
+
+/** The document as Source mode draws it. */
+async function sourceText(page: Page): Promise<string> {
+  await expect(editor(page)).toHaveClass(/cm-mode-source/);
+  return (await editor(page).locator('.cm-content > .cm-line').allTextContents()).join('\n');
+}
+
+/** Switches to Source mode, whose lines are the document; puts the caret where the word goes. */
+async function caretAtWord(page: Page): Promise<void> {
+  const text = opened();
+  const at = save().args.text.indexOf(WORD);
+  // The recorded save is the opened text with the word added there, and nothing else.
+  expect(text.slice(0, at) + WORD + text.slice(at)).toBe(save().args.text);
+  await page.keyboard.press('Control+Shift+E');
+  await expect(editor(page)).toHaveClass(/cm-mode-source/);
+  await expect(editor(page)).toHaveClass(/cm-focused/);
+  // The caret starts at the body's start, the line after the front matter's closing fence.
+  const bodyStart = text.indexOf('\n---\n') + '\n---\n'.length;
+  for (let i = bodyStart; i < at; i += 1) {
+    await page.keyboard.press('ArrowRight');
+  }
+}
+
+/** The calls of `cmd` so far. */
+const callsOf = (mock: Replay, cmd: string): unknown[] =>
+  mock.calls.filter((call) => call.cmd === cmd).map((call) => call.args);
+
+// AC: CE-34.3
+test('type_save_undo_hands_over', async ({ page }) => {
+  const saved = save();
+  const mock = await openFloor(page, {
+    answer: {
+      record_redo: { label: `write ${PATH}`, text: saved.args.text, base: saved.value.base },
+    },
+  });
+  await caretAtWord(page);
+  await page.keyboard.type(WORD);
+  await expect(tab(page)).toHaveAttribute('data-dirty', 'true');
+  await expect(page.locator('.tu-titlebar')).toContainText('world/hearth/f04-choir-hall •');
+
+  // The editor's history has the typing: Mod+Z is the editor's undo.
+  await page.keyboard.press('Control+Z');
+  expect(await sourceText(page)).toBe(opened());
+  await expect(tab(page)).not.toHaveAttribute('data-dirty');
+  expect(callsOf(mock, 'record_undo')).toEqual([]);
+
+  await page.keyboard.type(WORD);
+  await page.keyboard.press('Control+S');
+  await expect.poll(() => callsOf(mock, 'record_save')).toEqual([saved.args]);
+  await expect(tab(page)).not.toHaveAttribute('data-dirty');
+  await expect(page.locator('.tu-titlebar')).not.toContainText('•');
+
+  // The save emptied the history: Mod+Z is P06's command undo.
+  await page.keyboard.press('Control+Z');
+  await expect.poll(() => callsOf(mock, 'record_undo')).toEqual([{ path: PATH }]);
+  await expect.poll(() => sourceText(page)).toBe(opened());
+  await expect(status(page)).toContainText(`Undid: write ${PATH}`);
+  await expect(tab(page)).not.toHaveAttribute('data-dirty');
+
+  await page.keyboard.press('Control+Shift+Z');
+  await expect.poll(() => callsOf(mock, 'record_redo')).toEqual([{ path: PATH }]);
+  await expect.poll(() => sourceText(page)).toBe(saved.args.text);
+  await expect(tab(page)).not.toHaveAttribute('data-dirty');
+});
+
+// AC: CE-34.1
+test('save_sends_the_document_unchanged', async ({ page }) => {
+  const mock = await openFloor(page);
+  await caretAtWord(page);
+  await page.keyboard.type(WORD);
+  await page.keyboard.press('Control+S');
+  await expect.poll(() => callsOf(mock, 'record_save').length).toBe(1);
+  const [args] = callsOf(mock, 'record_save') as SaveArgs[];
+  const text = opened();
+  const at = text.indexOf('have turned') + 'have '.length;
+  expect(args?.text).toBe(text.slice(0, at) + WORD + text.slice(at));
+  expect(args?.base).toBe(recording<{ base: string }>('record_open-f04-choir-hall').value.base);
+});
+
+test('rejected_save_keeps_the_buffer_dirty', async ({ page }) => {
+  // Synthetic finding, not canon: the shape of P06's blocking finding on the wire.
+  const blocking = {
+    rule: 'lore/never-confirm',
+    severity: 'error',
+    path: PATH,
+    id: 'f04-choir-hall',
+    line: 10,
+    column: 1,
+    span: null,
+    message: 'synthetic: this change confirms a truth that must never be confirmed',
+  };
+  await openFloor(page, {
+    fail: { record_save: { kind: 'rejected', message: 'Not saved.', findings: [blocking] } },
+  });
+  await caretAtWord(page);
+  await page.keyboard.type(WORD);
+  await page.keyboard.press('Control+S');
+  await expect(status(page)).toContainText('Not saved: 1 error this change adds');
+  await expect(tab(page)).toHaveAttribute('data-dirty', 'true');
+  await expect(page.locator('[data-window="codex-validation"]')).toContainText(blocking.message);
+  expect(await sourceText(page)).toBe(save().args.text);
+});
+
+test('closing_a_dirty_tab_asks', async ({ page }) => {
+  await openFloor(page);
+  await caretAtWord(page);
+  await page.keyboard.type(WORD);
+  await page.keyboard.press('Control+W');
+  const dialog = page.getByRole('dialog', { name: 'Save f04-choir-hall before closing?' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button')).toHaveText(['Save', "Don't save", 'Cancel']);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(tab(page)).toHaveAttribute('data-dirty', 'true');
+  expect(await sourceText(page)).toBe(save().args.text);
+
+  // Escape is Cancel too; Don't save closes the tab without a save.
+  await page.keyboard.press('Control+W');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(tab(page)).toHaveCount(1);
+  await page.keyboard.press('Control+W');
+  await dialog.getByRole('button', { name: "Don't save" }).click();
+  await expect(tab(page)).toHaveCount(0);
+});
+
+test('mod_z_in_the_find_field_stays_native', async ({ page }) => {
+  const mock = await openFloor(page);
+  await caretAtWord(page);
+  await page.keyboard.type(WORD);
+  const find = page.getByRole('combobox', { name: 'Find record' });
+  await find.click();
+  await page.keyboard.type('hall');
+  await expect(find).toHaveValue('hall');
+  await page.keyboard.press('Control+Z');
+  await expect(find).toHaveValue('');
+  expect(callsOf(mock, 'record_undo')).toEqual([]);
+  expect(await sourceText(page)).toBe(save().args.text);
+});

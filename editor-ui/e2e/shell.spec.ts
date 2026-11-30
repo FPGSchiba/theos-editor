@@ -137,7 +137,7 @@ test('disabled_controls_name_their_phase', async ({ page }) => {
   const expected: [RegExp, string][] = [
     [/^Write$/, 'Open a record to edit it'],
     [/^Source$/, 'Open a record to edit it'],
-    [/Save/, 'arrives with P12'],
+    [/Save/, 'Open a record to save it'],
     [/New record/, 'arrives with P12'],
     [/Open in graph/, 'arrives with P15'],
   ];
