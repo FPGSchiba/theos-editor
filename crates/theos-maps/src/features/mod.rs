@@ -11,5 +11,6 @@ mod types;
 
 pub use model::{Feature, FeatureHandle, FeatureSet, Geometry, Prop};
 pub use names::generated_name;
+pub(crate) use pick::clear_near;
 pub use pick::{interior, pick, placeable};
 pub use types::{TYPES, types_of};

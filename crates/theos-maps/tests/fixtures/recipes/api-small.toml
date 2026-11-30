@@ -109,7 +109,8 @@ id = "settlements"
 id    = "pois"
 ruins = 2
 chimes = 2
-gates = 2
+gates_down = 1
+gates_up = 1
 min_chime_sep_km = 2.0
 chime_min_km_from_settlement = 0.8
 
