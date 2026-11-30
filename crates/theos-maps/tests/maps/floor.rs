@@ -178,3 +178,20 @@ fn a_hub_with_a_chime_limit_and_travel_runs() -> TestResult {
     assert_eq!(manifest.results["pass"].as_bool(), Some(true));
     Ok(())
 }
+
+// AC: CE-81.2
+#[test]
+fn frame_edges_hold_the_recipes_side_kinds() -> TestResult {
+    use theos_map_format::SideKind::{Open, Wall};
+    let (package, _) = run_package("api-small", 1, &recipes()).map_err(|e| e.to_string())?;
+    let frame = &package.manifest.frame;
+    let edges = frame.edges.ok_or("the package has no frame.edges")?;
+    assert_eq!(
+        (edges.north, edges.east, edges.south, edges.west),
+        (Wall, Wall, Open, Wall)
+    );
+    assert!(frame.outline.is_none() && frame.hole.is_none());
+    assert_eq!(package.manifest.requires, Vec::<String>::new());
+    assert!(package.manifest.layers.iter().all(|l| l.name != "void"));
+    Ok(())
+}
