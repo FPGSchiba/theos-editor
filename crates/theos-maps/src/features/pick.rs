@@ -10,7 +10,7 @@ use crate::world::MapFrame;
 /// The cells at least `edge_margin` of the shorter side away from every edge: the margin is
 /// `round(edge_margin x shorter side in cells)` cells on each side, halves to even.
 #[must_use]
-pub fn interior(frame: &MapFrame, edge_margin: f64) -> Grid<bool> {
+fn interior(frame: &MapFrame, edge_margin: f64) -> Grid<bool> {
     let shorter = to_f64(frame.rows.min(frame.cols));
     let margin = to_index(round_half_even(edge_margin * shorter), usize::MAX);
     let inside = |i: usize, len: usize| i >= margin && i < len.saturating_sub(margin);

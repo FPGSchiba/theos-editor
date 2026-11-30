@@ -33,7 +33,7 @@ mod tests;
 
 use self::scatter::Ground;
 use self::spurs::Spurs;
-use crate::features::{Feature, FeatureSet, interior};
+use crate::features::{Feature, FeatureSet, placeable};
 use crate::kernels::KernelError;
 use crate::kernels::num::{to_f64, to_u32};
 use crate::stage::{
@@ -76,6 +76,7 @@ impl TypedStage for Sites {
             LayerSpec::mask("river"),
             LayerSpec::mask("big_river"),
             LayerSpec::mask("lake"),
+            LayerSpec::mask("void"),
             LayerSpec::u8("flow_dir"),
             LayerSpec::f64("discharge"),
             LayerSpec::value("water_thresholds", WaterThresholds::NAME),
@@ -118,7 +119,8 @@ impl TypedStage for Sites {
         let network = *ctx.take_value::<RoadNetwork>("road_network")?;
         let mut set = *ctx.take_value_or_default::<FeatureSet>("features")?;
         let mut rng = ctx.sub_rng("siting");
-        let inside = interior(&frame, params.edge_margin);
+        let inside = placeable(&frame, ctx.mask("void")?, params.edge_margin)
+            .map_err(|e| ctx.kernel_failed(e))?;
         let cost = StepCost::new(layers.terrain(), &network.params, &frame);
         let mut spurs = Spurs::new(cost, frame, Laid::resume(network.roads.clone(), raster));
         let mut found: Vec<Feature> = Vec::new();

@@ -49,6 +49,7 @@ fn base() -> World {
     w.insert("features", Layer::Value(Box::new(FeatureSet::default())))
         .unwrap();
     set_network(&mut w, Vec::new());
+    w.insert("void", Layer::Mask(grid(|_, _| false))).unwrap();
     w
 }
 
@@ -375,6 +376,44 @@ fn without_a_road_sites_get_no_spur() {
     assert!(!found[0].1.props.contains_key("road"));
     assert_eq!(network(&w).roads.len(), 0);
     assert_eq!(report.findings.len(), 0);
+}
+
+#[test]
+fn sites_avoid_void() {
+    let params = "counts = { watchtower = 0, cave = 4, camp = 0 }
+";
+    // Limestone everywhere, steepest where the ground is a little higher.
+    let steep = |r: usize, c: usize| 0.4 + 0.01 * to_f64((r * 7 + c * 13) % 29);
+    let mut w = base();
+    w.insert("rock", Layer::U8(grid(|_, _| LIMESTONE))).unwrap();
+    w.insert("slope", Layer::F64(grid(steep))).unwrap();
+    run(&mut w, params);
+    let first: Vec<(usize, usize)> = features(&w)
+        .of_kind("site")
+        .map(|(_, f)| (cell_of(&w, f) / N, cell_of(&w, f) % N))
+        .collect();
+    assert_ne!(first.len(), 0);
+    let in_block = |r: usize, c: usize| {
+        first
+            .iter()
+            .any(|&(r0, c0)| r.abs_diff(r0) <= 2 && c.abs_diff(c0) <= 2)
+    };
+    let mut w = base();
+    w.insert("rock", Layer::U8(grid(|_, _| LIMESTONE))).unwrap();
+    w.insert("slope", Layer::F64(grid(steep))).unwrap();
+    w.insert("void", Layer::Mask(grid(in_block))).unwrap();
+    run(&mut w, params);
+    let void = w.mask("void").unwrap().clone();
+    let ok =
+        crate::features::placeable(w.frame(), &void, SitesParams::default().edge_margin).unwrap();
+    let found: Vec<usize> = features(&w)
+        .of_kind("site")
+        .map(|(_, f)| cell_of(&w, f))
+        .collect();
+    assert_ne!(found.len(), 0);
+    for i in found {
+        assert!(ok.as_slice()[i], "site at cell {i} near void");
+    }
 }
 
 #[test]

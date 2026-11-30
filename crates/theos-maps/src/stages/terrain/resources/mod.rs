@@ -106,6 +106,7 @@ impl TypedStage for Resources {
             LayerSpec::u8("rock"),
             LayerSpec::mask("river"),
             LayerSpec::mask("lake"),
+            LayerSpec::mask("void"),
             LayerSpec::u32("lake_id"),
             LayerSpec::value("water_features", WaterFeatures::NAME),
             LayerSpec::f64("vegetation"),
@@ -177,9 +178,15 @@ impl TypedStage for Resources {
             ctx.f64(metal)?,
             ctx.f64(fire)?,
         ];
-        let found = deposits::place(&computed, &elements, &frame, params, &mut rng, &|| {
-            ctx.is_cancelled()
-        })
+        let found = deposits::place(
+            &computed,
+            &elements,
+            &frame,
+            ctx.mask("void")?,
+            params,
+            &mut rng,
+            &|| ctx.is_cancelled(),
+        )
         .map_err(|e| ctx.kernel_failed(e))?;
         let mut report = StageReport::default();
         report.put("deposits", to_f64(found.len()));
