@@ -21,8 +21,8 @@ use super::palette::{self, Rgb};
 use super::styles::RoadStyle;
 use super::view::View;
 use super::{
-    HEIGHT_SPEC, LAKE_SPEC, RenderError, RenderInput, WATER_FEATURES_SPEC, feats, relief, roads,
-    text,
+    HEIGHT_SPEC, LAKE_SPEC, RenderError, RenderInput, VOID_SPEC, WATER_FEATURES_SPEC, feats,
+    relief, roads, text, void,
 };
 use crate::grid::Grid;
 use crate::kernels::num::{max, min, to_f32};
@@ -78,6 +78,7 @@ pub(in crate::render) const NEEDS: &[LayerSpec] = &[
     LAKE_SPEC,
     LayerSpec::mask("big_river"),
     WATER_FEATURES_SPEC,
+    VOID_SPEC,
 ];
 
 /// Draws `inworld`.
@@ -109,6 +110,7 @@ pub(crate) fn inworld(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
     roads::draw(&mut pixmap, input, &view, &plan, &seen)?;
     let face = &fonts()?.spectral;
     draw_settlements(&mut pixmap, input, &view, face)?;
+    void::paint(&mut pixmap, &view, &frame, input.mask("void")?);
     draw_texts(&mut pixmap, face, &view, &texts)?;
     Ok(pixmap)
 }

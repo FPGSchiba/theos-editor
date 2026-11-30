@@ -11,9 +11,10 @@ use super::legend::{self, Entry, Swatch};
 use super::palette::{self, Rgb};
 use super::styles::{self, INK, road_style};
 use super::view::View;
-use super::{RenderError, RenderInput, base, feats, roads, text};
+use super::{RenderError, RenderInput, base, feats, roads, sides, text, void};
 use crate::kernels::num::{to_f32, to_usize};
 use crate::stage::LayerSpec;
+use crate::stages::terrain::grid::FrameValue;
 use crate::stages::terrain::hydrology::WaterFeatures;
 use crate::stages::terrain::roads::RoadClass;
 
@@ -65,6 +66,11 @@ pub(crate) fn truth(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
         .collect();
     roads::draw(&mut pixmap, input, &view, &plan, &|_| true)?;
     draw_features(&mut pixmap, input, &view, face)?;
+    let frame = *input.world.frame();
+    void::paint(&mut pixmap, &view, &frame, input.mask("void")?);
+    if let Ok(value) = input.value::<FrameValue>("frame") {
+        sides::draw(&mut pixmap, &view, &frame, value);
+    }
     draw_title(&mut pixmap, face, &input.title)?;
     draw_scale_bar(&mut pixmap, face, &view, &SCALE_STEPS_M)?;
     legend::draw(&mut pixmap, face, &entries(input))?;
@@ -267,6 +273,9 @@ fn entries(input: &RenderInput<'_>) -> Vec<Entry> {
         };
         out.push(Entry::new(Swatch::Line(line), "river"));
     }
+    if input.mask("void").is_ok_and(void::any) {
+        out.push(Entry::new(Swatch::Patch(palette::VOID), "void"));
+    }
     if input
         .mask("lake")
         .is_ok_and(|l| l.as_slice().iter().any(|&b| b))
@@ -309,6 +318,19 @@ mod tests {
             (500, "500 m".to_owned())
         );
         assert_eq!(scale(&view, 1.0, &SCALE_STEPS_M), (100, "100 m".to_owned()));
+    }
+
+    #[test]
+    fn truth_lists_void_only_with_void() {
+        let labels = |w: &TestWorld| {
+            let cancel = CancelToken::new();
+            let found = entries(&w.input(&cancel));
+            found.into_iter().map(|e| e.label).collect::<Vec<_>>()
+        };
+        let mut w = TestWorld::flat(10, 10, 50.0);
+        assert!(!labels(&w).contains(&"void".to_owned()));
+        w.void(0..3, 0..3);
+        assert_eq!(labels(&w), ["void"]);
     }
 
     #[test]
