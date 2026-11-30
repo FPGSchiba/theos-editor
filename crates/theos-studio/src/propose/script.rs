@@ -7,7 +7,10 @@ use serde_json::{Map, Value};
 use theos_content::body::{BeatDraft, render_beats};
 use theos_content::{Record, decode};
 
+use theos_vcs::Git;
+
 use super::error::ProposeError;
+use super::run::{Proposed, propose_built};
 use super::step_command::record_path;
 use super::steps::{ProposalRequest, Step};
 use crate::create::{patched, raw_value};
@@ -74,12 +77,34 @@ impl From<&BeatInput> for BeatDraft {
     }
 }
 
+/// Proposes the script of `request` in the session, as [`propose`](super::propose) does, with
+/// the tool name `script_propose`. The step is written after the session is brought current, so
+/// a paused or closed session answers so first, and a script the human changed since is
+/// rewritten from the human's text.
+///
+/// # Errors
+///
+/// As [`propose`](super::propose), and those of [`script_steps`].
+pub fn script_propose(
+    session: &mut Session,
+    git: &Git,
+    request: &ScriptRequest,
+) -> Result<Proposed, ProposeError> {
+    propose_built(
+        session,
+        git,
+        "script_propose",
+        &request.summary,
+        &|session| Ok(script_steps(session, request)?.steps),
+    )
+}
+
 /// The proposal of `request`: a `create` of a new script, or a `write` of an existing one.
 ///
 /// # Errors
 ///
-/// [`ProposeError::Script`] for a beat or field that cannot be written, and the errors of
-/// reading the session's workspace.
+/// [`ProposeError::Script`] for a beat or field that cannot be written or an `id` of a record
+/// that is not a script, and the errors of reading the session's workspace.
 pub fn script_steps(
     session: &mut Session,
     request: &ScriptRequest,
@@ -136,11 +161,23 @@ fn body_of(intro: Option<&str>, beats: &str) -> String {
     }
 }
 
-/// `id` when the session's index has it.
+/// `id` when the session's index has it as a script; [`ProposeError::Script`] when it is a
+/// record of another kind.
 fn existing(session: &mut Session, id: Option<&str>) -> Result<Option<String>, ProposeError> {
     let Some(id) = id else { return Ok(None) };
     let workspace = session.workspace()?;
-    Ok(workspace.index().record(id)?.first().map(|_| id.to_owned()))
+    let Some(found) = workspace.index().record(id)?.into_iter().next() else {
+        return Ok(None);
+    };
+    match found.kind.as_deref() {
+        Some("script") => Ok(Some(id.to_owned())),
+        kind => Err(ProposeError::Script {
+            message: format!(
+                "`{id}` is a {}, not a script",
+                kind.unwrap_or("record without a kind")
+            ),
+        }),
+    }
 }
 
 /// The text of the script `id` with `fields` patched into its front matter and `body` as body.

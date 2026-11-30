@@ -10,7 +10,7 @@ use super::catch_up::catch_up;
 use super::commit::{check_snapshot, discard, stage_applied, trailer};
 use super::error::ProposeError;
 use super::guard::{Guard, touch_of};
-use super::steps::ProposalRequest;
+use super::steps::{ProposalRequest, Step};
 use super::{blocks, ledger};
 use crate::command::{Applied, FileChange};
 use crate::lock::{AGENT_WAIT, acquire};
@@ -52,10 +52,33 @@ pub fn propose(
     tool: &str,
     request: &ProposalRequest,
 ) -> Result<Proposed, ProposeError> {
-    if request.summary.trim().is_empty() {
+    propose_built(session, git, tool, &request.summary, &|_| {
+        Ok(request.steps.clone())
+    })
+}
+
+/// How the steps of a proposal are made once the session is current: under the repo lock, after
+/// the catch-up, so that they read the session's worktree as it now is.
+pub(super) type BuildSteps<'a> = dyn Fn(&mut Session) -> Result<Vec<Step>, ProposeError> + 'a;
+
+/// [`propose`] with the steps made by `build` after the session is brought current (a script is
+/// written from the script's current text). A failure of `build` is a refusal like any other:
+/// logged, and the worktree put back.
+///
+/// # Errors
+///
+/// As [`propose`], and the errors of `build`.
+pub(super) fn propose_built(
+    session: &mut Session,
+    git: &Git,
+    tool: &str,
+    summary: &str,
+    build: &BuildSteps<'_>,
+) -> Result<Proposed, ProposeError> {
+    if summary.trim().is_empty() {
         return Err(ProposeError::Summary);
     }
-    let result = attempt(session, git, tool, request);
+    let result = attempt(session, git, tool, summary, build);
     if result.is_err() {
         log_refusal(session, tool, &result);
     }
@@ -68,7 +91,8 @@ fn attempt(
     session: &mut Session,
     git: &Git,
     tool: &str,
-    request: &ProposalRequest,
+    summary: &str,
+    build: &BuildSteps<'_>,
 ) -> Result<Proposed, ProposeError> {
     session.refresh()?;
     if session.file.paused {
@@ -79,13 +103,16 @@ fn attempt(
     }
     let purpose = format!("propose {}", session.id());
     let root = session.project_root().to_path_buf();
-    {
+    let steps = {
         let held = acquire(&root, &purpose, AGENT_WAIT)?;
-        let current = catch_up(session, git, &held)
-            .and_then(|()| blocks::ensure(session, git, &request.steps, &held));
-        stop_on_error(session, git, current)?;
-    }
-    let applied = run(session, request);
+        let current = catch_up(session, git, &held).and_then(|()| {
+            let steps = build(session)?;
+            blocks::ensure(session, git, &steps, &held)?;
+            Ok(steps)
+        });
+        stop_on_error(session, git, current)?
+    };
+    let applied = run(session, &steps);
     let applied = stop_on_error(session, git, applied)?;
 
     // Staging and judging touch only the session's own worktree, index and cache: no repo lock.
@@ -98,7 +125,7 @@ fn attempt(
     let taken = ledger::update(session, &held, |file| file.proposals += 1);
     stop_on_error(session, git, taken)?;
     let entry = format!("{}.{}", session.id(), session.file.proposals);
-    let committed = commit(session, git, request, &entry, prepared);
+    let committed = commit(session, git, summary, &entry, prepared);
     let proposed = stop_on_error(session, git, committed)?;
     // The commit stands: a failure to log it does not turn it into a refusal.
     let line = ledger::log_line(tool, &Ok(proposed.clone()));
@@ -109,11 +136,11 @@ fn attempt(
 }
 
 /// Runs the steps under the guard of the session's scope and marks.
-fn run(session: &mut Session, request: &ProposalRequest) -> Result<Vec<Applied>, ProposeError> {
+fn run(session: &mut Session, steps: &[Step]) -> Result<Vec<Applied>, ProposeError> {
     let scope = session.file.scope.clone();
     let (file, workspace) = session.file_and_workspace()?;
     let guard = Guard::new(&scope, workspace)?;
-    run_steps(workspace, file, &request.steps, &guard)
+    run_steps(workspace, file, steps, &guard)
 }
 
 /// What the commit of a proposal carries, known before the commit is made.
@@ -154,7 +181,7 @@ fn prepare(
 fn commit(
     session: &mut Session,
     git: &Git,
-    request: &ProposalRequest,
+    summary: &str,
     entry: &str,
     prepared: Prepared,
 ) -> Result<Proposed, ProposeError> {
@@ -165,7 +192,7 @@ fn commit(
         trailer("Proposal", entry),
         trailer("Significance", prepared.significance.word()),
     ];
-    let commit = theos_vcs::commit::commit(git, &root, &request.summary, &trailers)?;
+    let commit = theos_vcs::commit::commit(git, &root, summary, &trailers)?;
     Ok(Proposed {
         entry: entry.to_owned(),
         commit: commit.0,

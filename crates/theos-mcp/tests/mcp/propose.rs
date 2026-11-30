@@ -111,20 +111,30 @@ async fn paused_over_mcp() -> TestResult {
     client.structured("codex_propose", three_steps()).await?;
 
     pause(&repo.project, "s-0001", true)?;
-    let second = client
-        .call(
-            "codex_propose",
-            json!({ "summary": "Synthetic second", "steps": [
-                { "op": "set", "id": "T-001", "fields": { "title": "Synthetic again" } }] }),
-        )
-        .await?;
+    let retitle = json!({ "summary": "Synthetic second", "steps": [
+        { "op": "set", "id": "T-001", "fields": { "title": "Synthetic again" } }] });
+    let second = client.call("codex_propose", retitle.clone()).await?;
     assert_error(&second, "paused")?;
     assert!(text(&second)?.starts_with("paused"), "{}", text(&second)?);
+    // A script with a bad beat: the pause is answered first.
+    let mut bad_script = script();
+    bad_script["beats"][1]["name"] = json!(
+        "two
+lines"
+    );
+    let scripted = client.call("script_propose", bad_script).await?;
+    assert_error(&scripted, "paused")?;
+    assert!(
+        text(&scripted)?.starts_with("paused"),
+        "{}",
+        text(&scripted)?
+    );
     let listed = client.structured("review_list", json!({})).await?;
     assert_eq!(listed["entries"].as_array().map(Vec::len), Some(1));
 
     pause(&repo.project, "s-0001", false)?;
-    client.structured("script_propose", script()).await?;
+    let again = client.structured("codex_propose", retitle).await?;
+    assert_eq!(again["entry"], "s-0001.2");
     client.cancel().await?;
     Ok(())
 }

@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 use theos_studio::LockReason;
+use theos_studio::propose::script::script_propose;
 use theos_studio::propose::{ProposalRequest, ProposeError, Proposed, Step, propose};
 use theos_studio::review::Significance;
 use theos_studio::session::{Registry, Rejection, Session, pause};
@@ -922,8 +923,7 @@ fn new_script_two_beats() -> TestResult {
     let mut session = open(&repo, &git, &[])?;
     let request = script_request(&json!({}))?;
 
-    let steps = theos_studio::propose::script::script_steps(&mut session, &request)?;
-    let proposed = propose(&mut session, &git, "codex_propose", &steps)?;
+    let proposed = script_propose(&mut session, &git, &request)?;
 
     let files = repo.run(&["show", "--name-only", "--format=", &proposed.commit])?;
     let path = files.trim();
@@ -951,8 +951,7 @@ fn existing_script_replaced() -> TestResult {
     let mut session = open(&repo, &git, &[])?;
     let request = script_request(&json!({ "id": "S-001", "intro": null }))?;
 
-    let steps = theos_studio::propose::script::script_steps(&mut session, &request)?;
-    let proposed = propose(&mut session, &git, "codex_propose", &steps)?;
+    let proposed = script_propose(&mut session, &git, &request)?;
 
     let text = repo.run(&[
         "show",
@@ -981,14 +980,90 @@ fn bad_beat_is_named() -> TestResult {
     let mut request = script_request(&json!({}))?;
     request.beats[1].name = "two\nlines".to_owned();
 
-    let error = theos_studio::propose::script::script_steps(&mut session, &request)
+    let error = script_propose(&mut session, &git, &request)
         .err()
-        .ok_or("steps")?;
+        .ok_or("proposed")?;
 
     assert!(
         matches!(&error, ProposeError::Script { message } if message.contains("beat 2")),
         "{error}"
     );
+    session.close(&git)?;
+    Ok(())
+}
+
+// AC: CE-23.3
+#[test]
+fn paused_session_fails_script_propose_first() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    pause(repo.top(), session.id(), true)?;
+    // A bad beat as well: the pause is answered before the script is written.
+    let mut request = script_request(&json!({}))?;
+    request.beats[1].name = "two\nlines".to_owned();
+
+    let error = script_propose(&mut session, &git, &request)
+        .err()
+        .ok_or("a paused session proposed")?;
+
+    assert!(matches!(error, ProposeError::Paused), "{error}");
+    let file = Registry::at(repo.top()).read(session.id())?;
+    assert!(
+        file.log.iter().any(|line| line.tool == "script_propose"),
+        "{:?}",
+        file.log
+    );
+    session.close(&git)?;
+    Ok(())
+}
+
+#[test]
+fn script_rewrite_keeps_a_field_the_human_changed_since() -> TestResult {
+    const S001: &str = "story/scripts/S-001.md";
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    let text = std::fs::read_to_string(repo.top().join(S001))?;
+    let human = text.replace(
+        "status: draft
+",
+        "status: draft
+tags: [synthetic-human]
+",
+    );
+    assert_ne!(human, text);
+    human_commit(&repo, S001, &human, "the human's status")?;
+    let request = script_request(&json!({ "id": "S-001" }))?;
+
+    let proposed = script_propose(&mut session, &git, &request)?;
+
+    let text = repo.run(&["show", &format!("{}:{S001}", proposed.commit)])?;
+    assert!(text.contains("tags: [synthetic-human]"), "{text}");
+    assert!(text.contains("Synthetic first beat."), "{text}");
+    session.close(&git)?;
+    Ok(())
+}
+
+#[test]
+fn script_propose_refuses_a_record_of_another_kind() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    let before = tip(&repo, &session)?;
+    let request = script_request(&json!({ "id": "fates-shrine" }))?;
+
+    let error = script_propose(&mut session, &git, &request)
+        .err()
+        .ok_or("a location was written as a script")?;
+
+    assert!(
+        matches!(&error, ProposeError::Script { message }
+            if message.contains("`fates-shrine` is a location, not a script")),
+        "{error}"
+    );
+    assert_eq!(tip(&repo, &session)?, before);
+    assert_clean(&repo, &session)?;
     session.close(&git)?;
     Ok(())
 }

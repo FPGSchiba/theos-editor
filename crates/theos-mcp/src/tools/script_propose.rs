@@ -3,8 +3,7 @@
 use rmcp::handler::server::wrapper::{Json, Parameters};
 use rmcp::service::RequestContext;
 use rmcp::{RoleServer, tool, tool_router};
-use theos_studio::propose::propose;
-use theos_studio::propose::script::{ScriptRequest, script_steps};
+use theos_studio::propose::script::{ScriptRequest, script_propose};
 use theos_studio::views::propose::ProposedView;
 
 use super::proposing::{client_name, proposing};
@@ -24,8 +23,7 @@ impl Server {
         RequestContext { peer, .. }: RequestContext<RoleServer>,
     ) -> Result<Json<ProposedView>, String> {
         proposing(self, &client_name(&peer), |session, git| {
-            let steps = script_steps(session, &request)?;
-            propose(session, git, "script_propose", &steps)
+            script_propose(session, git, &request)
         })
     }
 }
