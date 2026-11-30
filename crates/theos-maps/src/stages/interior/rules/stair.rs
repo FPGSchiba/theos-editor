@@ -201,6 +201,23 @@ mod tests {
         assert_eq!(Stair.matches(&s, parsed("").as_ref()).len(), 0);
     }
 
+    // CE-79.1: the occupancy check alone keeps the taken cell out; the host has a free cell.
+    #[test]
+    fn stair_skips_a_taken_cell_above_a_host_with_other_free_cells() {
+        let mut s = ground_pair(2);
+        s.add_room(room("loft", Role::Leaf, cell_at(1, 1, 2), false));
+        let cells: Vec<Cell> = Stair
+            .matches(&s, parsed("").as_ref())
+            .iter()
+            .map(|m| m.cells[0])
+            .collect();
+        assert!(
+            cells.contains(&cell_at(1, 1, 1)),
+            "the free cell is offered"
+        );
+        assert!(!cells.contains(&cell_at(1, 1, 2)), "the taken cell is not");
+    }
+
     #[test]
     fn stair_needs_a_level_that_exists() {
         let mut s = ground_pair(2);
