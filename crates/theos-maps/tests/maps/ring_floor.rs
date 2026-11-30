@@ -455,6 +455,7 @@ fn square(low: f64, high: f64) -> Feature {
     }
 }
 
+// AC: CE-81.1
 #[test]
 fn a_polygon_over_the_void_is_reported() -> TestResult {
     let mut void = vec![0_u8; 36];
