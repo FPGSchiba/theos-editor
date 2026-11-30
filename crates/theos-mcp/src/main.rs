@@ -4,6 +4,7 @@
 //! client over stdin and stdout. stdout carries only the protocol; logs go to stderr, filtered
 //! by `THEOS_LOG` (default `warn`).
 
+mod agent;
 mod prompts;
 mod server;
 mod state;
@@ -45,12 +46,21 @@ fn init_logging() {
 /// Serves until the client closes stdin. A client that closes stdin before it said anything
 /// is a normal end, not a failure.
 async fn serve(locator: Locator) -> anyhow::Result<()> {
-    let service = match Server::new(State::new(locator)).serve(stdio()).await {
+    let server = Server::new(State::new(locator));
+    let service = match server.clone().serve(stdio()).await {
         Ok(service) => service,
         Err(ServerInitializeError::ConnectionClosed(_)) => return Ok(()),
         Err(error) => return Err(error.into()),
     };
-    service.waiting().await?;
+    let waited = service.waiting().await;
+    // Stdin is closed: the session closes before the process exits. A failure is logged only.
+    server
+        .state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .agent()
+        .end(false);
+    waited?;
     Ok(())
 }
 

@@ -258,7 +258,12 @@ fn ids_never_collide() -> TestResult {
         "fields": { "title": "Synthetic third truth", "target": "hinted" },
         "body": "Synthetic.\n"
     }]);
-    propose(&mut third, &git, &request("Synthetic third", step)?)?;
+    propose(
+        &mut third,
+        &git,
+        "codex_propose",
+        &request("Synthetic third", step)?,
+    )?;
     let block = third.file.ids.get("T").and_then(|b| b.first()).copied();
     let block = block.ok_or("the third session holds no block")?;
     assert!(block[0] > truth_highest, "{block:?} vs {truth_highest}");

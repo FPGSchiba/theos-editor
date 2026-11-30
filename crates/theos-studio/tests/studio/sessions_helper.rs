@@ -102,7 +102,7 @@ pub fn run(job: &Job) -> TestResult {
             ),
         ]),
     )?;
-    propose(&mut session, &git, &first)?;
+    propose(&mut session, &git, "codex_propose", &first)?;
     for start in (1..=job.creates).step_by(2) {
         let end = (start + 1).min(job.creates);
         let mut steps = Vec::new();
@@ -114,13 +114,13 @@ pub fn run(job: &Job) -> TestResult {
             &format!("Synthetic {tag} records {start}"),
             Value::Array(steps),
         )?;
-        propose(&mut session, &git, &batch)?;
+        propose(&mut session, &git, "codex_propose", &batch)?;
     }
     let last = request(
         &format!("Synthetic {tag} retitle"),
         json!([set_title(&hall, &format!("Synthetic hall {tag}, retitled"))]),
     )?;
-    propose(&mut session, &git, &last)?;
+    propose(&mut session, &git, "codex_propose", &last)?;
 
     let mut lines = vec![session.id().to_owned()];
     lines.extend(new_ids(&job.root.join(&session.file.worktree))?);

@@ -97,12 +97,22 @@ impl Client {
 /// Starts `theos-mcp` with `args` in `project` and connects a client to it. The settings
 /// folder is a throwaway one, so the user's own settings never leak into a test.
 pub async fn client(project: &Path, args: &[&str]) -> Result<Client, Error> {
+    client_with_env(project, args, &[]).await
+}
+
+/// [`client`] with `env` set on the server process (the git isolation of a [`Repo`]).
+pub async fn client_with_env(
+    project: &Path,
+    args: &[&str],
+    env: &[(&str, String)],
+) -> Result<Client, Error> {
     let config = tempfile::tempdir()?;
     let mut command = tokio::process::Command::new(env!("CARGO_BIN_EXE_theos-mcp"));
     command
         .args(args)
         .current_dir(project)
-        .env("THEOS_CONFIG_DIR", config.path());
+        .env("THEOS_CONFIG_DIR", config.path())
+        .envs(env.iter().map(|(key, value)| (*key, value)));
     let service = ().serve(TokioChildProcess::new(command)?).await?;
     Ok(Client {
         service,
@@ -148,4 +158,87 @@ pub fn assert_error(result: &CallToolResult, needle: &str) -> TestResult {
     let message = text(result)?;
     assert!(message.contains(needle), "`{needle}` not in: {message}");
     Ok(())
+}
+
+/// A git repository made from the synthetic `review` fixture of `theos-studio`, with the git
+/// isolation (empty global config, fixed identity) that the server process and the test share.
+pub struct Repo {
+    _dir: TempDir,
+    /// The project folder and top of the repository.
+    pub project: PathBuf,
+    gitconfig: PathBuf,
+}
+
+impl Repo {
+    /// Copies the fixture (without the cache a local run left in it), ignores `/.theos/cache` and
+    /// commits everything on `main`.
+    pub fn review() -> Result<Repo, Error> {
+        let dir = tempfile::tempdir()?;
+        let project = dir.path().join("project");
+        copy_dir(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../theos-studio/tests/fixtures/review"),
+            &project,
+        )?;
+        std::fs::write(
+            project.join(".gitignore"),
+            "/.theos/cache
+",
+        )?;
+        let gitconfig = dir.path().join("gitconfig");
+        std::fs::write(&gitconfig, "")?;
+        let repo = Repo {
+            _dir: dir,
+            project,
+            gitconfig,
+        };
+        repo.git(&["init", "-q", "-b", "main"])?;
+        repo.git(&["add", "-A"])?;
+        repo.git(&["commit", "-q", "-m", "fixture"])?;
+        Ok(repo)
+    }
+
+    /// The environment of git: no global or system configuration, a fixed identity.
+    pub fn env(&self) -> Vec<(&'static str, String)> {
+        let config = self.gitconfig.to_string_lossy().into_owned();
+        vec![
+            ("GIT_CONFIG_GLOBAL", config),
+            ("GIT_CONFIG_NOSYSTEM", "1".to_owned()),
+            ("GIT_AUTHOR_NAME", "Synthetic".to_owned()),
+            ("GIT_AUTHOR_EMAIL", "synthetic@example.invalid".to_owned()),
+            ("GIT_COMMITTER_NAME", "Synthetic".to_owned()),
+            (
+                "GIT_COMMITTER_EMAIL",
+                "synthetic@example.invalid".to_owned(),
+            ),
+        ]
+    }
+
+    /// Runs git in the project with the isolation; returns stdout.
+    pub fn git(&self, args: &[&str]) -> Result<String, Error> {
+        let output = std::process::Command::new("git")
+            .args(args)
+            .current_dir(&self.project)
+            .envs(self.env())
+            .output()?;
+        if !output.status.success() {
+            return Err(format!(
+                "git {args:?} failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            )
+            .into());
+        }
+        Ok(String::from_utf8(output.stdout)?)
+    }
+
+    /// A client on a server in the project, with the git isolation.
+    pub async fn client(&self) -> Result<Client, Error> {
+        client_with_env(&self.project, &[], &self.env()).await
+    }
+
+    /// The runner the studio reads the review queue with.
+    pub fn studio_git(&self) -> Result<theos_vcs::Git, Error> {
+        let config = self.gitconfig.to_str().ok_or("config path is not UTF-8")?;
+        Ok(theos_vcs::Git::find()?
+            .with_env(&[("GIT_CONFIG_GLOBAL", config), ("GIT_CONFIG_NOSYSTEM", "1")]))
+    }
 }

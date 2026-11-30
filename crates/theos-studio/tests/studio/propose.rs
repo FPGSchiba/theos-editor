@@ -160,7 +160,7 @@ fn three_steps_one_commit() -> TestResult {
     let mut session = open(&repo, &git, &[])?;
     let before = tip(&repo, &session)?;
 
-    let proposed: Proposed = propose(&mut session, &git, &three_steps()?)?;
+    let proposed: Proposed = propose(&mut session, &git, "codex_propose", &three_steps()?)?;
 
     assert_eq!(proposed.entry, "s-0001.1");
     assert_eq!(proposed.significance, Significance::Medium);
@@ -228,7 +228,7 @@ fn blocking_step_commits_nothing() -> TestResult {
         ]),
     )?;
 
-    let error = propose(&mut session, &git, &steps)
+    let error = propose(&mut session, &git, "codex_propose", &steps)
         .err()
         .ok_or("the proposal was committed")?;
 
@@ -246,6 +246,7 @@ fn blocking_step_commits_nothing() -> TestResult {
     let proposed = propose(
         &mut session,
         &git,
+        "codex_propose",
         &request(
             "Synthetic retitle",
             json!([set_title("T-001", "Synthetic")]),
@@ -268,9 +269,14 @@ fn assert_locked(
     reason: LockReason,
 ) -> TestResult {
     let before = tip(repo, session)?;
-    let error = propose(session, git, &request("Synthetic locked", steps)?)
-        .err()
-        .ok_or("the proposal was committed")?;
+    let error = propose(
+        session,
+        git,
+        "codex_propose",
+        &request("Synthetic locked", steps)?,
+    )
+    .err()
+    .ok_or("the proposal was committed")?;
     let ProposeError::Locked(records) = &error else {
         return Err(format!("expected Locked, got {error}").into());
     };
@@ -353,7 +359,7 @@ fn paused_session_fails() -> TestResult {
         json!([set_title("T-001", "Synthetic")]),
     )?;
 
-    let error = propose(&mut session, &git, &steps)
+    let error = propose(&mut session, &git, "codex_propose", &steps)
         .err()
         .ok_or("a paused session proposed")?;
 
@@ -363,7 +369,7 @@ fn paused_session_fails() -> TestResult {
     assert_clean(&repo, &session)?;
 
     pause(repo.top(), session.id(), false)?;
-    let proposed = propose(&mut session, &git, &steps)?;
+    let proposed = propose(&mut session, &git, "codex_propose", &steps)?;
     assert_eq!(tip(&repo, &session)?, proposed.commit);
     session.close(&git)?;
     Ok(())
@@ -380,7 +386,7 @@ fn edit_not_found_and_ambiguous() -> TestResult {
         "Synthetic",
         json!([edit("fates-shrine", "no such text", "x")]),
     )?;
-    let error = propose(&mut session, &git, &missing)
+    let error = propose(&mut session, &git, "codex_propose", &missing)
         .err()
         .ok_or("committed")?;
     assert!(
@@ -390,7 +396,7 @@ fn edit_not_found_and_ambiguous() -> TestResult {
 
     // `Synthetic` is in the title and in the body.
     let twice = request("Synthetic", json!([edit("fates-shrine", "Synthetic", "x")]))?;
-    let error = propose(&mut session, &git, &twice)
+    let error = propose(&mut session, &git, "codex_propose", &twice)
         .err()
         .ok_or("committed")?;
     assert!(
@@ -406,7 +412,7 @@ fn edit_not_found_and_ambiguous() -> TestResult {
             edit("fates-shrine", "no such text", "x")
         ]),
     )?;
-    assert!(propose(&mut session, &git, &late).is_err());
+    assert!(propose(&mut session, &git, "codex_propose", &late).is_err());
     assert!(
         std::fs::read_to_string(worktree(&repo, &session).join(T001))?
             .contains("title: Synthetic draft truth\n")
@@ -423,7 +429,7 @@ fn unknown_record_and_empty_summary() -> TestResult {
     let git = git_of(&repo)?;
     let mut session = open(&repo, &git, &[])?;
     let unknown = request("Synthetic", json!([set_title("T-404", "x")]))?;
-    let error = propose(&mut session, &git, &unknown)
+    let error = propose(&mut session, &git, "codex_propose", &unknown)
         .err()
         .ok_or("committed")?;
     assert!(
@@ -431,7 +437,7 @@ fn unknown_record_and_empty_summary() -> TestResult {
         "{error}"
     );
     let empty = request("  ", json!([set_title("T-001", "x")]))?;
-    let error = propose(&mut session, &git, &empty)
+    let error = propose(&mut session, &git, "codex_propose", &empty)
         .err()
         .ok_or("committed")?;
     assert!(matches!(error, ProposeError::Summary), "{error}");
@@ -446,7 +452,7 @@ fn out_of_scope() -> TestResult {
     let mut session = open(&repo, &git, &["lore/clues"])?;
     let steps = request("Synthetic", json!([set_title("T-001", "x")]))?;
 
-    let error = propose(&mut session, &git, &steps)
+    let error = propose(&mut session, &git, "codex_propose", &steps)
         .err()
         .ok_or("committed")?;
 
@@ -458,14 +464,14 @@ fn out_of_scope() -> TestResult {
         "Synthetic",
         json!([set_title("C-001", "Synthetic clue, retitled")]),
     )?;
-    propose(&mut session, &git, &inside)?;
+    propose(&mut session, &git, "codex_propose", &inside)?;
     // A created record outside the scope is caught on the plan.
     let created = request(
         "Synthetic",
         json!([{ "op": "create", "kind": "truth", "fields": { "target": "hinted" },
                  "body": "Synthetic statement.\n" }]),
     )?;
-    let error = propose(&mut session, &git, &created)
+    let error = propose(&mut session, &git, "codex_propose", &created)
         .err()
         .ok_or("committed")?;
     assert!(matches!(&error, ProposeError::OutOfScope { .. }), "{error}");
@@ -485,7 +491,7 @@ fn id_not_reserved() -> TestResult {
                  "fields": { "target": "hinted" }, "body": "Synthetic statement.\n" }]),
     )?;
 
-    let error = propose(&mut session, &git, &steps)
+    let error = propose(&mut session, &git, "codex_propose", &steps)
         .err()
         .ok_or("committed")?;
 
@@ -499,7 +505,7 @@ fn id_not_reserved() -> TestResult {
         json!([{ "op": "create", "kind": "truth", "id": "T-050",
                  "fields": { "target": "hinted" }, "body": "Synthetic statement.\n" }]),
     )?;
-    propose(&mut session, &git, &inside)?;
+    propose(&mut session, &git, "codex_propose", &inside)?;
     assert!(
         worktree(&repo, &session)
             .join("lore/truths/T-050.md")
@@ -518,7 +524,7 @@ fn behind_then_cleared_by_approval_or_rejection() -> TestResult {
         "Synthetic agent line",
         json!([edit("fates-shrine", SHRINE_LINE, "Agent line.")]),
     )?;
-    propose(&mut session, &git, &first)?;
+    propose(&mut session, &git, "codex_propose", &first)?;
     let human =
         std::fs::read_to_string(repo.top().join(SHRINE))?.replace(SHRINE_LINE, "Human line.");
     human_commit(&repo, SHRINE, &human, "the human's line")?;
@@ -527,7 +533,7 @@ fn behind_then_cleared_by_approval_or_rejection() -> TestResult {
         json!([set_title("T-001", "Synthetic retitle")]),
     )?;
 
-    let error = propose(&mut session, &git, &next)
+    let error = propose(&mut session, &git, "codex_propose", &next)
         .err()
         .ok_or("committed")?;
 
@@ -538,7 +544,7 @@ fn behind_then_cleared_by_approval_or_rejection() -> TestResult {
     assert_clean(&repo, &session)?;
 
     reject(&repo, &session, "s-0001.1")?;
-    let proposed = propose(&mut session, &git, &next)?;
+    let proposed = propose(&mut session, &git, "codex_propose", &next)?;
     assert_eq!(proposed.entry, "s-0001.2");
     let shrine = std::fs::read_to_string(worktree(&repo, &session).join(SHRINE))?;
     assert!(shrine.contains("Human line."), "{shrine}");
@@ -570,12 +576,12 @@ fn approval_of_a_stacked_entry_leaves_no_behind() -> TestResult {
         "Synthetic one",
         json!([edit("fates-shrine", SHRINE_LINE, "Agent one.")]),
     )?;
-    propose(&mut session, &git, &one)?;
+    propose(&mut session, &git, "codex_propose", &one)?;
     let two = request(
         "Synthetic two",
         json!([edit("fates-shrine", "Agent one.", "Agent two.")]),
     )?;
-    propose(&mut session, &git, &two)?;
+    propose(&mut session, &git, "codex_propose", &two)?;
     let approve = |entry: &str| -> TestResult {
         let mut workspace = theos_studio::Workspace::open(repo.top())?;
         theos_studio::review::approve(&mut workspace, &git, entry)?;
@@ -587,7 +593,7 @@ fn approval_of_a_stacked_entry_leaves_no_behind() -> TestResult {
         json!([set_title("T-001", "Synthetic retitle")]),
     )?;
 
-    let proposed = propose(&mut session, &git, &next)?;
+    let proposed = propose(&mut session, &git, "codex_propose", &next)?;
 
     assert_eq!(proposed.entry, "s-0001.3");
     let shrine = std::fs::read_to_string(worktree(&repo, &session).join(SHRINE))?;
@@ -611,7 +617,7 @@ fn behind_cleared_after_approval_and_human_edit() -> TestResult {
         "Synthetic one",
         json!([edit("fates-shrine", SHRINE_LINE, "Agent one.")]),
     )?;
-    propose(&mut session, &git, &one)?;
+    propose(&mut session, &git, "codex_propose", &one)?;
     let mut workspace = theos_studio::Workspace::open(repo.top())?;
     theos_studio::review::approve(&mut workspace, &git, "s-0001.1")?;
     drop(workspace);
@@ -628,7 +634,7 @@ fn behind_cleared_after_approval_and_human_edit() -> TestResult {
         json!([set_title("T-001", "Synthetic retitle")]),
     )?;
 
-    let proposed = propose(&mut session, &git, &next)?;
+    let proposed = propose(&mut session, &git, "codex_propose", &next)?;
 
     assert_eq!(proposed.entry, "s-0001.2");
     let shrine = std::fs::read_to_string(worktree(&repo, &session).join(SHRINE))?;
@@ -640,7 +646,10 @@ fn behind_cleared_after_approval_and_human_edit() -> TestResult {
         "Synthetic retitle again",
         json!([set_title("T-001", "Synthetic retitle two")]),
     )?;
-    assert_eq!(propose(&mut session, &git, &again)?.entry, "s-0001.3");
+    assert_eq!(
+        propose(&mut session, &git, "codex_propose", &again)?.entry,
+        "s-0001.3"
+    );
     session.close(&git)?;
     Ok(())
 }
@@ -654,12 +663,12 @@ fn depends_on_rejected() -> TestResult {
         "Synthetic one",
         json!([edit("fates-shrine", SHRINE_LINE, "Agent one.")]),
     )?;
-    propose(&mut session, &git, &one)?;
+    propose(&mut session, &git, "codex_propose", &one)?;
     let two = request(
         "Synthetic two",
         json!([edit("fates-shrine", "Agent one.", "Agent two.")]),
     )?;
-    propose(&mut session, &git, &two)?;
+    propose(&mut session, &git, "codex_propose", &two)?;
     let before = tip(&repo, &session)?;
     reject(&repo, &session, "s-0001.1")?;
 
@@ -667,7 +676,7 @@ fn depends_on_rejected() -> TestResult {
         "Synthetic retitle",
         json!([set_title("T-001", "Synthetic retitle")]),
     )?;
-    let error = propose(&mut session, &git, &next)
+    let error = propose(&mut session, &git, "codex_propose", &next)
         .err()
         .ok_or("committed")?;
 
@@ -700,7 +709,7 @@ fn blocked_by_standing_error_on_branch() -> TestResult {
         json!([set_title("T-001", "Synthetic retitle")]),
     )?;
 
-    let error = propose(&mut session, &git, &steps)
+    let error = propose(&mut session, &git, "codex_propose", &steps)
         .err()
         .ok_or("committed")?;
 
@@ -743,7 +752,7 @@ fn entry_number_never_reused_after_failed_commit() -> TestResult {
         json!([set_title("T-001", "Synthetic")]),
     )?;
 
-    let error = propose(&mut session, &git, &steps)
+    let error = propose(&mut session, &git, "codex_propose", &steps)
         .err()
         .ok_or("the hook let the commit through")?;
 
@@ -753,7 +762,7 @@ fn entry_number_never_reused_after_failed_commit() -> TestResult {
     assert_eq!(Registry::at(repo.top()).read(session.id())?.proposals, 1);
 
     std::fs::remove_file(hook)?;
-    let proposed = propose(&mut session, &git, &steps)?;
+    let proposed = propose(&mut session, &git, "codex_propose", &steps)?;
     assert_eq!(proposed.entry, "s-0001.2");
     session.close(&git)?;
     Ok(())
@@ -769,9 +778,14 @@ fn empty_proposal_refused() -> TestResult {
         json!([]),
         json!([edit("fates-shrine", SHRINE_LINE, SHRINE_LINE)]),
     ] {
-        let error = propose(&mut session, &git, &request("Synthetic", steps)?)
-            .err()
-            .ok_or("an empty proposal was committed")?;
+        let error = propose(
+            &mut session,
+            &git,
+            "codex_propose",
+            &request("Synthetic", steps)?,
+        )
+        .err()
+        .ok_or("an empty proposal was committed")?;
         assert!(matches!(error, ProposeError::Empty), "{error}");
         assert_eq!(error.to_string(), "the proposal changes nothing");
     }
@@ -793,7 +807,7 @@ fn delete_and_rename_commit() -> TestResult {
         "Synthetic delete",
         json!([{ "op": "delete", "id": "C-002" }]),
     )?;
-    let deleted = propose(&mut session, &git, &delete)?;
+    let deleted = propose(&mut session, &git, "codex_propose", &delete)?;
     let status = repo.run(&["show", "--name-status", "--format=", &deleted.commit])?;
     assert_eq!(status.trim(), "D\tlore/clues/C-002.md");
     assert_clean(&repo, &session)?;
@@ -803,7 +817,7 @@ fn delete_and_rename_commit() -> TestResult {
         "Synthetic rename",
         json!([{ "op": "rename", "id": "fates-shrine", "to": "fates-altar" }]),
     )?;
-    let renamed = propose(&mut session, &git, &rename)?;
+    let renamed = propose(&mut session, &git, "codex_propose", &rename)?;
     let status = repo.run(&["show", "--name-status", "-M", "--format=", &renamed.commit])?;
     let altar = SHRINE.replace("fates-shrine", "fates-altar");
     assert!(
@@ -844,7 +858,7 @@ fn duplicate_entry_is_refused() -> TestResult {
         "Synthetic one",
         json!([set_title("T-001", "Synthetic one")]),
     )?;
-    propose(&mut session, &git, &one)?;
+    propose(&mut session, &git, "codex_propose", &one)?;
     // A second commit with the same `Proposal:` trailer, made by hand (setup only).
     git_in(
         &repo,
@@ -869,7 +883,7 @@ fn duplicate_entry_is_refused() -> TestResult {
         json!([set_title("T-001", "Synthetic two")]),
     )?;
 
-    let error = propose(&mut session, &git, &next)
+    let error = propose(&mut session, &git, "codex_propose", &next)
         .err()
         .ok_or("committed")?;
 
@@ -909,7 +923,7 @@ fn new_script_two_beats() -> TestResult {
     let request = script_request(&json!({}))?;
 
     let steps = theos_studio::propose::script::script_steps(&mut session, &request)?;
-    let proposed = propose(&mut session, &git, &steps)?;
+    let proposed = propose(&mut session, &git, "codex_propose", &steps)?;
 
     let files = repo.run(&["show", "--name-only", "--format=", &proposed.commit])?;
     let path = files.trim();
@@ -938,7 +952,7 @@ fn existing_script_replaced() -> TestResult {
     let request = script_request(&json!({ "id": "S-001", "intro": null }))?;
 
     let steps = theos_studio::propose::script::script_steps(&mut session, &request)?;
-    let proposed = propose(&mut session, &git, &steps)?;
+    let proposed = propose(&mut session, &git, "codex_propose", &steps)?;
 
     let text = repo.run(&[
         "show",

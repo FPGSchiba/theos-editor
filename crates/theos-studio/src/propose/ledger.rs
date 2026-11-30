@@ -6,9 +6,6 @@ use super::error::ProposeError;
 use crate::lock::LockGuard;
 use crate::session::{LogLine, Registry, Session, SessionFile, now_rfc3339};
 
-/// The tool name of the log lines `propose` writes.
-const TOOL: &str = "propose";
-
 /// Reads the registry file again (a pause, a rejection or a close from outside may have
 /// changed it), applies `change`, writes it and keeps it as the session's file. The id blocks
 /// and the numbers handed out are this process's and are carried over from the session.
@@ -31,9 +28,9 @@ pub(crate) fn update(
     Ok(())
 }
 
-/// The log line of a propose call: `entry <id>`, `rejected: <n> blocking`, or
+/// The log line of a call of `tool`: `entry <id>`, `rejected: <n> blocking`, or
 /// `refused: <reason>`.
-pub(crate) fn log_line(result: &Result<Proposed, ProposeError>) -> LogLine {
+pub(crate) fn log_line(tool: &str, result: &Result<Proposed, ProposeError>) -> LogLine {
     let result = match result {
         Ok(proposed) => format!("entry {}", proposed.entry),
         Err(ProposeError::Rejected { blocking, .. }) => {
@@ -42,7 +39,7 @@ pub(crate) fn log_line(result: &Result<Proposed, ProposeError>) -> LogLine {
         Err(error) => format!("refused: {error}"),
     };
     LogLine {
-        tool: TOOL.to_owned(),
+        tool: tool.to_owned(),
         at: now_rfc3339(),
         result,
     }

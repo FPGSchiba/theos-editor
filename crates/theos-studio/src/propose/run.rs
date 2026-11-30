@@ -32,7 +32,8 @@ pub struct Proposed {
     pub significance: Significance,
 }
 
-/// Runs `request` in the session: re-reads the registry (a pause or a close from outside
+/// Runs `request` in the session on behalf of the MCP tool `tool` (it names the registry log
+/// lines): re-reads the registry (a pause or a close from outside
 /// shows), brings the session current under the repo lock, runs the steps on the agent route
 /// and commits them as one commit with the trailers `Session`, `Proposal` and `Significance`.
 /// Every call that gets past the summary is logged in the registry.
@@ -48,14 +49,15 @@ pub struct Proposed {
 pub fn propose(
     session: &mut Session,
     git: &Git,
+    tool: &str,
     request: &ProposalRequest,
 ) -> Result<Proposed, ProposeError> {
     if request.summary.trim().is_empty() {
         return Err(ProposeError::Summary);
     }
-    let result = attempt(session, git, request);
+    let result = attempt(session, git, tool, request);
     if result.is_err() {
-        log_refusal(session, &result);
+        log_refusal(session, tool, &result);
     }
     result
 }
@@ -65,6 +67,7 @@ pub fn propose(
 fn attempt(
     session: &mut Session,
     git: &Git,
+    tool: &str,
     request: &ProposalRequest,
 ) -> Result<Proposed, ProposeError> {
     session.refresh()?;
@@ -96,7 +99,7 @@ fn attempt(
     let committed = commit(session, git, request, &entry, prepared);
     let proposed = stop_on_error(session, git, committed)?;
     // The commit stands: a failure to log it does not turn it into a refusal.
-    let line = ledger::log_line(&Ok(proposed.clone()));
+    let line = ledger::log_line(tool, &Ok(proposed.clone()));
     if let Err(error) = ledger::update(session, &held, |file| file.log.push(line)) {
         tracing::warn!(%error, entry = %proposed.entry, "cannot log the committed proposal");
     }
@@ -200,8 +203,8 @@ fn stop_on_error<T>(
 
 /// Logs a refused call in the registry, with the numbers handed out; a failure to log is
 /// logged, the refusal stays the answer.
-fn log_refusal(session: &mut Session, result: &Result<Proposed, ProposeError>) {
-    let line = ledger::log_line(result);
+fn log_refusal(session: &mut Session, tool: &str, result: &Result<Proposed, ProposeError>) {
+    let line = ledger::log_line(tool, result);
     let root = session.project_root().to_path_buf();
     let logged = acquire(&root, &format!("propose {}", session.id()), COMMAND_WAIT)
         .map_err(ProposeError::from)

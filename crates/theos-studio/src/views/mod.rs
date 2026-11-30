@@ -7,6 +7,7 @@ pub mod hook;
 pub mod ledger;
 pub mod new;
 pub mod project;
+pub mod propose;
 pub mod review;
 pub mod schema;
 pub mod session;

@@ -46,8 +46,8 @@ fn lists_entries_with_records_and_state() -> TestResult {
         json!([{ "op": "edit", "id": "fates-shrine",
                  "edits": [{ "old": "Synthetic text of the shrine.", "new": "Synthetic edited." }] }]),
     )?;
-    let one = theos_studio::propose::propose(&mut session, &git, &first)?;
-    let two = theos_studio::propose::propose(&mut session, &git, &second)?;
+    let one = theos_studio::propose::propose(&mut session, &git, "codex_propose", &first)?;
+    let two = theos_studio::propose::propose(&mut session, &git, "codex_propose", &second)?;
 
     let listed = entries(&repo)?;
 
@@ -81,7 +81,7 @@ fn approved_state_is_read_from_the_human_branch() -> TestResult {
         "Synthetic retitle",
         json!([set_title("T-001", "Synthetic one")]),
     )?;
-    theos_studio::propose::propose(&mut session, &git, &first)?;
+    theos_studio::propose::propose(&mut session, &git, "codex_propose", &first)?;
     // Approval is Task 13's; its commit is made by hand here.
     repo.run(&[
         "-c",
@@ -115,7 +115,7 @@ fn reject_marks_and_keeps_branch() -> TestResult {
         "Synthetic retitle",
         json!([set_title("T-001", "Synthetic one")]),
     )?;
-    let proposed = theos_studio::propose::propose(&mut session, &git, &first)?;
+    let proposed = theos_studio::propose::propose(&mut session, &git, "codex_propose", &first)?;
     let before = tip(&repo, &session)?;
     let workspace = Workspace::open(repo.top())?;
 
@@ -146,7 +146,7 @@ fn reject_twice_is_not_pending() -> TestResult {
         "Synthetic retitle",
         json!([set_title("T-001", "Synthetic one")]),
     )?;
-    let proposed = theos_studio::propose::propose(&mut session, &git, &first)?;
+    let proposed = theos_studio::propose::propose(&mut session, &git, "codex_propose", &first)?;
     let workspace = Workspace::open(repo.top())?;
     reject(&workspace, &git, &proposed.entry, "first")?;
 
@@ -180,7 +180,7 @@ fn significance_after(from: &str, to: &str) -> Result<Significance, Error> {
         "Synthetic retitle",
         json!([set_title("T-001", "Synthetic one")]),
     )?;
-    theos_studio::propose::propose(&mut session, &git, &first)?;
+    theos_studio::propose::propose(&mut session, &git, "codex_propose", &first)?;
     assert_eq!(entries(&repo)?[0].significance, Significance::Low);
     let text = std::fs::read_to_string(repo.top().join(T001))?.replace(from, to);
     human_commit(&repo, T001, &text, "the human changes the truth")?;
@@ -212,7 +212,7 @@ fn views_carry_every_key() -> TestResult {
         "Synthetic retitle",
         json!([set_title("T-001", "Synthetic one")]),
     )?;
-    let proposed = theos_studio::propose::propose(&mut session, &git, &first)?;
+    let proposed = theos_studio::propose::propose(&mut session, &git, "codex_propose", &first)?;
     let workspace = Workspace::open(repo.top())?;
     reject(&workspace, &git, &proposed.entry, "contradicts T-001")?;
     let payloads = list(&workspace, &git)?;
@@ -249,7 +249,7 @@ fn proposal_trailer_without_approved_by_stays_pending() -> TestResult {
         "Synthetic retitle",
         json!([set_title("T-001", "Synthetic one")]),
     )?;
-    theos_studio::propose::propose(&mut session, &git, &first)?;
+    theos_studio::propose::propose(&mut session, &git, "codex_propose", &first)?;
     repo.run(&[
         "-c",
         "user.name=Synthetic",
@@ -280,12 +280,12 @@ fn a_session_without_its_branch_is_skipped() -> TestResult {
         "Synthetic retitle",
         json!([set_title("T-001", "Synthetic one")]),
     )?;
-    theos_studio::propose::propose(&mut gone, &git, &first)?;
+    theos_studio::propose::propose(&mut gone, &git, "codex_propose", &first)?;
     let second = request(
         "Synthetic other",
         json!([set_title("T-001", "Synthetic two")]),
     )?;
-    theos_studio::propose::propose(&mut kept, &git, &second)?;
+    theos_studio::propose::propose(&mut kept, &git, "codex_propose", &second)?;
     let gone_id = gone.id().to_owned();
     gone.close(&git)?;
     repo.run(&["branch", "-D", &format!("agent/{gone_id}")])?;

@@ -54,7 +54,12 @@ impl Agent {
             summary: summary.to_owned(),
             steps: serde_json::from_value::<Vec<Step>>(steps)?,
         };
-        Ok(propose(&mut self.session, &self.git, &request)?)
+        Ok(propose(
+            &mut self.session,
+            &self.git,
+            "codex_propose",
+            &request,
+        )?)
     }
 
     /// Proposes a new title of `T-001` (entry `s-0001.1`).

@@ -32,7 +32,12 @@ fn proposal(
     summary: &str,
     steps: serde_json::Value,
 ) -> Result<Proposed, Error> {
-    Ok(propose(session, git, &request(summary, steps)?)?)
+    Ok(propose(
+        session,
+        git,
+        "codex_propose",
+        &request(summary, steps)?,
+    )?)
 }
 
 /// A repository with one session that proposed a new title for `T-001` (entry `s-0001.1`).

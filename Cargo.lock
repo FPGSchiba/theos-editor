@@ -4570,6 +4570,7 @@ dependencies = [
  "tempfile",
  "theos-content",
  "theos-studio",
+ "theos-vcs",
  "tokio",
  "tracing",
  "tracing-subscriber",
