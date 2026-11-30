@@ -13,7 +13,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P04 | Validation, lore rules, ledger, formalism mirror | theos-editor | done | #21 | #28 |
 | P05 | CLI and hook | theos-editor | done | #35, #41 | #42 |
 | P06 | Command layer and repo lock | theos-editor | done | #36 | #39 |
-| P07 | Agent sessions, review, MCP propose | theos-editor | in-progress | #84 | build on `phase/P07-agent-sessions` |
+| P07 | Agent sessions, review, MCP propose | theos-editor | pr-open | #84 | build PR on `phase/P07-agent-sessions` |
 | P08 | Map format and terrain generator | theos-editor | done | #27 | #44 |
 | P09 | Generator layer and generator tools | theos-editor | todo | | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
@@ -58,6 +58,17 @@ umbrella version 9.
 
 ## Needs Jann
 
+- P07 (build PR, 30 Nov 2026):
+  - Spec errata for P07, as a docs PR after the merge (rulings R14, R20, R22, R26 in the PR):
+    session ids also count a high-water mark (`ids.json` key `s`), so removed sessions never
+    give their id back; a closed session with no entries or only approved ones is removed at
+    close; an entry is a commit whose `Proposal:` names its own session and that has no
+    `Approved-by:`; add/add and delete/modify approvals give `Conflict`; agent operations wait
+    60 s for the repo lock; `script_propose` is built after catch-up and refuses non-scripts;
+    projects in a repository subfolder work; §5.5's `Behind` clears by rejecting the entry
+    (approvals are absorbed into the session); approved entries of removed sessions leave
+    `review list --all` (git log keeps them).
+  - The two-process session tests take 38–47 s under a full workspace run.
 - P12 (spec PR, 29 Nov 2026):
   - New record (P06 `Create`) has no phase. Jann left it out of P12 (P12 spec §4.1), and P11's
     toolbar button still names P12. Proposed: a small phase of its own, or P14 beside the Start
