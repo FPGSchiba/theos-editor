@@ -10,7 +10,9 @@ use super::error::SessionError;
 use super::ids;
 use super::registry::{Registry, SessionFile};
 use super::time;
-use crate::lock::{COMMAND_WAIT, LockGuard, acquire};
+use std::time::Duration;
+
+use crate::lock::{AGENT_WAIT, COMMAND_WAIT, LockGuard, acquire};
 use crate::workspace::Workspace;
 
 /// The branch namespace of the sessions.
@@ -53,11 +55,11 @@ impl Session {
         brief: &str,
         scope: &[String],
     ) -> Result<Session, SessionError> {
-        cleanup_dead(project_root, git)?;
+        cleanup_dead_waiting(project_root, git, AGENT_WAIT)?;
         let base = head_on_branch(project_root, git)?;
         let human = Workspace::open(project_root)?;
         let prefixes = ids::numbered_prefixes(human.registry());
-        let held = acquire(project_root, "open session", COMMAND_WAIT)?;
+        let held = acquire(project_root, "open session", AGENT_WAIT)?;
         let id = next_id(project_root, git)?;
         let alive = hold(project_root, &id)?;
         let branch = format!("{BRANCH_PREFIX}{id}");
@@ -160,7 +162,7 @@ impl Session {
             workspace,
         } = self;
         drop(workspace);
-        let held = acquire(&project_root, "close session", COMMAND_WAIT)?;
+        let held = acquire(&project_root, "close session", AGENT_WAIT)?;
         let result = close_registered(&project_root, git, &file.id, &held);
         drop(alive);
         result
@@ -174,7 +176,16 @@ impl Session {
 ///
 /// The errors of git, the lock and the registry.
 pub fn cleanup_dead(project_root: &Path, git: &Git) -> Result<Vec<String>, SessionError> {
-    let held = acquire(project_root, "clean up sessions", COMMAND_WAIT)?;
+    cleanup_dead_waiting(project_root, git, COMMAND_WAIT)
+}
+
+/// [`cleanup_dead`], waiting up to `wait` for the repo lock.
+fn cleanup_dead_waiting(
+    project_root: &Path,
+    git: &Git,
+    wait: Duration,
+) -> Result<Vec<String>, SessionError> {
+    let held = acquire(project_root, "clean up sessions", wait)?;
     let registry = Registry::at(project_root);
     let mut closed = Vec::new();
     let listing = Listing::read(&registry)?;

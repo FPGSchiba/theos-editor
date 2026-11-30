@@ -13,7 +13,7 @@ use super::guard::{Guard, touch_of};
 use super::steps::ProposalRequest;
 use super::{blocks, ledger};
 use crate::command::{Applied, FileChange};
-use crate::lock::{COMMAND_WAIT, acquire};
+use crate::lock::{AGENT_WAIT, acquire};
 use crate::review::{Significance, significance};
 use crate::session::Session;
 use crate::workspace::Workspace;
@@ -80,7 +80,7 @@ fn attempt(
     let purpose = format!("propose {}", session.id());
     let root = session.project_root().to_path_buf();
     {
-        let held = acquire(&root, &purpose, COMMAND_WAIT)?;
+        let held = acquire(&root, &purpose, AGENT_WAIT)?;
         let current = catch_up(session, git, &held)
             .and_then(|()| blocks::ensure(session, git, &request.steps, &held));
         stop_on_error(session, git, current)?;
@@ -88,9 +88,11 @@ fn attempt(
     let applied = run(session, request);
     let applied = stop_on_error(session, git, applied)?;
 
-    let held = acquire(&root, &purpose, COMMAND_WAIT)?;
+    // Staging and judging touch only the session's own worktree, index and cache: no repo lock.
     let prepared = prepare(session, git, &applied);
     let prepared = stop_on_error(session, git, prepared)?;
+    let held = acquire(&root, &purpose, AGENT_WAIT);
+    let held = stop_on_error(session, git, held.map_err(ProposeError::from))?;
     // The entry number is taken before the commit: a failure after this leaves a gap in the
     // numbers, never a number used twice.
     let taken = ledger::update(session, &held, |file| file.proposals += 1);
@@ -206,7 +208,7 @@ fn stop_on_error<T>(
 fn log_refusal(session: &mut Session, tool: &str, result: &Result<Proposed, ProposeError>) {
     let line = ledger::log_line(tool, result);
     let root = session.project_root().to_path_buf();
-    let logged = acquire(&root, &format!("propose {}", session.id()), COMMAND_WAIT)
+    let logged = acquire(&root, &format!("propose {}", session.id()), AGENT_WAIT)
         .map_err(ProposeError::from)
         .and_then(|held| ledger::update(session, &held, |file| file.log.push(line)));
     if let Err(error) = logged {
