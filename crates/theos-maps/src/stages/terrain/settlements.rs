@@ -21,6 +21,11 @@
 //! Draws from the stage's stream `siting`: first one per cell in index order (the noise), then
 //! per settlement in pick order its name (see [`generated_name`]) and its population factor.
 //! The metrics are the number of settlements, `settlements`, and of each class.
+//!
+//! The stage reads the mask `void` and places only on `placeable` cells (the interior minus
+//! void and its margin). With `hub = true` the first settlement placed carries `hub: true`; the
+//! metric `hub` (1 when one was placed, else 0) exists only then, and implies the constraint
+//! `stages.settlements.hub = [1, 1]`.
 
 use serde::{Deserialize, Serialize};
 

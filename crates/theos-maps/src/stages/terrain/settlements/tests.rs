@@ -206,16 +206,9 @@ fn a_map_without_water_has_no_sites() {
 // AC: CE-81.4
 #[test]
 fn exactly_one_settlement_is_the_hub() {
-    let counts = "counts = { town = 2, village = 2, hamlet = 0 }
-";
+    let counts = "counts = { town = 2, village = 2, hamlet = 0 }\n";
     let mut w = setup();
-    let report = run(
-        &mut w,
-        &format!(
-            "{counts}hub = true
-"
-        ),
-    );
+    let report = run(&mut w, &format!("{counts}hub = true\n"));
     let found = settlements_of(&w);
     let hubs: Vec<usize> = (0..found.len())
         .filter(|&i| found[i].props.get("hub") == Some(&Prop::Bool(true)))
@@ -256,19 +249,14 @@ fn a_hub_without_a_site_reports_zero() {
     w.insert("river", masked(|_, _| false)).unwrap();
     w.remove("lake");
     w.insert("lake", masked(|_, _| false)).unwrap();
-    let report = run(
-        &mut w,
-        "hub = true
-",
-    );
+    let report = run(&mut w, "hub = true\n");
     assert_eq!(settlements_of(&w), []);
     assert_eq!(report.values.get("hub"), Some(&0.0));
 }
 
 #[test]
 fn settlements_avoid_void() {
-    let counts = "counts = { town = 1, village = 0, hamlet = 0 }
-";
+    let counts = "counts = { town = 1, village = 0, hamlet = 0 }\n";
     let mut w = setup();
     run(&mut w, counts);
     let (r0, c0) = cell_of(&w, &settlements_of(&w)[0]);
