@@ -297,3 +297,40 @@ fn a_session_without_its_branch_is_skipped() -> TestResult {
     kept.close(&git)?;
     Ok(())
 }
+
+#[test]
+fn approval_of_another_session_is_no_entry_after_a_fast_forward() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut first = open(&repo, &git, &[])?;
+    let mut second = open(&repo, &git, &[])?;
+    let retitle = request(
+        "Synthetic retitle",
+        json!([set_title("T-001", "Synthetic second")]),
+    )?;
+    let proposed = theos_studio::propose::propose(&mut second, &git, "codex_propose", &retitle)?;
+    let mut workspace = Workspace::open(repo.top())?;
+    theos_studio::review::approve(&mut workspace, &git, &proposed.entry)?;
+    drop(workspace);
+    // The first session's first proposal catches up by a fast-forward onto the approval.
+    let shrine = request(
+        "Synthetic shrine",
+        json!([crate::propose::edit(
+            "fates-shrine",
+            "Synthetic text of the shrine.",
+            "Synthetic shrine line."
+        )]),
+    )?;
+    theos_studio::propose::propose(&mut first, &git, "codex_propose", &shrine)?;
+
+    let listed = entries(&repo)?;
+
+    let ids: Vec<(&str, &str)> = listed
+        .iter()
+        .map(|entry| (entry.session.as_str(), entry.id.as_str()))
+        .collect();
+    assert_eq!(ids, [("s-0002", "s-0002.1"), ("s-0001", "s-0001.1")]);
+    first.close(&git)?;
+    second.close(&git)?;
+    Ok(())
+}

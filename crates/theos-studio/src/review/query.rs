@@ -38,7 +38,7 @@ pub fn list(workspace: &Workspace, git: &Git) -> Result<Vec<ReviewPayload>, Revi
             continue;
         }
         let log = session_log(git, &reader, file)?;
-        let found = match by_entry(&log) {
+        let found = match by_entry(&file.id, &log) {
             Ok(found) => found,
             Err(error @ ReviewError::DuplicateEntry { .. }) => {
                 tracing::warn!(session = %file.id, %error, "skipping a session with an ambiguous entry");
@@ -75,7 +75,7 @@ pub fn find(workspace: &Workspace, git: &Git, entry: &str) -> Result<ContentEntr
     };
     let reader = Reader::new(workspace, git)?;
     let log = session_log(git, &reader, &file)?;
-    let (id, commit) = by_entry(&log)?
+    let (id, commit) = by_entry(&file.id, &log)?
         .into_iter()
         .find(|(id, _)| id == entry)
         .ok_or_else(unknown)?;
@@ -109,12 +109,27 @@ fn approved_entries(
         .collect())
 }
 
-/// The commits with a `Proposal:` trailer and their entry ids, in log order.
-fn by_entry(log: &[RangeCommit]) -> Result<Vec<(String, &RangeCommit)>, ReviewError> {
+/// The entries of `session` in `log` and their commits, in log order: the commits with a
+/// `Proposal:` value of the session (`<session>.<n>`), no `Approved-by:` trailer and no
+/// `Session:` trailer naming another session. A fast-forward catch-up puts the human's
+/// approval commits of other sessions on the branch; they are not entries of this one.
+fn by_entry<'a>(
+    session: &str,
+    log: &'a [RangeCommit],
+) -> Result<Vec<(String, &'a RangeCommit)>, ReviewError> {
     let mut found: Vec<(String, &RangeCommit)> = Vec::new();
-    for commit in log {
+    for commit in log
+        .iter()
+        .filter(|commit| is_session_commit(session, commit))
+    {
         for trailer in commit.trailers.iter().filter(|t| t.key == "Proposal") {
-            found.push((trailer.value.clone(), commit));
+            let ours = trailer
+                .value
+                .strip_prefix(session)
+                .is_some_and(|rest| rest.starts_with('.'));
+            if ours {
+                found.push((trailer.value.clone(), commit));
+            }
         }
     }
     for (id, _) in &found {
@@ -131,6 +146,16 @@ fn by_entry(log: &[RangeCommit]) -> Result<Vec<(String, &RangeCommit)>, ReviewEr
         }
     }
     Ok(found)
+}
+
+/// Whether `commit` is a proposal commit of `session`: no `Approved-by:` trailer, and any
+/// `Session:` trailer names `session`.
+fn is_session_commit(session: &str, commit: &RangeCommit) -> bool {
+    commit.trailers.iter().all(|t| match t.key.as_str() {
+        "Approved-by" => false,
+        "Session" => t.value == session,
+        _ => true,
+    })
 }
 
 /// Approved when the human's branch says so, else rejected when the registry does, else pending.
