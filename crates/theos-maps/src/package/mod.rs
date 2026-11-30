@@ -13,7 +13,8 @@ use theos_map_format::{
 
 use self::encode::{encode, encode_at};
 pub(crate) use self::table::{
-    INTERIOR_LAYERS, OMEGA_LAYER, PackageLayer, SETTLEMENT_LAYERS, TERRAIN_LAYERS,
+    INTERIOR_LAYERS, INTERIOR_LEVEL_LAYERS, OMEGA_LAYER, PackageLayer, SETTLEMENT_LAYERS,
+    TERRAIN_LAYERS,
 };
 use crate::api::{GENERATOR, VERSION};
 use crate::kind;
@@ -148,9 +149,10 @@ pub(crate) fn build(
             entries.push(entry(layer, shape, None));
         }
     } else {
-        // On a map with levels every layer is written once per level, bottom to top.
+        // On a map with levels every layer is written once per level, bottom to top, followed
+        // by the kind's layers that exist only on maps with levels.
         for level in &plan.levels {
-            for layer in table.layers {
+            for layer in table.layers.iter().chain(table.level_layers) {
                 let id = Some(level.id.as_str());
                 layers.insert(key(id, layer), encode_at(world, id, layer)?);
                 entries.push(entry(layer, shape, id));

@@ -458,6 +458,7 @@ fn package_with_levels_writes_each_layer_per_level() -> TestResult {
             "rooms",
             Layer::U32(Grid::filled(2, 3, if on { 2 } else { 1 })),
         )?;
+        world.insert_at(Some(id), "links", Layer::U8(Grid::filled(2, 3, 1)))?;
     }
     let package = package_of(&world, &planned, &loaded)?;
     let levels = package
@@ -474,7 +475,8 @@ fn package_with_levels_writes_each_layer_per_level() -> TestResult {
         .iter()
         .map(|l| (l.level.as_deref(), l.name.as_str()))
         .collect();
-    let per_level = ["walkable", "rooms", "corridors", "cover", "walls"];
+    // `links` exists only on maps with levels and follows the kind's layers
+    let per_level = ["walkable", "rooms", "corridors", "cover", "walls", "links"];
     assert_eq!(listed.len(), 2 * per_level.len());
     for id in ["ground", "upper"] {
         for name in per_level {
@@ -505,6 +507,24 @@ fn package_with_levels_writes_each_layer_per_level() -> TestResult {
     assert_eq!(
         back.layers.get(&key("upper", "rooms")),
         Some(&LayerData::U16(vec![2; 6]))
+    );
+    let links = back
+        .manifest
+        .layers
+        .iter()
+        .find(|l| l.name == "links")
+        .ok_or("no links entry")?;
+    assert_eq!(
+        links
+            .legend
+            .as_ref()
+            .and_then(|l| l.get("5"))
+            .map(String::as_str),
+        Some("drop landing")
+    );
+    assert_eq!(
+        back.layers.get(&key("ground", "links")),
+        Some(&LayerData::U8(vec![1; 6]))
     );
     Ok(())
 }

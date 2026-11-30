@@ -194,6 +194,20 @@ impl<'w> StageContext<'w> {
         StageRng::for_key(self.run_seed, &format!("{}/{purpose}", self.key))
     }
 
+    /// A random stream for one `purpose` that every level's run of the stage shares:
+    /// `for_key(seed, "<key without @<L>>/<purpose>")`. A run without a level gets the stream of
+    /// [`StageContext::sub_rng`]. For draws that must come out the same on every level, such as
+    /// the place of a link patch both levels carve (P30 spec §5.9).
+    #[must_use]
+    pub fn map_sub_rng(&self, purpose: &str) -> StageRng {
+        let key = self
+            .level
+            .as_deref()
+            .and_then(|level| self.key.strip_suffix(&format!("@{level}")))
+            .unwrap_or(&self.key);
+        StageRng::for_key(self.run_seed, &format!("{key}/{purpose}"))
+    }
+
     /// Whether the run was cancelled.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {

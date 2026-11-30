@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use geojson::FeatureCollection;
 use serde_json::Value;
-use theos_map_format::FormatError;
+use theos_map_format::{FormatError, Level};
 
 use crate::child::{FrameRule, ParentContext};
 use crate::error::RunError;
@@ -49,7 +49,8 @@ pub(crate) type FrameCheck = fn(&MapFrame) -> Result<(), String>;
 
 /// Refuses planned stages whose parameters do not fit together, naming the stage and the
 /// parameter to blame.
-pub(crate) type PlanCheck = fn(&[PlannedStage], &MapFrame) -> Result<(), ParamError>;
+/// It also gets the map's levels (empty for a map without levels).
+pub(crate) type PlanCheck = fn(&[PlannedStage], &MapFrame, &[Level]) -> Result<(), ParamError>;
 
 /// The top-level metrics of the summary, from the world and the stages' metrics.
 pub(crate) type MetricsFn = fn(&World, &[(String, Metrics)]) -> Result<Value, FormatError>;
@@ -73,6 +74,9 @@ pub(crate) struct KindTable {
     pub layers: &'static [PackageLayer],
     /// Package layers written when the world holds them.
     pub optional_layers: &'static [PackageLayer],
+    /// Package layers written once per level, after [`KindTable::layers`], only on a map with
+    /// levels.
+    pub level_layers: &'static [PackageLayer],
     /// The standard and extra renders of the kind.
     pub renders: &'static [Render],
     /// The feature types as `(kind, type)`; the paths `features.<type>` of constraints.

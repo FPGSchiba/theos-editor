@@ -8,7 +8,7 @@ use theos_map_format::FormatError;
 
 use super::{FrameRule, IdScheme, KindTable, plain_title};
 use crate::features::interior;
-use crate::package::INTERIOR_LAYERS;
+use crate::package::{INTERIOR_LAYERS, INTERIOR_LEVEL_LAYERS};
 use crate::recipe::PlannedStage;
 use crate::stage::{MapKind, Metrics, TypedStage};
 use crate::stages::interior::mission::{Mission, MissionParams};
@@ -20,6 +20,7 @@ pub(super) const TABLE: KindTable = KindTable {
     kind: MapKind::Interior,
     layers: INTERIOR_LAYERS,
     optional_layers: &[],
+    level_layers: INTERIOR_LEVEL_LAYERS,
     renders: crate::render::interior::RENDERS,
     types: TYPES,
     recipe_types: room_types,

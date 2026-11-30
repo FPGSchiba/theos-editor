@@ -5,6 +5,7 @@ use std::fmt::Debug;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use theos_map_format::Level;
 
 use super::params::{self, StageParams};
 use super::{
@@ -76,6 +77,16 @@ pub trait TypedStage: Send + Sync + 'static {
     /// # Errors
     /// [`ParamError`] naming the stage and the parameter.
     fn check_frame(&self, _params: &Self::Params, _frame: &MapFrame) -> Result<(), ParamError> {
+        Ok(())
+    }
+
+    /// Checks the level ids `params` name against the map's `levels` (bottom to top; empty for a
+    /// map without levels) before any stage runs: a parameter that names a level the map does
+    /// not have, or any level on a map without levels. Nothing by default.
+    ///
+    /// # Errors
+    /// [`ParamError`] naming the stage and the parameter.
+    fn check_levels(&self, _params: &Self::Params, _levels: &[Level]) -> Result<(), ParamError> {
         Ok(())
     }
 
@@ -192,6 +203,15 @@ impl<T: TypedStage> Stage for T {
             message: FOREIGN.to_owned(),
         })?;
         TypedStage::check_frame(self, p, frame)
+    }
+
+    fn check_levels(&self, params: &dyn StageParams, levels: &[Level]) -> Result<(), ParamError> {
+        let p = own::<T>(params).ok_or_else(|| ParamError {
+            stage: T::ID.to_owned(),
+            parameter: None,
+            message: FOREIGN.to_owned(),
+        })?;
+        TypedStage::check_levels(self, p, levels)
     }
 
     fn check_order(

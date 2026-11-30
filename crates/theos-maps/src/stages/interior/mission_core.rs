@@ -448,9 +448,17 @@ fn budget(resolved: &[Resolved<'_>], entries: &[RuleEntry]) -> Result<u32, Param
     Ok(u32::try_from(total).unwrap_or(MAX_KEYS))
 }
 
-/// Refuses a `level` parameter that names no level of the map; a map without levels or with one
-/// has none to name (the parameter is shared by every rule, see [`LevelFilter`]).
-fn check_levels(levels: &[String], entries: &[RuleEntry]) -> Result<(), ParamError> {
+/// Refuses a `level` parameter that names no level of the map (`levels`, the level ids); a map
+/// without levels or with one has none to name (the parameter is shared by every rule, see
+/// [`LevelFilter`]). The plan calls it through `mission`'s `check_levels` before any stage
+/// runs; [`run_mission`] calls it again as a safety net.
+///
+/// # Errors
+/// [`ParamError`] of the stage `mission` at `rule[i].level`.
+pub(crate) fn check_level_filters(
+    levels: &[String],
+    entries: &[RuleEntry],
+) -> Result<(), ParamError> {
     for (i, e) in entries.iter().enumerate() {
         let Some(filter) = LevelFilter::of_entry(&e.params) else {
             continue;
@@ -531,7 +539,7 @@ pub fn run_mission(
     }
     let resolved = resolve(rules, entries)?;
     budget(&resolved, entries)?;
-    check_levels(&state.levels, entries)?;
+    check_level_filters(&state.levels, entries)?;
     let mut report = MissionReport {
         applied: 0,
         short: 0,

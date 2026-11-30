@@ -1,23 +1,66 @@
 //! What the interior stages share: lengths in cells at run time, and the rasters of `space` read
 //! back from the world.
 
+use crate::grid::Grid;
 use crate::rooms::RoomGraph;
 use crate::stage::{LayerSpec, StageContext, StageError};
 use crate::stages::interior::space_core::{Doors, SpaceOut, room_centres};
 use crate::stages::interior::units;
 use crate::world::ValueType;
 
-/// The layers `space` writes, as the later stages read them back.
+/// The layers `space` writes on every level, as the later stages read them back.
 pub(super) const SPACE_LAYERS: [LayerSpec; 5] = [
-    LayerSpec::u32("rooms"),
-    LayerSpec::mask("walkable"),
-    LayerSpec::mask("walls"),
-    LayerSpec::mask("corridors"),
-    LayerSpec::value("doors", Doors::NAME),
+    LayerSpec::u32("rooms").per_level(),
+    LayerSpec::mask("walkable").per_level(),
+    LayerSpec::mask("walls").per_level(),
+    LayerSpec::mask("corridors").per_level(),
+    LayerSpec::value("doors", Doors::NAME).per_level(),
 ];
+
+/// The link classes `space` writes per level on a map with levels (P30 spec §5.9); absent on a
+/// map without levels, where it reads as all 0.
+pub(super) const LINKS: LayerSpec = LayerSpec::u8("links").optional().per_level();
 
 /// The room graph's declaration, as `mission` writes it and the later stages read it.
 pub(super) const ROOM_GRAPH: LayerSpec = LayerSpec::value("room_graph", RoomGraph::NAME);
+
+/// The fixture interior on two levels, `ground` and `upper` (synthetic, not canon): the stages
+/// up to `cover` (no `playability`, whose analysis across levels is not built yet), with a
+/// stair up from the ground floor and `extra_rules` appended to the mission's rules.
+#[cfg(test)]
+pub(super) fn two_level_fixture(extra_rules: &str) -> String {
+    include_str!("../../../tests/fixtures/recipes/fixture-interior.toml")
+        .replace(
+            "size_km = [0.04, 0.04]\n",
+            "size_km = [0.04, 0.04]\n\n[[levels]]\nid = \"ground\"\nelevation_m = 0.0\n\n\
+             [[levels]]\nid = \"upper\"\nelevation_m = 6.0\n",
+        )
+        .replace(
+            "  rule = \"leaf\"\n  role = \"exit\"\n",
+            &format!(
+                "  rule = \"leaf\"\n  role = \"exit\"\n  [[stage.rule]]\n  rule = \"stair\"\n  direction = \"up\"\n\
+                 {extra_rules}"
+            ),
+        )
+        .replace("[[stage]]\nid = \"playability\"\n", "")
+        .replace("\"stages.playability.rooms\"  = [8, 13]\n", "")
+}
+
+/// Plans `text` (a recipe) with `registry`, for the tests of plan-time refusals.
+///
+/// # Errors
+/// The refusal of the plan.
+#[cfg(test)]
+pub(super) fn plan_recipe(text: &str) -> Result<crate::recipe::Plan, crate::RunError> {
+    use crate::recipe::{Planning, RecipeOrigin, parse, plan};
+    let loaded = parse(text, RecipeOrigin::Builtin)?;
+    Ok(plan(
+        &loaded,
+        &crate::stage::Registry::builtin(),
+        &serde_json::Map::new(),
+        Planning::Standalone,
+    )?)
+}
 
 /// Plans `text` (a recipe) with `registry` and runs it with seed `seed`, for the tests that need
 /// the world of a run.
@@ -59,14 +102,21 @@ pub(super) fn cells(
     units::cells(ctx.stage(), parameter, metres, ctx.frame()).map_err(|e| ctx.fail(e.to_string()))
 }
 
-/// The rasters and doors `space` wrote, with the room centres computed from `rooms` for the
-/// graph's `n` rooms (the same centres `space` used, [`room_centres`]).
+/// The rasters and doors `space` wrote on the run's level, with the room centres computed
+/// from `rooms` for the graph's `n` rooms (the same centres `space` used, [`room_centres`]) and
+/// the `links` classes (all 0 when absent). The patches themselves are not read back; their
+/// cells are the non-zero `links` cells.
 ///
 /// # Errors
-/// [`StageError`] when a layer of [`SPACE_LAYERS`] is not declared or missing.
+/// [`StageError`] when a layer of [`SPACE_LAYERS`] or [`LINKS`] is not declared, or one of
+/// [`SPACE_LAYERS`] is missing.
 pub(super) fn read_space(ctx: &StageContext<'_>, n: usize) -> Result<SpaceOut, StageError> {
     let rooms = ctx.u32("rooms")?.clone();
     let centres = room_centres(&rooms, n);
+    let links = match ctx.u8_opt(LINKS.name)? {
+        Some(links) => links.clone(),
+        None => Grid::filled(rooms.rows(), rooms.cols(), 0),
+    };
     Ok(SpaceOut {
         walkable: ctx.mask("walkable")?.clone(),
         walls: ctx.mask("walls")?.clone(),
@@ -74,5 +124,7 @@ pub(super) fn read_space(ctx: &StageContext<'_>, n: usize) -> Result<SpaceOut, S
         doors: ctx.value::<Doors>("doors")?.clone(),
         rooms,
         centres,
+        links,
+        patches: Vec::new(),
     })
 }

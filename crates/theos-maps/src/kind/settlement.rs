@@ -18,6 +18,7 @@ pub(super) const TABLE: KindTable = KindTable {
     kind: MapKind::Settlement,
     layers: SETTLEMENT_LAYERS,
     optional_layers: &[],
+    level_layers: &[],
     renders: SETTLEMENT_RENDERS,
     types: settlement::TYPES,
     recipe_types: no_recipe_types,

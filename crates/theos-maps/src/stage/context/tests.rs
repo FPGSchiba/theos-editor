@@ -400,6 +400,38 @@ fn writes_of_nested_children_reach_every_ancestor() {
     });
 }
 
+// AC: CE-79.1
+#[test]
+fn map_sub_streams_are_shared_by_every_level() {
+    let mut world = Harness::with_levels().world;
+    let cancel = crate::CancelToken::new();
+    let draw = |world: &mut crate::world::World, key: &str, level: Option<&str>| {
+        let params = Probe.params(&toml::Table::new()).unwrap();
+        let mut sink = |_: &Progress| {};
+        let ctx = StageContext::new(
+            world,
+            &Probe,
+            params.as_ref(),
+            key,
+            SEED,
+            &cancel,
+            &mut sink,
+        )
+        .bound_to(level);
+        (
+            ctx.map_sub_rng("links/0-1").next_u64(),
+            ctx.sub_rng("links/0-1").next_u64(),
+        )
+    };
+    let shared = StageRng::for_key(SEED, "probe#0/links/0-1").next_u64();
+    let (ground, ground_own) = draw(&mut world, "probe#0@ground", Some("ground"));
+    let (upper, upper_own) = draw(&mut world, "probe#0@upper", Some("upper"));
+    let (once, once_own) = draw(&mut world, "probe#0", None);
+    assert_eq!((ground, upper, once), (shared, shared, shared));
+    assert_ne!(ground_own, upper_own, "the level streams differ");
+    assert_eq!(once_own, shared, "without a level both are the same stream");
+}
+
 #[test]
 fn sub_streams_are_named_and_stable() {
     let mut h = Harness::new();

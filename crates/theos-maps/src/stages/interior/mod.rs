@@ -8,6 +8,7 @@ pub(crate) mod fit;
 #[cfg(test)]
 mod hand_graph;
 pub mod level_filter;
+pub mod links;
 pub mod mission;
 pub mod mission_core;
 mod outline;

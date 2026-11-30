@@ -259,7 +259,7 @@ fn check_kind_plan(
     let Some(check) = kind::table(recipe.recipe.kind).check_plan else {
         return Ok(());
     };
-    check(stages, frame).map_err(|e| {
+    check(stages, frame, &recipe.recipe.levels).map_err(|e| {
         invalid(
             recipe,
             &Spot {
@@ -318,7 +318,7 @@ fn check_inputs(
 }
 
 /// Check 4: the stages, in order, with the layers available before each; each stage's
-/// parameters are also checked against the `frame`.
+/// parameters are also checked against the `frame` and the recipe's levels.
 ///
 /// A stage that does not run in this planning is parsed (so a wrong table is still refused) and
 /// then left out: it is not counted for the random-stream keys and writes nothing. Returns the
@@ -370,6 +370,9 @@ fn plan_stages(
         let params = stage.params(table).map_err(param_error)?;
         stage
             .check_frame(params.as_ref(), frame)
+            .map_err(param_error)?;
+        stage
+            .check_levels(params.as_ref(), &recipe.recipe.levels)
             .map_err(param_error)?;
         let skipped = matches!(
             (planning, stage.runs()),

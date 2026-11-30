@@ -13,7 +13,7 @@ use crate::stage::{
     Finding, LayerSpec, MapKind, StageContext, StageError, StageReport, TypedStage,
 };
 use crate::stages::interior::playability_core::{Analysis, analyse};
-use crate::stages::interior::support::{ROOM_GRAPH, SPACE_LAYERS, read_space};
+use crate::stages::interior::support::{LINKS, ROOM_GRAPH, SPACE_LAYERS, read_space};
 use crate::world::{Layer, ValueType, World};
 
 /// The metric names of §5.9, in its order.
@@ -70,7 +70,11 @@ impl TypedStage for Playability {
     fn reads(&self, _: &PlayabilityParams) -> Vec<LayerSpec> {
         let mut reads = vec![ROOM_GRAPH];
         reads.extend(SPACE_LAYERS);
-        reads.extend([LayerSpec::mask("cover"), LayerSpec::mask("envelope")]);
+        reads.extend([
+            LayerSpec::mask("cover").per_level(),
+            LayerSpec::mask("envelope").per_level(),
+            LINKS,
+        ]);
         reads
     }
 

@@ -234,6 +234,25 @@ const fn mask(name: &'static str, description: &'static str) -> PackageLayer {
     }
 }
 
+/// The legend of `links` (P30 spec §5.9, `docs/map-package.md` §4.4).
+const LINKS_LEGEND: &[(&str, &str)] = &[
+    ("0", "none"),
+    ("1", "stair"),
+    ("2", "ladder"),
+    ("3", "lift"),
+    ("4", "drop shaft"),
+    ("5", "drop landing"),
+];
+
+/// The interior layers packaged only on a map with levels, once per level after
+/// [`INTERIOR_LAYERS`] (P30 spec §5.11; format 1.2).
+pub(crate) const INTERIOR_LEVEL_LAYERS: &[PackageLayer] = &[classes(
+    "links",
+    LINKS_LEGEND,
+    "Link class per cell on a map with levels: stairs, ladders, lifts, drop shafts and landings",
+    Source::Raster,
+)];
+
 /// The interior layers in package order (spec P34 §5.10, `docs/map-package.md` §4.4).
 pub(crate) const INTERIOR_LAYERS: &[PackageLayer] = &[
     mask("walkable", "Mask of walkable floor"),

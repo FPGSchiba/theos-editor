@@ -32,6 +32,8 @@ pub use report::{Finding, Metrics, Severity, StageReport};
 pub use scope::{LevelRuns, Scope};
 pub use typed::TypedStage;
 
+use theos_map_format::Level;
+
 use crate::world::{MapFrame, World};
 
 /// The kinds of map a stage applies to; recipes name them in snake case.
@@ -110,6 +112,16 @@ pub trait Stage: Send + Sync {
     /// [`ParamError`] naming the stage and the parameter; also, with no parameter, when `params`
     /// are the parameters of another stage.
     fn check_frame(&self, params: &dyn StageParams, frame: &MapFrame) -> Result<(), ParamError>;
+
+    /// Checks the level ids `params` name against the map's `levels` (bottom to top; empty for a
+    /// map without levels) before any stage runs. The plan calls it next to
+    /// [`Stage::check_frame`].
+    ///
+    /// # Errors
+    /// [`ParamError`] naming the stage and the parameter that names an unknown level, or a level
+    /// on a map without levels; also, with no parameter, when `params` are the parameters of
+    /// another stage.
+    fn check_levels(&self, params: &dyn StageParams, levels: &[Level]) -> Result<(), ParamError>;
 
     /// Checks the order of nested steps against the layers `available` before this stage.
     ///
