@@ -64,7 +64,7 @@ pub enum ReviewError {
     /// The approval commit landed on the human's branch, but bringing the touched paths of the
     /// human's tree in line failed: they still show the old content until checked out.
     #[error(
-        "the approval landed as {commit}, but these paths could not be checked out: {}; run          `git checkout HEAD -- <path>` for each",
+        "the approval landed as {commit}, but these paths could not be checked out: {}; run `git checkout HEAD -- <path>` for each",
         .paths.join(", ")
     )]
     Landed {

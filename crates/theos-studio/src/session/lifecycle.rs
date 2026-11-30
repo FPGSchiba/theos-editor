@@ -243,7 +243,10 @@ fn cleanup_dead_waiting(
         let at = key(&entry.path);
         if at.starts_with(&folder) && !named.contains(&at) {
             tracing::warn!(path = %entry.path.display(), "removing an orphan session worktree");
-            worktree::remove(git, project_root, &entry.path)?;
+            // A file held open in it (an editor, a virus scanner) must not block every command.
+            if let Err(error) = worktree::remove(git, project_root, &entry.path) {
+                tracing::warn!(path = %entry.path.display(), %error, "cannot remove an orphan session worktree");
+            }
         }
     }
     Ok(closed)

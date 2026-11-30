@@ -400,6 +400,13 @@ fn landed_names_commit_and_paths_when_the_checkout_fails() -> TestResult {
     assert_eq!(*commit, head(&repo)?);
     assert_eq!(paths, &[T001]);
     assert!(error.to_string().contains(commit.as_str()), "{error}");
+    assert!(!error.to_string().contains("  "), "{error}");
+    assert!(
+        error
+            .to_string()
+            .contains("; run `git checkout HEAD -- <path>`"),
+        "{error}"
+    );
     assert_eq!(state(&repo, &git, "s-0001.1")?, EntryState::Approved);
     session.close(&git)?;
     Ok(())

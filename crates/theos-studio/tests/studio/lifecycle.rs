@@ -338,3 +338,21 @@ fn id_of_a_removed_session_is_not_reused() -> TestResult {
     next.close(&git)?;
     Ok(())
 }
+
+#[test]
+fn orphan_worktree_that_cannot_go_does_not_block_cleanup() -> TestResult {
+    let repo = project()?;
+    let git = repo.git()?;
+    let orphan = worktree_dir(&repo, "s-0099");
+    worktree::add(&git, repo.top(), &orphan, "agent/s-0099", "HEAD")?;
+    // A locked worktree is not removed by a single `--force`.
+    let path = orphan.to_str().ok_or("path is not UTF-8")?;
+    repo.run(&["worktree", "lock", "--reason", "synthetic", path])?;
+
+    assert_eq!(cleanup_dead(repo.top(), &git)?, Vec::<String>::new());
+    assert!(orphan.is_dir());
+    let session = open(&repo, &git)?;
+    session.close(&git)?;
+    repo.run(&["worktree", "unlock", path])?;
+    Ok(())
+}
