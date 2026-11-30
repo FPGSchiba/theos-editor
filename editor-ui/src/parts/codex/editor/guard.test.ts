@@ -8,6 +8,7 @@ import {
   type ChangeSpec,
   type TransactionSpec,
 } from '@codemirror/state';
+import { history, redo, undo } from '@codemirror/commands';
 import { expect, test } from 'vitest';
 
 import { frontField, frontOf } from './front';
@@ -138,4 +139,27 @@ test('a_moved_change_keeps_its_annotations', () => {
 x`);
   expect(tr.annotation(mark)).toBe('kept');
   expect(tr.isUserEvent('input.paste')).toBe(true);
+});
+
+// AC: CE-34.3
+test('undo_and_redo_take_back_and_replay_a_panel_patch', () => {
+  let current = EditorState.create({
+    doc: TEXT,
+    extensions: [history(), frontGuard(() => ({ from: 0, to: FRONT.length }))],
+  });
+  const view = {
+    get state(): EditorState {
+      return current;
+    },
+    dispatch: (spec: TransactionSpec): void => {
+      current = current.update(spec).state;
+    },
+  };
+  const patched = TEXT.replace('Synthetic', 'Patched');
+  view.dispatch({ changes: { from: 17, to: 26, insert: 'Patched' }, annotations: passGuard.of(true) });
+  expect(current.doc.toString()).toBe(patched);
+  expect(undo(view)).toBe(true);
+  expect(current.doc.toString()).toBe(TEXT);
+  expect(redo(view)).toBe(true);
+  expect(current.doc.toString()).toBe(patched);
 });

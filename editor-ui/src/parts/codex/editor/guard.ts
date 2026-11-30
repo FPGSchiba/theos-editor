@@ -6,8 +6,8 @@
 //   body instead;
 // - a front matter that ends the file gets a line break in front of what is typed behind it, so
 //   the closing fence keeps its line.
-// Panel patches and reloads carry `passGuard` and pass. Undo and redo only invert changes that
-// passed, so they cannot reach the front matter either.
+// Panel patches and reloads carry `passGuard` and pass. Undo and redo pass too: history holds only
+// changes that passed, so they reach the front matter only to take back or redo a panel patch.
 
 import {
   Annotation,
@@ -98,6 +98,11 @@ function annotationsOf(tr: Transaction): readonly Annotation<unknown>[] {
   ];
 }
 
+/** Whether `tr` is an undo or a redo, which only replays changes that passed the guard. */
+function isHistory(tr: Transaction): boolean {
+  return tr.isUserEvent('undo') || tr.isUserEvent('redo');
+}
+
 /**
  * The guard over the front matter that `front` names in the transaction's start state (`null`:
  * no front matter, no guard).
@@ -105,7 +110,7 @@ function annotationsOf(tr: Transaction): readonly Annotation<unknown>[] {
 export function frontGuard(front: () => Range | null): Extension {
   return EditorState.transactionFilter.of((tr) => {
     const range = front();
-    if (range === null || !tr.docChanged || tr.annotation(passGuard) === true) {
+    if (range === null || !tr.docChanged || tr.annotation(passGuard) === true || isHistory(tr)) {
       return tr;
     }
     const { doc } = tr.startState;

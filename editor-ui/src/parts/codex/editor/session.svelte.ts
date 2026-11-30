@@ -3,8 +3,9 @@
 // scroll and history survive switching tabs and modes. A session also keeps the tab's base (what a
 // save hands back), its clean text (the text of that base), its mode and whether it is dirty.
 
+import { isolateHistory } from '@codemirror/commands';
 import { diff } from '@codemirror/merge';
-import { Transaction } from '@codemirror/state';
+import { Transaction, type EditorState, type TransactionSpec } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
 import { call } from '../../../lib/ipc/client';
@@ -37,6 +38,14 @@ export interface Session {
   deleted: boolean;
   /** The text at the last open, save or merge: the base of a three-way merge (spec §5.9). */
   mergeBase: string;
+}
+
+/** What `replaceDocument` needs of an editor: its state and a dispatch (an `EditorView` has both). */
+export interface DocumentView {
+  /** The current state. */
+  readonly state: EditorState;
+  /** Applies a transaction. */
+  dispatch(spec: TransactionSpec): void;
 }
 
 /** The sessions by tab key. */
@@ -140,9 +149,14 @@ export function setMode(key: string, mode: Mode): void {
 /**
  * Replaces the document of `view` with `text` in one transaction made of the smallest changes
  * (`@codemirror/merge`'s `diff`), so the selection and the scroll stay where the text did not
- * change. It passes the front-matter guard; `history` says whether undo can take it back.
+ * change. It passes the front-matter guard; `history` says whether undo can take it back, and a
+ * change undo takes back is its own step, never joined with typing next to it.
  */
-export function replaceDocument(view: EditorView, text: string, opts: { history: boolean }): void {
+export function replaceDocument(
+  view: DocumentView,
+  text: string,
+  opts: { history: boolean },
+): void {
   const old = view.state.doc.toString();
   const changes = diff(old, text).map((change) => ({
     from: change.fromA,
@@ -151,7 +165,11 @@ export function replaceDocument(view: EditorView, text: string, opts: { history:
   }));
   view.dispatch({
     changes,
-    annotations: [passGuard.of(true), Transaction.addToHistory.of(opts.history)],
+    annotations: [
+      passGuard.of(true),
+      Transaction.addToHistory.of(opts.history),
+      ...(opts.history ? [isolateHistory.of('full')] : []),
+    ],
   });
 }
 

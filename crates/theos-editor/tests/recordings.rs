@@ -28,13 +28,15 @@ const FOLDER: &str = "editor-ui/e2e/ipc";
 /// The `limit` of every recorded search; the find field sends the same.
 const LIMIT: u32 = 20;
 
-/// The queries the page tests type: the variant's name and the query.
-const SEARCHES: [(&str, &str); 5] = [
+/// The queries the page tests type: the variant's name and the query. `field-band` is the search
+/// of the floor's `parent` link field before anything is typed.
+const SEARCHES: [(&str, &str); 6] = [
     ("f04", "#f04"),
     ("clue", ":clue"),
     ("murmur", ":clue murmur"),
     ("mother-ilse", "Mother Ilse"),
     ("nokind", ":nokind"),
+    ("field-band", ":band"),
 ];
 
 /// The fixture the page tests open; recordings of other fixtures name theirs.
@@ -546,6 +548,8 @@ fn manuscript(recordings: &mut Recordings) -> Result<(), Error> {
         args,
     )?;
 
+    patches(recordings, &project, &window, floor, floor_path)?;
+
     let word = floor.replacen("have turned", "have quietly turned", 1);
     let args = json!({ "path": floor_path, "base": bases["f04-choir-hall"], "text": word });
     recordings.call(&project, &window, "record_save-word", "record_save", args)?;
@@ -568,6 +572,45 @@ fn manuscript(recordings: &mut Recordings) -> Result<(), Error> {
         "record_merge",
         args,
     )
+}
+
+/// The side panel's patches of the floor (spec §5.6): the variant's name and its ops. Each patch
+/// is recorded with the draft of the text it gives, so the panel's rows follow it.
+fn patch_ops() -> [(&'static str, Value); 2] {
+    [
+        (
+            "status-canon",
+            json!([{ "op": "set", "key": "status", "value": { "type": "text", "value": "canon" } }]),
+        ),
+        (
+            "add-tags",
+            json!([{ "op": "set", "key": "tags", "value": { "type": "list", "value": ["synthetic-tag"] } }]),
+        ),
+    ]
+}
+
+/// `record_patch` of the floor's text with each of [`patch_ops`], and `record_draft` of the result.
+fn patches(
+    recordings: &mut Recordings,
+    project: &Project,
+    window: &Window,
+    floor: &str,
+    floor_path: &str,
+) -> Result<(), Error> {
+    for (variant, ops) in patch_ops() {
+        let args = json!({ "path": floor_path, "text": floor, "ops": ops });
+        let patched = ok(window, "record_patch", args.clone())?;
+        let patched = patched
+            .as_str()
+            .ok_or("record_patch gave no text")?
+            .to_owned();
+        let name = format!("record_patch-{variant}");
+        recordings.call(project, window, &name, "record_patch", args)?;
+        let args = json!({ "path": floor_path, "text": patched });
+        let name = format!("record_draft-{variant}");
+        recordings.call(project, window, &name, "record_draft", args)?;
+    }
+    Ok(())
 }
 
 #[test]
