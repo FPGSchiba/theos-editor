@@ -186,7 +186,11 @@ test('closing_a_dirty_tab_asks', async ({ page }) => {
 });
 
 test('mod_z_in_the_find_field_stays_native', async ({ page }) => {
-  const mock = await openFloor(page);
+  // The field searches 120 ms after the last key (`codex_search`), which a slow run reaches before
+  // Mod+Z empties it; no recording holds the query, and the hits do not matter here.
+  const mock = await openFloor(page, {
+    answer: { codex_search: { hits: [], truncated: false, note: null } },
+  });
   await caretAtWord(page);
   await page.keyboard.type(WORD);
   const find = page.getByRole('combobox', { name: 'Find record' });
