@@ -601,7 +601,6 @@ fn configurable_rule(view: &Value) -> Option<String> {
 /// The settings commands, on a copy of the fixture with one value from each layer: the theme in
 /// the user file (in a temporary config folder) and a rule severity in the project file. The
 /// credential store is the mock one, so no secret reaches this computer's.
-// AC: CE-39.1
 fn settings(recordings: &mut Recordings) -> Result<(), Error> {
     keyring_core::set_default_store(keyring_core::mock::Store::new()?);
     let config = tempfile::tempdir()?;
