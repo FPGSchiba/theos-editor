@@ -85,7 +85,6 @@ impl ValueType for FrameValue {
 
 /// A circle of the recipe: centre as a fraction of the frame (G19), radius in km.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
 pub struct CircleParam {
     /// The centre `[x, y]` as fractions of the frame width and height.
     pub centre: [f64; 2],
