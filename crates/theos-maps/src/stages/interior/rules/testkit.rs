@@ -108,7 +108,7 @@ pub fn arcs(s: &MissionState) -> Vec<(Vec<RoomId>, Passage)> {
 
 /// A hand-made cell.
 pub fn cell(row: u16, col: u16) -> Cell {
-    Cell { row, col }
+    Cell { level: 0, row, col }
 }
 
 /// A hand-made 1x1 room (synthetic fixture types).

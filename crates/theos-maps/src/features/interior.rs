@@ -78,7 +78,7 @@ pub(crate) fn interior_features(world: &World) -> Result<Assembly, FeaturesError
     }
     for (i, c) in graph.connections.iter().enumerate() {
         let (ty, from, to) = match c.kind {
-            Passage::Open => ("open", c.a, c.b),
+            Passage::Open | Passage::Link(_) => ("open", c.a, c.b),
             Passage::Locked(_) => ("locked", c.a, c.b),
             Passage::Drop { from } => ("oneway", from, if from == c.a { c.b } else { c.a }),
         };
@@ -201,7 +201,7 @@ fn door_feature(d: &Door, frame: MapFrame, room: impl Fn(RoomId) -> FeatureHandl
         Prop::Refs(vec![room(d.rooms.0), room(d.rooms.1)]),
     )]);
     let ty = match d.kind {
-        Passage::Open => "open",
+        Passage::Open | Passage::Link(_) => "open",
         Passage::Locked(k) => {
             props.insert("key".to_owned(), Prop::Text(RoomGraph::key_name(k)));
             "locked"

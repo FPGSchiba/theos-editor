@@ -360,7 +360,11 @@ mod tests {
                 .map(|&shape| Room {
                     ty: "hall".to_owned(),
                     role: Role::Path,
-                    cells: vec![Cell { row: 0, col: 0 }],
+                    cells: vec![Cell {
+                        level: 0,
+                        row: 0,
+                        col: 0,
+                    }],
                     shape,
                     keys: Vec::new(),
                     locked: false,

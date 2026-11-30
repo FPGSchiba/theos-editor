@@ -132,7 +132,11 @@ mod tests {
                 .map(|i| Room {
                     ty: "hall".to_owned(),
                     role: if i == 0 { Role::Start } else { Role::Path },
-                    cells: vec![Cell { row: 0, col: 0 }],
+                    cells: vec![Cell {
+                        level: 0,
+                        row: 0,
+                        col: 0,
+                    }],
                     shape: Shape::Rect,
                     keys: Vec::new(),
                     locked: false,

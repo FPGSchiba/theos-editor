@@ -151,7 +151,7 @@ impl TypedStage for Envelope {
         };
         let mut lattice = Lattice::new(rows, cols, pitch, jitter, p.stagger, ctx.rng())
             .map_err(|e| ctx.fail(e.to_string()))?;
-        lattice.enable_inside(&envelope);
+        lattice.enable_inside(0, &envelope);
         ctx.write("envelope", Layer::Mask(envelope))?;
         ctx.write("lattice", Layer::Value(Box::new(lattice)))?;
         Ok(StageReport::default())

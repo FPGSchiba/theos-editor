@@ -551,7 +551,10 @@ mod tests {
         Room {
             ty: "chamber".to_owned(),
             role,
-            cells: cells.iter().map(|&(row, col)| Cell { row, col }).collect(),
+            cells: cells
+                .iter()
+                .map(|&(row, col)| Cell { level: 0, row, col })
+                .collect(),
             shape: Shape::Rect,
             keys: keys.to_vec(),
             locked: false,

@@ -105,12 +105,12 @@ impl MissionState {
     /// The free cells sharing an edge with `cell`, in ascending (row, col) order.
     #[must_use]
     pub fn free_neighbours(&self, cell: Cell) -> Vec<Cell> {
-        let Cell { row, col } = cell;
+        let Cell { level, row, col } = cell;
         [
-            row.checked_sub(1).map(|row| Cell { row, col }),
-            col.checked_sub(1).map(|col| Cell { row, col }),
-            col.checked_add(1).map(|col| Cell { row, col }),
-            row.checked_add(1).map(|row| Cell { row, col }),
+            row.checked_sub(1).map(|row| Cell { level, row, col }),
+            col.checked_sub(1).map(|col| Cell { level, row, col }),
+            col.checked_add(1).map(|col| Cell { level, row, col }),
+            row.checked_add(1).map(|row| Cell { level, row, col }),
         ]
         .into_iter()
         .flatten()
@@ -644,7 +644,11 @@ mod tests {
         }
         fn matches(&self, _: &MissionState, _: &dyn RuleParams) -> Vec<Match> {
             vec![Match {
-                cells: vec![Cell { row: 0, col: 9 }],
+                cells: vec![Cell {
+                    level: 0,
+                    row: 0,
+                    col: 9,
+                }],
                 rooms: Vec::new(),
                 weight: 1,
             }]
@@ -676,7 +680,7 @@ mod tests {
         Room {
             ty: "hall".to_owned(),
             role,
-            cells: vec![Cell { row, col }],
+            cells: vec![Cell { level: 0, row, col }],
             shape: Shape::Rect,
             keys: Vec::new(),
             locked: false,
@@ -960,13 +964,40 @@ mod tests {
         s.connect(b, a, Passage::Open, true);
         let pairs: Vec<(RoomId, RoomId)> = s.graph.connections.iter().map(|x| (x.a, x.b)).collect();
         assert_eq!(pairs, [(0, 1), (0, 2)]);
-        assert_eq!(s.owner(Cell { row: 1, col: 0 }), Some(2));
-        assert!(s.is_free(Cell { row: 1, col: 1 }));
-        assert!(!s.is_free(Cell { row: 0, col: 0 }));
-        assert!(!s.is_free(Cell { row: 5, col: 5 }));
         assert_eq!(
-            s.free_neighbours(Cell { row: 0, col: 1 }),
-            [Cell { row: 1, col: 1 }]
+            s.owner(Cell {
+                level: 0,
+                row: 1,
+                col: 0
+            }),
+            Some(2)
+        );
+        assert!(s.is_free(Cell {
+            level: 0,
+            row: 1,
+            col: 1
+        }));
+        assert!(!s.is_free(Cell {
+            level: 0,
+            row: 0,
+            col: 0
+        }));
+        assert!(!s.is_free(Cell {
+            level: 0,
+            row: 5,
+            col: 5
+        }));
+        assert_eq!(
+            s.free_neighbours(Cell {
+                level: 0,
+                row: 0,
+                col: 1
+            }),
+            [Cell {
+                level: 0,
+                row: 1,
+                col: 1
+            }]
         );
         assert_eq!((s.new_key(), s.new_key(), s.next_key), (1, 2, 3));
     }

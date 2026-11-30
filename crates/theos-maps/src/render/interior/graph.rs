@@ -114,7 +114,7 @@ fn draw_edges(
             dash: None,
         };
         match c.kind {
-            Passage::Open => canvas::polyline(pixmap, &[a, b], &line(ink.door)),
+            Passage::Open | Passage::Link(_) => canvas::polyline(pixmap, &[a, b], &line(ink.door)),
             Passage::Locked(key) => {
                 canvas::polyline(pixmap, &[a, b], &line(ink.locked));
                 let mid = [f64::midpoint(a[0], b[0]), f64::midpoint(a[1], b[1])];

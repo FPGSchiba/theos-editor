@@ -105,12 +105,12 @@ impl Free {
 
     /// The free neighbours of `c` in (N, E, S, W) order.
     fn neighbours(&self, c: Cell) -> impl Iterator<Item = Cell> + '_ {
-        let Cell { row, col } = c;
+        let Cell { level, row, col } = c;
         [
-            row.checked_sub(1).map(|row| Cell { row, col }),
-            col.checked_add(1).map(|col| Cell { row, col }),
-            row.checked_add(1).map(|row| Cell { row, col }),
-            col.checked_sub(1).map(|col| Cell { row, col }),
+            row.checked_sub(1).map(|row| Cell { level, row, col }),
+            col.checked_add(1).map(|col| Cell { level, row, col }),
+            row.checked_add(1).map(|row| Cell { level, row, col }),
+            col.checked_sub(1).map(|col| Cell { level, row, col }),
         ]
         .into_iter()
         .flatten()
@@ -124,8 +124,8 @@ impl Free {
 /// have a rim too.
 fn rim_cells(lattice: &Lattice, free: &Free, side: Side) -> Vec<Cell> {
     let (rows, cols) = (lattice.rows, lattice.cols);
-    let column = |col: u16| (0..rows).map(move |row| Cell { row, col });
-    let row = |row: u16| (0..cols).map(move |col| Cell { row, col });
+    let column = |col: u16| (0..rows).map(move |row| Cell { level: 0, row, col });
+    let row = |row: u16| (0..cols).map(move |col| Cell { level: 0, row, col });
     let enabled = |c: &Cell| lattice.is_enabled(*c);
     let mut cells: Vec<Cell> = match side {
         Side::North => (0..cols).filter_map(|c| column(c).find(enabled)).collect(),
@@ -157,7 +157,13 @@ fn goal_blocks(free: &Free, footprint: (u8, u8)) -> Vec<Vec<Cell>> {
     for row in 0..free.rows {
         for col in 0..free.cols {
             let cells: Vec<Cell> = (row..row.saturating_add(h))
-                .flat_map(|r| (col..col.saturating_add(w)).map(move |c| Cell { row: r, col: c }))
+                .flat_map(|r| {
+                    (col..col.saturating_add(w)).map(move |c| Cell {
+                        level: 0,
+                        row: r,
+                        col: c,
+                    })
+                })
                 .collect();
             if !cells.iter().all(|&c| free.get(c)) {
                 continue;
@@ -537,7 +543,7 @@ mod tests {
         // Envelopes whose enabled cells cannot hold two disjoint arcs: one enabled row in a
         // 6x6 lattice, and a lattice of one row.
         let mut one_row = lattice(6, 6);
-        for (i, on) in one_row.enabled.iter_mut().enumerate() {
+        for (i, on) in one_row.enabled[0].iter_mut().enumerate() {
             *on = i / 6 == 2;
         }
         for l in [one_row, lattice(1, 6)] {
@@ -557,7 +563,7 @@ cycle = \"lock_key\""
     /// An 8x8 lattice with only a circle of cells enabled; rows 0 and 7 are fully disabled.
     fn round_lattice() -> Lattice {
         let mut l = lattice(8, 8);
-        for (i, on) in l.enabled.iter_mut().enumerate() {
+        for (i, on) in l.enabled[0].iter_mut().enumerate() {
             let (r, c) = (i64::try_from(i / 8).unwrap(), i64::try_from(i % 8).unwrap());
             *on = (2 * r - 7).pow(2) + (2 * c - 7).pow(2) <= 49;
         }
@@ -568,8 +574,16 @@ cycle = \"lock_key\""
     #[test]
     fn main_cycle_starts_on_a_round_envelope_rim() {
         let l = round_lattice();
-        assert!((0..8).all(|col| !l.is_enabled(Cell { row: 0, col })));
-        assert!((0..8).all(|col| !l.is_enabled(Cell { row: 7, col })));
+        assert!((0..8).all(|col| !l.is_enabled(Cell {
+            level: 0,
+            row: 0,
+            col
+        })));
+        assert!((0..8).all(|col| !l.is_enabled(Cell {
+            level: 0,
+            row: 7,
+            col
+        })));
         for seed in 1..=8 {
             let mut s = state_on(l.clone(), &program(&[]));
             let r = run(&mut s, &[entry("main_cycle", 1, true, LOCK_KEY)], seed);
@@ -579,6 +593,7 @@ cycle = \"lock_key\""
             assert!(s.lattice.is_enabled(start));
             assert!(
                 (start.row + 1..8).all(|row| !s.lattice.is_enabled(Cell {
+                    level: 0,
                     row,
                     col: start.col
                 })),
@@ -620,7 +635,7 @@ cycle = \"lock_key\""
             assert_eq!(goal.ty, "choir-hall");
             // The block's centre is the lattice centre: the centre four cells.
             let centre: Vec<Cell> = (2..4)
-                .flat_map(|row| (2..4).map(move |col| Cell { row, col }))
+                .flat_map(|row| (2..4).map(move |col| Cell { level: 0, row, col }))
                 .collect();
             assert_eq!(goal.cells, centre);
         }

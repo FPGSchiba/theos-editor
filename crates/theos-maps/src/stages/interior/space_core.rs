@@ -617,7 +617,10 @@ mod tests {
         Room {
             ty: "hall".to_owned(),
             role: Role::Path,
-            cells: cells.iter().map(|&(row, col)| Cell { row, col }).collect(),
+            cells: cells
+                .iter()
+                .map(|&(row, col)| Cell { level: 0, row, col })
+                .collect(),
             shape,
             keys: Vec::new(),
             locked: false,
@@ -1045,7 +1048,7 @@ mod tests {
         let n = 40;
         let env = circle(n, 19);
         let mut lat = lattice(n, 8, 2, 3);
-        lat.enable_inside(&env);
+        lat.enable_inside(0, &env);
         let cells: Vec<Cell> = lat.cells().filter(|&c| lat.is_enabled(c)).collect();
         assert!(cells.len() >= 5);
         let rooms: Vec<Room> = cells

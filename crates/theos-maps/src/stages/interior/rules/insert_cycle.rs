@@ -36,10 +36,26 @@ fn ring(at: Cell, h: u16, w: u16) -> Vec<Cell> {
     let (r0, c0) = (at.row, at.col);
     let (r1, c1) = (r0 + h - 1, c0 + w - 1);
     let mut out = Vec::new();
-    out.extend((c0..=c1).map(|col| Cell { row: r0, col }));
-    out.extend((r0 + 1..=r1).map(|row| Cell { row, col: c1 }));
-    out.extend((c0..c1).rev().map(|col| Cell { row: r1, col }));
-    out.extend((r0 + 1..r1).rev().map(|row| Cell { row, col: c0 }));
+    out.extend((c0..=c1).map(|col| Cell {
+        level: 0,
+        row: r0,
+        col,
+    }));
+    out.extend((r0 + 1..=r1).map(|row| Cell {
+        level: 0,
+        row,
+        col: c1,
+    }));
+    out.extend((c0..c1).rev().map(|col| Cell {
+        level: 0,
+        row: r1,
+        col,
+    }));
+    out.extend((r0 + 1..r1).rev().map(|row| Cell {
+        level: 0,
+        row,
+        col: c0,
+    }));
     out
 }
 
@@ -55,7 +71,7 @@ fn blocks_around(s: &MissionState, cells: &[Cell], h: u16, w: u16) -> BTreeSet<C
         let rows_at = c.row.saturating_sub(h - 1)..=c.row.min(rows - h);
         for row in rows_at {
             let cols_at = c.col.saturating_sub(w - 1)..=c.col.min(cols - w);
-            out.extend(cols_at.map(|col| Cell { row, col }));
+            out.extend(cols_at.map(|col| Cell { level: 0, row, col }));
         }
     }
     out
