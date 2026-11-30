@@ -63,7 +63,8 @@ runs:
         ROOT: ${{ inputs.root }}
       run: |
         cd "${ROOT}"
-        if ! git cliff --unreleased --tag "v${VERSION}" | grep -qE '^### '; then
-          awk '!done && /^## \[/ { print; print ""; print "No user-facing changes."; done = 1; next } { print }' CHANGELOG.md > CHANGELOG.md.new
+        section="$(git cliff --unreleased --tag "v${VERSION}")"
+        if ! grep -qE '^### ' <<<"$section"; then
+          awk -v h="## [${VERSION}]" '!done && index($0, h) == 1 { print; print ""; print "No user-facing changes."; done = 1; next } { print }' CHANGELOG.md > CHANGELOG.md.new
           mv CHANGELOG.md.new CHANGELOG.md
         fi

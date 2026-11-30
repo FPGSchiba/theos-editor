@@ -3594,8 +3594,9 @@ fn the_changelog_action_writes_the_section_on_the_base_changelog() -> TestResult
     // `No user-facing changes.` under its heading, so the release notes are never empty.
     let fallback = steps[4]["run"].as_str().ok_or("no fallback step")?;
     for part in [
-        "git cliff --unreleased --tag \"v${VERSION}\" | grep -qE '^### '",
-        "/^## \\[/ { print; print \"\"; print \"No user-facing changes.\"",
+        "section=\"$(git cliff --unreleased --tag \"v${VERSION}\")\"",
+        "if ! grep -qE '^### ' <<<\"$section\"; then",
+        "awk -v h=\"## [${VERSION}]\" '!done && index($0, h) == 1 { print; print \"\"; print \"No user-facing changes.\"",
         "mv CHANGELOG.md.new CHANGELOG.md",
     ] {
         assert!(fallback.contains(part), "{part} in {fallback}");
