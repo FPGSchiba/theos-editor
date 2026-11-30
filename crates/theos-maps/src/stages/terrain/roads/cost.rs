@@ -20,6 +20,8 @@ pub struct Terrain<'a> {
     pub lake: &'a Grid<bool>,
     /// The D8 flow direction codes, 1 to 8 for N to NW, 0 for none (plan ruling L19).
     pub flow_dir: &'a Grid<u8>,
+    /// Void cells, where nothing lies and no road runs (P31); `None` for a settlement.
+    pub void: Option<&'a Grid<bool>>,
 }
 
 /// The costs of road steps and bridges over one terrain with one set of parameters; `sites`
@@ -44,14 +46,14 @@ impl<'a> StepCost<'a> {
 
     /// The cost of the step from cell `from` to cell `to` for a road of `class`: see the
     /// [module docs](super). `None` when `to` is not one of the 16 neighbours of `from`, when
-    /// the step passes a lake or big-river cell (its ends included), or when it is steeper than
-    /// the class's `max_grade`.
+    /// the step passes a lake, big-river or void cell (its ends included), or when it is
+    /// steeper than the class's `max_grade`.
     #[must_use]
     pub fn step(&self, from: usize, to: usize, class: RoadClass) -> Option<f64> {
         let offset = self.offset(from, to)?;
         let between = self.between(from, offset);
         let mut passed = between.iter().flatten().chain([&from, &to]);
-        if passed.any(|&c| self.is_water(c)) {
+        if passed.any(|&c| self.is_water(c) || self.is_void(c)) {
             return None;
         }
         let length = self.length(offset);
@@ -79,6 +81,12 @@ impl<'a> StepCost<'a> {
     #[must_use]
     pub fn is_water(&self, cell: usize) -> bool {
         self.terrain.lake.as_slice()[cell] || self.terrain.big_river.as_slice()[cell]
+    }
+
+    /// Whether `cell` is void, where no road runs; never on a terrain without a `void` mask.
+    #[must_use]
+    pub fn is_void(&self, cell: usize) -> bool {
+        self.terrain.void.is_some_and(|void| void.as_slice()[cell])
     }
 
     /// Whether `cell` is a stream: a river below the big-river threshold, which roads ford.
@@ -176,6 +184,7 @@ pub(super) mod tests {
         pub big_river: Grid<bool>,
         pub lake: Grid<bool>,
         pub flow_dir: Grid<u8>,
+        pub void: Grid<bool>,
     }
 
     impl Layers {
@@ -188,6 +197,7 @@ pub(super) mod tests {
                 big_river: Grid::filled(n, n, false),
                 lake: Grid::filled(n, n, false),
                 flow_dir: Grid::filled(n, n, 0),
+                void: Grid::filled(n, n, false),
             }
         }
 
@@ -222,6 +232,7 @@ pub(super) mod tests {
                 big_river: &self.big_river,
                 lake: &self.lake,
                 flow_dir: &self.flow_dir,
+                void: Some(&self.void),
             }
         }
     }
@@ -323,5 +334,58 @@ pub(super) mod tests {
         );
         assert!(cost.is_bridge(at(5, 5), at(5, 9)));
         assert!(!cost.is_bridge(at(5, 5), at(6, 7)));
+    }
+
+    /// A 12 x 12 flat world with void cells (3, 4) and (4, 3), touching at a corner, and a void
+    /// column 8 but for the floor cell (5, 8).
+    fn voided() -> Layers {
+        let mut layers = Layers::flat(12);
+        let void = layers.void.as_mut_slice();
+        for cell in [3 * 12 + 4, 4 * 12 + 3] {
+            void[cell] = true;
+        }
+        for r in (0..12).filter(|&r| r != 5) {
+            void[r * 12 + 8] = true;
+        }
+        layers
+    }
+
+    #[test]
+    fn roads_never_step_into_or_through_void() {
+        let params = RoadsParams::default();
+        let layers = voided();
+        let cost = StepCost::new(layers.terrain(), &params, &layers.frame());
+        let idx = |r: usize, c: usize| r * 12 + c;
+        // The diagonal passes the corner of the two void cells.
+        assert_eq!(cost.step(idx(3, 3), idx(4, 4), RoadClass::Trail), None);
+        assert_eq!(cost.step(idx(4, 4), idx(3, 3), RoadClass::Trail), None);
+        // The land bridge itself is passable along the column's row.
+        assert!(cost.step(idx(5, 7), idx(5, 8), RoadClass::Trail).is_some());
+        assert!(cost.step(idx(5, 8), idx(5, 9), RoadClass::Trail).is_some());
+        let void = layers.void.as_slice();
+        let mut blocked = 0;
+        for from in 0..144 {
+            for to in 0..144 {
+                let Some(offset) = cost.offset(from, to) else {
+                    continue;
+                };
+                let touches = cost
+                    .between(from, offset)
+                    .iter()
+                    .flatten()
+                    .chain([&from, &to])
+                    .any(|&c| void[c]);
+                if touches {
+                    blocked += 1;
+                    assert_eq!(cost.step(from, to, RoadClass::Trail), None, "{from}->{to}");
+                } else {
+                    assert!(
+                        cost.step(from, to, RoadClass::Trail).is_some(),
+                        "{from}->{to}"
+                    );
+                }
+            }
+        }
+        assert!(blocked > 40, "{blocked}");
     }
 }
