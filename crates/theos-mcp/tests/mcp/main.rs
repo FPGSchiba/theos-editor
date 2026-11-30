@@ -10,6 +10,7 @@ mod project_info;
 mod prompts;
 mod propose;
 mod read;
+mod review_e2e;
 mod review_list;
 mod schema_walk;
 mod search;
