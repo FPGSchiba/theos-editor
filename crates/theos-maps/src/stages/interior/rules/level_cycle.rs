@@ -1,4 +1,4 @@
-//! Rule `level_cycle` (spec §5.8): from a flat connection u–v on level i, a stair up from u, an
+//! Rule `level_cycle` (spec §5.8): from an open flat connection u–v on level i, a stair up from u, an
 //! arc of `min_arc` new `path` rooms on level i + 1 along free cells, and back down into v by a
 //! stair (`back = "stair"`) or by a drop from the arc's last room (`back = "drop"`).
 //!
@@ -120,7 +120,7 @@ impl Rule for LevelCycle {
         Ok(Box::new(p))
     }
 
-    /// Per open or locked connection (never a drop or a link) whose near room lies on allowed
+    /// Per open connection (never a lock, a drop or a link: the arc would bypass it) whose near room lies on allowed
     /// levels, its rooms as (near, far) and every arc above them; the match holds the arc's
     /// cells, weight 1.
     fn matches(&self, s: &MissionState, p: &dyn RuleParams) -> Vec<Match> {
@@ -130,7 +130,7 @@ impl Rule for LevelCycle {
         let order = later_order(&s.graph);
         let mut out = Vec::new();
         for c in &s.graph.connections {
-            if !matches!(c.kind, Passage::Open | Passage::Locked(_)) {
+            if c.kind != Passage::Open {
                 continue;
             }
             let (u, v) = near_far(&order, c.a, c.b);
@@ -242,14 +242,26 @@ mod tests {
 
     // AC: CE-79.2
     #[test]
-    fn level_cycle_back_drop_on_locked_main() {
+    fn level_cycle_skips_a_locked_main_connection() {
+        // The arc would bypass the lock, so a lock is never a starting connection.
         let mut s = pair(Passage::Locked(1));
-        let r = run(
-            &mut s,
-            &[entry("level_cycle", 1, true, "back = \"drop\"")],
-            1,
+        assert_eq!(
+            LevelCycle.matches(&s, params("back = \"drop\"").as_ref()),
+            []
         );
-        assert_eq!((r.applied, r.short), (1, 0), "the guard keeps it");
+        let text = "back = \"drop\"";
+        let r = run(&mut s, &[entry("level_cycle", 1, true, text)], 1);
+        assert_eq!((r.applied, r.short), (0, 1), "the shortfall is counted");
+        assert_eq!(s.graph.rooms.len(), 2);
+
+        // An open connection elsewhere is still a match, and only that one.
+        let c = s.add_room(room("hall", Role::Path, cell_at(0, 1, 0), false));
+        s.connect(0, c, Passage::Open, false);
+        let found = LevelCycle.matches(&s, params(text).as_ref());
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].rooms, [0, c]);
+        let r = run(&mut s, &[entry("level_cycle", 1, true, text)], 1);
+        assert_eq!((r.applied, r.short), (1, 0));
         assert_eq!(solvable(&s.graph), Ok(()));
     }
 
