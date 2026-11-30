@@ -90,3 +90,35 @@ fn refuses_id_that_is_not_an_id() {
         );
     }
 }
+
+#[test]
+fn refuses_prose_with_a_heading_line() {
+    for text in [
+        "## Beat 3 — Extra",
+        "Fine.\n## Notes",
+        "Fine.\r\n## Beat 9 — X\r\n",
+    ] {
+        let drafts = [
+            BeatDraft {
+                name: "a".into(),
+                ..BeatDraft::default()
+            },
+            BeatDraft {
+                name: "b".into(),
+                text: text.into(),
+                ..BeatDraft::default()
+            },
+        ];
+        assert_eq!(
+            render_beats(&drafts),
+            Err(RenderError::Heading { beat: 2 }),
+            "{text:?}"
+        );
+    }
+    let fine = [BeatDraft {
+        name: "a".into(),
+        text: "A line with ## inside.\n### A smaller heading".into(),
+        ..BeatDraft::default()
+    }];
+    assert!(render_beats(&fine).is_ok());
+}

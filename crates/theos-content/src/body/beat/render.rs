@@ -45,13 +45,21 @@ pub enum RenderError {
         /// The 1-based number of the beat.
         beat: usize,
     },
+    /// A line of the prose starts with `## `: read back, it would start a new section and
+    /// renumber the beats.
+    #[error("beat {beat}: the text has a line starting `## `, which would start a new beat")]
+    Heading {
+        /// The 1-based number of the beat.
+        beat: usize,
+    },
 }
 
 /// Writes the beats as `## Beat <n> — <name>` sections numbered from 1, separated by one blank
 /// line; the text ends with one newline.
 ///
 /// # Errors
-/// [`RenderError`] when a name or `when` holds a line break or an id is not an id.
+/// [`RenderError`] when a name or `when` holds a line break, an id is not an id, or the prose
+/// has a line starting `## `.
 pub fn render_beats(beats: &[BeatDraft]) -> Result<String, RenderError> {
     let sections = beats
         .iter()
@@ -89,6 +97,9 @@ fn render_one(draft: &BeatDraft, beat: usize) -> Result<String, RenderError> {
         push_line(&mut out, &format!("when:: {when}"));
     }
     let text = draft.text.trim_end_matches(['\n', '\r']);
+    if text.lines().any(|line| line.starts_with("## ")) {
+        return Err(RenderError::Heading { beat });
+    }
     if !text.is_empty() {
         out.push('\n');
         out.push_str(&text.replace("\r\n", "\n"));
