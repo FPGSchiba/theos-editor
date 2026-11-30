@@ -12,6 +12,9 @@ use super::error::SessionError;
 
 /// The file name of the high-water mark.
 const HIGH_WATER: &str = "ids.json";
+/// The key of the session numbers in the high-water mark: the highest `s-<n>` ever opened, so
+/// that a removed session's id is never handed out again. Record prefixes are upper case.
+pub(super) const SESSION_MARK: &str = "s";
 /// The pause before a file that failed to read is read once more.
 const RETRY_PAUSE: Duration = Duration::from_millis(25);
 
@@ -200,8 +203,8 @@ impl Registry {
         Ok(ids.iter().map(|id| self.read(id)).collect())
     }
 
-    /// The high-water mark `ids.json`: per prefix, the highest number ever reserved. Empty when
-    /// the file does not exist.
+    /// The high-water mark `ids.json`: per prefix, the highest number ever reserved, and under
+    /// the key `s` the highest session number ever opened. Empty when the file does not exist.
     ///
     /// # Errors
     ///

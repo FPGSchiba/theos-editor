@@ -289,3 +289,21 @@ fn failed_open_removes_worktree_branch_and_file() -> TestResult {
     assert!(!listed(&repo, &git, &worktree_dir(&repo, "s-0001"))?);
     Ok(())
 }
+
+#[test]
+fn id_of_a_removed_session_is_not_reused() -> TestResult {
+    let repo = project()?;
+    let git = repo.git()?;
+    let session = open(&repo, &git)?;
+    assert_eq!(session.id(), "s-0001");
+    session.close(&git)?;
+    match remove(repo.top(), &git, "s-0001", &[]) {
+        Ok(()) | Err(SessionError::NotFound { .. }) => {}
+        Err(error) => return Err(error.into()),
+    }
+    assert!(Registry::at(repo.top()).all()?.is_empty());
+    let next = open(&repo, &git)?;
+    assert_eq!(next.id(), "s-0002");
+    next.close(&git)?;
+    Ok(())
+}

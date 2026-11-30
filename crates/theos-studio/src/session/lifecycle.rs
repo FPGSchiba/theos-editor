@@ -8,7 +8,7 @@ use theos_vcs::{CommitId, Git, repo, worktree};
 use super::alive::{Alive, hold, is_alive};
 use super::error::SessionError;
 use super::ids;
-use super::registry::{Registry, SessionFile};
+use super::registry::{Registry, SESSION_MARK, SessionFile};
 use super::time;
 use std::time::Duration;
 
@@ -60,7 +60,8 @@ impl Session {
         let human = Workspace::open(project_root)?;
         let prefixes = ids::numbered_prefixes(human.registry());
         let held = acquire(project_root, "open session", AGENT_WAIT)?;
-        let id = next_id(project_root, git)?;
+        let number = next_number(project_root, git)?;
+        let id = format!("s-{number:04}");
         let alive = hold(project_root, &id)?;
         let branch = format!("{BRANCH_PREFIX}{id}");
         let relative = format!("{WORKTREES}/{id}");
@@ -78,7 +79,15 @@ impl Session {
             ..SessionFile::default()
         };
         let registry = Registry::at(project_root);
-        let finished = reserve_and_write(project_root, git, &human, &prefixes, &held, &mut file);
+        let finished = reserve_and_write(
+            project_root,
+            git,
+            &human,
+            &prefixes,
+            &held,
+            &mut file,
+            number,
+        );
         if let Err(error) = finished {
             undo_open(project_root, git, &registry, &file);
             return Err(error);
@@ -289,7 +298,8 @@ pub fn remove(
     registry.remove(id)
 }
 
-/// Reserves a block for every prefix and writes the registry file.
+/// Raises the high-water mark of session numbers to `number`, reserves a block for every prefix
+/// and writes the registry file.
 fn reserve_and_write(
     project_root: &Path,
     git: &Git,
@@ -297,7 +307,9 @@ fn reserve_and_write(
     prefixes: &[String],
     held: &LockGuard,
     file: &mut SessionFile,
+    number: u64,
 ) -> Result<(), SessionError> {
+    Registry::at(project_root).raise_high_water(SESSION_MARK, number)?;
     for prefix in prefixes {
         let block = ids::reserve(project_root, git, human, prefix, held)?;
         file.ids.insert(prefix.clone(), vec![block]);
@@ -316,14 +328,20 @@ fn head_on_branch(project_root: &Path, git: &Git) -> Result<CommitId, SessionErr
     }
 }
 
-/// `s-` and the next number after every registry file and every `agent/s-*` branch.
-fn next_id(project_root: &Path, git: &Git) -> Result<String, SessionError> {
-    let mut highest = 0_u64;
+/// The next session number: one above every registry file, every `agent/s-*` branch and the
+/// high-water mark of session numbers, so that the id of a removed session is never reused.
+fn next_number(project_root: &Path, git: &Git) -> Result<u64, SessionError> {
+    let registry = Registry::at(project_root);
+    let mut highest = registry
+        .high_water()?
+        .get(SESSION_MARK)
+        .copied()
+        .unwrap_or(0);
     let mut see = |id: &str| {
         let number = id.strip_prefix("s-").and_then(|n| n.parse::<u64>().ok());
         highest = highest.max(number.unwrap_or(0));
     };
-    let listing = Listing::read(&Registry::at(project_root))?;
+    let listing = Listing::read(&registry)?;
     for id in listing
         .broken
         .iter()
@@ -334,7 +352,7 @@ fn next_id(project_root: &Path, git: &Git) -> Result<String, SessionError> {
     for branch in worktree::branches(git, project_root, BRANCH_PREFIX)? {
         see(branch.strip_prefix(BRANCH_PREFIX).unwrap_or(&branch));
     }
-    Ok(format!("s-{:04}", highest + 1))
+    Ok(highest + 1)
 }
 
 /// Removes the worktree (when git lists it) and sets `closed_at`, under the repo lock.
