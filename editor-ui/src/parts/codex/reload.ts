@@ -3,23 +3,40 @@
 // sync lists them (pinned by `a_sync_after_record_save_does_not_list_the_saved_file`). Read mode,
 // the header and the tab's title then show what is on disk. Such a write may also change the links
 // into the other open records, which P06 reindexes and no sync lists either, so their pages load
-// again too, and every session's draft is asked again (`recheckDrafts`).
+// again too (not waited for), and every session's draft is asked again (`recheckDrafts`).
 
 import { commands } from '../../lib/ipc/bindings';
 import { call, failureText } from '../../lib/ipc/client';
+import { say } from '../../lib/state/notice.svelte';
 import { recordKey } from '../../lib/record-key';
 import { recheckDrafts } from './editor/draft.svelte';
 import { pages, storePage } from './pages.svelte';
 import { closeRecordTab, codexTabs } from './tabs.svelte';
 
+/** The status bar's words for records deleted outside the editor. */
+export function deletedText(ids: readonly string[]): string {
+  return `${ids.join(', ')} ${ids.length === 1 ? 'was' : 'were'} deleted outside the editor`;
+}
+
 /**
- * After the tab `key` wrote its file (a save, a command undo or redo): loads the pages of that tab
- * and of every other open tab again, and asks every session's draft again.
+ * After the tab `key` wrote its file (a save, a command undo or redo): asks every session's draft
+ * again and loads the page of that tab again, which the returned promise waits for. The pages of
+ * the other open tabs load again too, without being waited for: a failure lands in `pages.error`,
+ * and a tab whose file answers as another file closes and is named as deleted, as after a sync.
  */
 export async function reloadAfterWrite(key: string): Promise<void> {
   recheckDrafts();
-  const others = codexTabs.records.map((tab) => tab.key).filter((at) => at !== key);
-  await Promise.all([key, ...others].map(reloadPage));
+  const own = reloadPage(key);
+  for (const tab of codexTabs.records) {
+    if (tab.key !== key) {
+      void reloadPage(tab.key).then((closed) => {
+        if (closed !== null) {
+          say(deletedText([closed]));
+        }
+      });
+    }
+  }
+  await own;
 }
 
 /**

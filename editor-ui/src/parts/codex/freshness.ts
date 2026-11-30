@@ -19,14 +19,11 @@ import { dropOffer } from './editor/offers.svelte';
 import { moveSave } from './editor/save';
 import { closeAllSessions, rekeySession, sessionOf } from './editor/session.svelte';
 import { forgetPage, pages } from './pages.svelte';
-import { reloadPage } from './reload';
+import { deletedText, reloadPage } from './reload';
 import { closeRecordTab, codexTabs, dropOpening, type RecordTab } from './tabs.svelte';
 import { tree } from './tree.svelte';
 
-/** The status bar's words for records deleted outside the editor. */
-export function deletedText(ids: readonly string[]): string {
-  return `${ids.join(', ')} ${ids.length === 1 ? 'was' : 'were'} deleted outside the editor`;
-}
+export { deletedText };
 
 /** The open tab of the file `key`, if any. */
 function tabOf(key: string): RecordTab | undefined {

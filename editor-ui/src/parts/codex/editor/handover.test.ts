@@ -88,6 +88,7 @@ beforeEach(() => {
   codexTabs.records = [];
   codexTabs.active = -1;
   pages.byKey = {};
+  pages.error = null;
   ipc.calls.length = 0;
   ipc.answers = {};
   ipc.hold = null;
@@ -293,7 +294,7 @@ test('a_save_and_a_command_undo_reload_the_tabs_page', async () => {
 });
 
 // AC: CE-34.3
-test('a_save_and_a_command_step_reload_the_other_open_tabs_pages', async () => {
+test('a_save_and_a_command_step_reload_the_other_open_tabs_pages_without_waiting', async () => {
   codexTabs.records = [
     { key: 'world/x.md', id: 'x', path: 'world/x.md', title: 'Old', kind: 'floor' },
     { key: 'world/y.md', id: 'y', path: 'world/y.md', title: 'Old y', kind: 'floor' },
@@ -302,21 +303,39 @@ test('a_save_and_a_command_step_reload_the_other_open_tabs_pages', async () => {
   const s = session(OPENED);
   type(s, ', typed');
   ipc.answers.record_save = savedAs('base-saved');
-  // A write to x may change the links into y, which P06 reindexes; no sync lists y.
-  ipc.answers.record_view = (id: string, path: string): unknown => pageTitled(`Saved ${id}`, id, path);
+  // A write to x may change the links into y, which P06 reindexes; no sync lists y. y's page
+  // answers only when released: the save does not wait for it.
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  ipc.answers.record_view = (id: string, path: string): unknown =>
+    id === 'y' ? held.then(() => pageTitled('Saved y', id, path)) : pageTitled(`Saved ${id}`, id, path);
   expect(await saveSession(s)).toBe('saved');
   const viewed = (): unknown[] =>
     ipc.calls.filter((call) => call.cmd === 'record_view').map((call) => call.args[1]);
   expect(viewed()).toEqual(['world/x.md', 'world/y.md']);
-  expect(pageOf('world/y.md')?.header.record.title).toBe('Saved y');
+  expect(pageOf('world/x.md')?.header.record.title).toBe('Saved x');
+  expect(codexTabs.records[1]?.title).toBe('Old y');
+  release();
+  await vi.waitFor(() => {
+    expect(pageOf('world/y.md')?.header.record.title).toBe('Saved y');
+  });
 
+  // A failed reload of another tab is reported as the sync's reload reports it.
   ipc.calls = [];
   ipc.answers.record_undo = {
     status: 'ok',
     data: { label: 'write world/x.md', text: OPENED, base: 'base-opened' },
   };
-  ipc.answers.record_view = (id: string, path: string): unknown => pageTitled(`Undone ${id}`, id, path);
+  ipc.answers.record_view = (id: string, path: string): unknown =>
+    id === 'y'
+      ? { status: 'error', error: { kind: 'index', message: 'synthetic failure', findings: null } }
+      : pageTitled(`Undone ${id}`, id, path);
   await undoOrCommand(s);
   expect(viewed()).toEqual(['world/x.md', 'world/y.md']);
-  expect(codexTabs.records[1]?.title).toBe('Undone y');
+  expect(codexTabs.records[0]?.title).toBe('Undone x');
+  await vi.waitFor(() => {
+    expect(pages.error).toContain('y could not be reloaded');
+  });
 });
