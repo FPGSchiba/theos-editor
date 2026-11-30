@@ -1,13 +1,26 @@
 // Loading the page of an open record tab again (P11 §5.9, P12 §5.2): after a sync lists its file
 // as changed, and after the tab's own save or command undo or redo, which P06 indexes itself, so no
 // sync lists them (pinned by `a_sync_after_record_save_does_not_list_the_saved_file`). Read mode,
-// the header and the tab's title then show what is on disk.
+// the header and the tab's title then show what is on disk. Such a write may also change the links
+// into the other open records, which P06 reindexes and no sync lists either, so their pages load
+// again too, and every session's draft is asked again (`recheckDrafts`).
 
 import { commands } from '../../lib/ipc/bindings';
 import { call, failureText } from '../../lib/ipc/client';
 import { recordKey } from '../../lib/record-key';
+import { recheckDrafts } from './editor/draft.svelte';
 import { pages, storePage } from './pages.svelte';
 import { closeRecordTab, codexTabs } from './tabs.svelte';
+
+/**
+ * After the tab `key` wrote its file (a save, a command undo or redo): loads the pages of that tab
+ * and of every other open tab again, and asks every session's draft again.
+ */
+export async function reloadAfterWrite(key: string): Promise<void> {
+  recheckDrafts();
+  const others = codexTabs.records.map((tab) => tab.key).filter((at) => at !== key);
+  await Promise.all([key, ...others].map(reloadPage));
+}
 
 /**
  * Loads the page of the open file `key` again; its tab takes the new title and kind. The page

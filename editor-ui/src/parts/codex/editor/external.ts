@@ -73,11 +73,8 @@ async function react(s: EditTarget): Promise<void> {
   if (s.base !== before) {
     return react(s);
   }
-  if (theirs.base === s.base) {
-    // The disk holds the tab's own base again: nothing is left to merge.
-    dropOffer(s.key);
-    return;
-  }
+  // A deleted file that comes back is no longer deleted, also when it comes back with exactly the
+  // tab's base (a restore of the last save, spec §5.8).
   if (s.deleted) {
     s.deleted = false;
     takeBase(s, theirs);
@@ -86,6 +83,11 @@ async function react(s: EditTarget): Promise<void> {
         ? `${nameOf(s)} is back on disk; save to write your version over it.`
         : `${nameOf(s)} is back on disk.`,
     );
+    return;
+  }
+  if (theirs.base === s.base) {
+    // The disk holds the tab's own base again: nothing is left to merge.
+    dropOffer(s.key);
     return;
   }
   if (s.dirty) {

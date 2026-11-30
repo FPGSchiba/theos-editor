@@ -159,7 +159,20 @@ test('a_deleted_tab_whose_file_comes_back_takes_its_base', async () => {
   expect(s.view.state.doc.toString()).toBe(MINE);
 });
 
-const SECOND = 'Synthetic body.\nSynthetic second line on disk.\n';
+// AC: CE-34.2
+test('a_deleted_tab_restored_at_its_own_base_is_no_longer_deleted', async () => {
+  const s = session(MINE);
+  s.deleted = true;
+  ipc.answers.record_open = opened(OPENED, 'base-0');
+  await onRecordChanged(s);
+  expect(s.deleted).toBe(false);
+  expect(notice.text).toBe('synthetic/a.md is back on disk; save to write your version over it.');
+  expect([s.base, s.dirty]).toEqual(['base-0', true]);
+  ipc.answers.record_save = ok({ base: 'base-1', findings: [], introduced: [] });
+  expect(await saveSession(s)).toBe('saved');
+});
+
+const SECOND ='Synthetic body.\nSynthetic second line on disk.\n';
 
 // AC: CE-34.2
 test('done_settles_with_the_version_the_compare_view_showed', async () => {

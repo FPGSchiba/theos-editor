@@ -2,7 +2,8 @@
 // runs P06's `Write` against the tab's base. Saved: the tab takes the new base and the text as its
 // clean text and merge base, the history starts afresh (so the next undo is the command undo), and
 // Validation shows the record's findings after the write; the tab's page loads again, since P06
-// indexed the write and no sync will list the file (Read mode, header and title). Rejected: nothing is written, the
+// indexed the write and no sync will list the file (Read mode, header and title), and so do the
+// other open tabs' pages and drafts, whose links the write may change. Rejected: nothing is written, the
 // blocking findings join the draft's (Validation and the inline marks), and the buffer keeps its
 // history. Stale and deleted say so; the merge offer for a stale save is the caller's (§5.9). An
 // unchanged buffer saves nothing. A session has one save in flight: a save asked for meanwhile
@@ -17,7 +18,7 @@ import {
 import { call, failureText, IpcFailure } from '../../../lib/ipc/client';
 import { say } from '../../../lib/state/notice.svelte';
 import { pageOf } from '../pages.svelte';
-import { reloadPage } from '../reload';
+import { reloadAfterWrite } from '../reload';
 import { codexTabs } from '../tabs.svelte';
 import { draftField, setDraft } from './context';
 import { offerOf, offerText } from './offers.svelte';
@@ -123,7 +124,7 @@ async function saveOnce(s: EditTarget): Promise<SaveOutcome> {
     resetHistory(view);
   }
   s.dirty = !view.state.doc.eq(doc);
-  await reloadPage(s.key);
+  await reloadAfterWrite(s.key);
   const page = pageOf(s.key);
   if (page !== null) {
     page.findings = saved.findings;

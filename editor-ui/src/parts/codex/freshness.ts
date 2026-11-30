@@ -2,7 +2,9 @@
 // the status bar says so until the next sync that closes none; a moved file's tab follows it; an
 // open file that changed loads its page again. With an editing session (P12 §5.8), a moved file's
 // session follows its tab, a changed file's session reloads or offers a merge (`onRecordChanged`),
-// and a dirty tab of a deleted file stays open, marked deleted. The tree reloads by itself when the project view
+// and a dirty tab of a deleted file stays open, marked deleted. A sync that lists any file asks
+// every session's draft again: a file listed only because its links were revalidated (a
+// neighbour created or removed their target) keeps its bytes, so nothing else would. The tree reloads by itself when the project view
 // changes (`keepFor` in tree.svelte.ts).
 //
 // Sync names files by path, and tabs are keyed by path (`recordKey`): every match below compares
@@ -11,6 +13,7 @@
 import type { FileMove, SyncView } from '../../lib/ipc/bindings';
 import { hush, notice, say } from '../../lib/state/notice.svelte';
 import { recordKey } from '../../lib/record-key';
+import { recheckDrafts } from './editor/draft.svelte';
 import { moveReaction, onRecordChanged } from './editor/external';
 import { dropOffer } from './editor/offers.svelte';
 import { moveSave } from './editor/save';
@@ -97,6 +100,9 @@ export async function refreshRecords(sync: SyncView): Promise<void> {
     say(said);
   } else if (notice.text === said) {
     hush();
+  }
+  if (sync.changed.length + sync.removed.length + sync.moved.length > 0) {
+    recheckDrafts();
   }
   const sessions = changed.flatMap((key) => {
     const session = tabOf(key) === undefined ? undefined : sessionOf(key);

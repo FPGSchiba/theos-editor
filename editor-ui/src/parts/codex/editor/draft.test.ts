@@ -6,7 +6,7 @@ import { EditorState, type TransactionSpec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { DRAFT_DELAY_MS, startDrafts } from './draft.svelte';
+import { DRAFT_DELAY_MS, recheckDrafts, startDrafts } from './draft.svelte';
 
 const ipc = vi.hoisted(() => ({
   calls: 0,
@@ -90,4 +90,24 @@ test('retries_are_bounded_and_stop_with_the_session', async () => {
   stop2();
   await wait(60_000);
   expect(ipc.calls).toBe(1);
+});
+
+// AC: CE-35.2
+test('a_recheck_asks_again_once_and_resets_the_retries', async () => {
+  ipc.answers = [SKIPPED];
+  const stop = startDrafts({ key: 'world/x.md', path: 'world/x.md', view: fakeView('Synthetic.\n') });
+  await wait(10 * 60_000);
+  const spent = ipc.calls;
+  // A neighbouring record changed (a sync, a save): the draft is asked again after the pause.
+  recheckDrafts();
+  recheckDrafts();
+  await wait(DRAFT_DELAY_MS);
+  expect(ipc.calls).toBe(spent + 1);
+  // The retries start afresh after a recheck.
+  await wait(10 * 60_000);
+  expect(ipc.calls).toBe(2 * spent);
+  stop();
+  recheckDrafts();
+  await wait(60_000);
+  expect(ipc.calls).toBe(2 * spent);
 });

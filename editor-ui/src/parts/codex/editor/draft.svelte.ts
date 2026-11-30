@@ -3,7 +3,10 @@
 // typing that came after the call, and handed to the front matter and to spell check. The newest
 // draft of each session is also kept here, reactive, for Read mode and the Validation panel. A
 // check that is skipped (the workspace was busy) or that fails asks again, a few times with a
-// growing pause, unless a change already asked for a newer check.
+// growing pause, unless a change already asked for a newer check. A neighbouring record that
+// changed (a sync, a save, a command step) can change this text's findings and links without
+// changing the text, so `recheckDrafts` asks every session again after the pause, which also
+// starts its retries afresh.
 
 import { StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -22,6 +25,19 @@ export const DRAFT_RETRIES = 6;
 
 /** The newest draft of each session by tab key, ranges in the current document's offsets. */
 const drafts = $state<Record<string, DraftView | null>>({});
+
+/** What asks each running session's draft again, by tab key. */
+const rechecks: Record<string, () => void> = {};
+
+/**
+ * Asks the draft of every running session again after the pause, as a change of its text would:
+ * a neighbouring record changed. The retries of a skipped or failed check start afresh.
+ */
+export function recheckDrafts(): void {
+  for (const recheck of Object.values(rechecks)) {
+    recheck();
+  }
+}
 
 /** The newest draft of the session `key`, or `null` when it has none. */
 export function draftOf(key: string): DraftView | null {
@@ -97,6 +113,13 @@ export function startDrafts(session: DraftSession): () => void {
     });
   };
 
+  /** Asks again after the pause, with the retries afresh (a change, or `recheckDrafts`). */
+  const askAfterPause = (): void => {
+    retries = 0;
+    clearTimeout(timer);
+    timer = setTimeout(() => void run(), DRAFT_DELAY_MS);
+  };
+
   view.dispatch({
     effects: StateEffect.appendConfig.of(
       EditorView.updateListener.of((update) => {
@@ -105,9 +128,7 @@ export function startDrafts(session: DraftSession): () => void {
         }
         if (update.docChanged) {
           tracker.note(update.changes);
-          retries = 0;
-          clearTimeout(timer);
-          timer = setTimeout(() => void run(), DRAFT_DELAY_MS);
+          askAfterPause();
         }
         if (update.docChanged || update.startState.field(draftField) !== update.state.field(draftField)) {
           drafts[session.key] = update.state.field(draftField);
@@ -115,10 +136,15 @@ export function startDrafts(session: DraftSession): () => void {
       }),
     ),
   });
+  const { key } = session;
+  rechecks[key] = askAfterPause;
   void run();
   return () => {
     stopped = true;
     clearTimeout(timer);
-    delete drafts[session.key];
+    delete drafts[key];
+    if (rechecks[key] === askAfterPause) {
+      delete rechecks[key];
+    }
   };
 }

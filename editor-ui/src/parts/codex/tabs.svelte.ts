@@ -139,14 +139,6 @@ export function previousTab(): void {
   moveTab(-1);
 }
 
-/** Closes the active record tab; the tab after it, else before it, becomes active. */
-export function closeTab(): void {
-  const key = activeKey();
-  if (key !== null) {
-    closeRecordTab(key);
-  }
-}
-
 /**
  * Closes the tab of the file `key` (`recordKey`), if one is open. The active tab stays active;
  * when it is the one closed, the tab after it, else before it, becomes active.

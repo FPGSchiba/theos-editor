@@ -24,7 +24,9 @@ vi.mock('../../../lib/ipc/bindings', () => {
   const answer = (cmd: string) =>
     (...args: unknown[]) => {
       ipc.calls.push({ cmd, args });
-      const value = ipc.answers[cmd];
+      const raw = ipc.answers[cmd];
+      // An answer may be a function of the call's arguments.
+      const value = typeof raw === 'function' ? (raw as (...a: unknown[]) => unknown)(...args) : raw;
       const hold = ipc.hold;
       ipc.hold = null;
       return hold === null ? Promise.resolve(value) : hold.then(() => value);
@@ -238,13 +240,13 @@ test('a_save_asked_for_during_a_save_waits_and_sends_the_new_base', async () => 
   expect(s).toMatchObject({ base: 'base-2', clean: more, dirty: false });
 });
 
-/** A `record_view` answer for world/x.md titled `title` (synthetic, not canon). */
-function pageTitled(title: string): unknown {
+/** A `record_view` answer for the file `path` (world/x.md) titled `title` (synthetic, not canon). */
+function pageTitled(title: string, id = 'x', path = 'world/x.md'): unknown {
   return {
     status: 'ok',
     data: {
       header: {
-        record: { id: 'x', kind: 'floor', locked: [], never: false, path: 'world/x.md', status: null, title },
+        record: { id, kind: 'floor', locked: [], never: false, path, status: null, title },
       },
       body: [],
       lore: [],
@@ -288,4 +290,33 @@ test('a_save_and_a_command_undo_reload_the_tabs_page', async () => {
   ipc.answers.record_view = pageTitled('Redone title');
   await redoOrCommand(s);
   expect(codexTabs.records[0]?.title).toBe('Redone title');
+});
+
+// AC: CE-34.3
+test('a_save_and_a_command_step_reload_the_other_open_tabs_pages', async () => {
+  codexTabs.records = [
+    { key: 'world/x.md', id: 'x', path: 'world/x.md', title: 'Old', kind: 'floor' },
+    { key: 'world/y.md', id: 'y', path: 'world/y.md', title: 'Old y', kind: 'floor' },
+  ];
+  codexTabs.active = 0;
+  const s = session(OPENED);
+  type(s, ', typed');
+  ipc.answers.record_save = savedAs('base-saved');
+  // A write to x may change the links into y, which P06 reindexes; no sync lists y.
+  ipc.answers.record_view = (id: string, path: string): unknown => pageTitled(`Saved ${id}`, id, path);
+  expect(await saveSession(s)).toBe('saved');
+  const viewed = (): unknown[] =>
+    ipc.calls.filter((call) => call.cmd === 'record_view').map((call) => call.args[1]);
+  expect(viewed()).toEqual(['world/x.md', 'world/y.md']);
+  expect(pageOf('world/y.md')?.header.record.title).toBe('Saved y');
+
+  ipc.calls = [];
+  ipc.answers.record_undo = {
+    status: 'ok',
+    data: { label: 'write world/x.md', text: OPENED, base: 'base-opened' },
+  };
+  ipc.answers.record_view = (id: string, path: string): unknown => pageTitled(`Undone ${id}`, id, path);
+  await undoOrCommand(s);
+  expect(viewed()).toEqual(['world/x.md', 'world/y.md']);
+  expect(codexTabs.records[1]?.title).toBe('Undone y');
 });
