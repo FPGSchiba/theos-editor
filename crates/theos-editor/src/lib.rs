@@ -57,6 +57,7 @@ pub fn specta_builder<R: Runtime>() -> tauri_specta::Builder<R> {
             ipc::new_project::project_create,
             ipc::new_project::project_adopt,
             ipc::settings::settings_view,
+            ipc::settings::settings_theme,
             ipc::settings::settings_set,
             ipc::settings::settings_reset,
             ipc::settings::settings_rule,

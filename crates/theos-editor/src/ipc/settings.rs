@@ -512,6 +512,24 @@ pub fn settings_view(state: State<'_, AppState>) -> Result<SettingsView, IpcErro
     logged("settings_view", started, current(&state))
 }
 
+/// The saved theme: the choice of the user layer, `system` when there is none. The app reads it
+/// once at start; it touches no project and no credential store.
+///
+/// # Errors
+///
+/// Never fails; the result type is the one every command has.
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects State and AppHandle by value"
+)]
+pub fn settings_theme(state: State<'_, AppState>) -> Result<String, IpcError> {
+    let started = Instant::now();
+    let theme = crate::theme::current_in(state.config_folder.as_deref());
+    logged("settings_theme", started, Ok(theme))
+}
+
 /// Sets `key` to `value` in the file of `scope`.
 ///
 /// # Errors

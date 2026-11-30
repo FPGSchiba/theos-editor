@@ -166,3 +166,19 @@ fn the_project_scope_without_a_project_is_refused_before_any_file_is_read() -> T
     }
     Ok(())
 }
+
+// AC: CE-39.5
+#[test]
+fn settings_theme_answers_the_user_choice_without_the_view() -> TestResult {
+    let config = tempfile::tempdir()?;
+    let (_app, window) = config_app(config.path())?;
+    let theme = call(&window, "settings_theme", json!({})).map_err(|e| e.to_string())?;
+    assert_eq!(theme, json!("system"));
+    std::fs::write(
+        config.path().join("settings.toml"),
+        "[appearance]\ntheme = \"grid-light\"\n",
+    )?;
+    let theme = call(&window, "settings_theme", json!({})).map_err(|e| e.to_string())?;
+    assert_eq!(theme, json!("grid-light"));
+    Ok(())
+}

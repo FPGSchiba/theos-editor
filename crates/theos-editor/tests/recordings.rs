@@ -598,6 +598,28 @@ fn configurable_rule(view: &Value) -> Option<String> {
     })
 }
 
+/// The theme read of the app's start, on a config folder whose user file holds the theme.
+fn settings_theme(recordings: &mut Recordings) -> Result<(), Error> {
+    keyring_core::set_default_store(keyring_core::mock::Store::new()?);
+    let config = tempfile::tempdir()?;
+    std::fs::write(
+        config.path().join("settings.toml"),
+        "[appearance]
+theme = \"grid-light\"
+",
+    )?;
+    let state = AppState::new(None).with_config_folder(Some(config.path().to_path_buf()));
+    let (_app, window) = support::app_with(state)?;
+    let theme = ok(&window, "settings_theme", json!({}))?;
+    recordings.add(
+        "settings_theme",
+        "settings_theme",
+        json!({}),
+        Ok(theme),
+        None,
+    )
+}
+
 /// The settings commands, on a copy of the fixture with one value from each layer: the theme in
 /// the user file (in a temporary config folder) and a rule severity in the project file. The
 /// credential store is the mock one, so no secret reaches this computer's.
@@ -718,5 +740,6 @@ fn ipc_recordings_are_current() -> TestResult {
     start(&mut recordings)?;
     new_projects(&mut recordings)?;
     settings(&mut recordings)?;
+    settings_theme(&mut recordings)?;
     recordings.check()
 }

@@ -45,7 +45,8 @@ impl Secrets {
 
 impl SecretState for Secrets {
     fn is_set(&self, key: &str) -> Option<bool> {
-        match Entry::new(SERVICE, key).ok()?.get_password() {
+        // The attributes answer whether the entry exists without fetching the secret.
+        match Entry::new(SERVICE, key).ok()?.get_attributes() {
             Ok(_) => Some(true),
             Err(Error::NoEntry) => Some(false),
             Err(_) => None,
