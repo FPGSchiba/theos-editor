@@ -23,7 +23,6 @@ fn rev(sandbox: &Sandbox, top: &Path, name: &str) -> Result<String> {
     Ok(sandbox.run(top, &["rev-parse", name])?.trim().to_owned())
 }
 
-// AC: CE-23.1
 #[test]
 fn add_creates_branch_and_folder() -> Result {
     let sandbox = Sandbox::new()?;
@@ -43,7 +42,6 @@ fn add_creates_branch_and_folder() -> Result {
     Ok(())
 }
 
-// AC: CE-23.1
 #[test]
 fn list_names_both() -> Result {
     let sandbox = Sandbox::new()?;
@@ -64,7 +62,6 @@ fn list_names_both() -> Result {
     Ok(())
 }
 
-// AC: CE-23.4
 #[test]
 fn remove_drops_folder_and_entry_keeps_branch() -> Result {
     let sandbox = Sandbox::new()?;
@@ -80,7 +77,6 @@ fn remove_drops_folder_and_entry_keeps_branch() -> Result {
     Ok(())
 }
 
-// AC: CE-23.4
 #[test]
 fn remove_with_untracked_files() -> Result {
     let sandbox = Sandbox::new()?;
@@ -96,7 +92,6 @@ fn remove_with_untracked_files() -> Result {
     Ok(())
 }
 
-// AC: CE-23.4
 #[test]
 fn delete_branch_removes_it() -> Result {
     let sandbox = Sandbox::new()?;
