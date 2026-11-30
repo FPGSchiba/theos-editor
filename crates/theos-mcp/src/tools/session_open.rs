@@ -52,9 +52,9 @@ impl Server {
     fn session_open(
         &self,
         Parameters(params): Parameters<Params>,
-        context: RequestContext<RoleServer>,
+        RequestContext { peer, .. }: RequestContext<RoleServer>,
     ) -> Result<Json<SessionOpened>, String> {
-        let client = client_name(context.peer);
+        let client = client_name(&peer);
         let mut state = self
             .state
             .lock()

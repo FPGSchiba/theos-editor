@@ -9,13 +9,12 @@ use theos_studio::session::Session;
 use theos_studio::views::propose::ProposedView;
 use theos_vcs::Git;
 
+use crate::agent::ENDED;
 use crate::server::Server;
 
 /// The client's name and version from the handshake, for the registry.
-pub fn client_name(peer: Peer<RoleServer>) -> String {
-    let info = peer.peer_info();
-    drop(peer);
-    match info {
+pub fn client_name(peer: &Peer<RoleServer>) -> String {
+    match peer.peer_info() {
         Some(info) => format!("{} {}", info.client_info.name, info.client_info.version),
         None => "unknown".to_owned(),
     }
@@ -55,9 +54,7 @@ pub fn refusal(error: &ProposeError) -> String {
         ProposeError::Paused => {
             "paused: the human paused this session; wait for them to resume it".to_owned()
         }
-        ProposeError::Closed => {
-            "closed: the human closed this session; no further proposals are accepted".to_owned()
-        }
+        ProposeError::Closed => ENDED.to_owned(),
         ProposeError::OutOfScope { .. } => format!("out of scope: {error}"),
         ProposeError::Locked(_) => format!("locked: {error}"),
         ProposeError::Rejected {

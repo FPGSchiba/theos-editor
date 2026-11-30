@@ -21,9 +21,9 @@ impl Server {
     fn script_propose(
         &self,
         Parameters(request): Parameters<ScriptRequest>,
-        context: RequestContext<RoleServer>,
+        RequestContext { peer, .. }: RequestContext<RoleServer>,
     ) -> Result<Json<ProposedView>, String> {
-        proposing(self, &client_name(context.peer), |session, git| {
+        proposing(self, &client_name(&peer), |session, git| {
             let steps = script_steps(session, &request)?;
             propose(session, git, "script_propose", &steps)
         })

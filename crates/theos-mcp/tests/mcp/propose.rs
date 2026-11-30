@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use theos_studio::Workspace;
 use theos_studio::review::{self, ReviewPayload};
-use theos_studio::session::{Registry, pause};
+use theos_studio::session::{Closed, Registry, close_from_outside, pause};
 
 use crate::common::{Error, Repo, TestResult, assert_error, text};
 
@@ -255,7 +255,8 @@ async fn codex_read_from_session() -> TestResult {
     let bad = client
         .call("codex_read", json!({ "id": "T-001", "from": "elsewhere" }))
         .await?;
-    assert_eq!(bad.is_error, Some(true), "{bad:?}");
+    assert_error(&bad, "invalid")?;
+    assert!(text(&bad)?.starts_with("invalid"), "{}", text(&bad)?);
     client.cancel().await?;
     Ok(())
 }
@@ -280,6 +281,32 @@ async fn locked_over_mcp() -> TestResult {
         message.contains("T-002") && message.contains("canon"),
         "{message}"
     );
+    client.cancel().await?;
+    Ok(())
+}
+
+// AC: CE-23.4
+#[tokio::test]
+async fn closed_from_outside_over_mcp() -> TestResult {
+    let repo = Repo::review()?;
+    let client = repo.client().await?;
+    client.structured("codex_propose", three_steps()).await?;
+
+    // The process is alive, so the human's close only sets `closing`.
+    let closed = close_from_outside(&repo.project, &repo.studio_git()?, "s-0001")?;
+    assert_eq!(closed, Closed::WhenIdle);
+
+    let next = client.call("script_propose", script()).await?;
+    assert_error(&next, "closed")?;
+    assert!(text(&next)?.starts_with("closed"), "{}", text(&next)?);
+    let worktree = repo.project.join(".theos/cache/worktrees/s-0001");
+    assert!(!worktree.exists(), "the worktree is still there");
+    let branch = repo.git(&["rev-parse", "--verify", "agent/s-0001"])?;
+    assert_eq!(branch.trim().len(), 40);
+
+    let again = client.call("session_open", json!({})).await?;
+    assert!(text(&again)?.starts_with("closed"), "{}", text(&again)?);
+    assert!(Registry::at(&repo.project).read("s-0002").is_err());
     client.cancel().await?;
     Ok(())
 }

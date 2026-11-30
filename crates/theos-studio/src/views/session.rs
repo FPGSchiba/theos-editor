@@ -46,8 +46,7 @@ pub struct SessionView {
 
 impl SessionView {
     /// The view of `file`, counting its entries among `entries`.
-    #[must_use]
-    pub fn new(file: &SessionFile, alive: bool, entries: &[ReviewPayload]) -> SessionView {
+    fn new(file: &SessionFile, alive: bool, entries: &[ReviewPayload]) -> SessionView {
         let states: Vec<&EntryState> = entries
             .iter()
             .map(|payload| match payload {

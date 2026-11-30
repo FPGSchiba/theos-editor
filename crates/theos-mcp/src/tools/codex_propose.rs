@@ -20,9 +20,9 @@ impl Server {
     fn codex_propose(
         &self,
         Parameters(request): Parameters<ProposalRequest>,
-        context: RequestContext<RoleServer>,
+        RequestContext { peer, .. }: RequestContext<RoleServer>,
     ) -> Result<Json<ProposedView>, String> {
-        proposing(self, &client_name(context.peer), |session, git| {
+        proposing(self, &client_name(&peer), |session, git| {
             propose(session, git, "codex_propose", &request)
         })
     }
