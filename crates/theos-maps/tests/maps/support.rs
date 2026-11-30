@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use theos_map_format::Package;
 use theos_maps::golden::{self, GoldenRun, GoldenSpec};
-use theos_maps::kernels::stats;
+use theos_maps::kernels::{num, stats};
 use theos_maps::{CancelToken, Progress, RunManifest, RunOptions, RunRequest, run};
 
 /// A test's result; `?` turns any error into a failure.
@@ -72,6 +72,15 @@ pub fn run_package(
 pub fn median(values: impl IntoIterator<Item = f64>) -> f64 {
     let values: Vec<f64> = values.into_iter().collect();
     stats::median(&values).unwrap_or(f64::NAN)
+}
+
+/// The cell `(row, column)` that holds the point `[x, y]` (metres) on a grid of `cell_m` cells
+/// with `grid = [rows, columns]`: `(floor(y / cell_m), floor(x / cell_m))`, clamped to the grid.
+pub fn cell_of(point: [f64; 2], cell_m: f64, grid: [u32; 2]) -> (usize, usize) {
+    (
+        num::to_index(point[1] / cell_m, num::to_usize(grid[0])),
+        num::to_index(point[0] / cell_m, num::to_usize(grid[1])),
+    )
 }
 
 /// The golden record of the golden run `spec`, run into a temporary folder.
