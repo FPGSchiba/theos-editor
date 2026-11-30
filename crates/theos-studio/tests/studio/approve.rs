@@ -814,3 +814,31 @@ fn close_with_a_rejected_entry_keeps_branch() -> TestResult {
     assert!(Registry::at(repo.top()).read(&id).is_ok());
     Ok(())
 }
+
+#[test]
+fn project_in_a_subfolder_opens_proposes_and_approves() -> TestResult {
+    let repo = Repo::committed_from("review", "content")?;
+    put(repo.top(), ".gitignore", b"/content/.theos/cache\n")?;
+    repo.commit("ignore the cache")?;
+    let git = git_of(&repo)?;
+    let root = repo.top().join("content");
+    let mut session = Session::open(&root, &git, "synthetic-client 1.0", "", &[])?;
+    let proposed = proposal(
+        &mut session,
+        &git,
+        "Synthetic retitle",
+        json!([set_title("T-001", "Synthetic retitled")]),
+    )?;
+    let files = repo.run(&["show", "--name-only", "--format=", &proposed.commit])?;
+    assert_eq!(files.trim(), format!("content/{T001}"));
+
+    let mut workspace = Workspace::open(&root)?;
+    approve(&mut workspace, &git, &proposed.entry)?;
+    drop(workspace);
+
+    let text = std::fs::read_to_string(root.join(T001))?;
+    assert!(text.contains("Synthetic retitled"), "{text}");
+    assert_eq!(repo.run(&["status", "--porcelain"])?, "");
+    session.close(&git)?;
+    Ok(())
+}

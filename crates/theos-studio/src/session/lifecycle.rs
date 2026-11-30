@@ -36,6 +36,9 @@ pub struct Session {
     /// The registry file as last read.
     pub file: SessionFile,
     project_root: PathBuf,
+    /// Where the project lies in its repository (`content`, or empty at the top): the session's
+    /// project root is this folder of the worktree, which checks out the whole repository.
+    place: String,
     alive: Alive,
     workspace: Option<Workspace>,
 }
@@ -57,6 +60,7 @@ impl Session {
     ) -> Result<Session, SessionError> {
         cleanup_dead_waiting(project_root, git, AGENT_WAIT)?;
         let base = head_on_branch(project_root, git)?;
+        let place = repo::place(&repo::top(git, project_root)?, project_root)?;
         let human = Workspace::open(project_root)?;
         let prefixes = ids::numbered_prefixes(human.registry());
         let held = acquire(project_root, "open session", AGENT_WAIT)?;
@@ -96,6 +100,7 @@ impl Session {
         Ok(Session {
             file,
             project_root: project_root.to_path_buf(),
+            place,
             alive,
             workspace: None,
         })
@@ -107,19 +112,31 @@ impl Session {
         &self.file.id
     }
 
-    /// The workspace on the session's worktree, opened on first use.
+    /// The workspace on the session's worktree, opened on first use: on the project's folder in
+    /// the worktree, which is the worktree's top unless the project lies in a subfolder of its
+    /// repository.
     ///
     /// # Errors
     ///
     /// The errors of [`Workspace::open`].
     pub fn workspace(&mut self) -> Result<&mut Workspace, SessionError> {
         if self.workspace.is_none() {
-            let path = self.project_root.join(&self.file.worktree);
-            self.workspace = Some(Workspace::open(&path)?);
+            self.workspace = Some(Workspace::open(&self.worktree_project_root())?);
         }
         self.workspace.as_mut().ok_or(SessionError::NotFound {
             id: self.file.id.clone(),
         })
+    }
+
+    /// The project's root inside the session's worktree.
+    #[must_use]
+    pub fn worktree_project_root(&self) -> PathBuf {
+        let worktree = self.project_root.join(&self.file.worktree);
+        if self.place.is_empty() {
+            worktree
+        } else {
+            worktree.join(&self.place)
+        }
     }
 
     /// The main project's root: the repo lock and the registry live there, never in the
@@ -169,6 +186,7 @@ impl Session {
             project_root,
             alive,
             workspace,
+            ..
         } = self;
         drop(workspace);
         let held = acquire(&project_root, "close session", AGENT_WAIT)?;
