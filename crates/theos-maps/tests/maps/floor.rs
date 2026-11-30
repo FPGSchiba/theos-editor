@@ -149,3 +149,32 @@ fn a_shortfall_of_each_place_type_fails_its_constraint() -> TestResult {
     assert_eq!(results["pass"].as_bool(), Some(false));
     Ok(())
 }
+
+// With `travel`, a hub and `hub_chime_max_min` the recipe validates and runs: the implied
+// constraint `stages.travel.hub_chime_min` is known and met.
+// AC: CE-81.4
+#[test]
+fn a_hub_with_a_chime_limit_and_travel_runs() -> TestResult {
+    let edit = |stage: &mut toml::Table| match stage.get("id").and_then(toml::Value::as_str) {
+        Some("settlements") => {
+            stage.insert("hub".to_owned(), true.into());
+        }
+        Some("pois") => {
+            stage.insert("hub_chime_max_min".to_owned(), 600.0.into());
+        }
+        _ => {}
+    };
+    let dir = fixture_small_as("hub-with-travel", true, edit)?;
+    let d = describe(&[dir.path().to_owned()])?;
+    assert!(d.problems.is_empty(), "{:?}", d.problems);
+    let (_, manifest) =
+        run_package("hub-with-travel", 1, &[dir.path().to_owned()]).map_err(|e| e.to_string())?;
+    let minutes = manifest
+        .results
+        .iter()
+        .find(|(k, _)| k.contains("hub_chime_min") && !k.ends_with("_ok"))
+        .ok_or_else(|| format!("no hub_chime_min result in {:?}", manifest.results))?;
+    assert!(minutes.1.as_f64().is_some_and(|m| m >= 0.0), "{minutes:?}");
+    assert_eq!(manifest.results["pass"].as_bool(), Some(true));
+    Ok(())
+}

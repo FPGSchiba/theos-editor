@@ -33,7 +33,12 @@ mod tests;
 /// holds it as the parity path [`crate::metrics::CHIME_WALK`].
 pub(crate) const CHIME_TO_CHIME_MIN: &str = "chime_to_chime_min";
 
-/// The metric of the share of cells within 15 minutes of a Chime, percent.
+/// The metric of the walking time from the nearest Chime to the hub settlement, minutes, after
+/// roads. Declared always (`pois` implies a constraint on it), reported only when a settlement is
+/// the hub and its cell can be reached, so maps without a hub keep their summaries.
+pub(crate) const HUB_CHIME_MIN: &str = "hub_chime_min";
+
+/// The metric of the share of floor cells within 15 minutes of a Chime, percent.
 const FLOOR_PCT_WITHIN_15_MIN: &str = "floor_pct_within_15_min";
 
 use crate::features::FeatureSet;
@@ -44,9 +49,9 @@ use crate::kernels::walk::{Direction, WalkModel};
 use crate::stage::{
     Check, LayerSpec, MapKind, ParamError, StageContext, StageError, StageReport, TypedStage,
 };
-use crate::stages::terrain::feature_points;
 use crate::stages::terrain::roads::RoadNetwork;
 use crate::stages::terrain::walk::Walk;
+use crate::stages::terrain::{feature_points, hub_point};
 use crate::world::{Layer, ValueType};
 
 /// The minutes a cell may be from a Chime to count for the floor share.
@@ -71,6 +76,7 @@ impl TypedStage for Travel {
             LayerSpec::mask("river"),
             LayerSpec::mask("big_river"),
             LayerSpec::mask("lake"),
+            LayerSpec::mask("void"),
             LayerSpec::value("road_network", RoadNetwork::NAME).optional(),
             LayerSpec::value("features", FeatureSet::NAME).optional(),
         ]
@@ -81,7 +87,7 @@ impl TypedStage for Travel {
     }
 
     fn metric_names(&self, _: &TravelParams) -> Vec<&'static str> {
-        vec![CHIME_TO_CHIME_MIN, FLOOR_PCT_WITHIN_15_MIN]
+        vec![CHIME_TO_CHIME_MIN, HUB_CHIME_MIN, FLOOR_PCT_WITHIN_15_MIN]
     }
 
     fn validate(&self, params: &mut TravelParams) -> Result<(), ParamError> {
@@ -108,6 +114,7 @@ impl TypedStage for Travel {
             .into_iter()
             .map(|at| frame.index_at_m(at))
             .collect();
+        let void = ctx.mask("void")?;
         let mut reach = Grid::filled(frame.rows, frame.cols, -1.0);
         let mut report = StageReport::default();
         if !chimes.is_empty() {
@@ -116,7 +123,7 @@ impl TypedStage for Travel {
                 ctx.f64("height")?,
                 [ctx.mask("river")?, ctx.mask("big_river")?],
                 ctx.mask("lake")?,
-                None,
+                Some(void),
                 ctx.value_opt::<RoadNetwork>("road_network")?,
                 params,
                 frame,
@@ -140,14 +147,21 @@ impl TypedStage for Travel {
                 }
             }
         }
+        if let Some(at) = hub_point(ctx)? {
+            let minutes = reach.as_slice()[frame.index_at_m(at)];
+            if minutes >= 0.0 {
+                report.put(HUB_CHIME_MIN, minutes);
+            }
+        }
         let near = reach
             .as_slice()
             .iter()
             .filter(|&&v| (0.0..=NEAR_MIN).contains(&v))
             .count();
+        let floor = void.as_slice().iter().filter(|&&v| !v).count();
         report.put(
             FLOOR_PCT_WITHIN_15_MIN,
-            100.0 * to_f64(near) / to_f64(reach.len()),
+            100.0 * to_f64(near) / to_f64(floor.max(1)),
         );
         ctx.write("reach_min", Layer::F64(reach))?;
         Ok(report)

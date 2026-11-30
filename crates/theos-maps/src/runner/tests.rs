@@ -672,12 +672,13 @@ impl TypedStage for Feed {
             LayerSpec::mask("river"),
             LayerSpec::mask("big_river"),
             LayerSpec::mask("lake"),
+            LayerSpec::mask("void"),
         ]
     }
     fn run(&self, ctx: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
         let (rows, cols) = (ctx.frame().rows, ctx.frame().cols);
         ctx.write("height", Layer::F64(Grid::filled(rows, cols, 0.0)))?;
-        for name in ["river", "big_river", "lake"] {
+        for name in ["river", "big_river", "lake", "void"] {
             ctx.write(name, Layer::Mask(Grid::filled(rows, cols, false)))?;
         }
         Ok(StageReport::default())

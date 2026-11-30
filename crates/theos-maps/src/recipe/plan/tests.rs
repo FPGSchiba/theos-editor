@@ -619,6 +619,7 @@ fn walk_registry() -> Registry {
                 LayerSpec::mask("river"),
                 LayerSpec::mask("big_river"),
                 LayerSpec::mask("lake"),
+                LayerSpec::mask("void"),
             ]
         }
         fn run(&self, _: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
