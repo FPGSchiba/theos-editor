@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use tauri::State;
 use theos_studio::settings::generators::{GeneratorRow, GeneratorStatus};
 use theos_studio::settings::os_store::Secrets;
-use theos_studio::settings::view::{self as studio, ChoiceView, PageView, RowView};
+use theos_studio::settings::view::{self as studio, ChoiceView, FolderState, PageView, RowView};
 use theos_studio::settings::write::{self, Target};
 use theos_studio::settings::{Layer, Layers, PROJECT_FILE, SettingsError, USER_FILE, resolve};
 
@@ -283,6 +283,30 @@ pub struct SettingEntry {
     pub problems: Vec<String>,
     /// For a secret: whether it is stored; `null` without a store or for other settings.
     pub secret_set: Option<bool>,
+    /// For a folder: whether it exists here, is missing or is not set; `null` for other settings.
+    pub folder: Option<FolderView>,
+}
+
+/// What the folder of a folder setting is on this computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "snake_case")]
+pub enum FolderView {
+    /// The value names a folder that exists.
+    Exists,
+    /// The value names something that is not a folder here.
+    Missing,
+    /// There is no value.
+    NotSet,
+}
+
+impl From<FolderState> for FolderView {
+    fn from(state: FolderState) -> Self {
+        match state {
+            FolderState::Exists => Self::Exists,
+            FolderState::Missing => Self::Missing,
+            FolderState::NotSet => Self::NotSet,
+        }
+    }
 }
 
 impl From<studio::SettingRow> for SettingEntry {
@@ -303,6 +327,7 @@ impl From<studio::SettingRow> for SettingEntry {
             changed: row.changed,
             problems: row.problems,
             secret_set: row.secret_set,
+            folder: row.folder.map(FolderView::from),
         }
     }
 }
@@ -554,6 +579,31 @@ pub fn settings_rule(
     })
     .and_then(|()| announce(&host, &state));
     logged("settings_rule", Instant::now(), result)
+}
+
+/// Removes the severity of a configurable rule from the project file, so its default shows again.
+///
+/// # Errors
+///
+/// [`IpcError::NoProject`] without a project; [`IpcError::Setting`] for a guardrail, a fixed or
+/// an unknown rule.
+#[tauri::command]
+#[specta::specta]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "Tauri injects State and AppHandle by value"
+)]
+pub fn settings_rule_reset(
+    host: State<'_, Host>,
+    state: State<'_, AppState>,
+    rule: String,
+) -> Result<(), IpcError> {
+    let result = write_scope(&state, Scope::Project, |target| match target {
+        Target::Project(workspace) => write::reset_rule(workspace, &rule),
+        Target::User(_) => Ok(()),
+    })
+    .and_then(|()| announce(&host, &state));
+    logged("settings_rule_reset", Instant::now(), result)
 }
 
 /// Stores the secret `key` in the OS credential store. The value is never logged and never in a

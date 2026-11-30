@@ -684,6 +684,26 @@ theme = \"grid-light\"
         answer,
     )?;
 
+    let args = json!({ "rule": "lore/never-confirm" });
+    let answer = call(&window, "settings_rule_reset", args.clone());
+    record(
+        recordings,
+        "settings_rule_reset-guardrail",
+        "settings_rule_reset",
+        args,
+        answer,
+    )?;
+
+    let args = json!({ "rule": rule });
+    let answer = call(&window, "settings_rule_reset", args.clone());
+    record(
+        recordings,
+        "settings_rule_reset",
+        "settings_rule_reset",
+        args,
+        answer,
+    )?;
+
     let args = json!({ "key": "llm.api_key", "value": "sk-synthetic" });
     let answer = call(&window, "secret_set", args.clone());
     record(recordings, "secret_set", "secret_set", args, answer)

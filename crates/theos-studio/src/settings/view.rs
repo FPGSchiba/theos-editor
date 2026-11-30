@@ -1,6 +1,6 @@
 //! The plain view of the settings the UI shows (P14 §5.5). Serialize-only; the editor mirrors it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use toml_edit::Value;
@@ -116,6 +116,30 @@ impl From<ValueType> for ValueTypeView {
     }
 }
 
+/// What the folder of a folder setting is on this computer.
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FolderState {
+    /// The value names a folder that exists.
+    Exists,
+    /// The value names something that is not a folder here.
+    Missing,
+    /// There is no value.
+    NotSet,
+}
+
+impl FolderState {
+    /// The state of a folder setting with this value.
+    #[must_use]
+    pub fn of(value: Option<&serde_json::Value>) -> Self {
+        match value.and_then(serde_json::Value::as_str) {
+            None | Some("") => Self::NotSet,
+            Some(path) if Path::new(path).is_dir() => Self::Exists,
+            Some(_) => Self::Missing,
+        }
+    }
+}
+
 /// A setting with its resolved value.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct SettingRow {
@@ -141,6 +165,8 @@ pub struct SettingRow {
     pub problems: Vec<String>,
     /// For a secret: whether it is stored; `None` without a store or for other settings.
     pub secret_set: Option<bool>,
+    /// For a folder: whether it exists here, is missing or is not set; `None` for other settings.
+    pub folder: Option<FolderState>,
 }
 
 /// A validation rule.
@@ -275,6 +301,7 @@ fn setting_row(layered: &Layered, setting: &Setting, secrets: &dyn SecretState) 
             .collect();
         (value, per_layer)
     };
+    let folder = (setting.value == ValueType::Folder).then(|| FolderState::of(value.as_ref()));
     SettingRow {
         key: setting.key.to_string(),
         label: setting.label.to_string(),
@@ -295,6 +322,7 @@ fn setting_row(layered: &Layered, setting: &Setting, secrets: &dyn SecretState) 
         } else {
             None
         },
+        folder,
     }
 }
 

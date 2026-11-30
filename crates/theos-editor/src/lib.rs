@@ -60,6 +60,7 @@ pub fn specta_builder<R: Runtime>() -> tauri_specta::Builder<R> {
             ipc::settings::settings_set,
             ipc::settings::settings_reset,
             ipc::settings::settings_rule,
+            ipc::settings::settings_rule_reset,
             ipc::settings::secret_set,
             ipc::settings::secret_clear,
             ipc::settings::settings_open_file,

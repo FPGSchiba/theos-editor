@@ -3,7 +3,7 @@
 
 use serde_json::json;
 use theos_content::Severity;
-use theos_studio::settings::write::{Target, reset, set, set_rule};
+use theos_studio::settings::write::{Target, reset, reset_rule, set, set_rule};
 use theos_studio::settings::{Layer, SettingsError};
 use theos_studio::{CommandError, Scope, Workspace, Write};
 
@@ -224,5 +224,33 @@ fn a_missing_project_file_is_created_by_set_rule() -> TestResult {
     let mut ws = Workspace::open(project.root())?;
     set_rule(&mut ws, "lore/three-clue", "error")?;
     assert!(project.root().join(SETTINGS).is_file());
+    Ok(())
+}
+
+// AC: CE-39.2
+#[test]
+fn reset_rule_removes_the_entry() -> TestResult {
+    let (project, mut ws) = open("commands")?;
+    set_rule(&mut ws, "lore/three-clue", "error")?;
+    let text = std::fs::read_to_string(project.root().join(SETTINGS))?;
+    assert!(text.contains("\"lore/three-clue\" = \"error\""), "{text}");
+    reset_rule(&mut ws, "lore/three-clue")?;
+    let text = std::fs::read_to_string(project.root().join(SETTINGS))?;
+    assert!(!text.contains("lore/three-clue"), "{text}");
+    // A guardrail, a fixed and an unknown rule are refused as `set_rule` refuses them.
+    let before = files(project.root())?;
+    assert!(matches!(
+        reset_rule(&mut ws, "lore/never-confirm"),
+        Err(SettingsError::Rule { reason, .. }) if reason == "always blocks"
+    ));
+    assert!(matches!(
+        reset_rule(&mut ws, "link/dangling"),
+        Err(SettingsError::Rule { reason, .. }) if reason == "fixed"
+    ));
+    assert!(matches!(
+        reset_rule(&mut ws, "lore/nope"),
+        Err(SettingsError::Unknown { .. })
+    ));
+    assert_eq!(files(project.root())?, before);
     Ok(())
 }

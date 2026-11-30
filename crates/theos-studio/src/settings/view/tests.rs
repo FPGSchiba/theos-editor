@@ -1,6 +1,6 @@
 use theos_content::rules::{GUARDRAILS, RuleClass};
 
-use super::{RowView, RuleRow, SecretState, SettingsView, view};
+use super::{FolderState, RowView, RuleRow, SecretState, SettingRow, SettingsView, view};
 use crate::settings::resolve::{Layered, load};
 use crate::settings::{Layer, PAGES};
 
@@ -215,4 +215,42 @@ fn broken_file_with_a_secret_keeps_it_out_of_the_view() {
     let v = view(&l, &all_parts(), &Fake(None));
     assert!(v.user_problem.is_some() && v.project_problem.is_some());
     assert!(!serde_json::to_string(&v).unwrap().contains("sk-abc"));
+}
+
+fn setting_of<'a>(v: &'a SettingsView, key: &str) -> &'a SettingRow {
+    v.pages
+        .iter()
+        .flat_map(|p| &p.rows)
+        .find_map(|r| match r {
+            RowView::Setting(s) if s.key == key => Some(s),
+            _ => None,
+        })
+        .unwrap()
+}
+
+// AC: CE-39.4
+#[test]
+fn folder_state_of_binaries_root() {
+    let state = |user: &str| {
+        let (_d, l) = build(user, "");
+        let v = view(&l, &all_parts(), &Fake(None));
+        setting_of(&v, "binaries_root").folder
+    };
+    assert_eq!(state(""), Some(FolderState::NotSet));
+
+    let here = tempfile::tempdir().unwrap();
+    let existing = here.path().display().to_string().replace('\\', "/");
+    assert_eq!(
+        state(&format!("binaries_root = \"{existing}\"\n")),
+        Some(FolderState::Exists)
+    );
+    assert_eq!(
+        state(&format!("binaries_root = \"{existing}/no-such-folder\"\n")),
+        Some(FolderState::Missing)
+    );
+
+    // Only a folder setting has a state.
+    let (_d, l) = build("", "");
+    let v = view(&l, &all_parts(), &Fake(None));
+    assert_eq!(setting_of(&v, "appearance.theme").folder, None);
 }

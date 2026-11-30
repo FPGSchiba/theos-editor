@@ -67,7 +67,36 @@ pub fn reset(target: Target<'_>, key: &str) -> Result<(), SettingsError> {
 /// before a plan is built; [`SettingsError::Unknown`] for an unknown rule;
 /// [`SettingsError::Type`] for a severity other than `error` or `warning`.
 pub fn set_rule(ws: &mut Workspace, rule: &str, severity: &str) -> Result<(), SettingsError> {
-    let key = format!("validate.severity.{rule}");
+    check_configurable(rule)?;
+    if !matches!(severity, "error" | "warning") {
+        return Err(SettingsError::Type {
+            key: rule_key(rule),
+            expected: "`error` or `warning`".to_string(),
+        });
+    }
+    let value = Value::from(severity);
+    edit(Target::Project(ws), |file| {
+        file.set_path(&["validate", "severity", rule], value)
+            .map(|()| true)
+    })
+}
+
+/// Removes the severity of a configurable rule from the project file, so the default shows again.
+///
+/// # Errors
+/// As [`set_rule`], without the severity check.
+pub fn reset_rule(ws: &mut Workspace, rule: &str) -> Result<(), SettingsError> {
+    check_configurable(rule)?;
+    edit(Target::Project(ws), |file| Ok(file.remove(&rule_key(rule))))
+}
+
+fn rule_key(rule: &str) -> String {
+    format!("validate.severity.{rule}")
+}
+
+/// Refuses a guardrail, a fixed rule and an unknown rule, before anything is planned.
+fn check_configurable(rule: &str) -> Result<(), SettingsError> {
+    let key = rule_key(rule);
     let refuse = |reason: &str| SettingsError::Rule {
         key: key.clone(),
         reason: reason.to_string(),
@@ -81,21 +110,10 @@ pub fn set_rule(ws: &mut Workspace, rule: &str, severity: &str) -> Result<(), Se
         .find(|info| info.id == rule)
         .ok_or_else(|| SettingsError::Unknown { key: key.clone() })?;
     match info.class {
-        RuleClass::Guardrail => return Err(refuse("always blocks")),
-        RuleClass::Fixed => return Err(refuse("fixed")),
-        RuleClass::Configurable => {}
+        RuleClass::Guardrail => Err(refuse("always blocks")),
+        RuleClass::Fixed => Err(refuse("fixed")),
+        RuleClass::Configurable => Ok(()),
     }
-    if !matches!(severity, "error" | "warning") {
-        return Err(SettingsError::Type {
-            key,
-            expected: "`error` or `warning`".to_string(),
-        });
-    }
-    let value = Value::from(severity);
-    edit(Target::Project(ws), |file| {
-        file.set_path(&["validate", "severity", rule], value)
-            .map(|()| true)
-    })
 }
 
 fn definition(key: &str) -> Result<&'static Setting, SettingsError> {
