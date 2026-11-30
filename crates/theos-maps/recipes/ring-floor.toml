@@ -1,0 +1,148 @@
+# synthetic fixture (P31), not canon: a whole small floor around the Bore
+# 8 km, 128 x 128 cells of 62.5 m. A ring of domes between the hole and the outline makes a divide,
+# so the land drains both into the hole and over the outline (spec §5.10).
+id      = "ring-floor"
+title   = "Ring floor (synthetic)"
+kind    = "terrain"
+grid    = [128, 128]
+size_km = [8.0, 8.0]
+renders = []
+
+[[stage]]
+id      = "grid"
+sides   = { north = "rim", east = "rim", south = "rim", west = "rim" }
+outline = { centre = [0.5, 0.5], radius_km = 3.8 }
+hole    = { centre = [0.5, 0.5], radius_km = 1.0 }
+
+[[stage]]
+id                   = "tectonics"
+background_uplift    = 3.3e-4
+background_variation = 0.9
+background_beta      = 2.8
+  # Six domes on a ring of radius 0.3 around the centre, at 0°, 60°, …, 300°.
+  [[stage.source]]
+  type = "dome"
+  at = [0.8, 0.5]
+  r = 0.12
+  rate = 1.5e-3
+  jitter = 0.02
+  [[stage.source]]
+  type = "dome"
+  at = [0.65, 0.7598]
+  r = 0.12
+  rate = 1.5e-3
+  jitter = 0.02
+  [[stage.source]]
+  type = "dome"
+  at = [0.35, 0.7598]
+  r = 0.12
+  rate = 1.5e-3
+  jitter = 0.02
+  [[stage.source]]
+  type = "dome"
+  at = [0.2, 0.5]
+  r = 0.12
+  rate = 1.5e-3
+  jitter = 0.02
+  [[stage.source]]
+  type = "dome"
+  at = [0.35, 0.2402]
+  r = 0.12
+  rate = 1.5e-3
+  jitter = 0.02
+  [[stage.source]]
+  type = "dome"
+  at = [0.65, 0.2402]
+  r = 0.12
+  rate = 1.5e-3
+  jitter = 0.02
+
+[[stage]]
+id        = "geology"
+provinces = 3
+  [stage.rock_mix]
+  granite   = 0.3
+  sandstone = 0.4
+  shale     = 0.3
+
+[[stage]]
+id             = "climate_model"
+base_precip_mm = 450.0
+orographic_mm  = 900.0
+
+[[stage]]
+id    = "landscape_evolution"
+steps = 120
+dt_yr = 2.5e4
+  [[stage.process]]
+  id = "uplift"
+  [[stage.process]]
+  id = "hillslope"
+  [[stage.process]]
+  id = "route_steepest"
+  [[stage.process]]
+  id = "resolve_sinks"
+  [[stage.process]]
+  id = "partition_flow"
+  exponent = "slope_adaptive"
+  [[stage.process]]
+  id = "fluvial"
+  m = 0.45
+  g = 1.0
+  supply_passes_dry_cells = true
+  [[stage.process]]
+  id = "slope_limit"
+  [[stage.process]]
+  id = "climate_update"
+  every = 25
+
+[[stage]]
+id          = "hydrology"
+river_q     = 0.01   # tuned (P31 Task 17): 0.05 left most seeds without a river to the void
+big_river_q = 0.5
+
+[[stage]]
+id = "ecology"
+
+[[stage]]
+id = "elements"
+
+[[stage]]
+id  = "settlements"
+hub = true
+  [stage.counts]
+  town    = 1
+  village = 1
+  [stage.spacing_km]
+  town    = 1.5
+  village = 1.0
+
+[[stage]]
+id                           = "pois"
+chimes                       = 3
+gates_down                   = 1
+gates_up                     = 1
+hub_chime_max_min            = 60.0
+min_chime_sep_km             = 1.5
+chime_min_km_from_settlement = 0.6
+
+[[stage]]
+id         = "resources"
+spacing_km = 0.8
+  [stage.counts]
+  iron-ore = 1
+  timber   = 1
+  stone    = 1
+
+[[stage]]
+id = "roads"
+
+[[stage]]
+id = "sites"
+  [stage.counts]
+  watchtower = 1
+  cave       = 0
+  camp       = 1
+
+[[stage]]
+id = "travel"

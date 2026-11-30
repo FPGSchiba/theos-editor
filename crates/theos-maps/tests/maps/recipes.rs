@@ -11,20 +11,26 @@ use theos_maps::{CancelToken, RunError, RunRequest, describe, run};
 use crate::support::{TestResult, request};
 
 /// The ids of the recipes built into the crate, in the catalog's order.
-const BUILT_IN: [&str; 9] = [
+const BUILT_IN: [&str; 10] = [
     "choir-hall-ruin",
     "fixture-small",
     "grid-town",
     "hearth-valley",
     "hearth-valley-omega",
     "market-town",
+    "ring-floor",
     "ruin-undercroft",
     "village",
     "works-halls",
 ];
 
 /// The built-in terrain recipes; the settlement ones are tested in `settlements`.
-const TERRAIN: [&str; 3] = ["fixture-small", "hearth-valley", "hearth-valley-omega"];
+const TERRAIN: [&str; 4] = [
+    "fixture-small",
+    "hearth-valley",
+    "hearth-valley-omega",
+    "ring-floor",
+];
 
 /// The built-in interior recipes; their first stage is `envelope`, a terrain's is `grid`.
 const INTERIORS: [&str; 3] = ["choir-hall-ruin", "ruin-undercroft", "works-halls"];
@@ -343,6 +349,33 @@ fn every_built_in_recipe_plans() -> TestResult {
             theos_maps::recipe::Planning::Standalone,
         )
         .map_err(|e| format!("{id}: {e}"))?;
+    }
+    Ok(())
+}
+
+// The synthetic floor (spec §5.10) plans, and its counts, hub and hub Chime walk imply their
+// constraints (§5.5, §5.6).
+#[test]
+fn ring_floor_plans() -> TestResult {
+    let catalog = recipe::catalog(&[])?;
+    let loaded = catalog
+        .recipes
+        .get("ring-floor")
+        .ok_or("ring-floor is not built in")?;
+    let plan = recipe::plan(
+        loaded,
+        &Registry::builtin(),
+        &serde_json::Map::new(),
+        theos_maps::recipe::Planning::Standalone,
+    )?;
+    for (path, range) in [
+        ("features.chime", [3.0, 3.0]),
+        ("features.gate-down", [1.0, 1.0]),
+        ("features.gate-up", [1.0, 1.0]),
+        ("stages.settlements.hub", [1.0, 1.0]),
+        ("stages.travel.hub_chime_min", [0.0, 60.0]),
+    ] {
+        assert_eq!(plan.constraints.get(path), Some(&range), "{path}");
     }
     Ok(())
 }
