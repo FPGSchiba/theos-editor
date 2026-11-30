@@ -13,6 +13,7 @@ import { commands } from '../../../lib/ipc/bindings';
 import { codexTabs, type RecordTab } from '../tabs.svelte';
 import { startDrafts } from './draft.svelte';
 import { passGuard } from './guard';
+import { dropOffer, moveOffer } from './offers.svelte';
 import { switchMode, type Mode } from './modes';
 import { editorState } from './setup';
 
@@ -190,6 +191,26 @@ export function closeSession(key: string): void {
   session.view?.destroy();
   session.view = null;
   delete sessions[key];
+  dropOffer(key);
+}
+
+/**
+ * Moves the session of the tab `from` to the tab's new key and file `to` (its file moved on disk):
+ * the buffer, its history and its merge offer stay, and its drafts check the new file.
+ */
+export function rekeySession(from: string, to: string): void {
+  const session = sessions[from];
+  if (session === undefined || from === to) {
+    return;
+  }
+  stops[from]?.();
+  delete stops[from];
+  delete sessions[from];
+  session.key = to;
+  session.path = to;
+  sessions[to] = session;
+  stops[to] = startDrafts(session);
+  moveOffer(from, to);
 }
 
 /** Closes every session: another project opened. */

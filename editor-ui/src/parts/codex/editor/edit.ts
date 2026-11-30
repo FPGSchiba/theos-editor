@@ -5,8 +5,8 @@
 // handles their clipboard events) and on every text field.
 
 import { activeKey } from '../tabs.svelte';
+import { saveOrOffer } from './external';
 import { redoOrCommand, undoOrCommand } from './handover';
-import { saveSession } from './save';
 import { sessionOf, type Session } from './session.svelte';
 
 /** The session of the active record tab, if it has one. */
@@ -26,11 +26,11 @@ export function canSave(): boolean {
   return session !== undefined && session.dirty && !session.deleted;
 }
 
-/** Saves the active record tab. */
+/** Saves the active record tab; a stale save offers the merge (spec §5.9). */
 export function saveActive(): void {
   const session = activeSession();
   if (session !== undefined) {
-    void saveSession(session);
+    void saveOrOffer(session);
   }
 }
 

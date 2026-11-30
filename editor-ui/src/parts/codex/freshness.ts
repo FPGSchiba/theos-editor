@@ -1,6 +1,8 @@
 // The Codex after a sync (P11 §5.9): a record file deleted outside the editor closes its tab and
 // the status bar says so until the next sync that closes none; a moved file's tab follows it; an
-// open file that changed loads its page again. The tree reloads by itself when the project view
+// open file that changed loads its page again. With an editing session (P12 §5.8), a moved file's
+// session follows its tab, a changed file's session reloads or offers a merge (`onRecordChanged`),
+// and a dirty tab of a deleted file stays open, marked deleted. The tree reloads by itself when the project view
 // changes (`keepFor` in tree.svelte.ts).
 //
 // Sync names files by path, and tabs are keyed by path (`recordKey`): every match below compares
@@ -8,9 +10,11 @@
 
 import { commands, type FileMove, type SyncView } from '../../lib/ipc/bindings';
 import { call, failureText } from '../../lib/ipc/client';
-import { hush, say } from '../../lib/state/notice.svelte';
+import { hush, notice, say } from '../../lib/state/notice.svelte';
 import { recordKey } from '../../lib/record-key';
-import { closeAllSessions } from './editor/session.svelte';
+import { onRecordChanged } from './editor/external';
+import { dropOffer } from './editor/offers.svelte';
+import { closeAllSessions, rekeySession, sessionOf } from './editor/session.svelte';
 import { forgetPage, pages, storePage } from './pages.svelte';
 import { closeRecordTab, codexTabs, dropOpening, type RecordTab } from './tabs.svelte';
 import { tree } from './tree.svelte';
@@ -36,8 +40,23 @@ function closeFile(key: string): string | null {
 }
 
 /**
+ * Closes the tab of the removed file `key` and returns its id. A dirty tab stays open instead,
+ * marked deleted, so its text can still be copied (spec §5.8); its merge offer goes.
+ */
+function removeFile(key: string): string | null {
+  const session = sessionOf(key);
+  if (session?.dirty === true) {
+    session.deleted = true;
+    dropOffer(key);
+    return null;
+  }
+  return closeFile(key);
+}
+
+/**
  * Moves the tab of the moved file to its new path. When another tab already holds the new path,
- * the moved tab closes instead and its id is returned, to be named as deleted.
+ * the moved tab closes instead and its id is returned, to be named as deleted (a dirty one stays,
+ * marked deleted). The tab's editing session moves with it.
  */
 function follow(move: FileMove): string | null {
   const tab = tabOf(move.from);
@@ -45,32 +64,42 @@ function follow(move: FileMove): string | null {
     return null;
   }
   if (tabOf(move.to) !== undefined) {
-    return closeFile(move.from);
+    return removeFile(move.from);
   }
   forgetPage(move.from);
+  rekeySession(move.from, move.to);
   tab.key = move.to;
   tab.path = move.to;
   return null;
 }
 
+/** The notice the last sync gave, which the next sync that closes no tab takes back. */
+let said: string | null = null;
+
 /**
  * Closes the tabs of removed files, moves the tabs of moved files, and loads the pages of changed
- * open files again. The status bar names the records whose tabs closed; a sync that closes none
- * clears it.
+ * open files again, then lets their editing sessions react. The status bar names the records whose
+ * tabs closed; a sync that closes none clears that notice, and only that one.
  */
 export async function refreshRecords(sync: SyncView): Promise<void> {
   const closed = [
-    ...sync.removed.map((file) => closeFile(recordKey(file))),
+    ...sync.removed.map((file) => removeFile(recordKey(file))),
     ...sync.moved.map(follow),
   ];
   const changed = sync.changed.map(recordKey).filter((key) => tabOf(key) !== undefined);
   closed.push(...(await Promise.all(changed.map(reloadPage))));
   const ids = [...new Set(closed.filter((id): id is string => id !== null))];
   if (ids.length > 0) {
-    say(deletedText(ids));
-  } else {
+    said = deletedText(ids);
+    say(said);
+  } else if (notice.text === said) {
     hush();
   }
+  const sessions = changed.flatMap((key) => {
+    const session = tabOf(key) === undefined ? undefined : sessionOf(key);
+    return session === undefined ? [] : [session];
+  });
+  await Promise.all(sessions.map(onRecordChanged));
 }
 
 /**

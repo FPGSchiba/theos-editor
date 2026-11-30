@@ -18,6 +18,7 @@ import { say } from '../../../lib/state/notice.svelte';
 import { pageOf } from '../pages.svelte';
 import { codexTabs } from '../tabs.svelte';
 import { draftField, setDraft } from './context';
+import { offerOf, offerText } from './offers.svelte';
 import type { DocumentView, EditTarget } from './session.svelte';
 import { resetHistory } from './setup';
 
@@ -36,6 +37,19 @@ function nameOf(s: EditTarget): string {
 
 /** The save in flight of each session, by tab key. */
 const inFlight = new Map<string, Promise<SaveOutcome>>();
+
+/**
+ * Resolves once no save of the tab `key` is in flight, so a change on disk is compared with the
+ * base the save gave back, never with the one before it.
+ */
+export async function saveSettled(key: string): Promise<void> {
+  for (let pending = inFlight.get(key); pending !== undefined; pending = inFlight.get(key)) {
+    await pending.catch(() => undefined);
+    if (inFlight.get(key) === pending) {
+      return;
+    }
+  }
+}
 
 /** `count` and `noun`, with the noun's plural from two on. */
 function counted(count: number, noun: string): string {
@@ -69,6 +83,11 @@ async function saveOnce(s: EditTarget): Promise<SaveOutcome> {
   if (s.deleted) {
     say(`${id} was deleted on disk, so it cannot be saved. Restore the file to save it.`);
     return 'deleted';
+  }
+  // Until the merge offer is settled, Save only repeats it: P06 would answer `Stale` (spec §5.9).
+  if (offerOf(s.key) !== undefined) {
+    say(offerText(id));
+    return 'stale';
   }
   const doc = view.state.doc;
   const text = doc.toString();
