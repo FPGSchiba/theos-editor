@@ -15,7 +15,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::features::{Feature, Prop, interior, pick};
+use crate::features::{Feature, Prop, pick, placeable};
 use crate::grid::Grid;
 use crate::kernels::KernelError;
 use crate::kernels::filters::gaussian;
@@ -99,16 +99,18 @@ fn deposit(
 /// The deposits to add: for each field with a count, its picks.
 ///
 /// # Errors
-/// [`KernelError::Cancelled`] when `cancel` returns `true` while picking.
+/// [`KernelError`] of the placeable cells, or [`KernelError::Cancelled`] when `cancel` returns
+/// `true` while picking.
 pub fn place(
     fields: &[(&'static str, Grid<f64>)],
     elements: &[&Grid<f64>; 5],
     frame: &MapFrame,
+    void: &Grid<bool>,
     params: &ResourcesParams,
     rng: &mut StageRng,
     cancel: &dyn Fn() -> bool,
 ) -> Result<Vec<Feature>, KernelError> {
-    let inside = interior(frame, params.edge_margin);
+    let inside = placeable(frame, void, params.edge_margin)?;
     let spacing_m = params.spacing_km * 1000.0;
     let mut out = Vec::new();
     for (ty, field) in fields {
@@ -182,6 +184,7 @@ mod tests {
             &[("stone", field)],
             &elements,
             &frame,
+            &Grid::filled(N, N, false),
             &params,
             &mut rng,
             &|| false,
