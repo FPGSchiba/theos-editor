@@ -8,6 +8,7 @@
   import { appKeys } from './appkeys';
   import { runFromEditor } from './run';
   import { keysSlot } from './setup';
+  import { closeSuggest } from './suggest';
 
   interface Props {
     /** The tab's view, from its session. */
@@ -25,7 +26,11 @@
     host.append(view.dom);
     view.requestMeasure();
     view.focus();
-    return () => view.dom.remove();
+    return () => {
+      // The view outlives its tab's window: a popover must not outlive the window.
+      view.dispatch({ effects: closeSuggest.of(null) });
+      view.dom.remove();
+    };
   }
 </script>
 

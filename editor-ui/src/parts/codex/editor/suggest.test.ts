@@ -4,7 +4,7 @@
 import { EditorState, type TransactionSpec } from '@codemirror/state';
 import { expect, test } from 'vitest';
 
-import { closeSuggest, pickInto, suggestField, suggestOf } from './suggest';
+import { Latest, closeSuggest, isFresh, pickInto, suggestField, suggestOf } from './suggest';
 
 // Synthetic text, not canon.
 
@@ -77,4 +77,35 @@ test('pick_inserts_id_and_brackets', () => {
     expect(made.state.doc.toString()).toBe(`[[f04${after}`);
     expect(suggestOf(made.state)).toBeNull();
   }
+});
+
+test('a_hash_ends_the_query_and_a_fragment_is_kept_on_a_pick', () => {
+  const state = typed(typed(stateOf('', 0), '[['), 'f0');
+  expect(suggestOf(typed(state, '#'))).toBeNull();
+  const made = viewOf(typed(typed(stateOf('#part]]', 0), '[['), 'f0'));
+  pickInto(made, 'f04');
+  expect(made.state.doc.toString()).toBe('[[f04#part]]');
+});
+
+test('an_answer_is_fresh_only_for_the_query_it_was_asked_for', () => {
+  const open = typed(typed(stateOf('', 0), '[['), 'f0');
+  const asked = suggestOf(open);
+  expect(asked).not.toBeNull();
+  const shown = { query: 'f0', from: 2 };
+  expect(isFresh(shown, asked)).toBe(true);
+  // The query grew, or a new `[[` elsewhere: the old answer is not for it.
+  expect(isFresh(shown, suggestOf(typed(open, '4')))).toBe(false);
+  expect(isFresh(shown, { query: 'f0', from: 9 })).toBe(false);
+  expect(isFresh(shown, null)).toBe(false);
+});
+
+test('only_the_newest_answer_counts', () => {
+  const asks = new Latest();
+  const older = asks.next();
+  const newer = asks.next();
+  // The older ask answers after the newer one was made: dropped.
+  expect(asks.isCurrent(older)).toBe(false);
+  expect(asks.isCurrent(newer)).toBe(true);
+  asks.stop();
+  expect(asks.isCurrent(newer)).toBe(false);
 });

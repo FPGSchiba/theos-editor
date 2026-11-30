@@ -158,3 +158,36 @@ test('no_popover_in_inline_code', async ({ page }) => {
   await page.waitForTimeout(400);
   await expect(popover(page)).toHaveCount(0);
 });
+
+/** Opens the floor in Write mode with the popover showing the prose answer. */
+async function openPopover(page: Page): Promise<void> {
+  await openFloorInWrite(page);
+  await page.keyboard.press('Control+Home');
+  for (let step = 0; step < 'A half-buried resonating chamber the Hearth folk have'.length; step += 1) {
+    await page.keyboard.press('ArrowRight');
+  }
+  await page.keyboard.type(' [[f0');
+  await expect(popover(page)).toHaveCount(1);
+}
+
+test('source_mode_closes_the_popover', async ({ page }) => {
+  await openPopover(page);
+  await page.keyboard.press('Control+Shift+E');
+  await expect(editor(page)).toHaveClass(/cm-mode-source/);
+  await expect(popover(page)).toHaveCount(0);
+});
+
+test('read_mode_closes_the_popover', async ({ page }) => {
+  await openPopover(page);
+  await page.keyboard.press('Control+E');
+  await expect(editor(page)).toHaveCount(0);
+  await expect(popover(page)).toHaveCount(0);
+});
+
+test('arrow_keys_move_the_highlight_in_the_same_popover', async ({ page }) => {
+  await openPopover(page);
+  const handle = await popover(page).elementHandle();
+  await page.keyboard.press('ArrowDown');
+  await expect(popover(page).locator('.tu-pop__row.is-active .tu-pop__id')).toHaveText('f04-choir-hall-art');
+  expect(await handle?.evaluate((node) => node.isConnected)).toBe(true);
+});

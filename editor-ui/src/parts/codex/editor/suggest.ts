@@ -16,11 +16,10 @@ import {
   type TransactionSpec,
 } from '@codemirror/state';
 import { EditorView, ViewPlugin, keymap, type PluginValue, type ViewUpdate } from '@codemirror/view';
-import { mount, unmount } from 'svelte';
 
 import { commands, type SuggestView } from '../../../lib/ipc/bindings';
 import { call } from '../../../lib/ipc/client';
-import LinkPopover from '../LinkPopover.svelte';
+import { showPopover, type PopoverHandle } from '../popover.svelte';
 
 /** How long typing pauses before the suggestions are asked for. */
 export const SUGGEST_DELAY_MS = 80;
@@ -45,8 +44,8 @@ export const closeSuggest = StateEffect.define<null>();
 /** The nodes of Lezer's Markdown tree that are code. */
 const CODE = new Set(['InlineCode', 'FencedCode', 'CodeBlock']);
 
-/** The text between a `[[` and the caret, with no bracket, pipe or line break in it. */
-const QUERY = /\[\[([^[\]|\n]*)$/;
+/** The text between a `[[` and the caret, with no bracket, pipe, `#` or line break in it. */
+const QUERY = /\[\[([^[\]|#\n]*)$/;
 
 /** Whether `pos` lies in code according to the Markdown tree. */
 function inCode(state: EditorState, pos: number): boolean {
@@ -105,7 +104,7 @@ interface PickHost {
 
 /**
  * Puts `id` in place of the query and closes the popover. The closing `]]` goes in too, unless one
- * or a `|` already follows the caret. Returns false when no query is open.
+ * a `|` or a `#fragment` already follows the caret. Returns false when no query is open.
  */
 export function pickInto(view: PickHost, id: string): boolean {
   const open = suggestOf(view.state);
@@ -114,7 +113,8 @@ export function pickInto(view: PickHost, id: string): boolean {
   }
   const head = view.state.selection.main.head;
   const { doc } = view.state;
-  const closed = doc.sliceString(head, head + 2) === ']]' || doc.sliceString(head, head + 1) === '|';
+  const next = doc.sliceString(head, head + 1);
+  const closed = doc.sliceString(head, head + 2) === ']]' || next === '|' || next === '#';
   const insert = closed ? id : `${id}]]`;
   view.dispatch({
     changes: { from: open.from, to: head, insert },
@@ -128,7 +128,35 @@ export function pickInto(view: PickHost, id: string): boolean {
 /** What the plugin shows: Rust's answer and the highlighted hit. */
 interface Shown extends SuggestView {
   selected: number;
+  /** The query and its start the answer is for. */
   query: string;
+  from: number;
+}
+
+/** Whether the answer `shown` is for the query `open` is in now. */
+export function isFresh(shown: Pick<Shown, 'query' | 'from'>, open: OpenSuggest | null): boolean {
+  return open !== null && shown.query === open.query && shown.from === open.from;
+}
+
+/** Numbers the asks, so that only the newest answer counts. */
+export class Latest {
+  private last = 0;
+
+  /** Starts an ask; every older ask is out of date. */
+  next(): number {
+    this.last += 1;
+    return this.last;
+  }
+
+  /** Makes every ask so far out of date. */
+  stop(): void {
+    this.last += 1;
+  }
+
+  /** Whether `ask` is the newest. */
+  isCurrent(ask: number): boolean {
+    return ask === this.last;
+  }
 }
 
 /** The plugin that asks for and draws the suggestions of the open query. */
@@ -136,8 +164,8 @@ class SuggestPlugin implements PluginValue {
   /** The answer on screen, or `null` while the popover is hidden. */
   shown: Shown | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
-  private seq = 0;
-  private drawn: { key: string; unmount: () => void } | null = null;
+  private readonly asks = new Latest();
+  private drawn: PopoverHandle | null = null;
 
   constructor(
     private readonly view: EditorView,
@@ -153,8 +181,10 @@ class SuggestPlugin implements PluginValue {
     }
     const before = suggestOf(update.startState);
     if (before === null || before.from !== open.from || before.query !== open.query) {
+      // The answer on screen is for the old query: never shown, never picked.
+      this.hide();
       this.schedule();
-    } else if (update.geometryChanged || update.focusChanged || update.viewportChanged) {
+    } else {
       this.render();
     }
   }
@@ -182,8 +212,12 @@ class SuggestPlugin implements PluginValue {
 
   /** Picks the highlighted hit; false when there is none. */
   pickSelected(): boolean {
-    const hit = this.shown?.hits[this.shown.selected];
-    return hit === undefined ? false : pickInto(this.view, hit.id);
+    const shown = this.shown;
+    const hit = shown?.hits[shown.selected];
+    if (shown === null || hit === undefined || !isFresh(shown, suggestOf(this.view.state))) {
+      return false;
+    }
+    return pickInto(this.view, hit.id);
   }
 
   /** Takes the popover down. */
@@ -194,7 +228,7 @@ class SuggestPlugin implements PluginValue {
   }
 
   private stop(): void {
-    this.seq += 1;
+    this.asks.stop();
     clearTimeout(this.timer);
     this.timer = undefined;
   }
@@ -205,7 +239,7 @@ class SuggestPlugin implements PluginValue {
     if (open === null || this.view.composing) {
       return;
     }
-    const seq = (this.seq += 1);
+    const ask = this.asks.next();
     let answer: SuggestView;
     try {
       answer = await call(
@@ -220,10 +254,10 @@ class SuggestPlugin implements PluginValue {
       // A failed ask keeps what is shown; the next keystroke asks again.
       return;
     }
-    if (seq !== this.seq || suggestOf(this.view.state)?.query !== open.query) {
+    if (!this.asks.isCurrent(ask) || !isFresh(open, suggestOf(this.view.state))) {
       return;
     }
-    this.shown = { ...answer, selected: 0, query: open.query };
+    this.shown = { ...answer, selected: 0, query: open.query, from: open.from };
     this.render();
   }
 
@@ -244,27 +278,23 @@ class SuggestPlugin implements PluginValue {
       left: Math.max(0, Math.min(coords.left, window.innerWidth - POPOVER_WIDTH - GAP)),
       top: coords.bottom + GAP,
     };
-    const key = JSON.stringify([shown, at]);
-    if (this.drawn?.key === key) {
-      return;
-    }
-    this.drawn?.unmount();
-    const instance = mount(LinkPopover, {
-      target: document.body,
-      props: {
-        slot: shown.slot,
-        kinds: shown.kinds,
-        hits: shown.hits,
-        selected: shown.selected,
-        at,
-        query: shown.query,
-        onpick: (id: string) => {
-          pickInto(this.view, id);
-          this.view.focus();
-        },
+    const props = {
+      slot: shown.slot,
+      kinds: shown.kinds,
+      hits: shown.hits,
+      selected: shown.selected,
+      at,
+      query: shown.query,
+      onpick: (id: string) => {
+        pickInto(this.view, id);
+        this.view.focus();
       },
-    });
-    this.drawn = { key, unmount: () => void unmount(instance) };
+    };
+    if (this.drawn === null) {
+      this.drawn = showPopover(props);
+    } else {
+      this.drawn.set(props);
+    }
   }
 }
 

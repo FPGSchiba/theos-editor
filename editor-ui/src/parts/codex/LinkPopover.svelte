@@ -3,27 +3,10 @@
      suggest extension mounts it on the body and moves `selected` with the arrow keys; a press on a
      row picks it without taking the focus from the editor. -->
 <script lang="ts">
-  import type { RecordRef } from '../../lib/ipc/bindings';
   import KindGlyph from '../../components/KindGlyph.svelte';
+  import type { PopoverProps } from './popover.svelte';
 
-  interface Props {
-    /** The slot the link fills, such as "the `at::` link". */
-    slot: string;
-    /** The kinds the slot allows; empty for every kind. */
-    kinds: string[];
-    /** The records that fit, best first. */
-    hits: RecordRef[];
-    /** The index of the highlighted hit. */
-    selected: number;
-    /** The viewport position of the popover's top left corner. */
-    at: { left: number; top: number };
-    /** The typed query, marked in the titles. */
-    query?: string;
-    /** Called with the id of the hit a press on a row chose. */
-    onpick: (id: string) => void;
-  }
-
-  let { slot, kinds, hits, selected, at, query = '', onpick }: Props = $props();
+  let { slot, kinds, hits, selected, at, query = '', onpick }: PopoverProps = $props();
 
   /** The parts of `title` around the first occurrence of the query, case-insensitive. */
   function marked(title: string): { before: string; hit: string; after: string } {
@@ -62,6 +45,11 @@
         : kinds.join(', ')}</span
     >
   </div>
+  {#if hits.length === 0}
+    <div class="tu-pop__row empty">
+      No {kinds.length === 0 ? 'record' : kinds.join(' or ')} matches `{query}`.
+    </div>
+  {/if}
   {#each hits as hit, index (hit.id)}
     {@const parts = marked(hit.title ?? hit.id)}
     <div
@@ -89,6 +77,10 @@
   .pop {
     position: fixed;
     z-index: 50;
+  }
+  .empty {
+    display: block;
+    color: var(--textDim);
   }
   .tu-pop__foot > span,
   .tu-pop__kind {

@@ -13,6 +13,7 @@ import { frontWidget, selectionInBody } from './frontwidget';
 import { linkChips } from './links';
 import { markdownMarks } from './marks';
 import { frontLines } from './spell';
+import { closeSuggest } from './suggest';
 
 /** A record tab's mode. */
 export type Mode = 'read' | 'write' | 'source';
@@ -43,7 +44,7 @@ export function modeExtension(mode: Mode): Extension {
 /** Switches `view` to `mode`; for Write and Read, a selection in the front matter moves to the body. */
 export function switchMode(view: EditorView, mode: Mode): void {
   view.dispatch({
-    effects: slot.reconfigure(forMode(mode)),
+    effects: [slot.reconfigure(forMode(mode)), closeSuggest.of(null)],
     selection: mode === 'source' ? undefined : selectionInBody(view.state),
   });
 }
