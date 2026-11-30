@@ -9,6 +9,8 @@ export interface FieldEdit {
   key: string;
   /** How the side panel edits it. */
   editor: FieldEditorView;
+  /** Whether the kind requires the field. */
+  required: boolean;
   /** Sends ops for the field to the buffer. */
   onpatch: (ops: PatchOpView[]) => void;
 }

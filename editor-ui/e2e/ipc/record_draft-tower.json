@@ -1,0 +1,95 @@
+{
+  "args": {
+    "path": "world/tower.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: tower\nkind: tower\ntitle: Synthetic tower\n---\nSynthetic text.\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Synthetic text.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 50
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "tower"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 51,
+          "to": 62
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "tower"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 63,
+          "to": 85
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic tower"
+        }
+      }
+    ],
+    "findings": [],
+    "front": {
+      "from": 0,
+      "to": 89
+    },
+    "links": [],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      }
+    ]
+  }
+}

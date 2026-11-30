@@ -1,7 +1,9 @@
 <!-- The side window's body (P11 §5.8, screen 01): the open record's front matter in file order,
-     with the disabled "+ field" and its schema, or, on the second tab, every link into it.
-     Once the record has an editor (P12 §5.6), the rows come from its draft and are editable: an
-     edit patches the buffer through Rust, "+ field" adds a field the kind has, ✕ removes one. -->
+     with "+ field" and its schema, or, on the second tab, every link into it.
+     Once the record's editing session has a draft (P12 §5.6; it opens when the tab becomes active,
+     in every mode), the rows come from the draft and are editable: an
+     edit patches the buffer through Rust, "+ field" adds a field the kind has, ✕ removes one.
+     Until then (or when the file cannot be opened) the rows are read-only. -->
 <script lang="ts">
   import KindGlyph from '../../components/KindGlyph.svelte';
   import Note from '../../components/Note.svelte';
@@ -56,9 +58,10 @@ ${field}`;
     }
   }
 
-  const editOf = (field: string, editor: FieldEdit['editor']): FieldEdit => ({
+  const editOf = (field: string, editor: FieldEdit['editor'], required: boolean): FieldEdit => ({
     key: field,
     editor,
+    required,
     onpatch: (ops) => void patch(field, ops),
   });
 </script>
@@ -83,7 +86,7 @@ ${field}`;
                 ><KindGlyph kind={field.value.value} />{field.value.value}</span
               >
             {:else}
-              <FieldValue value={field.value} onopen={open} edit={editOf(field.key, field.editor)} />
+              <FieldValue value={field.value} onopen={open} edit={editOf(field.key, field.editor, field.required)} />
             {/if}
             {#if field.key === 'id'}
               <span class="hint">{RENAME_HINT}</span>
@@ -105,7 +108,7 @@ ${field}`;
         <div class="tu-fm__row" class:is-invalid={errors[errorKey(adding.key)] !== undefined} data-key={adding.key}>
           <span class="tu-fm__key">{adding.key}</span>
           <span class="tu-fm__val">
-            <FieldValue value={null} edit={editOf(adding.key, adding.editor)} />
+            <FieldValue value={null} edit={editOf(adding.key, adding.editor, false)} />
             <button class="remove" type="button" aria-label="Cancel {adding.key}" onclick={() => (pending = null)}
               >✕</button
             >
@@ -143,8 +146,7 @@ ${field}`;
       <button
         class="tu-btn tu-btn--dashed tu-btn--sm"
         type="button"
-        disabled
-        title="Editing arrives with P12">+ field</button
+        disabled>+ field</button
       >
       <span class="tu-spacer"></span>
       <span class="tu-mono tu-dim data-sm">schema · {page.header.record.kind ?? 'record'} v1</span>

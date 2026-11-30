@@ -2,11 +2,12 @@
      the Instrument register and its body in the manuscript register, then the lore it carries and
      its pictures. Empty sections are not drawn. Another file's page starts at its top, also one
      with the same id (the block is keyed by the file, `recordKey`). In Write and Source mode the
-     body is the tab's editor (P12 §5.2). -->
+     body is the tab's editor (P12 §5.2); its session opens when the tab becomes active. -->
 <script lang="ts">
   import { recordKey, type RecordTarget } from '../../lib/record-key';
   import EmptyWindow from '../placeholder/EmptyWindow.svelte';
   import Body from './Body.svelte';
+  import { openActiveSession } from './editor/active.svelte';
   import Editor from './editor/Editor.svelte';
   import { draftOf } from './editor/draft.svelte';
   import { sessionOf } from './editor/session.svelte';
@@ -28,6 +29,8 @@
     const draft = session?.dirty === true && key !== null ? draftOf(key) : null;
     return draft?.blocks ?? page?.body ?? [];
   });
+  // The active tab gets its editing session in every mode, so the panel can edit its fields.
+  $effect(openActiveSession);
   /** The editor's view while the active tab is in Write or Source mode. */
   const editing = $derived(session !== undefined && session.mode !== 'read' ? session.view : null);
 </script>

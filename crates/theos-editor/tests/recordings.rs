@@ -308,10 +308,18 @@ fn codex(recordings: &mut Recordings) -> Result<(), Error> {
         )?;
     }
     // The UI sends the path of the row, chip or hit it opens.
-    for (id, path) in records {
+    for (id, path) in &records {
         let name = format!("record_view-{id}");
         let args = json!({ "id": id, "path": path });
         recordings.call(&project, &window, &name, "record_view", args)?;
+    }
+    // A record tab opens its editing session in every mode (P12 ruling R34): `record_open` and
+    // the first `record_draft` of every record; [`manuscript`] records those of [`OPENED`].
+    for (id, path) in &records {
+        if OPENED.iter().any(|(opened, _)| opened == id) {
+            continue;
+        }
+        sessions_named(recordings, &project, &window, id, path)?;
     }
     for (slug, query) in SEARCHES {
         let name = format!("codex_search-{slug}");
@@ -319,6 +327,35 @@ fn codex(recordings: &mut Recordings) -> Result<(), Error> {
         recordings.call(&project, &window, &name, "codex_search", args)?;
     }
     Ok(())
+}
+
+/// `record_open` of the file `path`, as `record_open-<name>`, and `record_draft` of its text, as
+/// `record_draft-<name>`.
+fn sessions_named(
+    recordings: &mut Recordings,
+    project: &Project,
+    window: &Window,
+    name: &str,
+    path: &str,
+) -> Result<(), Error> {
+    let args = json!({ "path": path });
+    let answer = ok(window, "record_open", args.clone())?;
+    let text = string_of(&answer, "text")?.to_owned();
+    recordings.call(
+        project,
+        window,
+        &format!("record_open-{name}"),
+        "record_open",
+        args,
+    )?;
+    let args = json!({ "path": path, "text": text });
+    recordings.call(
+        project,
+        window,
+        &format!("record_draft-{name}"),
+        "record_draft",
+        args,
+    )
 }
 
 /// The edge states: the last project and none, no command-line argument, a folder that is not a
@@ -427,6 +464,13 @@ fn duplicate_id(recordings: &mut Recordings) -> Result<(), Error> {
         ("one", "world/synthetic-twin.md"),
         ("two", "world/synthetic-copy/synthetic-twin.md"),
     ] {
+        sessions_named(
+            recordings,
+            &project,
+            &window,
+            &format!("synthetic-twin-{name}"),
+            path,
+        )?;
         recordings.call(
             &project,
             &window,

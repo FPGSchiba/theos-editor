@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "lore/clues/C-031.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "4b68f58ece668cf1297fa76399bb3aa94be995b3b32bc75c01e359447f3e5b19",
+    "front": {
+      "from": 0,
+      "to": 256
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: C-031\nkind: clue\ntitle: A spirit murmurs a word in a dead tongue\nstatus: draft\nreveals: T-012\nmoves_to: hinted\nwhere: [f04-choir-hall]\ngate: T1\nvector: spirit murmur under the shrine, in the Tuners' language\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}

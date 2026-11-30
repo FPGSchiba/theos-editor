@@ -1,0 +1,158 @@
+{
+  "args": {
+    "path": "people/hearth-folk.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: hearth-folk\nkind: people\ntitle: Hearth folk\nlives_in: [hearth]\n---\nSynthetic text.\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Synthetic text.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 56
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "hearth-folk"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 57,
+          "to": 69
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "people"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 70,
+          "to": 88
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Hearth folk"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "band",
+            "floor"
+          ],
+          "type": "links"
+        },
+        "key": "lives_in",
+        "range": {
+          "from": 89,
+          "to": 107
+        },
+        "required": false,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "hearth",
+                "shown": null,
+                "target": {
+                  "id": "hearth",
+                  "kind": "band",
+                  "locked": [],
+                  "never": false,
+                  "path": "world/hearth.md",
+                  "status": "draft",
+                  "title": "Hearth"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "findings": [],
+    "front": {
+      "from": 0,
+      "to": 111
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "hearth",
+        "range": {
+          "from": 100,
+          "to": 106
+        },
+        "shown": null,
+        "slot": "`lives_in`",
+        "target": {
+          "id": "hearth",
+          "kind": "band",
+          "locked": [],
+          "never": false,
+          "path": "world/hearth.md",
+          "status": "draft",
+          "title": "Hearth"
+        }
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "type": "entries"
+        },
+        "key": "lens"
+      }
+    ]
+  }
+}

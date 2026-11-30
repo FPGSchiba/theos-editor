@@ -1,5 +1,6 @@
 <!-- An inline input of the side panel (spec §5.6): committed on Enter or blur when its text
-     changed, cancelled on Escape, which puts the value back. -->
+     changed, cancelled on Escape, which puts the value back. A commit the field refuses puts the
+     value back too. -->
 <script lang="ts">
   interface Props {
     /** The accessible name, such as the field's key. */
@@ -10,8 +11,8 @@
     placeholder?: string;
     /** `numeric` brings up a number keyboard; the text stays text. */
     inputmode?: 'text' | 'numeric';
-    /** Called with the new text. */
-    oncommit: (text: string) => void;
+    /** Called with the new text; `false` refuses it, and the input shows the value again. */
+    oncommit: (text: string) => boolean | void;
   }
 
   let { label, value, placeholder, inputmode = 'text', oncommit }: Props = $props();
@@ -25,8 +26,11 @@
     if (text === value || text === sent) {
       return;
     }
+    if (oncommit(text) === false) {
+      text = value;
+      return;
+    }
     sent = text;
-    oncommit(text);
   }
 
   function keydown(event: KeyboardEvent): void {

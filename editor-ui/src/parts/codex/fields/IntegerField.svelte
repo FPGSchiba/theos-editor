@@ -17,6 +17,16 @@
   }
 
   let { edit, value, min, max }: Props = $props();
+
+  /** Writes the number; an empty input of a required field is refused and keeps the old value. */
+  function commit(text: string): boolean {
+    const number = text.trim();
+    if (number === '' && edit.required) {
+      return false;
+    }
+    edit.onpatch([setText(edit.key, number)]);
+    return true;
+  }
 </script>
 
 <InlineInput
@@ -24,5 +34,5 @@
   value={textOf(value)}
   inputmode="numeric"
   placeholder="{min}–{max}"
-  oncommit={(text) => edit.onpatch([setText(edit.key, text.trim())])}
+  oncommit={commit}
 />

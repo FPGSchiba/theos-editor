@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "lore/truths/T-012.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "795a9a3129f3bd7b97b3eb900e1ccc6a22d2d0a587a78214f13715d9fb5c4907",
+    "front": {
+      "from": 0,
+      "to": 124
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: T-012\nkind: truth\ntitle: Synthetic truth T-012\nstatus: draft\ntarget: hinted\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}

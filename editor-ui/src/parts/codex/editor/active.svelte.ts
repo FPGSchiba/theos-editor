@@ -49,6 +49,20 @@ export async function chooseMode(mode: Mode): Promise<void> {
   setMode(tab.key, mode);
 }
 
+/**
+ * Opens the editing session of the active record tab, also in Read mode (ruling R34), so its draft
+ * exists and the side panel's front matter is editable in every mode (spec §5.6). The view stays
+ * unmounted until Write or Source shows it. A failure leaves the panel read-only; leaving Read
+ * tries again and shows the failure.
+ */
+export function openActiveSession(): void {
+  const tab = activeTab();
+  if (tab === undefined || tab.path === null) {
+    return;
+  }
+  openSession(tab).catch(() => undefined);
+}
+
 /** The mode `toggle` leads to from `current`. */
 export function toggled(current: Mode, toggle: 'write' | 'source'): Mode {
   if (toggle === 'write') {

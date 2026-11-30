@@ -176,3 +176,27 @@ test('a_link_field_lists_the_records_of_its_kinds', async ({ page }) => {
   await expect(popover).toHaveCount(0);
   expect(mock.calls.some((call) => call.cmd === 'record_patch')).toBe(false);
 });
+
+test('a_field_is_edited_in_read_mode', async ({ page }) => {
+  const mock = await openFloor(page);
+  await expect(page.locator('.tu-toolbar').getByRole('button', { name: /^Read$/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const status = row(page, 'status');
+  await status.getByRole('button', { name: 'canon' }).click();
+  await expect(status.getByRole('button', { name: 'canon' })).toHaveAttribute('aria-pressed', 'true');
+  expect(mock.calls.filter((call) => call.cmd === 'record_patch')).toHaveLength(1);
+  await expect(editor(page)).toHaveCount(0);
+});
+
+test('an_empty_required_number_keeps_its_value', async ({ page }) => {
+  const mock = await openFloor(page);
+  await writeMode(page);
+  const number = row(page, 'number').getByRole('textbox', { name: 'number' });
+  await expect(number).toHaveValue('4');
+  await number.fill('');
+  await number.press('Enter');
+  await expect(number).toHaveValue('4');
+  expect(mock.calls.some((call) => call.cmd === 'record_patch')).toBe(false);
+});

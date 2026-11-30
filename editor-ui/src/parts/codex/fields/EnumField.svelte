@@ -1,5 +1,6 @@
 <!-- An enum field (spec §5.6): the values as buttons, the current one pressed. A tier is the
-     `tu-tier` selector, any other enum (such as `status`) status chips. -->
+     `tu-tier` selector, any other enum (such as `status`) status chips: the current one in its
+     status colour, the others neutral. -->
 <script lang="ts">
   import type { FieldValue } from '../../../lib/ipc/bindings';
   import { setText, textOf, type FieldEdit } from './values';
@@ -39,7 +40,7 @@
     {#each values as choice (choice)}
       <button
         class="tu-status choice"
-        data-status={choice === current ? choice : 'draft'}
+        data-status={choice === current ? choice : undefined}
         type="button"
         aria-pressed={choice === current}
         onclick={() => pick(choice)}>{choice}</button
@@ -57,6 +58,13 @@
   .choice {
     border: 0;
     cursor: pointer;
+  }
+
+  /* An inactive choice is neutral: an outline in the border colour, its name in textDim. */
+  .choice[aria-pressed='false'] {
+    background: transparent;
+    color: var(--textDim);
+    box-shadow: inset 0 0 0 1px var(--border);
   }
 
   .choice[aria-pressed='true'] {
