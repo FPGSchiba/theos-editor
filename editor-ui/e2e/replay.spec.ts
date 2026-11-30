@@ -136,3 +136,24 @@ test('an ambiguous call fails the test', async ({ page }) => {
   await started(page);
   await invoke(page, 'project_sync', { reason: 'focus' });
 });
+
+test('the theme read at start is answered once, and a later settings_view needs a recording', async ({
+  page,
+}) => {
+  // The second call has no recording, so the replay fails the test; that failure is the proof.
+  test.fail();
+  const r = await replay(page, { os: 'linux', use: START });
+  await page.goto('/');
+  await started(page);
+  await expect.poll(() => r.calls.filter((c) => c.cmd === 'settings_view').length).toBe(1);
+  const second = (await invoke(page, 'settings_view')) as { rejected?: unknown };
+  expect(second.rejected).toMatchObject({ kind: 'replay' });
+});
+
+test('a recording named later still answers settings_view', async ({ page }) => {
+  const r = await replay(page, { os: 'linux', use: START });
+  await page.goto('/');
+  await started(page);
+  r.use('settings_view');
+  expect(await invoke(page, 'settings_view')).toEqual(recording('settings_view'));
+});

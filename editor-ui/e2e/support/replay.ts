@@ -87,10 +87,17 @@ const APP_ANSWERS: Readonly<Record<string, unknown>> = {
 };
 
 /**
- * The app reads the saved theme with `settings_view` once at start (P14 §5.7). A test that names no
- * `settings_view` recording, nor answers it, gets a view without pages, which keeps the theme.
+ * The app reads the saved theme with `settings_view` once at start (P14 §5.7). When a test names no
+ * `settings_view` recording and gives no answer for it, that first call gets the recorded view
+ * without a project, emptied of pages, which keeps the theme. Every later call needs a recording.
  */
-const THEME_READ_ANSWER = { pages: [] };
+function themeReadAnswer(recordings: readonly Recording[]): unknown {
+  const base = recordings.find((r) => r.name === 'settings_view-no-project');
+  if (base === undefined) {
+    throw new Error('no recording named settings_view-no-project in e2e/ipc/');
+  }
+  return { ...(base.value as object), pages: [], changed: 0 };
+}
 
 const SUPPORT = fileURLToPath(new URL('.', import.meta.url));
 const RECORDINGS_DIR = join(SUPPORT, '..', 'ipc');
@@ -177,13 +184,9 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
     preferred.push(...names);
   };
   use(...(options.use ?? []));
-  const readsSettings = (options.use ?? []).some((name) => name.startsWith('settings_view'));
-  const answers: Record<string, unknown> = {
-    ...WINDOW_ANSWERS,
-    ...APP_ANSWERS,
-    ...(readsSettings ? {} : { settings_view: THEME_READ_ANSWER }),
-    ...options.answer,
-  };
+  const answers: Record<string, unknown> = { ...WINDOW_ANSWERS, ...APP_ANSWERS, ...options.answer };
+  /** Whether the theme read at start is still to come. */
+  let themeReadPending = true;
   const answer = (cmd: string, value: unknown): void => {
     answers[cmd] = value;
   };
@@ -196,6 +199,12 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
     }
     if (Object.hasOwn(answers, cmd)) {
       return { result: 'ok', value: answers[cmd] };
+    }
+    if (cmd === 'settings_view' && themeReadPending) {
+      themeReadPending = false;
+      if (!preferred.some((name) => name.startsWith('settings_view'))) {
+        return { result: 'ok', value: themeReadAnswer(recordings) };
+      }
     }
     const chosen = choose(recordings, preferred, call);
     if (typeof chosen === 'string') {

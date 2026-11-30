@@ -445,6 +445,25 @@ test('clearing_the_binaries_folder_resets_it', async ({ page }) => {
 });
 
 // AC: CE-39.1
+test('a_blank_text_resets_the_setting', async ({ page }) => {
+  const view = recorded('settings_view');
+  const endpoint = rowOf(view, 'llm.endpoint');
+  endpoint['value'] = 'http://localhost:1234/v1';
+  endpoint['layer'] = 'user';
+  endpoint['changed'] = true;
+  const ipc = await openSettings(page, {
+    answer: { settings_view: view, settings_set: null, settings_reset: null },
+  });
+  await showPage(page, 'LLM endpoint');
+  const field = page.getByRole('textbox', { name: 'Endpoint URL' });
+  await field.fill('   ');
+  await field.press('Enter');
+  await expect.poll(() => callsOf(ipc, 'settings_reset').length).toBe(1);
+  expect(callsOf(ipc, 'settings_reset')[0]?.args).toEqual({ scope: 'user', key: 'llm.endpoint' });
+  expect(callsOf(ipc, 'settings_set')).toHaveLength(0);
+});
+
+// AC: CE-39.1
 test('a_value_equal_to_its_default_offers_reset_without_the_changed_mark', async ({ page }) => {
   const view = recorded('settings_view');
   const theme = rowOf(view, 'appearance.theme');

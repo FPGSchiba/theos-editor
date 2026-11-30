@@ -23,6 +23,9 @@ declare global {
   }
 }
 
+/** How many `settings-changed` events were applied: a read that started before one is stale. */
+let eventsApplied = 0;
+
 /** Stops following the media query of the `system` choice in force, when there is one. */
 let stopSystem: (() => void) | null = null;
 
@@ -76,9 +79,11 @@ export function applyInitialTheme(): void {
  * of the app, so a reload or a later window may hold an older one. A failure keeps the theme.
  */
 export async function rereadTheme(): Promise<void> {
+  const seen = eventsApplied;
   try {
     const choice = themeOf(await call(commands.settingsView()));
-    if (choice !== null) {
+    // An event that came while the read was on its way is newer than the read.
+    if (choice !== null && eventsApplied === seen) {
       applyTheme(choice);
     }
   } catch {
@@ -91,6 +96,7 @@ export function listenForSettings(): () => void {
   const listening = onSettingsChanged((view) => {
     const choice = themeOf(view);
     if (choice !== null) {
+      eventsApplied += 1;
       applyTheme(choice);
     }
   }).catch(() => null);

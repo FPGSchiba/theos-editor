@@ -13,12 +13,14 @@
 
   /** Saves the draft when it differs from the saved text; a refusal restores the saved text. */
   async function commit(): Promise<void> {
-    if (saving || draft === saved) {
+    // A blank draft is an empty one: saving it resets the setting.
+    const text = draft.trim() === '' ? '' : draft;
+    if (saving || text === saved) {
       return;
     }
     saving = true;
     try {
-      if (!(await save(draft))) {
+      if (!(await save(text))) {
         draft = saved;
       }
     } finally {

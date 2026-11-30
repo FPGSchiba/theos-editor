@@ -2,7 +2,25 @@ import { render } from 'svelte/server';
 import { afterEach, expect, test, vi } from 'vitest';
 
 import Stage from '../../components/Stage.svelte';
-import { applyTheme, themeOf } from './theme.svelte';
+import { applyTheme, listenForSettings, rereadTheme, themeOf } from './theme.svelte';
+
+const mocks = vi.hoisted(() => ({
+  settingsView: vi.fn(),
+  handlers: [] as Array<(view: unknown) => void>,
+}));
+
+vi.mock('../ipc/bindings', () => ({ commands: { settingsView: mocks.settingsView } }));
+vi.mock('../ipc/settings-events', () => ({
+  onSettingsChanged: (handler: (view: unknown) => void) => {
+    mocks.handlers.push(handler);
+    return Promise.resolve(() => undefined);
+  },
+}));
+
+/** A settings view whose theme is `value`. */
+const viewOf = (value: string): unknown => ({
+  pages: [{ id: 'appearance', rows: [{ kind: 'setting', key: 'appearance.theme', value }] }],
+});
 
 type Listener = (event: { matches: boolean }) => void;
 
@@ -84,4 +102,30 @@ test('the_stage_is_marked_grid_noir', () => {
   const { body } = render(Stage, { props: { children: (() => {}) as never } });
   expect(body).toContain('class="stage"');
   expect(body).toContain('data-theme="grid-noir"');
+});
+
+// AC: CE-39.5
+test('a_stale_theme_read_does_not_override_an_event', async () => {
+  const root = fakeRoot();
+  vi.stubGlobal('document', { documentElement: root });
+  let answer: (value: unknown) => void = () => undefined;
+  mocks.settingsView.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  const stop = listenForSettings();
+  const read = rereadTheme();
+  // An event arrives while the read is on its way; the read answers with the older choice after it.
+  mocks.handlers.at(-1)?.(viewOf('grid-light'));
+  expect(root.theme).toBe('grid-light');
+  answer({ status: 'ok', data: viewOf('grid-noir') });
+  await read;
+  expect(root.theme).toBe('grid-light');
+  stop();
+});
+
+// AC: CE-39.5
+test('a_theme_read_without_an_event_is_applied', async () => {
+  const root = fakeRoot();
+  vi.stubGlobal('document', { documentElement: root });
+  mocks.settingsView.mockResolvedValue({ status: 'ok', data: viewOf('grid-light') });
+  await rereadTheme();
+  expect(root.theme).toBe('grid-light');
 });
