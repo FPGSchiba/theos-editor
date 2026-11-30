@@ -108,3 +108,20 @@ fn values_are_checked_against_the_type() {
         Err(SettingsError::Type { .. })
     ));
 }
+
+// AC: CE-39.4
+#[test]
+fn clearing_a_folder_resets_it() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    set(
+        Target::User(dir.path()),
+        "binaries_root",
+        json!("/some/folder"),
+    )?;
+    let path = dir.path().join(USER_FILE);
+    assert!(std::fs::read_to_string(&path)?.contains("binaries_root"));
+    set(Target::User(dir.path()), "binaries_root", json!(""))?;
+    let text = std::fs::read_to_string(&path)?;
+    assert!(!text.contains("binaries_root"), "{text}");
+    Ok(())
+}

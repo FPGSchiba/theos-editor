@@ -47,6 +47,10 @@ pub(crate) fn set_with(
 ) -> Result<(), SettingsError> {
     check_layer(def, target.layer())?;
     let value = typed(def, value)?;
+    // An empty text or folder is "not set": clearing a field removes the line.
+    if matches!(def.value, ValueType::Text | ValueType::Folder) && value.as_str() == Some("") {
+        return edit(target, |file| Ok(file.remove(def.key)));
+    }
     edit(target, |file| file.set(def.key, value).map(|()| true))
 }
 

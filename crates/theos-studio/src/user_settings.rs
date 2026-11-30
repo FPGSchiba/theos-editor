@@ -53,6 +53,8 @@ fn binaries_root_in(folder: &Path) -> Result<Option<PathBuf>, StudioError> {
     match (get_text(&layered, KEY), raw) {
         (Some(root), _) => Ok(Some(PathBuf::from(root))),
         (None, None) => Ok(None),
+        // An empty text is "not set".
+        (None, Some(other)) if other.is_str() => Ok(None),
         (None, Some(other)) => Err(to_error(format!(
             "`{KEY}` must be text, not {}",
             other.type_name()
@@ -88,6 +90,17 @@ mod tests {
     #[test]
     fn a_file_without_the_key_means_no_folder() -> Result<(), Box<dyn std::error::Error>> {
         let dir = settings("other = 1\n")?;
+        assert_eq!(binaries_root_in(dir.path())?, None);
+        Ok(())
+    }
+
+    // AC: CE-39.4
+    #[test]
+    fn empty_binaries_root_is_none() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = settings(
+            "binaries_root = \"\"
+",
+        )?;
         assert_eq!(binaries_root_in(dir.path())?, None);
         Ok(())
     }

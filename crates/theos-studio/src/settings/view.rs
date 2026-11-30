@@ -11,7 +11,7 @@ use super::mask::masked_text;
 use super::os_store::{IN_FILE, secret_lines};
 use super::pages::PAGES;
 use super::resolve::{Layered, resolve};
-use super::{Layer, Layers, Setting, Source, ValueType, rules_page};
+use super::{DefaultValue, Layer, Layers, Setting, Source, ValueType, rules_page};
 
 /// Whether a secret is stored; implemented over the OS credential store.
 pub trait SecretState {
@@ -134,9 +134,30 @@ impl FolderState {
     pub fn of(value: Option<&serde_json::Value>) -> Self {
         match value.and_then(serde_json::Value::as_str) {
             None | Some("") => Self::NotSet,
-            Some(path) if Path::new(path).is_dir() => Self::Exists,
+            Some(path) if Path::new(path).is_absolute() && Path::new(path).is_dir() => Self::Exists,
             Some(_) => Self::Missing,
         }
+    }
+}
+
+/// The problem of a folder given relative: it would depend on the app's working directory.
+const RELATIVE_FOLDER: &str = "use an absolute folder";
+
+fn is_relative_folder(value: &serde_json::Value) -> bool {
+    value
+        .as_str()
+        .is_some_and(|path| !path.is_empty() && !Path::new(path).is_absolute())
+}
+
+/// Whether the resolved `value` differs from the default of `setting`; no value is the default.
+fn differs_from_default(setting: &Setting, value: Option<&serde_json::Value>) -> bool {
+    let Some(value) = value else {
+        return false;
+    };
+    match setting.default {
+        DefaultValue::None => true,
+        DefaultValue::Bool(default) => value.as_bool() != Some(default),
+        DefaultValue::Text(default) => value.as_str() != Some(default),
     }
 }
 
@@ -159,7 +180,8 @@ pub struct SettingRow {
     pub per_layer: Vec<(Layer, serde_json::Value)>,
     /// Where the setting may be set.
     pub layers: Layers,
-    /// Whether the value differs from the default.
+    /// Whether the value differs from the default. A value set equal to its default is not
+    /// changed; its `layer` is still not `default`, so the row offers a reset.
     pub changed: bool,
     /// What is wrong with the entry.
     pub problems: Vec<String>,
@@ -180,8 +202,11 @@ pub struct RuleRow {
     pub class: String,
     /// The severity in effect.
     pub severity: String,
-    /// The layer of the severity.
+    /// The layer of the severity. A severity set equal to its default still has the Project
+    /// layer, so the user can remove the line.
     pub layer: Layer,
+    /// Whether the severity differs from the default.
+    pub changed: bool,
     /// The severities the user may pick; empty for guardrails and fixed rules.
     pub choices: Vec<String>,
     /// What is wrong with the rule's entry in the project file.
@@ -271,7 +296,7 @@ fn project_root(layered: &Layered) -> Option<PathBuf> {
 fn is_changed(row: &RowView) -> bool {
     match row {
         RowView::Setting(s) => s.changed,
-        RowView::Rule(r) => r.layer != Layer::Default,
+        RowView::Rule(r) => r.changed,
         RowView::Generator(_) | RowView::About(_) => false,
     }
 }
@@ -302,6 +327,10 @@ fn setting_row(layered: &Layered, setting: &Setting, secrets: &dyn SecretState) 
         (value, per_layer)
     };
     let folder = (setting.value == ValueType::Folder).then(|| FolderState::of(value.as_ref()));
+    let changed = !secret && differs_from_default(setting, value.as_ref());
+    if folder.is_some() && value.as_ref().is_some_and(is_relative_folder) {
+        problems.push(RELATIVE_FOLDER.to_string());
+    }
     SettingRow {
         key: setting.key.to_string(),
         label: setting.label.to_string(),
@@ -315,7 +344,7 @@ fn setting_row(layered: &Layered, setting: &Setting, secrets: &dyn SecretState) 
         },
         per_layer,
         layers: setting.layers,
-        changed: !secret && resolved.layer != Layer::Default,
+        changed,
         problems,
         secret_set: if secret {
             secrets.is_set(setting.key)

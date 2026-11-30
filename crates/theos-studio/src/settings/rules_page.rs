@@ -75,6 +75,7 @@ fn row(info: &RuleInfo, configured: &BTreeMap<String, Severity>, problems: Vec<S
     } else {
         info.class
     };
+    let default = rules::effective(info, None);
     RuleRow {
         id: info.id.to_string(),
         group: info.group().to_string(),
@@ -85,6 +86,7 @@ fn row(info: &RuleInfo, configured: &BTreeMap<String, Severity>, problems: Vec<S
         } else {
             Layer::Default
         },
+        changed: named && configurable && severity != default,
         choices: if configurable {
             vec!["error".to_string(), "warning".to_string()]
         } else {

@@ -154,7 +154,10 @@ fn bool_of(layered: &Layered, setting: &Setting) -> Option<bool> {
 /// The text of a defined setting, `None` when unset or not text.
 #[must_use]
 pub fn get_text(layered: &Layered, key: &str) -> Option<String> {
-    resolved_value(layered, key)?.as_str().map(str::to_string)
+    resolved_value(layered, key)?
+        .as_str()
+        .filter(|text| !text.is_empty())
+        .map(str::to_string)
 }
 
 /// The switch of a defined setting, `None` when unset or not a switch.

@@ -254,3 +254,72 @@ fn folder_state_of_binaries_root() {
     let v = view(&l, &all_parts(), &Fake(None));
     assert_eq!(setting_of(&v, "appearance.theme").folder, None);
 }
+
+// AC: CE-39.1
+#[test]
+fn explicit_default_is_not_changed() {
+    let (_d, l) = build("[appearance]\ntheme = \"system\"\n", "");
+    let v = view(&l, &all_parts(), &Fake(None));
+    let row = setting_of(&v, "appearance.theme");
+    // Set in the user file, equal to the default: not changed, but still removable.
+    assert!(!row.changed);
+    assert_eq!(row.layer, Layer::User);
+    let (_d, l) = build("[appearance]\ntheme = \"grid-light\"\n", "");
+    let v = view(&l, &all_parts(), &Fake(None));
+    assert!(setting_of(&v, "appearance.theme").changed);
+}
+
+// AC: CE-39.2
+#[test]
+fn a_rule_at_its_default_severity_is_not_changed() {
+    let (_d, l) = build("", "");
+    let v = view(&l, &all_parts(), &Fake(None));
+    let rule = rules(&v)
+        .into_iter()
+        .find(|r| r.class == "configurable")
+        .unwrap()
+        .clone();
+    let write = |severity: &str| {
+        build(
+            "",
+            &format!("[validate.severity]\n\"{}\" = \"{severity}\"\n", rule.id),
+        )
+    };
+    let (_d, l) = write(&rule.severity);
+    let v = view(&l, &all_parts(), &Fake(None));
+    let row = rules(&v)
+        .into_iter()
+        .find(|r| r.id == rule.id)
+        .unwrap()
+        .clone();
+    assert_eq!(row.layer, Layer::Project);
+    assert!(!row.changed);
+    let other = if rule.severity == "error" {
+        "warning"
+    } else {
+        "error"
+    };
+    let (_d, l) = write(other);
+    let v = view(&l, &all_parts(), &Fake(None));
+    assert!(
+        rules(&v)
+            .into_iter()
+            .find(|r| r.id == rule.id)
+            .unwrap()
+            .changed
+    );
+}
+
+// AC: CE-39.4
+#[test]
+fn relative_folder_is_missing_with_a_problem() {
+    let (_d, l) = build("binaries_root = \".\"\n", "");
+    let v = view(&l, &all_parts(), &Fake(None));
+    let row = setting_of(&v, "binaries_root");
+    assert_eq!(row.folder, Some(FolderState::Missing));
+    assert!(
+        row.problems.iter().any(|p| p.contains("absolute folder")),
+        "{:?}",
+        row.problems
+    );
+}
