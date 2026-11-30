@@ -5,7 +5,7 @@
 
 import { failureText } from '../../../lib/ipc/client';
 import type { DraftLink } from '../../../lib/ipc/bindings';
-import { pages } from '../pages.svelte';
+import { clearError, pages } from '../pages.svelte';
 import { activeKey, codexTabs, openRecord, type RecordTab } from '../tabs.svelte';
 import { recheckIfStale } from './draft.svelte';
 import { linkAt } from './links';
@@ -47,6 +47,7 @@ export async function chooseMode(mode: Mode): Promise<void> {
     }
     return;
   }
+  clearError(tab.key);
   setMode(tab.key, mode);
 }
 
@@ -64,6 +65,7 @@ export function openActiveSession(): void {
   }
   openSession(tab)
     .then(() => {
+      clearError(tab.key);
       recheckIfStale(tab.key);
     })
     .catch(() => undefined);

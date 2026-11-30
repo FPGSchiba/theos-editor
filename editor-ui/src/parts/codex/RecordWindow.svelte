@@ -18,12 +18,14 @@
   import LoreTable from './LoreTable.svelte';
   import MergeBar from './MergeBar.svelte';
   import MergeCompare from './MergeCompare.svelte';
-  import { pageOf, pages } from './pages.svelte';
+  import { pageOf, shownError } from './pages.svelte';
   import Pictures from './Pictures.svelte';
   import RecordHeader from './RecordHeader.svelte';
   import { activeKey, openRecord } from './tabs.svelte';
 
   const page = $derived(pageOf(activeKey()));
+  /** The failure to show: one of no file, or the active tab's own. */
+  const error = $derived(shownError(activeKey()));
   const open = (record: RecordTarget): void => void openRecord(record);
   const session = $derived.by(() => {
     const key = activeKey();
@@ -78,8 +80,8 @@
     </div>
   {/key}
 {/if}
-{#if pages.error !== null}
-  <p class="error inst-body" role="alert">{pages.error.text}</p>
+{#if error !== null}
+  <p class="error inst-body" role="alert">{error.text}</p>
 {/if}
 
 <style>

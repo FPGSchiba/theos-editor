@@ -39,6 +39,22 @@ export function forgetPage(key: string): void {
   }
 }
 
+/** Clears the failure of the file `key`, e.g. once its record opened for editing. */
+export function clearError(key: string): void {
+  if (pages.error?.key === key) {
+    pages.error = null;
+  }
+}
+
+/**
+ * The failure to show while the file `active` is the active tab: one of no file, or the active
+ * file's own; another tab's failure waits until that tab is shown.
+ */
+export function shownError(active: string | null): PageError | null {
+  const error = pages.error;
+  return error !== null && (error.key === null || error.key === active) ? error : null;
+}
+
 /** The page of the file `key`, or `null` when none is loaded. */
 export function pageOf(key: string | null): RecordPage | null {
   return key === null ? null : (pages.byKey[key] ?? null);

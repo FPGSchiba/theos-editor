@@ -8,7 +8,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 
 import { pageOf, pages } from '../pages.svelte';
 import { reloadAfterWrite, reloadPage } from '../reload';
-import { codexTabs } from '../tabs.svelte';
+import { closeRecordTab, codexTabs } from '../tabs.svelte';
 import { redoOrCommand, undoOrCommand } from './handover';
 import { saveSession } from './save';
 import type { EditTarget } from './session.svelte';
@@ -372,5 +372,24 @@ test('another_tabs_successful_reload_keeps_a_failed_tabs_error', async () => {
   // y's own successful reload clears it.
   ipc.answers.record_view = (id: string, path: string): unknown => pageTitled(`Again ${id}`, id, path);
   await reloadPage('world/y.md');
+  expect(pages.error).toBeNull();
+});
+
+// AC: CE-34.2
+test('a_reload_failing_after_its_tab_closed_leaves_no_error', async () => {
+  codexTabs.records = [
+    { key: 'world/x.md', id: 'x', path: 'world/x.md', title: 'Old', kind: 'floor' },
+    { key: 'world/y.md', id: 'y', path: 'world/y.md', title: 'Old y', kind: 'floor' },
+  ];
+  codexTabs.active = 0;
+  let release = (): void => undefined;
+  ipc.hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  ipc.answers.record_view = { status: 'error', error: { kind: 'index', message: 'synthetic failure', findings: null } };
+  const reloading = reloadPage('world/y.md');
+  closeRecordTab('world/y.md');
+  release();
+  await reloading;
   expect(pages.error).toBeNull();
 });
