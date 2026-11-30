@@ -63,12 +63,12 @@ pub(crate) fn edit(id: &str, old: &str, new: &str) -> Value {
     json!({ "op": "edit", "id": id, "edits": [{ "old": old, "new": new }] })
 }
 
-fn worktree(repo: &Repo, session: &Session) -> PathBuf {
+pub(crate) fn worktree(repo: &Repo, session: &Session) -> PathBuf {
     repo.top().join(".theos/cache/worktrees").join(session.id())
 }
 
 /// Runs git in `dir` with the isolation of `repo`.
-fn git_in(repo: &Repo, dir: &Path, args: &[&str]) -> Result<String, Error> {
+pub(crate) fn git_in(repo: &Repo, dir: &Path, args: &[&str]) -> Result<String, Error> {
     let output = std::process::Command::new("git")
         .args(args)
         .current_dir(dir)

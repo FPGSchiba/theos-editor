@@ -4,6 +4,8 @@
 //!
 //! Follows spec P07 §4.2 and §5.9 (step 4).
 
+mod clash;
+
 use std::path::Path;
 
 use crate::git::failed;
@@ -17,8 +19,10 @@ use crate::{Cancel, CommitId, Git, GitError};
 pub enum ApplyOutcome {
     /// The change applied; the temporary index holds the result.
     Clean,
-    /// The change conflicts at these paths (git's spelling, each once); the temporary index holds
-    /// them at stages 1 to 3 and cannot be written as a tree.
+    /// The change conflicts at these paths (git's spelling, each once). When both sides changed
+    /// a file's content the temporary index holds it at stages 1 to 3; when one side deleted
+    /// what the other changed, or both added one path, the temporary index is left as it was.
+    /// Either way the index is not a result to write as a tree.
     Conflict(Vec<Vec<u8>>),
     /// The result equals the tree of `onto`: the change is already there.
     Empty,
@@ -31,8 +35,8 @@ pub enum ApplyOutcome {
 ///
 /// # Errors
 ///
-/// [`GitError::Failed`] when a command fails, a conflict excepted (a patch that cannot apply at
-/// all included), [`GitError::Output`] when `index_file` is not UTF-8, and the errors of
+/// [`GitError::Failed`] when a command fails, a conflict excepted (a delete or an add that
+/// meets a change of `onto` included), [`GitError::Output`] when `index_file` is not UTF-8, and the errors of
 /// [`Git::output`].
 pub fn apply_commit(
     git: &Git,
@@ -70,11 +74,13 @@ pub fn apply_commit(
     let args = write_args("apply", &["--3way", "--cached"]);
     let out = git.output(&args, top, Some(&patch), &env, &cancel)?;
     if !out.success() {
-        let conflicts = if out.code == Some(1) {
-            unmerged(git, top, &env)?
-        } else {
-            Vec::new()
-        };
+        let mut conflicts = Vec::new();
+        if out.code == Some(1) {
+            conflicts = unmerged(git, top, &env)?;
+            if conflicts.is_empty() {
+                conflicts = clash::clashing_paths(git, top, &parent, commit, &onto.0)?;
+            }
+        }
         if conflicts.is_empty() {
             return Err(failed(&args, out));
         }

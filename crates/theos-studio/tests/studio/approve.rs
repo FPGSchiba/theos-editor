@@ -16,7 +16,9 @@ use theos_studio::session::{Registry, Session};
 use theos_vcs::Git;
 
 use crate::common::{Error, TestResult, files, holds, put};
-use crate::propose::{edit, git_of, human_commit, open, project, request, set_title};
+use crate::propose::{
+    edit, git_in, git_of, human_commit, open, project, request, set_title, worktree,
+};
 use crate::repo::Repo;
 
 const T001: &str = "lore/truths/T-001.md";
@@ -604,6 +606,168 @@ fn show_has_diff_and_findings() -> TestResult {
         shown.merged
     );
     drop(workspace);
+    session.close(&git)?;
+    Ok(())
+}
+
+const C002: &str = "lore/clues/C-002.md";
+
+/// The paths the commit `commit` adds, as `git show` lists them.
+fn added_paths(repo: &Repo, commit: &str) -> Result<Vec<String>, Error> {
+    let status = repo.run(&["show", "--name-status", "--no-renames", "--format=", commit])?;
+    Ok(status
+        .lines()
+        .filter_map(|line| line.strip_prefix("A\t"))
+        .map(str::to_owned)
+        .collect())
+}
+
+#[test]
+fn approve_delete_and_rename_bring_the_tree_in_line() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    let deleted = proposal(
+        &mut session,
+        &git,
+        "Synthetic delete",
+        json!([{ "op": "delete", "id": "C-002" }]),
+    )?;
+    let renamed = proposal(
+        &mut session,
+        &git,
+        "Synthetic rename",
+        json!([{ "op": "rename", "id": "fates-shrine", "to": "fates-altar" }]),
+    )?;
+    human_commit(
+        &repo,
+        "notes.txt",
+        "Synthetic human note.\n",
+        "a human note",
+    )?;
+
+    approve_in(&repo, &git, &deleted.entry)?;
+    approve_in(&repo, &git, &renamed.entry)?;
+
+    assert!(!repo.top().join(C002).exists());
+    assert!(!repo.top().join(SHRINE).exists());
+    let altar = SHRINE.replace("fates-shrine", "fates-altar");
+    assert!(String::from_utf8(read(&repo, &altar)?)?.contains(SHRINE_LINE));
+    assert!(String::from_utf8(read(&repo, C001)?)?.contains("fates-altar"));
+    assert_eq!(repo.run(&["status", "--porcelain"])?, "");
+    session.close(&git)?;
+    Ok(())
+}
+
+#[test]
+fn approve_case_only_rename_keeps_the_new_name() -> TestResult {
+    // P06's rename refuses a change of case alone, so the entry is made by hand in the session's
+    // worktree, as a proposal commit would be.
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let session = open(&repo, &git, &[])?;
+    let dir = worktree(&repo, &session);
+    git_in(&repo, &dir, &["mv", "README", "Readme"])?;
+    git_in(
+        &repo,
+        &dir,
+        &[
+            "-c",
+            "user.name=Synthetic",
+            "-c",
+            "user.email=synthetic@example.invalid",
+            "commit",
+            "-q",
+            "-m",
+            "Synthetic case rename",
+            "--trailer",
+            "Session: s-0001",
+            "--trailer",
+            "Proposal: s-0001.1",
+            "--trailer",
+            "Significance: low",
+        ],
+    )?;
+
+    approve_in(&repo, &git, "s-0001.1")?;
+
+    let names: Vec<String> = std::fs::read_dir(repo.top())?
+        .map(|entry| entry.map(|e| e.file_name().to_string_lossy().into_owned()))
+        .collect::<Result<_, _>>()?;
+    assert!(names.iter().any(|n| n == "Readme"), "{names:?}");
+    assert!(!names.iter().any(|n| n == "README"), "{names:?}");
+    assert_eq!(repo.run(&["status", "--porcelain"])?, "");
+    session.close(&git)?;
+    Ok(())
+}
+
+#[test]
+fn delete_of_a_record_the_human_changed_is_a_conflict() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    let deleted = proposal(
+        &mut session,
+        &git,
+        "Synthetic delete",
+        json!([{ "op": "delete", "id": "C-002" }]),
+    )?;
+    let human = String::from_utf8(read(&repo, C002)?)?
+        .replace("Synthetic clue text 2.", "Synthetic clue text 2, human.");
+    human_commit(&repo, C002, &human, "the human's clue")?;
+    let before = untouched_state(&repo)?;
+
+    let error = approve_in(&repo, &git, &deleted.entry)
+        .err()
+        .ok_or("approved")?;
+
+    assert!(
+        matches!(&error, ReviewError::Conflict { records } if records == &["C-002"]),
+        "{error}"
+    );
+    assert!(
+        before == untouched_state(&repo)?,
+        "the approval wrote something"
+    );
+    session.close(&git)?;
+    Ok(())
+}
+
+#[test]
+fn slug_create_meeting_a_human_create_is_a_conflict() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let mut session = open(&repo, &git, &[])?;
+    let created = proposal(
+        &mut session,
+        &git,
+        "Synthetic well",
+        json!([{ "op": "create", "kind": "location", "id": "synthetic-well",
+                 "fields": { "title": "Synthetic well", "parent": "f04-synthetic" },
+                 "body": "Synthetic text of the agent's well.\n" }]),
+    )?;
+    let added = added_paths(&repo, &created.commit)?;
+    let [path] = added.as_slice() else {
+        return Err(format!("expected one added path, got {added:?}").into());
+    };
+    let human = "---\n# synthetic fixture (P07), not canon\nid: synthetic-well\nkind: location\n\
+                 title: Synthetic human well\nparent: f04-synthetic\n---\n\
+                 Synthetic text of the human's well.\n";
+    human_commit(&repo, path, human, "the human's well")?;
+    let before = untouched_state(&repo)?;
+
+    let error = approve_in(&repo, &git, &created.entry)
+        .err()
+        .ok_or("approved")?;
+
+    assert!(
+        matches!(&error, ReviewError::Conflict { records } if records == &["synthetic-well"]),
+        "{error}"
+    );
+    assert!(
+        before == untouched_state(&repo)?,
+        "the approval wrote something"
+    );
     session.close(&git)?;
     Ok(())
 }

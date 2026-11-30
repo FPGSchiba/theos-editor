@@ -136,3 +136,80 @@ fn user_diff_settings_do_not_change_the_patch() -> Result {
     );
     Ok(())
 }
+
+/// `main` has `f.md`; the proposal on `agent/s1` runs `change` on the base, then `main` runs
+/// `human`. Returns the top, the proposal and the head of `main`.
+fn diverged(
+    sandbox: &Sandbox,
+    change: impl Fn(&Path) -> Result,
+    human: impl Fn(&Path) -> Result,
+) -> Result<(PathBuf, String, CommitId)> {
+    let top = sandbox.init("repo")?;
+    Sandbox::write(&top.join("f.md"), "one\ntwo\n")?;
+    sandbox.commit(&top, "base")?;
+    sandbox.run(&top, &["checkout", "-q", "-b", "agent/s1"])?;
+    change(&top)?;
+    sandbox.run(&top, &["add", "-A"])?;
+    sandbox.commit(&top, "proposal")?;
+    let proposal = rev(sandbox, &top, "HEAD")?;
+    sandbox.run(&top, &["checkout", "-q", "main"])?;
+    human(&top)?;
+    sandbox.run(&top, &["add", "-A"])?;
+    sandbox.commit(&top, "human")?;
+    let onto = CommitId(rev(sandbox, &top, "HEAD")?);
+    Ok((top, proposal, onto))
+}
+
+#[test]
+fn delete_of_a_changed_file_is_a_conflict() -> Result {
+    let sandbox = Sandbox::new()?;
+    let (top, proposal, onto) = diverged(
+        &sandbox,
+        |top| Ok(std::fs::remove_file(top.join("f.md"))?),
+        |top| Sandbox::write(&top.join("f.md"), "ONE\ntwo\n"),
+    )?;
+    let index = sandbox.path().join("tmp-index");
+
+    let outcome = apply_commit(&sandbox.git()?, &top, &index, &onto, &proposal)?;
+
+    assert_eq!(outcome, ApplyOutcome::Conflict(vec![b"f.md".to_vec()]));
+    Ok(())
+}
+
+#[test]
+fn add_of_a_path_the_other_side_added_is_a_conflict() -> Result {
+    let sandbox = Sandbox::new()?;
+    let (top, proposal, onto) = diverged(
+        &sandbox,
+        |top| Sandbox::write(&top.join("n.md"), "agent\n"),
+        |top| Sandbox::write(&top.join("n.md"), "human\n"),
+    )?;
+    let index = sandbox.path().join("tmp-index");
+
+    let outcome = apply_commit(&sandbox.git()?, &top, &index, &onto, &proposal)?;
+
+    assert_eq!(outcome, ApplyOutcome::Conflict(vec![b"n.md".to_vec()]));
+    Ok(())
+}
+
+#[test]
+fn delete_of_an_unchanged_file_applies() -> Result {
+    let sandbox = Sandbox::new()?;
+    let (top, proposal, onto) = diverged(
+        &sandbox,
+        |top| Ok(std::fs::remove_file(top.join("f.md"))?),
+        |top| Sandbox::write(&top.join("g.md"), "g\n"),
+    )?;
+    let git = sandbox.git()?;
+    let index = sandbox.path().join("tmp-index");
+
+    let outcome = apply_commit(&git, &top, &index, &onto, &proposal)?;
+
+    assert_eq!(outcome, ApplyOutcome::Clean);
+    let tree = write_tree(&git, &top, &index)?;
+    assert_eq!(
+        sandbox.run(&top, &["ls-tree", "--name-only", &tree])?,
+        "g.md\n"
+    );
+    Ok(())
+}
