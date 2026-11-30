@@ -6,9 +6,10 @@
 // mounts `CalloutHead` ("Design note" for a design remark). A `Design note:` paragraph takes the
 // design callout's look, also inside a voice block. Which lines are callouts and design notes is
 // Rust's answer (`draftField`): the UI finds none itself. A head line the caret or a selection
-// touches shows raw, its links as chips while the caret is not on them.
+// touches shows raw, its links as chips while the caret is not on them. The set is rebuilt only on
+// a new draft or when the caret enters or leaves a head line (`rawfield.ts`).
 
-import { StateField, type EditorState, type Extension, type Range } from '@codemirror/state';
+import type { EditorState, Extension, Range } from '@codemirror/state';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
 
 import type { Callout, DraftView } from '../../../lib/ipc/bindings';
@@ -16,6 +17,7 @@ import CalloutHead from '../CalloutHead.svelte';
 import VoiceHead from '../VoiceHead.svelte';
 import { draftField } from './context';
 import { mountSvelte } from './mount';
+import { rawField, rawKey, touchedLines } from './rawfield';
 
 /** The class of a head widget's host. */
 const HEAD = 'cm-theos-callout-head';
@@ -41,14 +43,6 @@ export function calloutsOf(state: EditorState): Callout[] {
   const length = state.doc.length;
   return (draft?.callouts ?? []).filter(
     ({ range, head }) => range.to <= length && head.from <= head.to && head.to <= length,
-  );
-}
-
-/** Whether a selection range of `state` touches a line of `from`..`to` (P10's raw lines). */
-function touchedLines(state: EditorState, from: number, to: number): boolean {
-  const { doc } = state;
-  return state.selection.ranges.some(
-    (r) => doc.lineAt(r.from).from <= to && doc.lineAt(r.to).to >= from,
   );
 }
 
@@ -172,14 +166,12 @@ const look = EditorView.baseTheme({
 
 /** Callout lines with their look and head widgets, from the last draft. */
 export function callouts(): Extension {
-  const field = StateField.define<DecorationSet>({
-    create: decorationsOf,
-    update(set, tr) {
-      const draftChanged =
-        tr.startState.field(draftField, false) !== tr.state.field(draftField, false);
-      return tr.docChanged || tr.selection !== undefined || draftChanged ? decorationsOf(tr.state) : set;
-    },
-    provide: (f) => EditorView.decorations.from(f),
-  });
+  // Only the heads turn raw under the caret, so only they decide when the set is rebuilt.
+  const field = rawField(decorationsOf, (state) =>
+    rawKey(
+      state,
+      calloutsOf(state).map(({ head }) => head),
+    ),
+  );
   return [field, look];
 }

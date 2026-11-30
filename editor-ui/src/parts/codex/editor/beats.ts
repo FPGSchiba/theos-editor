@@ -1,11 +1,12 @@
 // Beats in Write mode (spec §5.3): off the caret, each attribute line of a beat (`at:: [[id]]`) is a
 // block widget mounting P11's `BeatRow` with the value Rust built for it; a line the caret or a
 // selection touches shows raw. The lines come from Rust's beat regions (`draftField.beats`), so
-// the UI scans no text: a change rebuilds the set from the draft's mapped ranges, and a row whose
-// key and value did not change keeps its mounted component (the widgets' `eq`). Mod+click on a
+// the UI scans no text. The set is rebuilt only on a new draft or when the caret enters or leaves
+// a beat line; an edit elsewhere maps it (`rawfield.ts`), and a rebuilt row whose key and value did
+// not change keeps its mounted component (the widgets' `eq`). Mod+click on a
 // chip in a row opens its record; a plain click puts the caret on the line, which then shows raw.
 
-import { StateField, type EditorState, type Extension } from '@codemirror/state';
+import type { EditorState, Extension } from '@codemirror/state';
 import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
 
 import type { BeatLine, RecordRef, ViewInline } from '../../../lib/ipc/bindings';
@@ -15,6 +16,7 @@ import { app } from '../../../lib/state/app.svelte';
 import BeatRow from '../BeatRow.svelte';
 import { draftField } from './context';
 import { mountSvelte } from './mount';
+import { rawField, rawKey, touchedLines } from './rawfield';
 
 /** The class of a row's widget host. */
 const ROW = 'cm-theos-beat';
@@ -26,14 +28,6 @@ function beatLines(state: EditorState): BeatLine[] {
   return (draft?.beats ?? [])
     .flatMap((beat) => beat.lines)
     .filter(({ range }) => range.from < range.to && range.to <= length);
-}
-
-/** Whether a selection range of `state` touches a line of `from`..`to`. */
-function touchedLines(state: EditorState, from: number, to: number): boolean {
-  const { doc } = state;
-  return state.selection.ranges.some(
-    (r) => doc.lineAt(r.from).from <= to && doc.lineAt(r.to).to >= from,
-  );
 }
 
 /** The rows of `state`: one block widget per beat line no selection touches. */
@@ -76,15 +70,12 @@ function chipUnder(view: EditorView, event: MouseEvent): RecordRef | null {
 
 /** Beat rows over the last draft's beat lines; Mod+click on a row's chip calls `open`. */
 export function beats(open: (target: RecordTarget) => void): Extension {
-  const rows = StateField.define<DecorationSet>({
-    create: rowsOf,
-    update(set, tr) {
-      const draftChanged =
-        tr.startState.field(draftField, false) !== tr.state.field(draftField, false);
-      return tr.docChanged || tr.selection !== undefined || draftChanged ? rowsOf(tr.state) : set;
-    },
-    provide: (field) => EditorView.decorations.from(field),
-  });
+  const rows = rawField(rowsOf, (state) =>
+    rawKey(
+      state,
+      beatLines(state).map(({ range }) => range),
+    ),
+  );
   return [
     rows,
     EditorView.domEventHandlers({

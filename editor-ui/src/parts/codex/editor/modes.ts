@@ -1,7 +1,7 @@
 // Write and Source mode (spec §5.2, decision 0001): two sets of extensions in one compartment of
 // the same view, so text, history and selection carry over. Write's set is the live preview: the
-// front-matter widget, link chips, Markdown marks, callouts and beat rows. Read mode is P11's Svelte view; the editor
-// keeps Write's set meanwhile, unseen.
+// front-matter widget, link chips, Markdown marks, callouts and beat rows. Read mode is P11's
+// Svelte view; the editor keeps Write's set meanwhile, unseen.
 
 import { Compartment, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
