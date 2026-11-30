@@ -43,11 +43,11 @@ export async function chooseMode(mode: Mode): Promise<void> {
     await openSession(tab);
   } catch (failure) {
     if (codexTabs.records.includes(tab)) {
-      pages.error = { key: tab.key, text: `${tab.id} could not be opened for editing: ${failureText(failure)}` };
+      pages.error = { key: tab.key, cause: 'edit', text: `${tab.id} could not be opened for editing: ${failureText(failure)}` };
     }
     return;
   }
-  clearError(tab.key);
+  clearError(tab.key, 'edit');
   setMode(tab.key, mode);
 }
 
@@ -65,7 +65,7 @@ export function openActiveSession(): void {
   }
   openSession(tab)
     .then(() => {
-      clearError(tab.key);
+      clearError(tab.key, 'edit');
       recheckIfStale(tab.key);
     })
     .catch(() => undefined);

@@ -66,7 +66,7 @@ export async function reloadPage(key: string): Promise<string | null> {
     tab.kind = record.kind;
   } catch (failure) {
     if (codexTabs.records.some((open) => open.key === key)) {
-      pages.error = { key, text: `${id} could not be reloaded: ${failureText(failure)}` };
+      pages.error = { key, cause: 'reload', text: `${id} could not be reloaded: ${failureText(failure)}` };
     }
   }
   return null;

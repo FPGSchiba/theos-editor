@@ -10,6 +10,8 @@ import type { RecordPage } from '../../lib/ipc/bindings';
  */
 export interface PageError {
   key: string | null;
+  /** What failed: opening the record, opening it for editing, or reloading its page. */
+  cause?: 'open' | 'edit' | 'reload';
   text: string;
 }
 
@@ -39,9 +41,9 @@ export function forgetPage(key: string): void {
   }
 }
 
-/** Clears the failure of the file `key`, e.g. once its record opened for editing. */
-export function clearError(key: string): void {
-  if (pages.error?.key === key) {
+/** Clears the failure of the file `key` that `cause` set, e.g. once its record opened for editing. */
+export function clearError(key: string, cause: 'edit'): void {
+  if (pages.error?.key === key && pages.error.cause === cause) {
     pages.error = null;
   }
 }

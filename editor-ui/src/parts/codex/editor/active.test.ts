@@ -95,3 +95,16 @@ test('a_tab_switch_asks_the_marked_sessions_draft_once', async () => {
     stop();
   }
 });
+
+// AC: CE-35.2
+test('a_reload_error_survives_a_tab_switch_and_a_mode_change', async () => {
+  ipc.fail = false;
+  ipc.opened = { 'world/y.md': {} };
+  pages.error = { key: 'world/y.md', cause: 'reload', text: 'synthetic: could not be reloaded' };
+  codexTabs.active = 1;
+  openActiveSession();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(shownError(activeKey())?.text).toBe('synthetic: could not be reloaded');
+  await chooseMode('write');
+  expect(shownError(activeKey())?.text).toBe('synthetic: could not be reloaded');
+});
