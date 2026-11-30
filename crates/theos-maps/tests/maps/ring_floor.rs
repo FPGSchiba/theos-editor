@@ -54,6 +54,7 @@ struct Floor<'a> {
     cols: usize,
     cell_m: f64,
     grid: [u32; 2],
+    outline: Option<Circle>,
     hole: Option<Circle>,
     void: &'a [u8],
     water: &'a [u8],
@@ -99,6 +100,7 @@ impl<'a> Floor<'a> {
             cols: num::to_usize(frame.grid[1]),
             cell_m: frame.cell_m,
             grid: frame.grid,
+            outline: frame.outline,
             hole: frame.hole,
             void: u8_layer(package, "void")?,
             water: u8_layer(package, "water")?,
@@ -126,9 +128,9 @@ impl<'a> Floor<'a> {
     }
 
     /// Where the water of floor cell `i` falls into the void, if it does (L24).
-    fn drains_into_void(&self, i: usize) -> Option<Edge> {
+    fn drains_into_void(&self, i: usize) -> Result<Option<Edge>, Error> {
         if self.is_void(i) || self.flow_dir[i] != 0 || self.water[i] == LAKE {
-            return None;
+            return Ok(None);
         }
         let (row, col) = (i / self.cols, i % self.cols);
         for (dr, dc) in [
@@ -148,14 +150,39 @@ impl<'a> Floor<'a> {
             if nr >= self.rows || nc >= self.cols || !self.is_void(nr * self.cols + nc) {
                 continue;
             }
-            let [x, y] = self.centre(nr, nc);
-            let in_hole = self.hole.is_some_and(|h| {
-                let (dx, dy) = (x - h.centre_m[0], y - h.centre_m[1]);
-                dx * dx + dy * dy < h.radius_m * h.radius_m
-            });
-            return Some(if in_hole { Edge::Hole } else { Edge::Outline });
+            return self.void_edge(self.centre(nr, nc)).map(Some);
         }
-        None
+        Ok(None)
+    }
+
+    /// Which circle a void cell with centre `[x, y]` belongs to: the hole when the centre lies
+    /// strictly inside it (d² < r²), the outline's outside when it lies strictly outside the
+    /// outline (d² > r², the void mask's rule). Any other void cell is an error.
+    fn void_edge(&self, [x, y]: [f64; 2]) -> Result<Edge, Error> {
+        let d2 = |c: &Circle| {
+            let (dx, dy) = (x - c.centre_m[0], y - c.centre_m[1]);
+            dx * dx + dy * dy
+        };
+        if self.hole.is_some_and(|h| d2(&h) < h.radius_m * h.radius_m) {
+            Ok(Edge::Hole)
+        } else if self
+            .outline
+            .is_some_and(|o| d2(&o) > o.radius_m * o.radius_m)
+        {
+            Ok(Edge::Outline)
+        } else {
+            Err(format!(
+                "the void cell at ({x}, {y}) lies in neither the hole nor outside the outline"
+            )
+            .into())
+        }
+    }
+
+    /// The void cells `feature` covers ([`Self::cells_of_geometry`]).
+    fn void_cells_of(&self, feature: &Feature) -> Result<Vec<usize>, Error> {
+        let mut cells = self.cells_of_geometry(feature)?;
+        cells.retain(|&c| self.is_void(c));
+        Ok(cells)
     }
 
     /// The cells whose centre lies inside the polygon of `rings` (outer ring first).
@@ -254,7 +281,7 @@ fn rivers_reaching_the_void(package: &Package) -> Result<(usize, usize), Error> 
     let (mut to_hole, mut to_outline) = (0, 0);
     for line in river_lines(package)? {
         let last = line.last().ok_or("a river without vertices")?;
-        match floor.drains_into_void(floor.cell(last)) {
+        match floor.drains_into_void(floor.cell(last))? {
             Some(Edge::Hole) => to_hole += 1,
             Some(Edge::Outline) => to_outline += 1,
             None => {}
@@ -298,17 +325,13 @@ fn slow_ring_floor_keeps_the_void_empty() -> TestResult {
             "seed {seed}: {to_hole} rivers reach the hole, {to_outline} the outline"
         );
         for feature in &run.package.features.features {
-            for cell in floor
-                .cells_of_geometry(feature)
-                .map_err(|e| e.to_string())?
-            {
-                assert!(
-                    !floor.is_void(cell),
-                    "seed {seed}: {:?} {:?} in the void cell {cell}",
-                    kind_and_type(feature),
-                    feature.id
-                );
-            }
+            let in_void = floor.void_cells_of(feature).map_err(|e| e.to_string())?;
+            assert!(
+                in_void.is_empty(),
+                "seed {seed}: {:?} {:?} in the void cells {in_void:?}",
+                kind_and_type(feature),
+                feature.id
+            );
         }
         let roads = u8_layer(&run.package, "roads").map_err(|e| e.to_string())?;
         for (i, &road) in roads.iter().enumerate() {
@@ -342,7 +365,7 @@ fn slow_ring_floor_rivers_end_at_the_void() -> TestResult {
             // smoothed tail keeps several vertices in it) lies in a cell that drains into the void.
             for &cell in cells.iter().filter(|&&c| c != last) {
                 assert_eq!(
-                    floor.drains_into_void(cell),
+                    floor.drains_into_void(cell).map_err(|e| e.to_string())?,
                     None,
                     "seed {seed} river {n}: cell {cell} drains into the void before the line ends"
                 );
@@ -367,6 +390,10 @@ fn slow_the_hub_chime_lies_within_the_walk() -> TestResult {
             .count();
         assert_eq!(hubs, 1, "seed {seed}: hub settlements");
         let limit = hub_chime_limit(package).map_err(|e| e.to_string())?;
+        assert!(
+            (limit - 60.0).abs() < f64::EPSILON,
+            "seed {seed}: the recipe's hub Chime limit is {limit} min, the spec's is 60"
+        );
         let travel = summary_number(package, &["stages", "travel", "hub_chime_min"])
             .map_err(|e| e.to_string())?;
         let placed = summary_number(package, &["stages", "pois", "hub_chime_walk_min"])
@@ -384,5 +411,84 @@ fn slow_the_hub_chime_lies_within_the_walk() -> TestResult {
             package.manifest.results
         );
     }
+    Ok(())
+}
+
+/// A 6 x 6 floor of 10 m cells whose void is the cell (2, 2); no real run has a lake, so the
+/// polygon branch of the void check runs only here.
+fn tiny_floor<'a>(void: &'a [u8], zeros: &'a [u8]) -> Floor<'a> {
+    Floor {
+        rows: 6,
+        cols: 6,
+        cell_m: 10.0,
+        grid: [6, 6],
+        outline: Some(Circle {
+            centre_m: [30.0, 30.0],
+            radius_m: 28.0,
+        }),
+        hole: Some(Circle {
+            centre_m: [25.0, 25.0],
+            radius_m: 4.0,
+        }),
+        void,
+        water: zeros,
+        flow_dir: zeros,
+    }
+}
+
+fn square(low: f64, high: f64) -> Feature {
+    let ring: Vec<Position> = [
+        [low, low],
+        [high, low],
+        [high, high],
+        [low, high],
+        [low, low],
+    ]
+    .into_iter()
+    .map(|[x, y]| Position::from([x, y]))
+    .collect();
+    Feature {
+        geometry: Some(geojson::Geometry::new(GeometryValue::Polygon {
+            coordinates: vec![ring],
+        })),
+        ..Feature::default()
+    }
+}
+
+#[test]
+fn a_polygon_over_the_void_is_reported() -> TestResult {
+    let mut void = vec![0_u8; 36];
+    void[2 * 6 + 2] = 1;
+    let zeros = vec![0_u8; 36];
+    let floor = tiny_floor(&void, &zeros);
+    // Centres 5, 15 inside: cells (0..2, 0..2) only; the void cell (2, 2) has centre 25.
+    let clear = floor
+        .void_cells_of(&square(0.0, 20.0))
+        .map_err(|e| e.to_string())?;
+    assert!(clear.is_empty(), "{clear:?}");
+    let covering = floor
+        .void_cells_of(&square(10.0, 30.0))
+        .map_err(|e| e.to_string())?;
+    assert_eq!(covering, [2 * 6 + 2]);
+    Ok(())
+}
+
+#[test]
+fn a_void_neighbour_in_neither_circle_is_an_error() -> TestResult {
+    let void = vec![0_u8; 36];
+    let zeros = vec![0_u8; 36];
+    let floor = tiny_floor(&void, &zeros);
+    assert_eq!(
+        floor.void_edge([25.0, 26.0]).map_err(|e| e.to_string())?,
+        Edge::Hole
+    );
+    assert_eq!(
+        floor.void_edge([60.0, 30.0]).map_err(|e| e.to_string())?,
+        Edge::Outline
+    );
+    // Inside the outline and outside the hole: the cell cannot be void.
+    assert!(floor.void_edge([30.0, 45.0]).is_err());
+    // On the hole's rim exactly (d² == r²): the void mask's rule says floor, so not the hole.
+    assert!(floor.void_edge([29.0, 25.0]).is_err());
     Ok(())
 }
