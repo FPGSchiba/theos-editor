@@ -18,7 +18,6 @@ use crate::stages::interior::crossings::read_world;
 use crate::stages::interior::links::level_of;
 use crate::stages::interior::playability_core::Analysis;
 use crate::stages::interior::playability_links::Crossing;
-use crate::stages::interior::route_split::split;
 use crate::world::World;
 
 /// The levels of an interior world, its graph and the links between the levels.
@@ -135,13 +134,8 @@ impl<'a> Stacked<'a> {
         analysis: &Analysis,
         room: &impl Fn(RoomId) -> FeatureHandle,
     ) -> Vec<Feature> {
-        let stretches = split(
-            self.graph,
-            &analysis.route,
-            &analysis.route_points,
-            &self.crossings,
-        );
-        stretches
+        analysis
+            .route_stretches
             .iter()
             .enumerate()
             .map(|(i, s)| {

@@ -23,6 +23,7 @@ use crate::stages::interior::links::{is_link, level_of};
 use crate::stages::interior::playability_links::{
     Crossing, LevelMetrics, level_metrics, link_mismatch, read_back, upward_drop,
 };
+use crate::stages::interior::playability_route::{Step, Stretch, assemble};
 use crate::stages::interior::space_core::{Door, SpaceOut};
 use crate::world::{ValueType, WorldValue};
 
@@ -114,6 +115,10 @@ pub struct Analysis {
     /// room's centre, ending at the goal's centre. Its legs are the ones `critical_path_m`
     /// measures (centre -> door -> centre, spec §5.9).
     pub route_points: Vec<(u32, u32)>,
+    /// The route cut into stretches on one level, in walking order (P30 spec §5.11); empty
+    /// without levels, so a one-level analysis keeps its bytes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub route_stretches: Vec<Stretch>,
     /// The failed checks, each with a message that starts with its code.
     pub findings: Vec<(Code, String)>,
     /// The metrics of a map with levels (P30 spec §5.10); absent without levels, so a one-level
@@ -247,6 +252,11 @@ pub fn analyse(
         goal_to_exit_min_m,
         route: critical.rooms,
         route_points: critical.points,
+        route_stretches: if with_levels {
+            critical.stretches
+        } else {
+            Vec::new()
+        },
         findings,
         levels: with_levels.then(|| level_metrics(g)),
     })
@@ -658,6 +668,8 @@ struct Route {
     length_m: f64,
     /// Every room centre on the route with the door centres between them.
     points: Vec<(u32, u32)>,
+    /// The same route as stretches on one level.
+    stretches: Vec<Stretch>,
 }
 
 /// How the route crosses a connection: through its door on one level, or by its link cells
@@ -759,34 +771,35 @@ fn route(
             .flatten()
             .unwrap_or((0, 0))
     };
-    let mut points: Vec<(u32, u32)> = rooms
-        .first()
-        .map(|&r| centre_of(dist, r))
-        .into_iter()
+    let centres: Vec<(u32, u32)> = (0..g.rooms.len())
+        .map(|r| centre_of(dist, RoomId::try_from(r).unwrap_or(RoomId::MAX)))
         .collect();
-    for w in rooms.windows(2) {
-        let pair = (w[0].min(w[1]), w[0].max(w[1]));
-        match g
-            .connections
-            .iter()
-            .position(|c| (c.a, c.b) == pair)
-            .and_then(|i| way(g, floors, crossings, i))
-        {
-            Some(Way::Door(d)) => points.push(d.centre),
-            Some(Way::Link(cells, _)) => {
-                let a = dist.nearest(usize::from(w[0]), cells)?.map(|(_, c)| c);
-                let b = dist.nearest(usize::from(w[1]), cells)?.map(|(_, c)| c);
-                points.extend(a);
-                points.extend(b.filter(|&c| a != Some(c)));
-            }
-            None => {}
-        }
-        points.push(centre_of(dist, w[1]));
-    }
+    let centre = |r: RoomId| centres.get(usize::from(r)).copied().unwrap_or((0, 0));
+    let level = |r: RoomId| level_of(g, r).unwrap_or(0);
+    let mut step = |from: RoomId, to: RoomId| -> Result<Step, KernelError> {
+        let pair = (from.min(to), from.max(to));
+        Ok(
+            match g
+                .connections
+                .iter()
+                .position(|c| (c.a, c.b) == pair)
+                .and_then(|i| way(g, floors, crossings, i))
+            {
+                Some(Way::Door(d)) => Step::Door(d.centre),
+                Some(Way::Link(cells, _)) => Step::Link(
+                    dist.nearest(usize::from(from), cells)?.map(|(_, c)| c),
+                    dist.nearest(usize::from(to), cells)?.map(|(_, c)| c),
+                ),
+                None => Step::Missing,
+            },
+        )
+    };
+    let built = assemble(&rooms, &level, &centre, &mut step)?;
     Ok(Route {
         rooms,
         length_m: total,
-        points,
+        points: built.points,
+        stretches: built.stretches,
     })
 }
 

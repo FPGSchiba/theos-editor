@@ -93,7 +93,7 @@ fn draw(input: &RenderInput<'_>, theme: &Theme) -> Result<Pixmap, RenderError> {
     };
     let face = &fonts()?.inter;
     let centres = geo::centres(graph, lattice);
-    let stretches = floor.route_lines(input, graph, analysis);
+    let stretches = floor.route_lines(analysis);
     let route = route_lines(&mut pixmap, stretches, place, theme);
     let present = doors::draw(
         &mut pixmap,

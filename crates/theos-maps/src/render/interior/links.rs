@@ -71,15 +71,21 @@ pub(super) fn draw(
             .levels()
             .get(usize::from(other))
             .map_or("", |l| l.id.as_str());
-        let label = match c.kind {
-            Passage::Drop { .. } if above => format!("down to {target}"),
-            Passage::Drop { .. } => format!("from {target}"),
-            _ => format!("to {target}"),
-        };
+        let label = label(c.kind, above, target);
         let origin = [to_f32(at[0] + HALF_PX + 2.0), to_f32(at[1] + 3.0)];
         text::draw(pixmap, face, &label, NAME_PX, origin, ink.label)?;
     }
     Ok(present)
+}
+
+/// The words beside a symbol: the level it leads to, or for a drop's landing the level it falls
+/// from; `above` for the upper end.
+pub(super) fn label(kind: Passage, above: bool, target: &str) -> String {
+    match kind {
+        Passage::Drop { .. } if above => format!("down to {target}"),
+        Passage::Drop { .. } => format!("from {target}"),
+        _ => format!("to {target}"),
+    }
 }
 
 /// One symbol at `at`; `above` for the upper end of a link.
@@ -127,5 +133,20 @@ fn symbol(pixmap: &mut Pixmap, kind: Passage, above: bool, at: [f64; 2], ink: &I
                 geo::dot(pixmap, at, h / 2.0, ink.drop);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_symbol_names_the_other_level() {
+        let stair = Passage::Link(LinkKind::Stair);
+        assert_eq!(label(stair, true, "ground"), "to ground");
+        assert_eq!(label(stair, false, "upper"), "to upper");
+        let drop = Passage::Drop { from: 0 };
+        assert_eq!(label(drop, true, "ground"), "down to ground");
+        assert_eq!(label(drop, false, "upper"), "from upper");
     }
 }

@@ -99,7 +99,13 @@ fn link_features_follow_the_format() -> TestResult {
         assert!(connection["properties"].get("door").is_none());
         let open = if ty == "drop" { "oneway" } else { "open" };
         assert_eq!(text(connection, "type"), open);
-        assert_eq!(text(connection, "level"), from, "{ty}");
+        // The connection's level is that of its `from` room (c.a for a two-way link).
+        let origin = connection["properties"]["from"].as_str().unwrap_or("");
+        assert_eq!(
+            text(connection, "level"),
+            text(all[origin], "level"),
+            "{ty}"
+        );
     }
     types.sort_unstable();
     assert_eq!(types, ["drop", "ladder", "lift", "stair"]);
@@ -207,5 +213,31 @@ fn one_level_route_has_no_part() -> TestResult {
             .all(|f| f["properties"].get("level").is_none())
     );
     assert!(features.iter().all(|f| kind_of(f) != "link"));
+    Ok(())
+}
+
+// AC: CE-79.1
+#[test]
+fn the_summary_counts_the_link_types() -> TestResult {
+    let (dir, manifest) = run_outputs("passes")?;
+    let file = manifest.outputs.get("package").ok_or("no package")?;
+    let package = theos_map_format::read(std::io::BufReader::new(std::fs::File::open(
+        dir.path().join(file),
+    )?))?;
+    let counts = &package.manifest.summary["features"];
+    // The summary counts by type name, whatever the kind: the hand graph's two `lift` rooms
+    // count with its lift link.
+    let features = features_of(dir.path(), &manifest)?;
+    let of = |ty: &str| features.iter().filter(|f| text(f, "type") == ty).count();
+    for (ty, links) in [("stair", 1), ("ladder", 1), ("lift", 1), ("drop", 1)] {
+        let at_least = u64::try_from(of(ty))?;
+        assert!(at_least >= links, "{ty}");
+        assert_eq!(
+            counts[ty].as_u64(),
+            Some(at_least),
+            "features.{ty}: {counts}"
+        );
+    }
+    assert_eq!(counts["stair"].as_u64(), Some(1));
     Ok(())
 }

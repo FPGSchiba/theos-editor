@@ -195,6 +195,7 @@ mod tests {
             goal_to_exit_min_m: Some(4.0),
             route: Vec::new(),
             route_points: Vec::new(),
+            route_stretches: Vec::new(),
             findings: Vec::new(),
             levels: None,
         };
