@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use theos_studio::Workspace;
 use theos_studio::create::{NewRequest, create};
@@ -31,9 +32,12 @@ struct Report {
 }
 
 impl Agent {
-    /// Waits for the done file and reads it.
+    /// Waits for the done file and reads it. A helper makes seven proposals, each waiting its
+    /// turn at the repo lock; in a full, loaded test run that takes more than the 30 s a start
+    /// signal gets, so it gets as long as the helper's exit does.
     fn report(&mut self) -> Result<Report, Error> {
-        self.process.wait_for(&self.done)?;
+        self.process
+            .wait_for_within(&self.done, Duration::from_secs(300))?;
         let text = std::fs::read_to_string(&self.done)?;
         let mut lines = text.lines().map(str::to_owned);
         let session = lines.next().ok_or("no session id")?;
