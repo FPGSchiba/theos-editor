@@ -125,3 +125,20 @@ fn clearing_a_folder_resets_it() -> TestResult {
     assert!(!text.contains("binaries_root"), "{text}");
     Ok(())
 }
+
+// AC: CE-39.4
+#[test]
+fn whitespace_only_value_resets() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    set(
+        Target::User(dir.path()),
+        "llm.endpoint",
+        json!("http://localhost:1234/v1"),
+    )?;
+    let path = dir.path().join(USER_FILE);
+    assert!(std::fs::read_to_string(&path)?.contains("endpoint"));
+    set(Target::User(dir.path()), "llm.endpoint", json!("  \t"))?;
+    let text = std::fs::read_to_string(&path)?;
+    assert!(!text.contains("endpoint"), "{text}");
+    Ok(())
+}

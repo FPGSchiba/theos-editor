@@ -156,7 +156,7 @@ fn bool_of(layered: &Layered, setting: &Setting) -> Option<bool> {
 pub fn get_text(layered: &Layered, key: &str) -> Option<String> {
     resolved_value(layered, key)?
         .as_str()
-        .filter(|text| !text.is_empty())
+        .filter(|text| !text.trim().is_empty())
         .map(str::to_string)
 }
 

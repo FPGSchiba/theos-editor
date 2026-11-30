@@ -105,6 +105,17 @@ mod tests {
         Ok(())
     }
 
+    // AC: CE-39.4
+    #[test]
+    fn whitespace_only_binaries_root_is_none() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = settings(
+            "binaries_root = \"  \"
+",
+        )?;
+        assert_eq!(binaries_root_in(dir.path())?, None);
+        Ok(())
+    }
+
     #[test]
     fn the_key_gives_the_folder() -> Result<(), Box<dyn std::error::Error>> {
         let dir = settings("binaries_root = \"rel/binaries\"\n")?;

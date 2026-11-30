@@ -133,7 +133,8 @@ impl FolderState {
     #[must_use]
     pub fn of(value: Option<&serde_json::Value>) -> Self {
         match value.and_then(serde_json::Value::as_str) {
-            None | Some("") => Self::NotSet,
+            None => Self::NotSet,
+            Some(path) if path.trim().is_empty() => Self::NotSet,
             Some(path) if Path::new(path).is_absolute() && Path::new(path).is_dir() => Self::Exists,
             Some(_) => Self::Missing,
         }
@@ -146,7 +147,7 @@ const RELATIVE_FOLDER: &str = "use an absolute folder";
 fn is_relative_folder(value: &serde_json::Value) -> bool {
     value
         .as_str()
-        .is_some_and(|path| !path.is_empty() && !Path::new(path).is_absolute())
+        .is_some_and(|path| !path.trim().is_empty() && !Path::new(path).is_absolute())
 }
 
 /// Whether the resolved `value` differs from the default of `setting`; no value is the default.
@@ -154,6 +155,11 @@ fn differs_from_default(setting: &Setting, value: Option<&serde_json::Value>) ->
     let Some(value) = value else {
         return false;
     };
+    // An empty or blank text or folder is no value.
+    let free_text = matches!(setting.value, ValueType::Text | ValueType::Folder);
+    if free_text && value.as_str().is_some_and(|text| text.trim().is_empty()) {
+        return false;
+    }
     match setting.default {
         DefaultValue::None => true,
         DefaultValue::Bool(default) => value.as_bool() != Some(default),

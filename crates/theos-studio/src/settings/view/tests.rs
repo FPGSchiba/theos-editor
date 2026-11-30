@@ -323,3 +323,19 @@ fn relative_folder_is_missing_with_a_problem() {
         row.problems
     );
 }
+
+// AC: CE-39.1
+#[test]
+fn empty_text_in_file_is_not_changed() {
+    for text in ["", "   "] {
+        let (_d, l) = build(&format!("[llm]\nendpoint = \"{text}\"\n"), "");
+        let v = view(&l, &all_parts(), &Fake(None));
+        assert!(!setting_of(&v, "llm.endpoint").changed, "{text:?}");
+        let (_d, l) = build(&format!("binaries_root = \"{text}\"\n"), "");
+        let v = view(&l, &all_parts(), &Fake(None));
+        assert!(!setting_of(&v, "binaries_root").changed, "{text:?}");
+    }
+    let (_d, l) = build("[llm]\nendpoint = \"http://localhost:1234/v1\"\n", "");
+    let v = view(&l, &all_parts(), &Fake(None));
+    assert!(setting_of(&v, "llm.endpoint").changed);
+}
