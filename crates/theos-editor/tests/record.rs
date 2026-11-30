@@ -260,3 +260,30 @@ fn record_commands_need_a_project() -> TestResult {
     assert!(refused["findings"].is_null());
     Ok(())
 }
+
+// AC: CE-34.3
+/// What the page cache can rely on after a save (P12 final review R1-1): P06's `Write` indexes the
+/// file it wrote, so a sync after the save finds the file's hash already indexed and does not list
+/// it as changed. The UI reloads a tab's page after its own save and command undo or redo itself.
+#[test]
+fn a_sync_after_record_save_does_not_list_the_saved_file() -> TestResult {
+    let (_temp, _app, window) = opened()?;
+    let (text, base) = open_record(&window, FLOOR)?;
+    ok(
+        &window,
+        "record_save",
+        json!({ "path": FLOOR, "base": base, "text": floor_with_a_word(&text) }),
+    )?;
+    let synced = ok(&window, "project_sync", json!({ "reason": "reload" }))?;
+    let changed = synced["changed"].as_array().ok_or("no changed list")?;
+    assert!(changed.iter().all(|file| file["path"] != FLOOR), "{synced}");
+    assert_eq!(synced["removed"], json!([]), "{synced}");
+    ok(&window, "record_undo", json!({ "path": FLOOR }))?;
+    let synced = ok(&window, "project_sync", json!({ "reason": "reload" }))?;
+    let changed = synced["changed"].as_array().ok_or("no changed list")?;
+    assert!(
+        changed.iter().all(|file| file["path"] != FLOOR),
+        "a command undo is indexed by P06 too: {synced}"
+    );
+    Ok(())
+}

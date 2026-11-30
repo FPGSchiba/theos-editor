@@ -1,5 +1,6 @@
 //! Per-OS webview settings for the prose editor: spell check on, and on macOS no automatic
-//! substitution of quotes, dashes or text, so what an author types is what is saved (G5).
+//! spelling correction and no substitution of quotes, dashes or text, so what an author types is
+//! what is saved (G5).
 //!
 //! - Windows (WebView2): spell check is on by default; nothing to do.
 //! - macOS (WKWebView): the settings are process defaults, set by [`prepare`] before any webview
