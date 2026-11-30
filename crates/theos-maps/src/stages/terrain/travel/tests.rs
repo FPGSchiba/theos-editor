@@ -320,3 +320,17 @@ fn the_floor_share_counts_floor_cells() {
     let report = run(&mut w, "");
     assert!((report.values["floor_pct_within_15_min"] - 100.0).abs() < 1e-9);
 }
+
+#[test]
+fn an_unreachable_hub_reports_no_walk() {
+    let mut w = flat();
+    chime(&mut w, (20, 20));
+    hub(&mut w, (40, 40));
+    // The hub's cell lies inside a ring of void.
+    set_void(&mut w, |r, c| {
+        (38..=42).contains(&r) && (38..=42).contains(&c) && (r, c) != (40, 40)
+    });
+    let report = run(&mut w, "");
+    assert!(reach(&w, 40, 40) < 0.0);
+    assert!(!report.values.contains_key("hub_chime_min"));
+}

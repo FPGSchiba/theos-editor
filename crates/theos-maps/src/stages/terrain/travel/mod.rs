@@ -23,8 +23,12 @@
 //! layers are finite). The metrics are `chime_to_chime_min`, the walk from the first Chime to the
 //! second by handle (only with two or more Chimes, and omitted should the second be unreachable:
 //! a step costs infinite time only where Tobler's speed underflows to 0, on a slope of more than
-//! about 200), and `floor_pct_within_15_min`, the percent
-//! of cells with `0 ≤ reach_min ≤ 15`.
+//! about 200), `hub_chime_min`, `reach_min` at the hub settlement's cell (present only when a
+//! hub exists and its cell is reached, never −1), and `floor_pct_within_15_min`, the percent of
+//! floor cells with `0 ≤ reach_min ≤ 15`.
+//!
+//! **Void:** the layer `void` is read; void cells are never entered or passed, so their
+//! `reach_min` is −1, and they do not count for the floor share.
 
 #[cfg(test)]
 mod tests;
