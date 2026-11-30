@@ -62,6 +62,19 @@ and plain `Serialize` types that `theos-editor` maps to its IPC types:
 
 Their fixture is `tests/fixtures/projects/editor-codex/`, which `theos-editor`'s tests open too.
 
+## What P07 provides
+
+Spec: `docs/specs/phases/P07-agent-sessions-review-mcp-propose.md`.
+
+- **Sessions** (`session`): one per `theos-mcp` process, each with its own git worktree under
+  `.theos/cache/worktrees/<id>` and branch `agent/<id>`, a registry file, reserved id blocks, and
+  pause, resume and close. Sessions never touch the human working tree or each other (§5.2).
+- **Proposals** (`propose`): `codex_propose` and `script_propose` run steps in the session's
+  worktree and commit one entry per call, after the same checks as a human edit (§5.5, §5.6).
+- **Review** (`review`): `list` and `show` read the queue from git; `approve` applies one entry
+  onto the human's branch as a commit with `Approved-by:` and `Proposal:` trailers, `reject`
+  records a note (§5.9). Used by `theos review`, `theos session` and `theos-mcp`.
+
 ## Who uses what
 
 | Phase | Uses |
