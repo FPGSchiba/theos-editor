@@ -31,6 +31,7 @@ fn terrain(height: impl Fn(usize, usize) -> f64) -> World {
         w.insert(name, Layer::Mask(grid(|_, _| false))).unwrap();
     }
     w.insert("flow_dir", Layer::U8(grid(|_, _| 0))).unwrap();
+    w.insert("void", Layer::Mask(grid(|_, _| false))).unwrap();
     w.insert("features", Layer::Value(Box::new(FeatureSet::default())))
         .unwrap();
     w
@@ -684,4 +685,25 @@ fn all_holds_every_road_class_and_names_are_the_road_types() {
     let names: Vec<&str> = RoadClass::ALL.iter().map(|c| c.name()).collect();
     let table: Vec<&str> = crate::features::types_of("road").collect();
     assert_eq!(names, table);
+}
+
+#[test]
+fn roads_never_cross_void() {
+    let mut w = flat();
+    // A void column with one floor cell as a land bridge between two towns.
+    set_mask(&mut w, "void", |r, c| c == 30 && r != 20);
+    let west = town(&mut w, (40, 10));
+    let east = town(&mut w, (40, 50));
+    run(&mut w, "");
+    let net = network(&w);
+    let void = w.mask("void").unwrap();
+    assert_eq!(net.roads.len(), 1);
+    let road = &net.roads[0];
+    assert_eq!((road.from, road.to), (west, east));
+    assert!(road.cells.contains(&u32::try_from(20 * N + 30).unwrap()));
+    for road in &net.roads {
+        assert!(road.cells.iter().all(|&i| !void.as_slice()[i as usize]));
+    }
+    let roads = w.u8("roads").unwrap();
+    assert!((0..N * N).all(|i| roads.as_slice()[i] == 0 || !void.as_slice()[i]));
 }

@@ -46,6 +46,7 @@ impl SettlementTerrain {
             big_river: &self.big_river,
             lake: &self.lake,
             flow_dir: &self.flow_dir,
+            void: None,
         }
     }
 }
