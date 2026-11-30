@@ -284,3 +284,23 @@ test('deleted_dirty_tab_stays_with_save_disabled', async ({ page }) => {
   expect(callsOf(mock, 'record_save')).toEqual([]);
   expect(await sourceText(page)).toBe(mine());
 });
+
+test('a_moved_dirty_tab_keeps_its_buffer_and_saves_to_the_new_file', async ({ page }) => {
+  // Synthetic move of the floor's file, not canon.
+  const MOVED = 'world/hearth/f04-choir-hall-moved.md';
+  const sync = recording<Record<string, unknown>>('project_sync-reload').value;
+  const moved = { ...sync, changed: [], moved: [{ id: 'f04-choir-hall', from: PATH, to: MOVED }] };
+  const mock = await openFloor(page, {
+    answer: { record_save: { base: 'synthetic-saved-base', findings: [], introduced: [] } },
+  });
+  await typeWord(page);
+  mock.answer('project_sync', moved);
+  await mock.emit(EVENT);
+  await expect.poll(() => callsOf(mock, 'project_sync').length).toBeGreaterThan(0);
+
+  await expect(tab(page)).toHaveAttribute('data-dirty', 'true');
+  await page.keyboard.press('Control+S');
+  await expect
+    .poll(() => callsOf(mock, 'record_save'))
+    .toEqual([{ path: MOVED, base: opened().base, text: mine() }]);
+});

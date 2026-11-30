@@ -12,8 +12,9 @@ import { commands, type FileMove, type SyncView } from '../../lib/ipc/bindings';
 import { call, failureText } from '../../lib/ipc/client';
 import { hush, notice, say } from '../../lib/state/notice.svelte';
 import { recordKey } from '../../lib/record-key';
-import { onRecordChanged } from './editor/external';
+import { moveReaction, onRecordChanged } from './editor/external';
 import { dropOffer } from './editor/offers.svelte';
+import { moveSave } from './editor/save';
 import { closeAllSessions, rekeySession, sessionOf } from './editor/session.svelte';
 import { forgetPage, pages, storePage } from './pages.svelte';
 import { closeRecordTab, codexTabs, dropOpening, type RecordTab } from './tabs.svelte';
@@ -68,6 +69,8 @@ function follow(move: FileMove): string | null {
   }
   forgetPage(move.from);
   rekeySession(move.from, move.to);
+  moveSave(move.from, move.to);
+  moveReaction(move.from, move.to);
   tab.key = move.to;
   tab.path = move.to;
   return null;

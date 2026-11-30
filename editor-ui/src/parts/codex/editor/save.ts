@@ -66,11 +66,23 @@ export function saveSession(s: EditTarget): Promise<SaveOutcome> {
   const next = pending === undefined ? run() : pending.then(run, run);
   inFlight.set(s.key, next);
   void next.finally(() => {
-    if (inFlight.get(s.key) === next) {
-      inFlight.delete(s.key);
+    // The tab's key may have changed meanwhile (its file moved, `moveSave`).
+    for (const [at, entry] of inFlight) {
+      if (entry === next) {
+        inFlight.delete(at);
+      }
     }
   });
   return next;
+}
+
+/** Moves the save in flight of the tab `from` to the tab's new key `to` (its file moved). */
+export function moveSave(from: string, to: string): void {
+  const entry = inFlight.get(from);
+  if (entry !== undefined) {
+    inFlight.delete(from);
+    inFlight.set(to, entry);
+  }
 }
 
 /** One save of the document of `s`. */

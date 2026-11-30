@@ -11,7 +11,7 @@ import { EditorView } from '@codemirror/view';
 import { call } from '../../../lib/ipc/client';
 import { commands } from '../../../lib/ipc/bindings';
 import { codexTabs, type RecordTab } from '../tabs.svelte';
-import { startDrafts } from './draft.svelte';
+import { moveDraft, startDrafts } from './draft.svelte';
 import { passGuard } from './guard';
 import { dropOffer, moveOffer } from './offers.svelte';
 import { switchMode, type Mode } from './modes';
@@ -196,13 +196,16 @@ export function closeSession(key: string): void {
 
 /**
  * Moves the session of the tab `from` to the tab's new key and file `to` (its file moved on disk):
- * the buffer, its history and its merge offer stay, and its drafts check the new file.
+ * the buffer, its history, its newest draft and its merge offer stay, and its drafts check the new
+ * file. The save and the reaction to a change in flight move with `moveSave` and `moveReaction`.
  */
 export function rekeySession(from: string, to: string): void {
   const session = sessions[from];
   if (session === undefined || from === to) {
     return;
   }
+  // The draft moves first: stopping the old draft client forgets what is under the old key.
+  moveDraft(from, to);
   stops[from]?.();
   delete stops[from];
   delete sessions[from];

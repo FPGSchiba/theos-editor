@@ -7,8 +7,9 @@ import { history, undoDepth } from '@codemirror/commands';
 import { EditorState, type TransactionSpec } from '@codemirror/state';
 import { beforeEach, expect, test, vi } from 'vitest';
 
-import { keepMine, mergeOffer, onRecordChanged } from './external';
-import { dropOffer, offerOf } from './offers.svelte';
+import { notice } from '../../../lib/state/notice.svelte';
+import { compareOffer, finishCompare, keepMine, mergeOffer, onRecordChanged } from './external';
+import { dropOffer, moveOffer, offerOf } from './offers.svelte';
 import { saveSession } from './save';
 import type { EditTarget } from './session.svelte';
 import { historySlot } from './setup';
@@ -155,4 +156,86 @@ test('a_deleted_tab_whose_file_comes_back_takes_its_base', async () => {
   expect(offerOf(s.key)).toBeUndefined();
   expect([s.base, s.clean, s.dirty]).toEqual(['base-3', THEIRS, true]);
   expect(s.view.state.doc.toString()).toBe(MINE);
+});
+
+const SECOND = 'Synthetic body.\nSynthetic second line on disk.\n';
+
+// AC: CE-34.2
+test('done_settles_with_the_version_the_compare_view_showed', async () => {
+  const s = session(MINE);
+  ipc.answers.record_open = opened(THEIRS, 'base-2');
+  await onRecordChanged(s);
+  compareOffer(s);
+  // The file changes again while the view is open: the view still shows THEIRS.
+  ipc.answers.record_open = opened(SECOND, 'base-3');
+  await onRecordChanged(s);
+  expect(offerOf(s.key)?.compare?.theirs).toBe(THEIRS);
+
+  finishCompare(s, MINE);
+  expect([s.base, s.mergeBase]).toEqual(['base-2', THEIRS]);
+  // The newer version comes back as an offer: nothing on disk is overwritten unseen.
+  expect(offerOf(s.key)?.theirs.base).toBe('base-3');
+  expect(offerOf(s.key)?.compare).toBeNull();
+});
+
+// AC: CE-34.2
+test('a_change_while_the_bar_shows_updates_theirs_and_the_bar_stays', async () => {
+  const s = session(MINE);
+  ipc.answers.record_open = opened(THEIRS, 'base-2');
+  await onRecordChanged(s);
+  ipc.answers.record_open = opened(SECOND, 'base-3');
+  await onRecordChanged(s);
+  expect(offerOf(s.key)?.theirs.text).toBe(SECOND);
+
+  ipc.answers.record_merge = ok({ kind: 'clean', text: `${MINE}Synthetic second line on disk.\n` });
+  await mergeOffer(s);
+  expect(ipc.calls.find((c) => c.cmd === 'record_merge')?.args).toEqual([OPENED, MINE, SECOND]);
+  expect(s.base).toBe('base-3');
+});
+
+test('the_disk_back_at_the_own_base_drops_the_offer', async () => {
+  const s = session(MINE);
+  ipc.answers.record_open = opened(THEIRS, 'base-2');
+  await onRecordChanged(s);
+  ipc.answers.record_open = opened(OPENED, 'base-0');
+  await onRecordChanged(s);
+  expect(offerOf(s.key)).toBeUndefined();
+  expect(s.view.state.doc.toString()).toBe(MINE);
+});
+
+test('a_save_during_the_read_reads_the_file_again', async () => {
+  const s = session(MINE);
+  ipc.answers.record_open = opened(OPENED, 'base-0');
+  // While the first read runs, a save writes MINE with the base base-1.
+  ipc.during = (): void => {
+    s.base = 'base-1';
+    s.clean = MINE;
+    s.mergeBase = MINE;
+    s.dirty = false;
+    ipc.answers.record_open = opened(MINE, 'base-1');
+  };
+  await onRecordChanged(s);
+  expect(ipc.calls.filter((c) => c.cmd === 'record_open')).toHaveLength(2);
+  // The old text read first is not "reloaded" over the saved one.
+  expect(s.view.state.doc.toString()).toBe(MINE);
+  expect(s.base).toBe('base-1');
+});
+
+test('a_clean_tab_whose_file_comes_back_says_only_that', async () => {
+  const s = session(THEIRS);
+  s.deleted = true;
+  ipc.answers.record_open = opened(THEIRS, 'base-3');
+  await onRecordChanged(s);
+  expect(s.dirty).toBe(false);
+  expect(notice.text).toBe('synthetic/a.md is back on disk.');
+});
+
+test('an_offer_moves_with_its_tab', async () => {
+  const s = session(MINE);
+  ipc.answers.record_open = opened(THEIRS, 'base-2');
+  await onRecordChanged(s);
+  moveOffer('synthetic/a.md', 'synthetic/b.md');
+  expect(offerOf('synthetic/a.md')).toBeUndefined();
+  expect(offerOf('synthetic/b.md')?.theirs.base).toBe('base-2');
+  dropOffer('synthetic/b.md');
 });

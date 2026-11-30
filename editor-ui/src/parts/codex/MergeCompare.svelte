@@ -4,9 +4,10 @@
      texts and gives one back, so other conflicts (P13's pull, CE-36.3) can use it. The front matter
      shows raw on both sides. -->
 <script lang="ts">
+  import { history, historyKeymap } from '@codemirror/commands';
   import { MergeView } from '@codemirror/merge';
   import { EditorState } from '@codemirror/state';
-  import { EditorView } from '@codemirror/view';
+  import { EditorView, keymap } from '@codemirror/view';
 
   import Button from '../../components/Button.svelte';
   import { theme } from './editor/theme';
@@ -31,7 +32,8 @@
   /** Builds the merge view in `host` with the texts it opened with; it goes when the view does. */
   function mount(host: HTMLElement): () => void {
     const view = new MergeView({
-      a: { doc: seed ?? mine, extensions: [theme] },
+      // The left side keeps its own history, so edits and taken chunks can be undone in the view.
+      a: { doc: seed ?? mine, extensions: [theme, history(), keymap.of(historyKeymap)] },
       b: {
         doc: theirs,
         extensions: [theme, EditorState.readOnly.of(true), EditorView.editable.of(false)],

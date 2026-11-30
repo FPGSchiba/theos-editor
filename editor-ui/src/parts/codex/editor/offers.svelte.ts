@@ -20,6 +20,11 @@ export interface Offer {
   theirs: OpenedView;
   /** The compare view's texts while it is open, else `null`. */
   compare: CompareTexts | null;
+  /**
+   * The disk's version the open compare view shows, else `null`. Done settles with this one, not
+   * with a newer `theirs` that arrived while the view was open and that the user has not seen.
+   */
+  compared: OpenedView | null;
 }
 
 /** The offers by tab key. */
@@ -34,17 +39,24 @@ export function offerOf(key: string): Offer | undefined {
 export function putOffer(key: string, theirs: OpenedView): void {
   const known = offers[key];
   if (known === undefined) {
-    offers[key] = { theirs, compare: null };
+    offers[key] = { theirs, compare: null, compared: null };
   } else {
     known.theirs = theirs;
   }
 }
 
-/** Opens or closes (`null`) the compare view of the offer of the tab `key`. */
-export function setCompare(key: string, texts: CompareTexts | null): void {
+/**
+ * Opens the compare view of the offer of the tab `key` with `texts`, whose right side is the disk's
+ * version `compared`, or closes it (`null`).
+ */
+export function setCompare(
+  key: string,
+  open: { texts: CompareTexts; compared: OpenedView } | null,
+): void {
   const known = offers[key];
   if (known !== undefined) {
-    known.compare = texts;
+    known.compare = open?.texts ?? null;
+    known.compared = open?.compared ?? null;
   }
 }
 

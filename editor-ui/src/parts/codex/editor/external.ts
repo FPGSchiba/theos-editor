@@ -30,17 +30,30 @@ export function onRecordChanged(s: EditTarget): Promise<void> {
   const next = before.then(() => react(s));
   running.set(s.key, next);
   void next.finally(() => {
-    if (running.get(s.key) === next) {
-      running.delete(s.key);
+    // The tab's key may have changed meanwhile (its file moved, `moveReaction`).
+    for (const [at, entry] of running) {
+      if (entry === next) {
+        running.delete(at);
+      }
     }
   });
   return next;
+}
+
+/** Moves the reaction running for the tab `from` to the tab's new key `to` (its file moved). */
+export function moveReaction(from: string, to: string): void {
+  const entry = running.get(from);
+  if (entry !== undefined) {
+    running.delete(from);
+    running.set(to, entry);
+  }
 }
 
 /** One reaction of `s` to a change on disk. */
 async function react(s: EditTarget): Promise<void> {
   // A save in flight sets the base the disk is compared with.
   await saveSettled(s.key);
+  const before = s.base;
   let theirs: OpenedView;
   try {
     theirs = await call(commands.recordOpen(s.path));
@@ -52,13 +65,27 @@ async function react(s: EditTarget): Promise<void> {
   }
   await saveSettled(s.key);
   const view = s.view;
-  if (view === null || theirs.base === s.base) {
+  if (view === null) {
+    return;
+  }
+  // A save that ran while the file was read wrote after it: what was read may be older than the
+  // tab's text, so the file is read again.
+  if (s.base !== before) {
+    return react(s);
+  }
+  if (theirs.base === s.base) {
+    // The disk holds the tab's own base again: nothing is left to merge.
+    dropOffer(s.key);
     return;
   }
   if (s.deleted) {
     s.deleted = false;
     takeBase(s, theirs);
-    say(`${nameOf(s)} is back on disk; save to write your version over it.`);
+    say(
+      s.dirty
+        ? `${nameOf(s)} is back on disk; save to write your version over it.`
+        : `${nameOf(s)} is back on disk.`,
+    );
     return;
   }
   if (s.dirty) {
@@ -119,7 +146,7 @@ export async function mergeOffer(s: EditTarget): Promise<void> {
     return;
   }
   if (merged.kind === 'conflicts') {
-    setCompare(s.key, { mine, theirs: theirs.text, seed: merged.text });
+    setCompare(s.key, { texts: { mine, theirs: theirs.text, seed: merged.text }, compared: theirs });
     return;
   }
   settle(s, theirs, merged.text);
@@ -130,17 +157,29 @@ export async function mergeOffer(s: EditTarget): Promise<void> {
 export function compareOffer(s: EditTarget): void {
   const offer = offerOf(s.key);
   if (offer !== undefined && s.view !== null) {
-    setCompare(s.key, { mine: s.view.state.doc.toString(), theirs: offer.theirs.text });
+    const texts = { mine: s.view.state.doc.toString(), theirs: offer.theirs.text };
+    setCompare(s.key, { texts, compared: offer.theirs });
   }
 }
 
-/** Done in the compare view: its left side goes into the buffer, and the tab takes the disk's base. */
+/**
+ * Done in the compare view: its left side goes into the buffer, and the tab takes the base of the
+ * disk's version the view showed. When the file changed again while the view was open, the offer
+ * comes back with that newer version, so no change on disk is overwritten unseen (spec §5.9).
+ */
 export function finishCompare(s: EditTarget, text: string): void {
   const offer = offerOf(s.key);
-  if (offer !== undefined) {
-    settle(s, offer.theirs, text);
-    say(`Took the compared text into ${nameOf(s)}; save to keep it.`);
+  if (offer === undefined) {
+    return;
   }
+  const newest = offer.theirs;
+  const shown = offer.compared ?? newest;
+  settle(s, shown, text);
+  if (newest.base !== shown.base) {
+    putOffer(s.key, newest);
+    return;
+  }
+  say(`Took the compared text into ${nameOf(s)}; save to keep it.`);
 }
 
 /** Cancel in the compare view: back to the offer, nothing changed. */

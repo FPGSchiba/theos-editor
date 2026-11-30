@@ -23,6 +23,14 @@ export function draftOf(key: string): DraftView | null {
   return drafts[key] ?? null;
 }
 
+/** Moves the newest draft of the session `from` to the session's new key `to` (its file moved). */
+export function moveDraft(from: string, to: string): void {
+  if (from !== to && Object.hasOwn(drafts, from)) {
+    drafts[to] = drafts[from] ?? null;
+    delete drafts[from];
+  }
+}
+
 /** What `startDrafts` needs of a session. */
 export interface DraftSession {
   /** The tab's key. */
