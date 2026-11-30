@@ -85,8 +85,7 @@ pub(crate) fn resources(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> 
             canvas::ring(&mut pixmap, [x, y], radius + RING_GAP_PX, 1.4, GOLD);
         }
     }
-    let frame = *input.world.frame();
-    void::paint(&mut pixmap, &view, &frame, input.mask("void")?);
+    void::paint_input(&mut pixmap, input, &view)?;
     let mut entries = legend::marks_of(input.features, "resource", |ty| resource_mark(ty, 9));
     if exceptional {
         entries.push(Entry::new(Swatch::Ring(GOLD), "exceptional tier"));

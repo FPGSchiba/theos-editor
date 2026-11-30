@@ -37,13 +37,11 @@ pub(crate) fn geology(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
         palette::rgb(palette::scale(c, k))
     })?;
     relief::water(&mut pixmap, input)?;
-    let frame = *input.world.frame();
-    void::paint(
+    void::paint_input(
         &mut pixmap,
-        &View::new(&frame, [0.0, 0.0]),
-        &frame,
-        input.mask("void")?,
-    );
+        input,
+        &View::new(input.world.frame(), [0.0, 0.0]),
+    )?;
     let entries: Vec<Entry> = Rock::ALL
         .into_iter()
         .filter(|r| rock.as_slice().contains(&r.code()))

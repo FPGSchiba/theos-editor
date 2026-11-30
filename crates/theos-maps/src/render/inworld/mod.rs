@@ -110,7 +110,7 @@ pub(crate) fn inworld(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
     roads::draw(&mut pixmap, input, &view, &plan, &seen)?;
     let face = &fonts()?.spectral;
     draw_settlements(&mut pixmap, input, &view, face)?;
-    void::paint(&mut pixmap, &view, &frame, input.mask("void")?);
+    void::paint_input(&mut pixmap, input, &view)?;
     draw_texts(&mut pixmap, face, &view, &texts)?;
     Ok(pixmap)
 }
