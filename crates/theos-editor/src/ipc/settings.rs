@@ -344,8 +344,11 @@ pub struct RuleEntry {
     pub class: String,
     /// The severity in effect.
     pub severity: String,
-    /// The layer of the severity.
+    /// The layer of the severity; a severity equal to its default still has the project layer, so
+    /// the row can offer a reset.
     pub layer: LayerView,
+    /// Whether the severity differs from the default.
+    pub changed: bool,
     /// The severities the user may pick; empty for guardrails and fixed rules.
     pub choices: Vec<String>,
     /// What is wrong with the rule's entry in the project file.
@@ -360,6 +363,7 @@ impl From<studio::RuleRow> for RuleEntry {
             class: row.class,
             severity: row.severity,
             layer: row.layer.into(),
+            changed: row.changed,
             choices: row.choices,
             problems: row.problems,
         }
@@ -504,7 +508,8 @@ fn announce(host: &Host, state: &AppState) -> Result<(), IpcError> {
     reason = "Tauri injects State and AppHandle by value"
 )]
 pub fn settings_view(state: State<'_, AppState>) -> Result<SettingsView, IpcError> {
-    logged("settings_view", Instant::now(), current(&state))
+    let started = Instant::now();
+    logged("settings_view", started, current(&state))
 }
 
 /// Sets `key` to `value` in the file of `scope`.
@@ -526,11 +531,12 @@ pub fn settings_set(
     key: String,
     value: SettingValue,
 ) -> Result<(), IpcError> {
+    let started = Instant::now();
     let result = write_scope(&state, scope, |target| {
         write::set(target, &key, value.into())
     })
     .and_then(|()| announce(&host, &state));
-    logged("settings_set", Instant::now(), result)
+    logged("settings_set", started, result)
 }
 
 /// Removes `key` from the file of `scope`, so a lower layer shows again.
@@ -550,9 +556,10 @@ pub fn settings_reset(
     scope: Scope,
     key: String,
 ) -> Result<(), IpcError> {
+    let started = Instant::now();
     let result = write_scope(&state, scope, |target| write::reset(target, &key))
         .and_then(|()| announce(&host, &state));
-    logged("settings_reset", Instant::now(), result)
+    logged("settings_reset", started, result)
 }
 
 /// Sets the severity of a configurable rule in the project file.
@@ -573,12 +580,13 @@ pub fn settings_rule(
     rule: String,
     severity: String,
 ) -> Result<(), IpcError> {
+    let started = Instant::now();
     let result = write_scope(&state, Scope::Project, |target| match target {
         Target::Project(workspace) => write::set_rule(workspace, &rule, &severity),
         Target::User(_) => Ok(()),
     })
     .and_then(|()| announce(&host, &state));
-    logged("settings_rule", Instant::now(), result)
+    logged("settings_rule", started, result)
 }
 
 /// Removes the severity of a configurable rule from the project file, so its default shows again.
@@ -598,12 +606,13 @@ pub fn settings_rule_reset(
     state: State<'_, AppState>,
     rule: String,
 ) -> Result<(), IpcError> {
+    let started = Instant::now();
     let result = write_scope(&state, Scope::Project, |target| match target {
         Target::Project(workspace) => write::reset_rule(workspace, &rule),
         Target::User(_) => Ok(()),
     })
     .and_then(|()| announce(&host, &state));
-    logged("settings_rule_reset", Instant::now(), result)
+    logged("settings_rule_reset", started, result)
 }
 
 /// Stores the secret `key` in the OS credential store. The value is never logged and never in a
@@ -624,10 +633,11 @@ pub fn secret_set(
     key: String,
     value: String,
 ) -> Result<(), IpcError> {
+    let started = Instant::now();
     let result = Secrets::set(&key, &value)
         .map_err(IpcError::from)
         .and_then(|()| announce(&host, &state));
-    logged("secret_set", Instant::now(), result)
+    logged("secret_set", started, result)
 }
 
 /// Removes the secret `key` from the OS credential store; one that is not stored is fine.
@@ -646,10 +656,11 @@ pub fn secret_clear(
     state: State<'_, AppState>,
     key: String,
 ) -> Result<(), IpcError> {
+    let started = Instant::now();
     let result = Secrets::clear(&key)
         .map_err(IpcError::from)
         .and_then(|()| announce(&host, &state));
-    logged("secret_clear", Instant::now(), result)
+    logged("secret_clear", started, result)
 }
 
 /// Opens the settings file of `scope` with the OS's default app. A missing user file is created
@@ -666,6 +677,7 @@ pub fn secret_clear(
     reason = "Tauri injects State and AppHandle by value"
 )]
 pub fn settings_open_file(state: State<'_, AppState>, scope: Scope) -> Result<(), IpcError> {
+    let started = Instant::now();
     let result = file_of(&state, scope).and_then(|path| {
         let io = |message: String| IpcError::Io {
             path: path.display().to_string(),
@@ -679,7 +691,7 @@ pub fn settings_open_file(state: State<'_, AppState>, scope: Scope) -> Result<()
         }
         open::that_detached(&path).map_err(|e| io(e.to_string()))
     });
-    logged("settings_open_file", Instant::now(), result)
+    logged("settings_open_file", started, result)
 }
 
 /// The path of the settings file of `scope`.

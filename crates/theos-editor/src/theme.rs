@@ -7,18 +7,11 @@ use tauri::Runtime;
 use tauri::plugin::{Builder, TauriPlugin};
 use theos_studio::settings::resolve::{get_text, load};
 use theos_studio::settings::{ValueType, setting};
-use theos_studio::user_settings;
 
 /// The key of the setting.
 const KEY: &str = "appearance.theme";
 
-/// The theme of the user layer, `system` when there is none.
-#[must_use]
-pub fn current() -> String {
-    current_in(user_settings::folder().as_deref())
-}
-
-/// [`current`] for the user settings in `folder`.
+/// The theme of the user layer in `folder`, `system` when there is none.
 #[must_use]
 pub fn current_in(folder: Option<&Path>) -> String {
     let layered = load(folder, None).ok();

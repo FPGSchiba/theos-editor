@@ -8,9 +8,9 @@ use tauri::State;
 use theos_content::Project;
 use theos_studio::parts;
 use theos_studio::settings::{generators, resolve};
-use theos_studio::user_settings;
 use theos_vcs::Git;
 
+use super::project::folder_name;
 use super::timed;
 use crate::app_state::{AppState, lock};
 use crate::state::{EditorState, Recent, canonical};
@@ -194,18 +194,11 @@ fn row(path: &Path, entry: Option<&Recent>) -> ProjectRow {
     }
 }
 
-fn folder_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
-
 /// What the machine has: git, the open project's `ComfyUI` and the `LLM` endpoint of the settings.
 fn machine(state: &AppState) -> MachineView {
     let guard = lock(&state.workspace);
     let root = guard.as_ref().map(|workspace| workspace.project().root());
-    let layered = resolve::load(user_settings::folder().as_deref(), root).ok();
+    let layered = resolve::load(state.config_folder.as_deref(), root).ok();
     let comfyui = guard
         .as_ref()
         .zip(layered.as_ref())

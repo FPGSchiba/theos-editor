@@ -341,7 +341,8 @@ fn files(workspace: &Workspace) -> Result<Files, IpcError> {
         .collect())
 }
 
-fn folder_name(root: &Path) -> String {
+/// The name of a project folder, or its path when it has no name of its own.
+pub(crate) fn folder_name(root: &Path) -> String {
     root.file_name().map_or_else(
         || root.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
