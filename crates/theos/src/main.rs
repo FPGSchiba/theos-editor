@@ -17,6 +17,7 @@ mod output;
 mod review;
 mod schema;
 mod session;
+mod word_lines;
 
 use std::io::Write;
 use std::path::PathBuf;

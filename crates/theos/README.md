@@ -38,7 +38,8 @@ theos session list | pause <id> | resume <id> | close <id> [--remove] [--project
 - `review` works the queue of agent proposals. `list` prints one line per pending entry (`--all`
   adds approved and rejected ones): id, significance, state, summary, records. `show` prints per
   file a header `path (id)`, the changed fields (`~ key: old -> new`) and the body word by word as
-  `[-old-]{+new+}`, then the findings of the merged result; a wait or a conflict is a note on
+  `[-old-]{+new+}`, line by line: the changed lines with one line of context, `…` for the rest,
+  then the findings of the merged result; a wait or a conflict is a note on
   stderr instead. `approve` prints the new commit's id; when the human has uncommitted edits to a
   record it touches it prints `approval waits: uncommitted edits to <ids>; ...` on stderr and exits
   3. `reject` needs `--note`.

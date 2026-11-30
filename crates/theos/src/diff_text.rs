@@ -1,8 +1,12 @@
 //! The text form of `theos review show`: per file a header, the field diff lines and the word
-//! diff in `git diff --word-diff` style (`[-old-]{+new+}`), then the findings of the merged
-//! result. It reads the same views the JSON prints, so both say the same.
+//! diff in `git diff --word-diff` style (`[-old-]{+new+}`), line by line with only the changed
+//! lines and their context, then the findings of the merged result. It reads the same views and
+//! diffs the JSON prints, so both say the same.
 
 use std::io::{self, Write};
+
+use theos_content::diff::{RecordDiff, WordDiff};
+use theos_studio::diff::FileDiff;
 
 use theos_studio::review::{MergedResult, Shown};
 use theos_studio::views::review::{
@@ -10,6 +14,7 @@ use theos_studio::views::review::{
 };
 
 use crate::output;
+use crate::word_lines::word_lines;
 
 /// Writes `shown` to `out`; a wait or a conflict is a note on `err` instead of the findings.
 ///
@@ -38,7 +43,7 @@ pub(crate) fn write_shown(
             .and_then(|record| record.id.as_deref())
             .unwrap_or(path);
         writeln!(out, "{path} ({id})")?;
-        write_diff(out, &DiffView::new(diff))?;
+        write_diff(out, &DiffView::new(diff), diff)?;
     }
     match &shown.merged {
         MergedResult::Findings(check) => output::findings(out, &check.findings),
@@ -59,7 +64,7 @@ pub(crate) fn write_shown(
     }
 }
 
-fn write_diff(out: &mut impl Write, diff: &DiffView) -> io::Result<()> {
+fn write_diff(out: &mut impl Write, diff: &DiffView, file: &FileDiff) -> io::Result<()> {
     if diff.kind == DiffKind::Binary {
         return writeln!(out, "  binary file");
     }
@@ -72,10 +77,23 @@ fn write_diff(out: &mut impl Write, diff: &DiffView) -> io::Result<()> {
     if !diff.front_words.is_empty() {
         writeln!(out, "  front matter: {}", word_line(&diff.front_words))?;
     }
-    if diff.words.iter().any(|word| word.op != WordKind::Equal) {
-        writeln!(out, "  {}", word_line(&diff.words))?;
+    if let Some((words, old, new)) = body_words(file) {
+        for line in word_lines(words, old, new) {
+            writeln!(out, "  {line}")?;
+        }
     }
     Ok(())
+}
+
+/// The word diff of the body (of the whole text for a file that is no record) and the texts its
+/// spans point into.
+fn body_words(file: &FileDiff) -> Option<(&WordDiff, &str, &str)> {
+    match file {
+        FileDiff::Record(RecordDiff::Record { old, new, body, .. }) => Some((body, old, new)),
+        FileDiff::Record(RecordDiff::Text { old, new, words })
+        | FileDiff::Text { old, new, words } => Some((words, old, new)),
+        FileDiff::Binary => None,
+    }
 }
 
 /// `+ key: new`, `- key: old` or `~ key: old -> new`, with the items of a list.
