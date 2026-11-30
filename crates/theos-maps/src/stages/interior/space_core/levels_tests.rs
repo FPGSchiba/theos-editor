@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::kernels::labels::{Connectivity, labels};
-use crate::rooms::lattice::Stagger;
+use crate::rooms::lattice::{BlockRect, Stagger};
 use crate::rooms::{Cell, LatticeRef, LinkKind, Role};
 
 const N: usize = 24;
@@ -161,59 +161,121 @@ fn link_patches_match_across_levels() {
 // AC: CE-79.1
 #[test]
 fn stair_patch_in_round_room_keeps_door_stub() {
-    let mut tried = 0;
-    for seed in 1..=16 {
-        let lat = lattice(2, 2, seed);
-        let centre = Cell {
+    // Pitch 9 with jitter 2: a block keeps 7 rows of room cells and 3 to 11 columns, so a 3 x 6
+    // stair lies on the ring of door stubs next to the walls whichever way it turns; nearest the
+    // centre, it covers a stub on some seeds unless the stubs are avoided.
+    let n = 27;
+    let wide_stair = LinkSizes { stair: 3, ..SIZES };
+    let g = graph(
+        vec![
+            room(0, 1, 1, Shape::Round),
+            room(0, 0, 1, Shape::Rect),
+            room(0, 1, 0, Shape::Rect),
+            room(0, 1, 2, Shape::Rect),
+            room(0, 2, 1, Shape::Rect),
+            room(1, 1, 1, Shape::Rect),
+        ],
+        vec![
+            conn(0, 1, Passage::Open),
+            conn(0, 2, Passage::Open),
+            conn(0, 3, Passage::Open),
+            conn(0, 4, Passage::Open),
+            conn(0, 5, Passage::Link(LinkKind::Stair)),
+        ],
+    );
+    let (mut reached, mut built) = (0, 0);
+    for seed in 1..=64 {
+        let mut rng = StageRng::for_key(seed, "lattice");
+        let mut lat = Lattice::new(n, n, 9, 2, Stagger::Rows, &mut rng).unwrap();
+        lat.enable_inside(0, &Grid::filled(n, n, true));
+        lat.enable_inside(1, &Grid::filled(n, n, true));
+        let shared = move |purpose: &str| StageRng::for_key(seed, purpose);
+        let on = OnLevel {
+            level: 0,
+            sizes: wide_stair,
+            links_rng: &shared,
+        };
+        let mut doors = StageRng::for_key(seed, "doors");
+        let Ok((placed, patches)) = doors_and_patches(&g, &lat, &params(), &on, &mut doors) else {
+            continue;
+        };
+        let stubs: Vec<(u32, u32)> = placed
+            .iter()
+            .flat_map(|d| d.stubs_of(0))
+            .map(|(cell, _)| cell)
+            .collect();
+        let patch = patches[0].rect;
+        let stuck: Vec<&(u32, u32)> = stubs.iter().filter(|&&s| patch.contains(s)).collect();
+        assert!(
+            stuck.is_empty(),
+            "seed {seed}: stubs {stuck:?} in the stair {patch:?}"
+        );
+        // Where would the stair lie without the stubs?
+        let b = lat.block(Cell {
             level: 0,
             row: 1,
             col: 1,
+        });
+        let area = BlockRect {
+            r0: b.r0 + 1,
+            r1: b.r1 - 1,
+            c0: b.c0 + 1,
+            c1: b.c1 - 1,
         };
-        // The neighbour across the shortest shared segment that still takes a door.
-        let Some((len, (row, col))) = [(0, 1), (1, 0), (1, 2), (2, 1)]
-            .into_iter()
-            .filter_map(|(row, col)| {
-                let seg = lat.shared_segment(centre, Cell { level: 0, row, col })?;
-                (seg.len() >= 3).then_some((seg.len(), (row, col)))
-            })
-            .min()
-        else {
-            continue;
-        };
-        tried += 1;
-        let g = graph(
-            vec![
-                room(0, 1, 1, Shape::Round),
-                room(0, row, col, Shape::Rect),
-                room(1, 1, 1, Shape::Rect),
-            ],
-            vec![
-                conn(0, 1, Passage::Open),
-                conn(0, 2, Passage::Link(LinkKind::Stair)),
-            ],
-        );
-        let ground = level(&g, &lat, 0, seed);
-        let door = &ground.doors.0[0];
-        for &(r, c) in &door.cells {
-            assert!(
-                ground.walkable.get(r as usize, c as usize),
-                "seed {seed} (segment {len})"
+        let free = links::place(
+            area,
+            &[],
+            wide_stair.size(Passage::Link(LinkKind::Stair)),
+            &mut shared("links/0-5"),
+        )
+        .unwrap();
+        if stubs.iter().any(|&s| free.contains(s)) {
+            reached += 1;
+        }
+        let ground = build_level(
+            &g,
+            &lat,
+            &Grid::filled(n, n, true),
+            &params(),
+            &on,
+            &Grid::filled(n, n, 0.0),
+            &mut StageRng::for_key(seed, "doors"),
+        )
+        .unwrap();
+        built += 1;
+        for d in &ground.doors.0 {
+            assert_eq!(
+                rooms_beside_door(&ground, d),
+                [0, u32::from(d.rooms.1)].into(),
+                "seed {seed}: door {} is carved",
+                d.connection
             );
         }
-        let beside = rooms_beside_door(&ground, door);
-        assert_eq!(
-            beside,
-            [0, 1].into(),
-            "seed {seed}: the door stub is carved"
-        );
-        let p = ground.patches[0];
-        assert!(
-            carved(&ground, 0, p.rect, links::STAIR),
-            "seed {seed}: {p:?}"
-        );
-        assert!(door.cells.iter().all(|&cell| !p.rect.contains(cell)));
+        assert!(carved(&ground, 0, patch, links::STAIR), "seed {seed}");
     }
-    assert!(tried > 0, "no seed had a segment that takes a door");
+    assert!(built > 0, "no seed built");
+    assert!(
+        reached > 0,
+        "no seed put the nearest-centre stair on a stub"
+    );
+}
+
+#[test]
+fn build_space_refuses_a_graph_with_links() {
+    let lat = lattice(2, 0, 1);
+    let g = graph(
+        vec![room(0, 1, 1, Shape::Rect), room(1, 1, 1, Shape::Rect)],
+        vec![conn(0, 1, Passage::Link(LinkKind::Ladder))],
+    );
+    let got = build_space(
+        &g,
+        &lat,
+        &Grid::filled(N, N, true),
+        &params(),
+        &Grid::filled(N, N, 0.0),
+        &mut StageRng::for_key(1, "doors"),
+    );
+    assert_eq!(got, Err(SpaceError::LinksNeedLevels { connection: 0 }));
 }
 
 /// The rooms (by index) 4-adjacent to the cells of a door.

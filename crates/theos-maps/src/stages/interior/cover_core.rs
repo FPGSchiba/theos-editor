@@ -284,8 +284,9 @@ fn ring(
 ///
 /// Each step takes the longest run (ties: rows, columns, then the two diagonals, then its first
 /// cell) and tries the cells at offsets 0, +2, -2 ... -8 from its middle, skipping the keep-out
-/// zones. No item covers a link patch or a cell next to one (P30 spec §5.9). The first placement that leaves the floor in as many 4-connected components as it had
-/// stays. A run where nothing fits is given up and not chosen again.
+/// zones. The first placement that leaves the floor in as many 4-connected components as it had
+/// stays. A run where nothing fits is given up and not chosen again. No item covers a link patch
+/// or a cell next to one (P30 spec §5.9).
 #[must_use]
 pub fn place_cover(
     space: &SpaceOut,

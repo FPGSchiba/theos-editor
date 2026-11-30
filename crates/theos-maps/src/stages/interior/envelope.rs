@@ -9,9 +9,10 @@
 //! block lies inside the outline.
 //!
 //! On a map with levels (P30 spec §5.5) the stage still runs once: every level shares the one
-//! lattice, and each gets its own envelope and its own enabled cells. A level takes the stage's
-//! outline unless the recipe gives it a table `[stage.level.<L>]`, whose keys override the
-//! stage's; the ragged noise of such a level comes from `sub_rng("outline/<L>")`.
+//! lattice, and each gets its own envelope and its own enabled cells. A level with a table
+//! `[stage.level.<L>]` takes the stage's outline with that table's keys over it, its ragged noise
+//! from `sub_rng("outline/<L>")`; a level without one takes the lowest level's outline (spec
+//! §5.5).
 
 use std::collections::BTreeMap;
 
@@ -78,7 +79,7 @@ pub struct EnvelopeParams {
     #[serde(default = "half")]
     pub ragged_t: f64,
     /// The outlines of single levels (`[stage.level.<L>]`), by level id; a level without one
-    /// takes the stage's outline.
+    /// takes the lowest level's outline.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub level: BTreeMap<String, OutlineParams>,
 }
@@ -223,7 +224,12 @@ impl TypedStage for Envelope {
         let frame = *ctx.frame();
         let pitch = cells(ctx, "pitch_m", p.pitch_m)?;
         let jitter = cells(ctx, "jitter_m", p.jitter_m)?;
-        let base = outline_of(ctx, p.base(), "outline")?;
+        let lowest = ctx.levels().first().map(|l| l.id.clone());
+        // The lowest level's outline, which every level without a table of its own takes.
+        let base = match lowest.as_ref().and_then(|id| Some((id, p.level.get(id)?))) {
+            Some((id, o)) => outline_of(ctx, p.of(o), &format!("outline/{id}"))?,
+            None => outline_of(ctx, p.base(), "outline")?,
+        };
         let mut lattice = Lattice::new(frame.rows, frame.cols, pitch, jitter, p.stagger, ctx.rng())
             .map_err(|e| ctx.fail(e.to_string()))?;
         let levels: Vec<String> = ctx.levels().iter().map(|l| l.id.clone()).collect();
@@ -237,8 +243,8 @@ impl TypedStage for Envelope {
         } else {
             for (i, id) in levels.iter().enumerate() {
                 let envelope = match p.level.get(id) {
-                    Some(o) => outline_of(ctx, p.of(o), &format!("outline/{id}"))?,
-                    None => base.clone(),
+                    Some(o) if i > 0 => outline_of(ctx, p.of(o), &format!("outline/{id}"))?,
+                    _ => base.clone(),
                 };
                 lattice.enable_inside(u8::try_from(i).unwrap_or(u8::MAX), &envelope);
                 ctx.write_at(Some(id), "envelope", Layer::Mask(envelope))?;
@@ -379,6 +385,36 @@ mod tests {
             "pitch_m  = 8.0\n[stage.level.ground]\nmargin_m = 8.0\n",
         );
         assert_eq!(plan_refusal(&flat), at("level.ground"));
+    }
+
+    // AC: CE-79.1
+    #[test]
+    fn an_unknown_key_in_a_level_table_is_refused_when_planned() {
+        let text = levels_recipe("[stage.level.upper]\noutline = \"circle\"\n");
+        let at = (
+            Some("envelope".to_owned()),
+            Some("level.upper.outline".to_owned()),
+        );
+        assert_eq!(plan_refusal(&text), at);
+    }
+
+    // AC: CE-79.1
+    #[test]
+    fn a_level_without_a_table_takes_the_lowest_levels_outline() {
+        use crate::stages::interior::support::execute_recipe;
+        let text = levels_recipe("[stage.level.ground]\nmargin_m = 8.0\n");
+        let done = execute_recipe(&text, &crate::stage::Registry::builtin(), 1).unwrap();
+        let w = &done.world;
+        let ground = w.at(Some("ground")).mask("envelope").unwrap();
+        let upper = w.at(Some("upper")).mask("envelope").unwrap();
+        assert!(
+            !ground.get(0, 0) && ground.get(20, 20),
+            "the lowest keeps 8 m free"
+        );
+        assert_eq!(
+            upper, ground,
+            "the upper level takes the lowest level's outline"
+        );
     }
 
     // AC: CE-79.1

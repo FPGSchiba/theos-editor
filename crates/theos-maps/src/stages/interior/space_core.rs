@@ -137,6 +137,13 @@ pub enum SpaceError {
     /// A link has no patch.
     #[error(transparent)]
     Link(#[from] LinkError),
+    /// [`build_space`] was handed a graph with a connection between two levels; such a graph is
+    /// built level by level with [`build_level`].
+    #[error("connection {connection} joins two levels; build the graph level by level")]
+    LinksNeedLevels {
+        /// The index of the first such connection.
+        connection: usize,
+    },
     /// A link patch is not all inside its room on this level.
     #[error("the patch of link {connection} is not inside its room")]
     PatchOutside {
@@ -186,7 +193,11 @@ pub(crate) const MAX_DOOR: u32 = 2;
 /// [`SpaceError::BadParam`] for a parameter out of range; [`SpaceError::EmptyRoom`] for a block
 /// that leaves less than 2x2 room cells inside its walls; [`SpaceError::OutsideEnvelope`] for a
 /// block beyond the raster; [`SpaceError::NoSharedSegment`] for a connection without a segment
-/// long enough for its door; then the first failed check of `check`.
+/// long enough for its door; [`SpaceError::LinksNeedLevels`] for a graph with a connection
+/// between two levels; then the first failed check of `check`.
+///
+/// For a graph on one level only: a graph on stacked levels is built level by level with
+/// [`build_level`], whose link patches draw from the stream every level shares.
 pub fn build_space(
     g: &RoomGraph,
     lat: &Lattice,
@@ -195,7 +206,15 @@ pub fn build_space(
     ragged_noise: &Grid<f64>,
     doors_rng: &mut StageRng,
 ) -> Result<SpaceOut, SpaceError> {
-    let shared = |purpose: &str| StageRng::for_key(0, purpose);
+    if let Some(connection) = g
+        .connections
+        .iter()
+        .position(|c| links::is_link(g, c.a, c.b))
+    {
+        return Err(SpaceError::LinksNeedLevels { connection });
+    }
+    // Without links no patch is placed, so the patch sizes and the stream are never used.
+    let unused = |purpose: &str| StageRng::for_key(0, purpose);
     let on = OnLevel {
         level: 0,
         sizes: LinkSizes {
@@ -203,7 +222,7 @@ pub fn build_space(
             lift: 1,
             shaft: 1,
         },
-        links_rng: &shared,
+        links_rng: &unused,
     };
     build_level(g, lat, envelope, p, &on, ragged_noise, doors_rng)
 }
