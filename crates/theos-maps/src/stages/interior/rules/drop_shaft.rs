@@ -181,6 +181,43 @@ mod tests {
         assert_eq!(found(&s, "min_route = 4"), Vec::<Vec<RoomId>>::new());
     }
 
+    // AC: CE-79.2
+    #[test]
+    fn drop_shaft_never_falls_to_a_later_room() {
+        // Start A (0,0) -lock 1- B (0,1) - goal G (0,2); the key lies in V. A stair from A to U
+        // above it, U open to V above B. B and V are vertical neighbours, but B lies behind the
+        // lock, and the key lies in V, so the fixed point reaches B after V: a drop would fall to a later room.
+        let mut s = state_on_levels(stacked(3, 3, 2), &program(&[]));
+        let at = [
+            ("porch", Role::Start, cell_at(0, 0, 0)),
+            ("gallery", Role::Path, cell_at(0, 0, 1)),
+            ("altar", Role::Goal, cell_at(0, 0, 2)),
+            ("gallery", Role::Path, cell_at(1, 0, 0)),
+            ("gallery", Role::Path, cell_at(1, 0, 1)),
+        ];
+        for (ty, role, c) in at {
+            s.add_room(room(ty, role, c, false));
+        }
+        s.graph.rooms[4].keys.push(1);
+        s.next_key = 2;
+        for (a, b, kind) in [
+            (0, 1, Passage::Locked(1)),
+            (1, 2, Passage::Open),
+            (0, 3, Passage::Link(LinkKind::Stair)),
+            (3, 4, Passage::Open),
+        ] {
+            s.connect(a, b, kind, false);
+        }
+        assert_eq!(solvable(&s.graph), Ok(()));
+        assert_eq!(found(&s, "min_route = 1"), Vec::<Vec<RoomId>>::new());
+        let r = run(&mut s, &[entry("drop_shaft", 1, true, "min_route = 1")], 1);
+        assert_eq!((r.applied, r.short), (0, 1), "no match, counted as short");
+
+        // Control: with the door open, B is reached before V (one hop from the start) and the drop is offered.
+        s.graph.connections[0].kind = Passage::Open;
+        assert_eq!(found(&s, "min_route = 1"), [vec![4, 1]]);
+    }
+
     #[test]
     fn drop_shaft_level_names_the_upper_level() {
         let s = tower();

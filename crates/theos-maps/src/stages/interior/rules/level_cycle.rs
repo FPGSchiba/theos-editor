@@ -39,10 +39,15 @@ fn two() -> u32 {
     2
 }
 
+/// The most rooms an arc may hold: the arcs of a cell pair are enumerated, which grows with the
+/// length.
+const MAX_ARC: u32 = 12;
+
 /// The parameters of `level_cycle`.
 #[derive(Debug, Deserialize)]
 struct Params {
-    /// How many new rooms the arc holds, at least 2 (one cell cannot lie above two rooms).
+    /// How many new rooms the arc holds, from 2 (one cell cannot lie above two rooms) to
+    /// [`MAX_ARC`].
     #[serde(default = "two")]
     min_arc: u32,
     /// How the arc comes back down; a stair when left out.
@@ -70,8 +75,13 @@ fn walk(s: &MissionState, path: &mut Vec<Cell>, len: usize, last: Cell, out: &mu
         }
         return;
     }
+    let left = len - path.len();
     for n in s.free_neighbours(tip) {
-        if !path.contains(&n) && s.joinable(&[tip], &[n]) {
+        // A step must leave `last` reachable: within the steps left, with the parity a grid walk
+        // has (every step changes row + col by one).
+        let to_go = usize::from(n.row.abs_diff(last.row) + n.col.abs_diff(last.col));
+        let reachable = to_go < left && (left - 1 - to_go).is_multiple_of(2);
+        if reachable && !path.contains(&n) && s.joinable(&[tip], &[n]) {
             path.push(n);
             walk(s, path, len, last, out);
             path.pop();
@@ -116,6 +126,13 @@ impl Rule for LevelCycle {
         let p: Params = parse_params(self.id(), table)?;
         if p.min_arc < 2 {
             return Err(ParamError::at(self.id(), "min_arc", "must be at least 2"));
+        }
+        if p.min_arc > MAX_ARC {
+            return Err(ParamError::at(
+                self.id(),
+                "min_arc",
+                format!("must be at most {MAX_ARC}"),
+            ));
         }
         Ok(Box::new(p))
     }
@@ -263,6 +280,17 @@ mod tests {
         let r = run(&mut s, &[entry("level_cycle", 1, true, text)], 1);
         assert_eq!((r.applied, r.short), (1, 0));
         assert_eq!(solvable(&s.graph), Ok(()));
+    }
+
+    #[test]
+    fn level_cycle_refuses_a_min_arc_out_of_range() {
+        for (text, ok) in [("min_arc = 12", true), ("min_arc = 13", false)] {
+            let r = LevelCycle.params(&toml::from_str(text).unwrap());
+            assert_eq!(r.is_ok(), ok, "{text}");
+            if let Err(e) = r {
+                assert!(e.to_string().contains("min_arc"), "{e}");
+            }
+        }
     }
 
     #[test]
