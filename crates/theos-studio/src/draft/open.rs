@@ -68,9 +68,9 @@ mod tests {
 
     const CHOIR: &str = "world/hearth/f04-choir-hall.md";
 
+    // AC: CE-34.1
     #[test]
     fn open_normalises_crlf() -> TestResult {
-        // AC: CE-34.1
         let (_dir, ws) = editor_codex_workspace()?;
         let lf = String::from_utf8(ws.read(CHOIR)?.ok_or("missing")?.0)?;
         let crlf = lf.replace('\n', "\r\n");

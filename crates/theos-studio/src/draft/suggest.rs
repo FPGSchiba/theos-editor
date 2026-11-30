@@ -164,9 +164,9 @@ mod tests {
         s.kinds.iter().map(String::as_str).collect()
     }
 
+    // AC: CE-35.1
     #[test]
     fn suggest_closes_the_typed_link_in_front_matter_and_body() -> TestResult {
-        // AC: CE-35.1
         let (_dir, ws) = editor_codex_workspace()?;
         // Front matter: `home: [[f0` at the end of the value.
         let front = "---\nid: x\nkind: npc\ntitle: X\nhome: [[f0";
@@ -205,9 +205,9 @@ mod tests {
         Ok(())
     }
 
+    // AC: CE-35.1
     #[test]
     fn suggest_lens_entry() -> TestResult {
-        // AC: CE-35.1
         let (_dir, ws) = editor_codex_workspace()?;
         let head = "---\nid: x\nkind: npc\ntitle: X\nlens:\n  rejects: [[[B-01";
         let text = format!("{head}\n---\nBody\n");
@@ -219,9 +219,9 @@ mod tests {
         Ok(())
     }
 
+    // AC: CE-35.1
     #[test]
     fn suggest_voice_speaker() -> TestResult {
-        // AC: CE-35.1
         let (_dir, ws) = editor_codex_workspace()?;
         let head = "---\nid: S-004\nkind: script\ntitle: T\n---\n> [!voice] [[mot";
         let text = format!("{head}\n> Words.\n");

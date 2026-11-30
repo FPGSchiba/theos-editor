@@ -45,9 +45,9 @@ mod tests {
         }
     }
 
+    // AC: CE-34.1
     #[test]
     fn patch_changes_only_the_field() -> TestResult {
-        // AC: CE-34.1
         let (_dir, ws) = editor_codex_workspace()?;
         let before = String::from_utf8(ws.read(CHOIR)?.ok_or("missing")?.0)?;
         let after = patch(&ws, CHOIR, &before, &[set("status", "canon")])?;

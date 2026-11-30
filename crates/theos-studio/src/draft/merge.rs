@@ -117,17 +117,17 @@ mod tests {
 
     const BASE: &str = "one\n\ntwo\n\nthree\n";
 
+    // AC: CE-34.2
     #[test]
     fn non_overlapping_changes_merge_clean() -> TestResult {
-        // AC: CE-34.2
         let merged = merge(BASE, "ONE\n\ntwo\n\nthree\n", "one\n\ntwo\n\nTHREE\n")?;
         assert_eq!(merged, Merged::Clean("ONE\n\ntwo\n\nTHREE\n".to_owned()));
         Ok(())
     }
 
+    // AC: CE-34.2
     #[test]
     fn overlap_gives_conflicts_seeded_from_mine() -> TestResult {
-        // AC: CE-34.2
         let merged = merge(
             BASE,
             "one\n\nmine two\n\nthree\n",

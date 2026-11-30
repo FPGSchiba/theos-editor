@@ -81,9 +81,9 @@ fn link<'d>(draft: &'d Draft, id: &str) -> Result<&'d DraftLink, Box<dyn std::er
 const NOWHERE_FROM: &str = "beside it the [[reed-marsh|marsh]].";
 const NOWHERE_TO: &str = "beside it the [[reed-marsh|marsh]]. See [[nowhere]].";
 
+// AC: CE-35.2
 #[test]
 fn a_dangling_link_in_unsaved_text_is_an_error() -> TestResult {
-    // AC: CE-35.2
     let (dir, mut ws) = workspace()?;
     let draft_text = changed(&text(&dir, FLOOR)?, NOWHERE_FROM, NOWHERE_TO)?;
     let draft = check(&mut ws, FLOOR, &draft_text)?;
@@ -120,9 +120,9 @@ fn a_dangling_link_in_unsaved_text_is_an_error() -> TestResult {
     Ok(())
 }
 
+// AC: CE-35.3
 #[test]
 fn a_developer_word_in_a_voice_block_is_flagged() -> TestResult {
-    // AC: CE-35.3
     let (dir, mut ws) = workspace()?;
     let saved = check(&mut ws, FLOOR, &text(&dir, FLOOR)?)?;
     assert!(
@@ -162,9 +162,9 @@ fn the_preview_writes_nothing() -> TestResult {
     Ok(())
 }
 
+// AC: CE-35.3
 #[test]
 fn regions_of_callouts_and_beats() -> TestResult {
-    // AC: CE-35.3
     let (dir, mut ws) = workspace()?;
     let draft_text = changed(
         &text(&dir, SCRIPT)?,
@@ -218,9 +218,9 @@ fn regions_of_callouts_and_beats() -> TestResult {
     Ok(())
 }
 
+// AC: CE-35.3
 #[test]
 fn design_note_paragraphs_are_regions() -> TestResult {
-    // AC: CE-35.3
     let (dir, mut ws) = workspace()?;
     let floor = text(&dir, FLOOR)?;
     let draft_text = format!("{floor}\nDesign note: a synthetic remark.");

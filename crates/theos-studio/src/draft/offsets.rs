@@ -73,9 +73,9 @@ mod tests {
         assert_eq!(without_line_break(text, Span::new(0, 1)), Span::new(0, 1));
     }
 
+    // AC: CE-35.1
     #[test]
     fn offsets_count_utf16() -> TestResult {
-        // AC: CE-35.1
         let text = "ä😀[[x]]";
         let registry = theos_content::parts::builtin()?;
         let index = TextIndex::new(text.to_owned());
