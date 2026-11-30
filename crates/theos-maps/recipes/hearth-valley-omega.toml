@@ -103,7 +103,6 @@ id = "elements"
 id                           = "pois"
 ruins                        = 2
 chimes                       = 2
-gates                        = 0
 min_chime_sep_km             = 8.0
 chime_min_km_from_settlement = 3.0
 

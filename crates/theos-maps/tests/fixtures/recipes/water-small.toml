@@ -117,7 +117,8 @@ id = "settlements"
 id    = "pois"
 ruins = 2
 chimes = 0
-gates = 2
+gates_down = 1
+gates_up = 1
 
 [[stage]]
 id = "detuning"
