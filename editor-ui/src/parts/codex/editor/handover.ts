@@ -1,9 +1,10 @@
 // The undo handover (spec §5.7, CE-34.3): Mod+Z, Edit ▸ Undo and the palette's Undo take back
 // the editor's own changes while its history has entries (`undoDepth > 0`). Once it is empty,
-// right after a save or an open, they ask P06 for the command undo (`record_undo`): the text and base it
-// answers replace the document in one transaction kept out of the history, and the history starts
-// afresh. Redo is the same with `redoDepth` and `record_redo`. An undo that leaves the file absent
-// closes the tab.
+// right after a save or an open, they ask P06 for the command undo (`record_undo`): the text and
+// base it answers replace the document in one transaction kept out of the history, and the history
+// starts afresh. Redo is the same with `redoDepth` and `record_redo`. An undo that leaves the file
+// absent closes the tab. The command step needs a clean buffer: over unsaved changes it would
+// replace them, so it asks for a save first and changes nothing.
 
 import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 
@@ -24,6 +25,8 @@ interface Direction {
   command: (path: string) => ReturnType<typeof commands.recordUndo>;
   /** The status bar's verb. */
   verb: string;
+  /** The command's name. */
+  name: string;
 }
 
 const UNDO: Direction = {
@@ -31,6 +34,7 @@ const UNDO: Direction = {
   step: undo,
   command: (path) => commands.recordUndo(path),
   verb: 'Undid',
+  name: 'Undo',
 };
 
 const REDO: Direction = {
@@ -38,6 +42,7 @@ const REDO: Direction = {
   step: redo,
   command: (path) => commands.recordRedo(path),
   verb: 'Redid',
+  name: 'Redo',
 };
 
 /** Undoes in the editor while its history has entries, else asks P06 for the command undo. */
@@ -58,6 +63,10 @@ async function hand(s: EditTarget, direction: Direction): Promise<void> {
   }
   if (direction.depth(view.state) > 0) {
     direction.step(view);
+    return;
+  }
+  if (s.dirty) {
+    say(`${direction.name} of a command needs the record saved: save or undo your changes first.`);
     return;
   }
   let done: UndoneView;

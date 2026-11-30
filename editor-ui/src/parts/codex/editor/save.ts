@@ -4,7 +4,8 @@
 // Validation shows the record's findings after the write. Rejected: nothing is written, the
 // blocking findings join the draft's (Validation and the inline marks), and the buffer keeps its
 // history. Stale and deleted say so; the merge offer for a stale save is the caller's (§5.9). An
-// unchanged buffer saves nothing.
+// unchanged buffer saves nothing. A session has one save in flight: a save asked for meanwhile
+// waits for it and then sends what is still unsaved against the new base, never the old one.
 
 import {
   commands,
@@ -15,6 +16,7 @@ import {
 import { call, failureText, IpcFailure } from '../../../lib/ipc/client';
 import { say } from '../../../lib/state/notice.svelte';
 import { pageOf } from '../pages.svelte';
+import { codexTabs } from '../tabs.svelte';
 import { draftField, setDraft } from './context';
 import type { DocumentView, EditTarget } from './session.svelte';
 import { resetHistory } from './setup';
@@ -22,23 +24,48 @@ import { resetHistory } from './setup';
 /** How a save ended; `failed` is a failure of another kind, which the status bar names. */
 export type SaveOutcome = 'saved' | 'rejected' | 'stale' | 'deleted' | 'unchanged' | 'failed';
 
-/** The record's id: its file's stem. */
-export function idOf(path: string): string {
-  return (path.split('/').pop() ?? path).replace(/\.md$/, '');
+/** Whether `outcome` leaves nothing unsaved (a save asked for meanwhile can find it saved). */
+export function isSaved(outcome: SaveOutcome): boolean {
+  return outcome === 'saved' || outcome === 'unchanged';
 }
+
+/** The record's id as its tab shows it (the dialog uses the same), else its path. */
+function nameOf(s: EditTarget): string {
+  return codexTabs.records.find((tab) => tab.key === s.key)?.id ?? s.path;
+}
+
+/** The save in flight of each session, by tab key. */
+const inFlight = new Map<string, Promise<SaveOutcome>>();
 
 /** `count` and `noun`, with the noun's plural from two on. */
 function counted(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
-/** Saves the document of `s` with `record_save`. */
-export async function saveSession(s: EditTarget): Promise<SaveOutcome> {
+/**
+ * Saves the document of `s` with `record_save`. While a save of `s` is in flight, this one waits
+ * for it and then saves what is still unsaved, with the base that save gave back.
+ */
+export function saveSession(s: EditTarget): Promise<SaveOutcome> {
+  const pending = inFlight.get(s.key);
+  const run = (): Promise<SaveOutcome> => saveOnce(s);
+  const next = pending === undefined ? run() : pending.then(run, run);
+  inFlight.set(s.key, next);
+  void next.finally(() => {
+    if (inFlight.get(s.key) === next) {
+      inFlight.delete(s.key);
+    }
+  });
+  return next;
+}
+
+/** One save of the document of `s`. */
+async function saveOnce(s: EditTarget): Promise<SaveOutcome> {
   const view = s.view;
   if (view === null) {
     return 'unchanged';
   }
-  const id = idOf(s.path);
+  const id = nameOf(s);
   if (s.deleted) {
     say(`${id} was deleted on disk, so it cannot be saved. Restore the file to save it.`);
     return 'deleted';
@@ -82,7 +109,7 @@ function savedText(id: string, introduced: readonly Finding[]): string {
 
 /** What a refused save does: says why, and keeps a rejected save's findings in the draft. */
 function refused(s: EditTarget, view: DocumentView, failure: unknown): SaveOutcome {
-  const id = idOf(s.path);
+  const id = nameOf(s);
   if (!(failure instanceof IpcFailure)) {
     say(`${id} was not saved: ${failureText(failure)}`);
     return 'failed';

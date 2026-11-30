@@ -5,7 +5,7 @@
 
 import { ask } from '../../../lib/state/dialog.svelte';
 import { activeKey, closeRecordTab, codexTabs, type RecordTab } from '../tabs.svelte';
-import { saveSession } from './save';
+import { isSaved, saveSession } from './save';
 import { sessionOf, type Session } from './session.svelte';
 
 const SAVE = 'Save';
@@ -24,7 +24,7 @@ function dirtyTabs(): { tab: RecordTab; session: Session }[] {
 /** Saves every session of `dirty`; whether all of them saved. */
 async function saveAll(dirty: readonly { session: Session }[]): Promise<boolean> {
   for (const { session } of dirty) {
-    if ((await saveSession(session)) !== 'saved') {
+    if (!isSaved(await saveSession(session))) {
       return false;
     }
   }
@@ -45,7 +45,7 @@ export async function closeActiveAsking(): Promise<void> {
       'Its unsaved changes are lost if you close it without saving.',
       CHOICES,
     );
-    if (choice === CANCEL || (choice === SAVE && (await saveSession(session)) !== 'saved')) {
+    if (choice === CANCEL || (choice === SAVE && !isSaved(await saveSession(session)))) {
       return;
     }
   }

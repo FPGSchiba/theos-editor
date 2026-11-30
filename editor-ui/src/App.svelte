@@ -41,7 +41,10 @@
       return null;
     });
     // The window asks before it closes over unsaved changes (P12 §5.7).
-    const guarding = onCloseRequested(mayCloseWindow).catch(() => null);
+    const guarding = onCloseRequested(mayCloseWindow).catch((failure: unknown) => {
+      project.error ??= `The editor cannot ask before the window closes: ${failureText(failure)}`;
+      return null;
+    });
     return () => {
       stopMenu();
       void listening.then((stop) => stop?.());

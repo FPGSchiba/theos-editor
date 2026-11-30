@@ -9,18 +9,23 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import { redoOrCommand, undoOrCommand } from './handover';
 import { saveSession } from './save';
 import type { EditTarget } from './session.svelte';
-import { historySlot } from './setup';
+import { historySlot, resetHistory } from './setup';
 
 const ipc = vi.hoisted(() => ({
   calls: [] as { cmd: string; args: unknown[] }[],
   answers: {} as Record<string, unknown>,
+  /** When set, the next call of a command waits for this promise before it answers. */
+  hold: null as Promise<void> | null,
 }));
 
 vi.mock('../../../lib/ipc/bindings', () => {
   const answer = (cmd: string) =>
     (...args: unknown[]) => {
       ipc.calls.push({ cmd, args });
-      return Promise.resolve(ipc.answers[cmd]);
+      const value = ipc.answers[cmd];
+      const hold = ipc.hold;
+      ipc.hold = null;
+      return hold === null ? Promise.resolve(value) : hold.then(() => value);
     };
   return {
     commands: {
@@ -35,6 +40,11 @@ vi.mock('../../../lib/ipc/bindings', () => {
 const OPENED = 'Synthetic body.\n';
 const TYPED = 'Synthetic body, typed.\n';
 const BEFORE_SAVE = 'Synthetic body before the save.\n';
+
+/** A `record_save` answer: saved with the base `base`, no findings. */
+function savedAs(base: string): unknown {
+  return { status: 'ok', data: { base, findings: [], introduced: [] } };
+}
 
 /** A view without a DOM: a state with the editor's history compartment, and a dispatch. */
 function fakeView(text: string): { state: EditorState; dispatch: (spec: TransactionSpec) => void } {
@@ -71,6 +81,7 @@ function type(s: ReturnType<typeof session>, insert: string): void {
 beforeEach(() => {
   ipc.calls.length = 0;
   ipc.answers = {};
+  ipc.hold = null;
 });
 
 // AC: CE-34.3
@@ -125,7 +136,7 @@ test('history_is_empty_after_save', async () => {
   const s = session(OPENED);
   type(s, ', typed');
   expect(undoDepth(s.view.state)).toBe(1);
-  ipc.answers.record_save = { status: 'ok', data: { base: 'base-saved', findings: [], introduced: [] } };
+  ipc.answers.record_save = savedAs('base-saved');
   expect(await saveSession(s)).toBe('saved');
   expect(ipc.calls).toEqual([{ cmd: 'record_save', args: ['world/x.md', 'base-opened', TYPED] }]);
   expect(undoDepth(s.view.state)).toBe(0);
@@ -165,4 +176,57 @@ test('a_deleted_file_is_not_saved', async () => {
   s.deleted = true;
   expect(await saveSession(s)).toBe('deleted');
   expect(ipc.calls).toEqual([]);
+});
+
+// AC: CE-34.3
+test('a_command_redo_never_replaces_unsaved_changes', async () => {
+  const s = session(OPENED);
+  ipc.answers.record_save = savedAs('base-saved');
+  type(s, ', typed');
+  expect(await saveSession(s)).toBe('saved');
+  // Typed after the save: the editor has nothing to redo, and P06's redo would overwrite this.
+  type(s, ' more');
+  const typed = s.view.state.doc.toString();
+  await redoOrCommand(s);
+  expect(s.view.state.doc.toString()).toBe(typed);
+  expect(ipc.calls.map((call) => call.cmd)).toEqual(['record_save']);
+});
+
+// AC: CE-34.3
+test('a_command_undo_never_replaces_unsaved_changes', async () => {
+  const s = session(OPENED);
+  type(s, ', typed');
+  // A dirty buffer with an empty history (as after a merge that kept mine).
+  resetHistory(s.view);
+  await undoOrCommand(s);
+  expect(s.view.state.doc.toString()).toBe(TYPED);
+  expect(ipc.calls).toEqual([]);
+});
+
+test('a_save_asked_for_during_a_save_waits_and_sends_the_new_base', async () => {
+  const s = session(OPENED);
+  type(s, ', typed');
+  let release = (): void => undefined;
+  ipc.hold = new Promise((resolve) => {
+    release = resolve;
+  });
+  ipc.answers.record_save = savedAs('base-1');
+  const first = saveSession(s);
+  // Typing and a second save while the first is in flight.
+  type(s, ' more');
+  const more = s.view.state.doc.toString();
+  const second = saveSession(s);
+  // A third save of the same text finds nothing left to save.
+  const third = saveSession(s);
+  expect(ipc.calls).toHaveLength(1);
+  ipc.answers.record_save = savedAs('base-2');
+  release();
+  expect(await first).toBe('saved');
+  expect(await second).toBe('saved');
+  expect(await third).toBe('unchanged');
+  expect(ipc.calls).toEqual([
+    { cmd: 'record_save', args: ['world/x.md', 'base-opened', TYPED] },
+    { cmd: 'record_save', args: ['world/x.md', 'base-1', more] },
+  ]);
+  expect(s).toMatchObject({ base: 'base-2', clean: more, dirty: false });
 });
