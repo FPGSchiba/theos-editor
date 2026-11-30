@@ -9,7 +9,7 @@ import { call, failureText } from '../ipc/client';
 import { commands, type ProjectView, type SyncReason } from '../ipc/bindings';
 import { resetFind } from './find.svelte';
 import { hush } from './notice.svelte';
-import { start } from './start.svelte';
+import { loadStart, start } from './start.svelte';
 
 /** The id of the Codex's rail entry. */
 export const CODEX = 'codex';
@@ -58,6 +58,10 @@ export async function openProject(path: string): Promise<void> {
     showProject(await call(commands.projectOpen(path)));
   } catch (failure) {
     project.error = failureText(failure);
+    // A refused game or tool folder is still added to the recent projects: the list shows it.
+    if (project.view === null) {
+      void loadStart();
+    }
   } finally {
     project.opening = false;
   }

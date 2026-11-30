@@ -17,12 +17,13 @@ export function parseQuery(query: string): { words: string[]; modified: boolean 
   };
 }
 
-/** Whether the row differs from its default: a changed setting, a rule or generator outside the default layer. */
+/** Whether the row differs from its default: a changed setting or rule, a generator outside the default layer. */
 export function isChanged(row: SettingsRow): boolean {
   switch (row.kind) {
     case 'setting':
       return row.changed;
     case 'rule':
+      return row.changed;
     case 'generator':
       return row.layer !== 'default';
     case 'about':

@@ -129,7 +129,7 @@
       } else {
         const created = await call(commands.projectCreate(location.trim(), spec));
         showProject(created.project);
-        if (!created.hook_installed) {
+        if (spec.git && !created.hook_installed) {
           say(NO_HOOK);
         }
       }

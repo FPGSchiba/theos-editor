@@ -661,8 +661,13 @@ export type RuleEntry = {
 	class: string,
 	/**  The severity in effect. */
 	severity: string,
-	/**  The layer of the severity. */
+	/**
+	 *  The layer of the severity; a severity equal to its default still has the project layer, so
+	 *  the row can offer a reset.
+	 */
 	layer: LayerView,
+	/**  Whether the severity differs from the default. */
+	changed: boolean,
 	/**  The severities the user may pick; empty for guardrails and fixed rules. */
 	choices: string[],
 	/**  What is wrong with the rule's entry in the project file. */

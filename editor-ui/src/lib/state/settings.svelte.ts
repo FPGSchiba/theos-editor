@@ -163,6 +163,10 @@ export function saveSetting(entry: SettingEntry, value: SettingValue): Promise<b
       call(commands.secretSet(entry.key, typeof value === 'string' ? value : '')),
     );
   }
+  // Clearing a text or folder field removes the value, so no empty text is saved.
+  if (value === '' && (entry.value_type === 'text' || entry.value_type === 'folder')) {
+    return write(entry.key, () => call(commands.settingsReset(scopeFor(entry), entry.key)));
+  }
   return write(entry.key, () => call(commands.settingsSet(scopeFor(entry), entry.key, value)));
 }
 

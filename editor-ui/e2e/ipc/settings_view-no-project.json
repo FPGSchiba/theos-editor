@@ -62,6 +62,7 @@
         ],
         "rows": [
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "binary",
@@ -72,6 +73,7 @@
             "severity": "warning"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "binary",
@@ -82,6 +84,7 @@
             "severity": "warning"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -92,6 +95,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -102,6 +106,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -112,6 +117,7 @@
             "severity": "warning"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -122,6 +128,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -132,6 +139,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -142,6 +150,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -152,6 +161,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -162,6 +172,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -172,6 +183,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -182,6 +194,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -192,6 +205,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -202,6 +216,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -212,6 +227,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -222,6 +238,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "body",
@@ -232,6 +249,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "formalism",
@@ -242,6 +260,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "formalism",
@@ -252,6 +271,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "formalism",
@@ -262,6 +282,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "formalism",
@@ -272,6 +293,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "index",
@@ -282,6 +304,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "index",
@@ -292,6 +315,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "index",
@@ -302,6 +326,7 @@
             "severity": "warning"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "link",
@@ -312,6 +337,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "link",
@@ -322,6 +348,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "link",
@@ -332,6 +359,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "guardrail",
             "group": "lore",
@@ -342,6 +370,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "guardrail",
             "group": "lore",
@@ -352,6 +381,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "guardrail",
             "group": "lore",
@@ -362,6 +392,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [
               "error",
               "warning"
@@ -375,6 +406,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [
               "error",
               "warning"
@@ -388,6 +420,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [
               "error",
               "warning"
@@ -401,6 +434,7 @@
             "severity": "warning"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "record",
@@ -411,6 +445,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "record",
@@ -421,6 +456,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "record",
@@ -431,6 +467,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "record",
@@ -441,6 +478,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "record",
@@ -451,6 +489,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "record",
@@ -461,6 +500,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "schema",
@@ -471,6 +511,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "schema",
@@ -481,6 +522,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "schema",
@@ -491,6 +533,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "schema",
@@ -501,6 +544,7 @@
             "severity": "warning"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "schema",
@@ -511,6 +555,7 @@
             "severity": "warning"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "schema",
@@ -521,6 +566,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "settings",
@@ -531,6 +577,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "settings",
@@ -541,6 +588,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "settings",
@@ -551,6 +599,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "settings",
@@ -561,6 +610,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "settings",
@@ -571,6 +621,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "settings",
@@ -581,6 +632,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "settings",
@@ -591,6 +643,7 @@
             "severity": "warning"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "settings",
@@ -601,6 +654,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "story",
@@ -611,6 +665,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "story",
@@ -621,6 +676,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "story",
@@ -631,6 +687,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "story",
@@ -641,6 +698,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "version",
@@ -651,6 +709,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "version",
@@ -661,6 +720,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "version",
@@ -671,6 +731,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "world",
@@ -681,6 +742,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -691,6 +753,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -701,6 +764,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -711,6 +775,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -721,6 +786,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -731,6 +797,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -741,6 +808,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -751,6 +819,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -761,6 +830,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -771,6 +841,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -781,6 +852,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -791,6 +863,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -801,6 +874,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -811,6 +885,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -821,6 +896,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -831,6 +907,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -841,6 +918,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -851,6 +929,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -861,6 +940,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -871,6 +951,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",
@@ -881,6 +962,7 @@
             "severity": "error"
           },
           {
+            "changed": false,
             "choices": [],
             "class": "fixed",
             "group": "yaml",

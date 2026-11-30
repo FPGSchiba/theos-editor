@@ -48,7 +48,7 @@
   id={entry.id}
   name={entry.id}
   help={`${entry.group} · ${entry.class}`}
-  changed={entry.layer !== 'default'}
+  changed={entry.changed}
   problems={entry.problems}
   refused={settings.refused[entry.id]}
 >
@@ -64,7 +64,7 @@
   {#snippet scope()}
     <span data-layer>{entry.layer}</span>
     {#if entry.layer === 'project' && entry.class === 'configurable'}
-      <br />changed ·
+      <br />{#if entry.changed}changed ·{/if}
       <button
         class="reset data-xs"
         type="button"

@@ -29,10 +29,11 @@ const rule: Extract<SettingsRow, { kind: 'rule' }> = {
   class: 'configurable',
   severity: 'warning',
   layer: 'project',
+  changed: true,
   choices: ['error', 'warning'],
   problems: [],
 };
-const fixedRule: SettingsRow = { ...rule, id: 'record/path', group: 'record', class: 'fixed', layer: 'default' };
+const fixedRule: SettingsRow = { ...rule, id: 'record/path', group: 'record', class: 'fixed', layer: 'default', changed: false };
 
 // AC: CE-39.1
 test('parseQuery separates the words from @modified', () => {
@@ -56,6 +57,8 @@ test('@modified keeps changed settings and rules outside their default layer', (
   expect(isChanged(endpoint)).toBe(false);
   expect(isChanged(rule)).toBe(true);
   expect(isChanged(fixedRule)).toBe(false);
+  // A severity set equal to its default is not changed, although it is in the project layer.
+  expect(isChanged({ ...rule, changed: false })).toBe(false);
   expect(filterRows([theme, endpoint, rule, fixedRule], '@modified')).toEqual([theme, rule]);
   expect(filterRows([theme, endpoint, rule, fixedRule], '@modified lore')).toEqual([rule]);
 });

@@ -131,6 +131,21 @@ test('a_refused_project_shows_its_message_on_start', async ({ page }) => {
 });
 
 // AC: CE-38.1
+test('refused_open_refreshes_the_list', async ({ page }) => {
+  const ipc = await start(page, { use: ['project_open-needs-engine'] });
+  await rowOf(page, 'synthetic-codex').getByRole('button', { name: /^Open/ }).click();
+  await expect(page.getByRole('alert')).toContainText('needs the engine extension to open');
+  // The backend put the folder on the recent list before it refused: Start reads the lists after
+  // the refused open.
+  await expect
+    .poll(() => {
+      const names = ipc.calls.map((c) => c.cmd);
+      return names.lastIndexOf('start_view') > names.indexOf('project_open');
+    })
+    .toBe(true);
+});
+
+// AC: CE-38.1
 test('pin_and_unpin', async ({ page }) => {
   const tot = row('tot-sandbox');
   const ipc = await start(page, { answer: { start_view: view([], [tot]) } });
@@ -229,10 +244,39 @@ test('new_content_project_creates_and_opens', async ({ page }) => {
       },
     },
   ]);
-  // The recording says the hook was not installed: the status bar says how to install it.
+  await expect(page.getByRole('navigation', { name: 'Layout presets' })).toBeVisible();
+});
+
+/** The answers of a create that opens the recorded project and says the hook was not installed. */
+function unhooked(): Record<string, unknown> {
+  const opened = loadRecordings().find((r) => r.name === 'project_open')?.value;
+  return { project_create: { project: opened, hook_installed: false }, project_manifest: MANIFEST };
+}
+
+// AC: CE-38.2
+test('no_hook_notice_without_git', async ({ page }) => {
+  // The recording says the hook was not installed, but a project without git has none to install.
+  await start(page, { answer: unhooked() });
+  await page.getByRole('button', { name: 'New project', exact: true }).click();
+  const form = panel(page);
+  await form.getByRole('switch', { name: /Git/ }).click();
+  await form.getByRole('textbox', { name: 'Location' }).fill('<project>');
+  await form.getByRole('textbox', { name: 'Project name' }).fill('Fresh');
+  await form.getByRole('button', { name: 'Create project' }).click();
+  await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');
+  await expect(page.locator('.tu-statusbar')).not.toContainText('pre-commit hook');
+});
+
+// AC: CE-38.2
+test('a_git_project_without_the_hook_says_how_to_install_it', async ({ page }) => {
+  await start(page, { answer: unhooked() });
+  await page.getByRole('button', { name: 'New project', exact: true }).click();
+  const form = panel(page);
+  await form.getByRole('textbox', { name: 'Location' }).fill('<project>');
+  await form.getByRole('textbox', { name: 'Project name' }).fill('Fresh');
+  await form.getByRole('button', { name: 'Create project' }).click();
   await expect(page.locator('.tu-statusbar')).toContainText('pre-commit hook was not installed');
   await expect(page.locator('.tu-statusbar')).toContainText('theos hook install');
-  await expect(page.getByRole('navigation', { name: 'Layout presets' })).toBeVisible();
 });
 
 // AC: CE-38.2

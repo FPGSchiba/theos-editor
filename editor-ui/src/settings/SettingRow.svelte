@@ -44,8 +44,8 @@
   {/snippet}
   {#snippet scope()}
     <span data-layer>{entry.layer}</span>
-    {#if entry.changed && kind !== 'secret'}
-      <br />changed ·
+    {#if entry.layer !== 'default' && kind !== 'secret'}
+      <br />{#if entry.changed}changed ·{/if}
       <button class="reset data-xs" type="button" disabled={locked !== null} onclick={() => void resetSetting(entry)}
         >reset</button
       >

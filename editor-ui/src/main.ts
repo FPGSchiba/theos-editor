@@ -7,7 +7,7 @@ import '../../design/theos-ui/components/bundle.css';
 import { mount } from 'svelte';
 
 import App from './App.svelte';
-import { applyInitialTheme, listenForSettings } from './lib/state/theme.svelte';
+import { applyInitialTheme, listenForSettings, rereadTheme } from './lib/state/theme.svelte';
 
 const target = document.getElementById('app');
 if (target === null) {
@@ -17,5 +17,6 @@ if (target === null) {
 // The saved theme is applied before the first paint; later choices arrive as events.
 applyInitialTheme();
 listenForSettings();
+void rereadTheme();
 
 export default mount(App, { target });

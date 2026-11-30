@@ -425,6 +425,39 @@ test('the_folder_says_whether_it_exists', async ({ page }) => {
 });
 
 // AC: CE-39.4
+test('clearing_the_binaries_folder_resets_it', async ({ page }) => {
+  const view = recorded('settings_view');
+  const folder = rowOf(view, 'binaries_root');
+  folder['value'] = 'D:/tools/bins';
+  folder['layer'] = 'user';
+  folder['changed'] = true;
+  folder['folder'] = 'exists';
+  const ipc = await openSettings(page, {
+    answer: { settings_view: view, settings_set: null, settings_reset: null },
+  });
+  await showPage(page, 'Storage');
+  const field = row(page, 'binaries_root').getByRole('textbox', { name: 'Binaries folder' });
+  await field.fill('');
+  await field.press('Enter');
+  await expect.poll(() => callsOf(ipc, 'settings_reset').length).toBe(1);
+  expect(callsOf(ipc, 'settings_reset')[0]?.args).toEqual({ scope: 'user', key: 'binaries_root' });
+  expect(callsOf(ipc, 'settings_set')).toHaveLength(0);
+});
+
+// AC: CE-39.1
+test('a_value_equal_to_its_default_offers_reset_without_the_changed_mark', async ({ page }) => {
+  const view = recorded('settings_view');
+  const theme = rowOf(view, 'appearance.theme');
+  theme['layer'] = 'user';
+  theme['changed'] = false;
+  await openSettings(page, { answer: { settings_view: view } });
+  await showPage(page, 'Appearance');
+  const themeRow = row(page, 'appearance.theme');
+  await expect(themeRow.getByRole('button', { name: 'reset' })).toBeVisible();
+  await expect(themeRow).not.toContainText('changed');
+});
+
+// AC: CE-39.4
 test('a_missing_folder_says_so', async ({ page }) => {
   const view = recorded('settings_view');
   const folder = rowOf(view, 'binaries_root');

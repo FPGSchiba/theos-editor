@@ -86,6 +86,12 @@ const APP_ANSWERS: Readonly<Record<string, unknown>> = {
   menu_set: null,
 };
 
+/**
+ * The app reads the saved theme with `settings_view` once at start (P14 §5.7). A test that names no
+ * `settings_view` recording, nor answers it, gets a view without pages, which keeps the theme.
+ */
+const THEME_READ_ANSWER = { pages: [] };
+
 const SUPPORT = fileURLToPath(new URL('.', import.meta.url));
 const RECORDINGS_DIR = join(SUPPORT, '..', 'ipc');
 
@@ -171,7 +177,13 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
     preferred.push(...names);
   };
   use(...(options.use ?? []));
-  const answers: Record<string, unknown> = { ...WINDOW_ANSWERS, ...APP_ANSWERS, ...options.answer };
+  const readsSettings = (options.use ?? []).some((name) => name.startsWith('settings_view'));
+  const answers: Record<string, unknown> = {
+    ...WINDOW_ANSWERS,
+    ...APP_ANSWERS,
+    ...(readsSettings ? {} : { settings_view: THEME_READ_ANSWER }),
+    ...options.answer,
+  };
   const answer = (cmd: string, value: unknown): void => {
     answers[cmd] = value;
   };

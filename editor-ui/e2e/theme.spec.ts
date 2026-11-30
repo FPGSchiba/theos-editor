@@ -23,10 +23,12 @@ function viewWith(value: string): unknown {
   return view;
 }
 
-async function open(page: Page): Promise<Replay> {
+async function open(page: Page, saved = 'grid-noir'): Promise<Replay> {
   const ipc = await replay(page, {
     os: 'windows',
     use: ['project_last', 'codex_tree-where', 'settings_view'],
+    // The saved choice the app reads at start, as the init script left it.
+    answer: { settings_view: viewWith(saved), settings_set: null },
   });
   await page.goto('/');
   await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');
@@ -78,6 +80,23 @@ test('stage_stays_grid_noir', async ({ page }) => {
 });
 
 // AC: CE-39.5
+test('theme_reread_after_start', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __THEOS_THEME__: string }).__THEOS_THEME__ = 'grid-noir';
+  });
+  const ipc = await replay(page, {
+    os: 'windows',
+    use: ['project_last', 'codex_tree-where'],
+    answer: { settings_view: viewWith('grid-light') },
+  });
+  await page.goto('/');
+  await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');
+  // The init script's theme is from the start of the app; the saved choice is read again.
+  await expect(root(page)).toHaveAttribute('data-theme', 'grid-light');
+  expect(ipc.calls.filter((c) => c.cmd === 'settings_view')).toHaveLength(1);
+});
+
+// AC: CE-39.5
 test('init_script_theme_applied_before_mount', async ({ page }) => {
   await page.addInitScript(() => {
     const w = window as unknown as { __THEOS_THEME__: string; __atDcl: string | null };
@@ -86,7 +105,7 @@ test('init_script_theme_applied_before_mount', async ({ page }) => {
       w.__atDcl = document.documentElement.getAttribute('data-theme');
     });
   });
-  await open(page);
+  await open(page, 'grid-light');
   // Module scripts run before DOMContentLoaded, so the value there is the one before first paint.
   expect(await page.evaluate(() => (window as unknown as { __atDcl: string }).__atDcl)).toBe('grid-light');
   await expect(root(page)).toHaveAttribute('data-theme', 'grid-light');
