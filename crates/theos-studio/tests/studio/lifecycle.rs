@@ -47,6 +47,33 @@ fn listed(repo: &Repo, git: &Git, path: &Path) -> Result<bool, Error> {
         .any(|w| w.path.canonicalize().is_ok_and(|p| p == want)))
 }
 
+/// Commits a pending entry `<id>.1` on the session's branch by hand, as a proposal would: a
+/// closed session with a pending entry keeps its branch.
+fn pending_entry(repo: &Repo, id: &str) -> TestResult {
+    let dir = worktree_dir(repo, id);
+    let dir = dir.to_str().ok_or("worktree path is not UTF-8")?;
+    let session = format!("Session: {id}");
+    let proposal = format!("Proposal: {id}.1");
+    repo.run(&[
+        "-C",
+        dir,
+        "-c",
+        "user.name=Synthetic",
+        "-c",
+        "user.email=synthetic@example.invalid",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "Synthetic proposal",
+        "--trailer",
+        &session,
+        "--trailer",
+        &proposal,
+    ])?;
+    Ok(())
+}
+
 /// A helper process that opens a session in `repo` and holds it until killed.
 fn session_helper(repo: &Repo, scratch: &Path) -> Result<(HelperProcess, String), Error> {
     let task = HelperTask::Session {
@@ -92,6 +119,7 @@ fn next_open_takes_the_next_id_and_workspace_is_on_the_worktree() -> TestResult 
     assert_eq!(second.id(), "s-0002");
     let root = second.workspace()?.project().root().canonicalize()?;
     assert_eq!(root, worktree_dir(&repo, "s-0002").canonicalize()?);
+    pending_entry(&repo, "s-0002")?;
     second.close(&git)?;
     first.close(&git)?;
     // A branch that is left over counts, although its registry file is gone.
@@ -125,6 +153,7 @@ fn close_removes_worktree_keeps_branch() -> TestResult {
     let git = repo.git()?;
     let mut session = open(&repo, &git)?;
     session.workspace()?;
+    pending_entry(&repo, "s-0001")?;
     let tip = repo.run(&["rev-parse", "agent/s-0001"])?;
     let dir = worktree_dir(&repo, "s-0001");
     assert!(listed(&repo, &git, &dir)?);
@@ -152,6 +181,7 @@ fn dead_session_is_closed_by_next_open() -> TestResult {
     assert_eq!(id, "s-0001");
     let dir = worktree_dir(&repo, &id);
     assert!(dir.is_dir());
+    pending_entry(&repo, &id)?;
     child.kill()?;
     child.wait()?;
     let start = Instant::now();
@@ -243,6 +273,7 @@ fn remove_refuses_pending() -> TestResult {
     let repo = project()?;
     let git = repo.git()?;
     let session = open(&repo, &git)?;
+    pending_entry(&repo, "s-0001")?;
     session.close(&git)?;
     assert!(matches!(
         remove(repo.top(), &git, "s-0001", &["s-0001.2".to_owned()]),

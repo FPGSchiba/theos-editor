@@ -49,6 +49,14 @@ pub enum SessionError {
         /// The entries.
         entries: Vec<String>,
     },
+    /// The entries of the session could not be read from git.
+    #[error("cannot read the entries of session {id}: {message}")]
+    Entries {
+        /// The session id.
+        id: String,
+        /// Why.
+        message: String,
+    },
     /// The workspace index failed.
     #[error(transparent)]
     Index(#[from] theos_content::IndexError),

@@ -771,3 +771,46 @@ fn slug_create_meeting_a_human_create_is_a_conflict() -> TestResult {
     session.close(&git)?;
     Ok(())
 }
+
+// AC: CE-23.4
+#[test]
+fn close_after_every_entry_is_approved_removes_branch() -> TestResult {
+    let (repo, git, session) = retitled()?;
+    let id = session.id().to_owned();
+    approve_in(&repo, &git, "s-0001.1")?;
+    assert!(
+        branch_exists(&repo, &id)?,
+        "an open session keeps its branch"
+    );
+    session.close(&git)?;
+    assert!(!branch_exists(&repo, &id)?);
+    assert!(Registry::at(repo.top()).read(&id).is_err());
+    Ok(())
+}
+
+// AC: CE-23.4
+#[test]
+fn close_of_a_session_without_entries_removes_it() -> TestResult {
+    let repo = project()?;
+    let git = git_of(&repo)?;
+    let session = open(&repo, &git, &[])?;
+    let id = session.id().to_owned();
+    session.close(&git)?;
+    assert!(!branch_exists(&repo, &id)?);
+    assert!(Registry::at(repo.top()).read(&id).is_err());
+    Ok(())
+}
+
+// AC: CE-23.4
+#[test]
+fn close_with_a_rejected_entry_keeps_branch() -> TestResult {
+    let (repo, git, session) = retitled()?;
+    let id = session.id().to_owned();
+    let workspace = Workspace::open(repo.top())?;
+    reject(&workspace, &git, "s-0001.1", "synthetic note")?;
+    drop(workspace);
+    session.close(&git)?;
+    assert!(branch_exists(&repo, &id)?);
+    assert!(Registry::at(repo.top()).read(&id).is_ok());
+    Ok(())
+}

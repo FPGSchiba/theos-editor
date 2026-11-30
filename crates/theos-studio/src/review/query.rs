@@ -1,6 +1,7 @@
 //! Listing and finding review entries (spec §5.8).
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use theos_vcs::range::{self, RangeCommit};
 use theos_vcs::{Git, worktree};
@@ -37,7 +38,7 @@ pub fn list(workspace: &Workspace, git: &Git) -> Result<Vec<ReviewPayload>, Revi
             tracing::warn!(session = %file.id, branch = %file.branch, "the session's branch is gone; no entries");
             continue;
         }
-        let log = session_log(git, &reader, file)?;
+        let log = session_log(git, &reader.top, file)?;
         let found = match by_entry(&file.id, &log) {
             Ok(found) => found,
             Err(error @ ReviewError::DuplicateEntry { .. }) => {
@@ -46,7 +47,7 @@ pub fn list(workspace: &Workspace, git: &Git) -> Result<Vec<ReviewPayload>, Revi
             }
             Err(error) => return Err(error),
         };
-        let approved = approved_entries(git, &reader, file)?;
+        let approved = approved_entries(git, &reader.top, file)?;
         for (id, commit) in found {
             let state = state_of(file, &approved, &id);
             let entry = reader.entry(&file.id, &id, commit, state)?;
@@ -74,32 +75,43 @@ pub fn find(workspace: &Workspace, git: &Git, entry: &str) -> Result<ContentEntr
         Err(error) => return Err(error.into()),
     };
     let reader = Reader::new(workspace, git)?;
-    let log = session_log(git, &reader, &file)?;
+    let log = session_log(git, &reader.top, &file)?;
     let (id, commit) = by_entry(&file.id, &log)?
         .into_iter()
         .find(|(id, _)| id == entry)
         .ok_or_else(unknown)?;
-    let approved = approved_entries(git, &reader, &file)?;
+    let approved = approved_entries(git, &reader.top, &file)?;
     reader.entry(&file.id, &id, commit, state_of(&file, &approved, &id))
 }
 
+/// Whether every entry of the session `file` is approved on the human's branch, or it has no
+/// entry at all (spec §5.2): then its branch and registry file may go. A rejected or pending
+/// entry, or a branch that names an entry twice, keeps them.
+///
+/// # Errors
+///
+/// [`ReviewError::DuplicateEntry`], and the errors of git.
+pub(crate) fn all_approved(git: &Git, top: &Path, file: &SessionFile) -> Result<bool, ReviewError> {
+    let log = session_log(git, top, file)?;
+    let approved = approved_entries(git, top, file)?;
+    Ok(by_entry(&file.id, &log)?
+        .iter()
+        .all(|(id, _)| approved.contains(id)))
+}
+
 /// The commits of the session's branch since its base, newest first.
-fn session_log(
-    git: &Git,
-    reader: &Reader<'_>,
-    file: &SessionFile,
-) -> Result<Vec<RangeCommit>, ReviewError> {
-    Ok(range::log(git, &reader.top, &file.base, &file.branch)?)
+fn session_log(git: &Git, top: &Path, file: &SessionFile) -> Result<Vec<RangeCommit>, ReviewError> {
+    Ok(range::log(git, top, &file.base, &file.branch)?)
 }
 
 /// The entries the human's branch approved since the session's base: the `Proposal:` values of
 /// its commits that also carry an `Approved-by:` trailer.
 fn approved_entries(
     git: &Git,
-    reader: &Reader<'_>,
+    top: &Path,
     file: &SessionFile,
 ) -> Result<BTreeSet<String>, ReviewError> {
-    let log = range::log(git, &reader.top, &file.base, "HEAD")?;
+    let log = range::log(git, top, &file.base, "HEAD")?;
     Ok(log
         .iter()
         .filter(|commit| commit.trailers.iter().any(|t| t.key == "Approved-by"))

@@ -174,6 +174,9 @@ impl Session {
         let held = acquire(&project_root, "close session", AGENT_WAIT)?;
         let result = close_registered(&project_root, git, &file.id, &held);
         drop(alive);
+        if result.is_ok() {
+            sweep_if_reviewed(&project_root, git, &file.id, &held);
+        }
         result
     }
 }
@@ -207,7 +210,10 @@ fn cleanup_dead_waiting(
         named.push(key(&project_root.join(&file.worktree)));
         if file.closed_at.is_none() && !is_alive(project_root, &file.id)? {
             match close_registered(project_root, git, &file.id, &held) {
-                Ok(()) => closed.push(file.id),
+                Ok(()) => {
+                    sweep_if_reviewed(project_root, git, &file.id, &held);
+                    closed.push(file.id);
+                }
                 Err(error) => {
                     tracing::warn!(id = %file.id, %error, "cannot close a dead session");
                 }
@@ -262,6 +268,7 @@ pub fn close_from_outside(
         return Ok(Closed::WhenIdle);
     }
     close_registered(project_root, git, id, &held)?;
+    sweep_if_reviewed(project_root, git, id, &held);
     Ok(Closed::Now)
 }
 
@@ -296,6 +303,49 @@ pub fn remove(
     }
     delete_branch_if_present(project_root, git, &file.branch)?;
     registry.remove(id)
+}
+
+/// Deletes the branch and registry file of the closed session `id` when every entry of it is
+/// approved or it has none (spec §5.2), under the repo lock. Returns whether it did.
+///
+/// # Errors
+///
+/// The errors of git, the lock, the registry and of reading the session's entries.
+pub fn remove_if_reviewed(project_root: &Path, git: &Git, id: &str) -> Result<bool, SessionError> {
+    let held = acquire(project_root, "remove reviewed session", COMMAND_WAIT)?;
+    remove_reviewed(project_root, git, id, &held)
+}
+
+/// [`remove_if_reviewed`] under the lock `held`; a failure is logged, the close stands.
+fn sweep_if_reviewed(project_root: &Path, git: &Git, id: &str, held: &LockGuard) {
+    if let Err(error) = remove_reviewed(project_root, git, id, held) {
+        tracing::warn!(%id, %error, "cannot remove a closed, reviewed session");
+    }
+}
+
+/// [`remove_if_reviewed`] under the lock `held`.
+fn remove_reviewed(
+    project_root: &Path,
+    git: &Git,
+    id: &str,
+    _held: &LockGuard,
+) -> Result<bool, SessionError> {
+    let registry = Registry::at(project_root);
+    let file = registry.read(id)?;
+    if file.closed_at.is_none() {
+        return Ok(false);
+    }
+    let top = repo::top(git, project_root)?;
+    let reviewed =
+        crate::review::all_approved(git, &top, &file).map_err(|error| SessionError::Entries {
+            id: id.to_owned(),
+            message: error.to_string(),
+        })?;
+    if reviewed {
+        delete_branch_if_present(project_root, git, &file.branch)?;
+        registry.remove(id)?;
+    }
+    Ok(reviewed)
 }
 
 /// Raises the high-water mark of session numbers to `number`, reserves a block for every prefix

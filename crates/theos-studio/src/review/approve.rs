@@ -12,14 +12,14 @@ use theos_vcs::range::RangeCommit;
 use theos_vcs::status::Change;
 use theos_vcs::{CommitId, Git, GitError, repo};
 
-use super::entries::{EntryState, ReviewPayload};
+use super::entries::EntryState;
 use super::error::ReviewError;
 use super::errors_view::errors_view;
 use super::merged::{Outcome, Prepared, prepare, touched};
-use super::query::{find, list};
+use super::query::find;
 use super::temp_index::TempIndex;
 use crate::lock::{COMMAND_WAIT, acquire};
-use crate::session::{Registry, remove};
+use crate::session::remove_if_reviewed;
 use crate::staged::StagedCheck;
 use crate::workspace::Workspace;
 
@@ -170,28 +170,8 @@ fn bring_in_line(
 /// Deletes the branch and registry file of `session` when it is closed and every one of its
 /// entries is approved (spec §5.2). A failure is logged: the approval itself has landed.
 fn remove_if_done(workspace: &Workspace, git: &Git, session: &str) {
-    if let Err(error) = remove_when_reviewed(workspace, git, session) {
+    let root = workspace.project().root();
+    if let Err(error) = remove_if_reviewed(root, git, session) {
         tracing::warn!(%error, %session, "cannot remove the reviewed session");
     }
-}
-
-fn remove_when_reviewed(
-    workspace: &Workspace,
-    git: &Git,
-    session: &str,
-) -> Result<(), ReviewError> {
-    let root = workspace.project().root();
-    if Registry::at(root).read(session)?.closed_at.is_none() {
-        return Ok(());
-    }
-    let states: Vec<EntryState> = list(workspace, git)?
-        .into_iter()
-        .filter_map(|ReviewPayload::Content(entry)| {
-            (entry.session == session).then_some(entry.state)
-        })
-        .collect();
-    if !states.is_empty() && states.iter().all(|state| *state == EntryState::Approved) {
-        remove(root, git, session, &[])?;
-    }
-    Ok(())
 }

@@ -16,6 +16,7 @@ pub use approve::{Approved, approve, approve_with};
 pub use entries::{ContentEntry, EntryRecord, EntryState, ReviewPayload};
 pub use error::ReviewError;
 pub use errors_view::ErrorsView;
+pub(crate) use query::all_approved;
 pub use query::{find, list};
 pub use reject::reject;
 pub use show::{MergedResult, Shown, show};
