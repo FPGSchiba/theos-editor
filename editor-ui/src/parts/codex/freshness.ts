@@ -20,7 +20,7 @@ import { moveSave } from './editor/save';
 import { closeAllSessions, rekeySession, sessionOf } from './editor/session.svelte';
 import { forgetPage, pages } from './pages.svelte';
 import { deletedText, reloadPage } from './reload';
-import { closeRecordTab, codexTabs, dropOpening, type RecordTab } from './tabs.svelte';
+import { activeKey, closeRecordTab, codexTabs, dropOpening, type RecordTab } from './tabs.svelte';
 import { tree } from './tree.svelte';
 
 export { deletedText };
@@ -99,7 +99,7 @@ export async function refreshRecords(sync: SyncView): Promise<void> {
     hush();
   }
   if (sync.changed.length + sync.removed.length + sync.moved.length > 0) {
-    recheckDrafts();
+    recheckDrafts(activeKey());
   }
   const sessions = changed.flatMap((key) => {
     const session = tabOf(key) === undefined ? undefined : sessionOf(key);

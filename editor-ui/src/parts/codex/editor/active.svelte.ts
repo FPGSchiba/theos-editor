@@ -7,6 +7,7 @@ import { failureText } from '../../../lib/ipc/client';
 import type { DraftLink } from '../../../lib/ipc/bindings';
 import { pages } from '../pages.svelte';
 import { activeKey, codexTabs, openRecord, type RecordTab } from '../tabs.svelte';
+import { recheckIfStale } from './draft.svelte';
 import { linkAt } from './links';
 import { modeOf, openSession, sessionOf, setMode, type Mode } from './session.svelte';
 
@@ -42,7 +43,7 @@ export async function chooseMode(mode: Mode): Promise<void> {
     await openSession(tab);
   } catch (failure) {
     if (codexTabs.records.includes(tab)) {
-      pages.error = `${tab.id} could not be opened for editing: ${failureText(failure)}`;
+      pages.error = { key: tab.key, text: `${tab.id} could not be opened for editing: ${failureText(failure)}` };
     }
     return;
   }
@@ -53,14 +54,19 @@ export async function chooseMode(mode: Mode): Promise<void> {
  * Opens the editing session of the active record tab, also in Read mode (ruling R34), so its draft
  * exists and the side panel's front matter is editable in every mode (spec §5.6). The view stays
  * unmounted until Write or Source shows it. A failure leaves the panel read-only; leaving Read
- * tries again and shows the failure.
+ * tries again and shows the failure. A session marked by a recheck while its tab was in the
+ * background asks its draft again now (ruling R51).
  */
 export function openActiveSession(): void {
   const tab = activeTab();
   if (tab === undefined || tab.path === null) {
     return;
   }
-  openSession(tab).catch(() => undefined);
+  openSession(tab)
+    .then(() => {
+      recheckIfStale(tab.key);
+    })
+    .catch(() => undefined);
 }
 
 /** The mode `toggle` leads to from `current`. */

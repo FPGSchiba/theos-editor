@@ -99,7 +99,7 @@ export async function openRecord(target: RecordTarget): Promise<void> {
     [page] = await Promise.all([call(commands.recordView(id, target.path)), loadKinds()]);
   } catch (failure) {
     if (ticket === latest) {
-      pages.error = `${id} could not be opened: ${failureText(failure)}`;
+      pages.error = { key: null, text: `${id} could not be opened: ${failureText(failure)}` };
     }
     return;
   }

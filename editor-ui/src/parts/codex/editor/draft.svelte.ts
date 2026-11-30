@@ -5,8 +5,10 @@
 // check that is skipped (the workspace was busy) or that fails asks again, a few times with a
 // growing pause, unless a change already asked for a newer check. A neighbouring record that
 // changed (a sync, a save, a command step) can change this text's findings and links without
-// changing the text, so `recheckDrafts` asks every session again after the pause, which also
-// starts its retries afresh.
+// changing the text, so `recheckDrafts` asks the active session again after the pause, which also
+// starts its retries afresh, and marks every other session to ask when its tab becomes active
+// (`recheckIfStale`, ruling R51): only the active tab's draft is shown, and asking all at once
+// would make them contend for the workspace and retry in lockstep.
 
 import { StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -29,13 +31,28 @@ const drafts = $state<Record<string, DraftView | null>>({});
 /** What asks each running session's draft again, by tab key. */
 const rechecks: Record<string, () => void> = {};
 
+/** The running sessions whose draft is to be asked again when their tab becomes active. */
+const stale: Record<string, true> = {};
+
 /**
- * Asks the draft of every running session again after the pause, as a change of its text would:
- * a neighbouring record changed. The retries of a skipped or failed check start afresh.
+ * A neighbouring record changed: asks the draft of the session `active` (the active tab's) again
+ * after the pause, as a change of its text would, its retries afresh, and marks every other
+ * running session to ask when its tab becomes active (`recheckIfStale`).
  */
-export function recheckDrafts(): void {
-  for (const recheck of Object.values(rechecks)) {
-    recheck();
+export function recheckDrafts(active: string | null): void {
+  for (const [key, recheck] of Object.entries(rechecks)) {
+    if (key === active) {
+      recheck();
+    } else {
+      stale[key] = true;
+    }
+  }
+}
+
+/** The tab `key` became active: asks its session's draft again after the pause if it is marked. */
+export function recheckIfStale(key: string): void {
+  if (stale[key] === true) {
+    rechecks[key]?.();
   }
 }
 
@@ -113,8 +130,10 @@ export function startDrafts(session: DraftSession): () => void {
     });
   };
 
-  /** Asks again after the pause, with the retries afresh (a change, or `recheckDrafts`). */
+  const { key } = session;
+  /** Asks again after the pause, with the retries afresh (a change, or a recheck). */
   const askAfterPause = (): void => {
+    delete stale[key];
     retries = 0;
     clearTimeout(timer);
     timer = setTimeout(() => void run(), DRAFT_DELAY_MS);
@@ -136,7 +155,6 @@ export function startDrafts(session: DraftSession): () => void {
       }),
     ),
   });
-  const { key } = session;
   rechecks[key] = askAfterPause;
   void run();
   return () => {
@@ -145,6 +163,7 @@ export function startDrafts(session: DraftSession): () => void {
     delete drafts[key];
     if (rechecks[key] === askAfterPause) {
       delete rechecks[key];
+      delete stale[key];
     }
   };
 }

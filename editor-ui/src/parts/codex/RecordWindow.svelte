@@ -79,7 +79,7 @@
   {/key}
 {/if}
 {#if pages.error !== null}
-  <p class="error inst-body" role="alert">{pages.error}</p>
+  <p class="error inst-body" role="alert">{pages.error.text}</p>
 {/if}
 
 <style>

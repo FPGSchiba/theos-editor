@@ -6,7 +6,7 @@ import { EditorState, type TransactionSpec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
-import { DRAFT_DELAY_MS, recheckDrafts, startDrafts } from './draft.svelte';
+import { DRAFT_DELAY_MS, recheckDrafts, recheckIfStale, startDrafts } from './draft.svelte';
 
 const ipc = vi.hoisted(() => ({
   calls: 0,
@@ -99,15 +99,52 @@ test('a_recheck_asks_again_once_and_resets_the_retries', async () => {
   await wait(10 * 60_000);
   const spent = ipc.calls;
   // A neighbouring record changed (a sync, a save): the draft is asked again after the pause.
-  recheckDrafts();
-  recheckDrafts();
+  recheckDrafts('world/x.md');
+  recheckDrafts('world/x.md');
   await wait(DRAFT_DELAY_MS);
   expect(ipc.calls).toBe(spent + 1);
   // The retries start afresh after a recheck.
   await wait(10 * 60_000);
   expect(ipc.calls).toBe(2 * spent);
   stop();
-  recheckDrafts();
+  recheckDrafts('world/x.md');
   await wait(60_000);
   expect(ipc.calls).toBe(2 * spent);
+});
+
+// AC: CE-35.2
+test('a_recheck_asks_only_the_active_session_and_a_marked_tab_asks_when_it_becomes_active', async () => {
+  ipc.answers = [SKIPPED];
+  const keys = Array.from({ length: 10 }, (_, i) => `world/k${i}.md`);
+  const stops = keys.map((key) => startDrafts({ key, path: key, view: fakeView('Synthetic.\n') }));
+  // Every session spends its retries first.
+  await wait(10 * 60_000);
+  const spent = ipc.calls;
+  recheckDrafts('world/k0.md');
+  // Exactly one call: the active session's, after the pause.
+  await wait(DRAFT_DELAY_MS);
+  expect(ipc.calls).toBe(spent + 1);
+  // Its retries run out again; no other session asks.
+  await wait(10 * 60_000);
+  const afterRecheck = ipc.calls;
+
+  // A marked tab that becomes active asks once after the pause; a second activation does not.
+  recheckIfStale('world/k3.md');
+  recheckIfStale('world/k3.md');
+  await wait(0);
+  expect(ipc.calls).toBe(afterRecheck);
+  await wait(DRAFT_DELAY_MS);
+  expect(ipc.calls).toBe(afterRecheck + 1);
+  await wait(10 * 60_000);
+  const afterActivation = ipc.calls;
+  recheckIfStale('world/k3.md');
+  await wait(10 * 60_000);
+  expect(ipc.calls).toBe(afterActivation);
+  // The active session of the recheck was not marked.
+  recheckIfStale('world/k0.md');
+  await wait(10 * 60_000);
+  expect(ipc.calls).toBe(afterActivation);
+  for (const stop of stops) {
+    stop();
+  }
 });

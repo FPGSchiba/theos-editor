@@ -7,6 +7,7 @@ import { EditorState, type TransactionSpec } from '@codemirror/state';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import { pageOf, pages } from '../pages.svelte';
+import { reloadAfterWrite, reloadPage } from '../reload';
 import { codexTabs } from '../tabs.svelte';
 import { redoOrCommand, undoOrCommand } from './handover';
 import { saveSession } from './save';
@@ -336,6 +337,40 @@ test('a_save_and_a_command_step_reload_the_other_open_tabs_pages_without_waiting
   expect(viewed()).toEqual(['world/x.md', 'world/y.md']);
   expect(codexTabs.records[0]?.title).toBe('Undone x');
   await vi.waitFor(() => {
-    expect(pages.error).toContain('y could not be reloaded');
+    expect(pages.error?.text).toContain('y could not be reloaded');
   });
+});
+
+// AC: CE-34.2
+test('another_tabs_successful_reload_keeps_a_failed_tabs_error', async () => {
+  codexTabs.records = [
+    { key: 'world/x.md', id: 'x', path: 'world/x.md', title: 'Old', kind: 'floor' },
+    { key: 'world/y.md', id: 'y', path: 'world/y.md', title: 'Old y', kind: 'floor' },
+    { key: 'world/w.md', id: 'w', path: 'world/w.md', title: 'Old w', kind: 'floor' },
+  ];
+  codexTabs.active = 0;
+  // y fails at once; w answers only when released, after y's failure is shown.
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  ipc.answers.record_view = (id: string, path: string): unknown => {
+    if (id === 'y') {
+      return { status: 'error', error: { kind: 'index', message: 'synthetic failure', findings: null } };
+    }
+    return id === 'w' ? held.then(() => pageTitled('Saved w', id, path)) : pageTitled(`Saved ${id}`, id, path);
+  };
+  await reloadAfterWrite('world/x.md');
+  await vi.waitFor(() => {
+    expect(pages.error?.text).toContain('y could not be reloaded');
+  });
+  release();
+  await vi.waitFor(() => {
+    expect(pageOf('world/w.md')?.header.record.title).toBe('Saved w');
+  });
+  expect(pages.error?.text).toContain('y could not be reloaded');
+  // y's own successful reload clears it.
+  ipc.answers.record_view = (id: string, path: string): unknown => pageTitled(`Again ${id}`, id, path);
+  await reloadPage('world/y.md');
+  expect(pages.error).toBeNull();
 });

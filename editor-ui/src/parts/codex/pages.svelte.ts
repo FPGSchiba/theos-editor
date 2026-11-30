@@ -4,24 +4,39 @@
 
 import type { RecordPage } from '../../lib/ipc/bindings';
 
+/**
+ * The last failure to open, reload or edit a record: `key` is the file it belongs to, or `null`
+ * when it belongs to no open file (a record that could not be opened).
+ */
+export interface PageError {
+  key: string | null;
+  text: string;
+}
+
 /** The loaded pages by the key of their file (`recordKey`), and the last failure to open one. */
 export interface Pages {
   byKey: Record<string, RecordPage>;
-  error: string | null;
+  error: PageError | null;
 }
 
 /** The pages of the open records. */
 export const pages = $state<Pages>({ byKey: {}, error: null });
 
-/** Keeps `page` as the page of the file `key`. */
+/** Keeps `page` as the page of the file `key`; clears the failure of that file or of no file. */
 export function storePage(key: string, page: RecordPage): void {
   pages.byKey[key] = page;
-  pages.error = null;
+  const owner = pages.error?.key;
+  if (owner === key || owner === null) {
+    pages.error = null;
+  }
 }
 
-/** Drops the page of the file `key`, whose tab closed. */
+/** Drops the page of the file `key`, whose tab closed, and that file's failure. */
 export function forgetPage(key: string): void {
   delete pages.byKey[key];
+  if (pages.error?.key === key) {
+    pages.error = null;
+  }
 }
 
 /** The page of the file `key`, or `null` when none is loaded. */
