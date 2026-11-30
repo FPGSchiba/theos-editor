@@ -45,7 +45,8 @@ impl Secrets {
 
 impl SecretState for Secrets {
     fn is_set(&self, key: &str) -> Option<bool> {
-        // The attributes answer whether the entry exists without fetching the secret.
+        // Generic: a store may answer from the attributes alone or read the secret to build them
+        // (macOS). The app passes its own per-OS check to the view (`theos_editor::os_store`).
         match Entry::new(SERVICE, key).ok()?.get_attributes() {
             Ok(_) => Some(true),
             Err(Error::NoEntry) => Some(false),

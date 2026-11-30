@@ -19,6 +19,7 @@ use theos_studio::settings::{Layer, Layers, PROJECT_FILE, SettingsError, USER_FI
 use super::error::IpcError;
 use super::logged;
 use crate::app_state::{AppState, lock};
+use crate::os_store::Presence;
 use crate::settings_host::Host;
 
 /// The app event every window gets after a successful write, with the new [`SettingsView`].
@@ -459,7 +460,7 @@ fn current(state: &AppState) -> Result<SettingsView, IpcError> {
         }
     };
     let layered = resolve::load(state.config_folder.as_deref(), root.as_deref())?;
-    Ok(studio::view(&layered, &parts, &Secrets).into())
+    Ok(studio::view(&layered, &parts, &Presence).into())
 }
 
 /// The folder of the user file, or why there is none.
