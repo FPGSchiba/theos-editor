@@ -1,6 +1,6 @@
 use std::io::Cursor;
 
-use theos_map_format::{DType, LayerData, LayerKey, Package};
+use theos_map_format::{Circle, DType, LayerData, LayerKey, Package};
 
 use super::table::{ROADS_LEGEND, ROCK_LEGEND};
 use super::{PackageError, RunRecord, TERRAIN_LAYERS, build};
@@ -155,6 +155,39 @@ fn a_package_with_void_requires_it() -> TestResult {
     theos_map_format::write(&package, Cursor::new(&mut bytes))?;
     let back = theos_map_format::read(Cursor::new(bytes))?;
     assert_eq!(back.manifest.requires, ["void"]);
+    Ok(())
+}
+
+// AC: CE-81.2
+#[test]
+fn the_manifest_carries_the_declared_circles() -> TestResult {
+    let (mut world, planned, loaded) = run(1)?;
+    let none = package_of(&world, &planned, &loaded)?;
+    assert!(none.manifest.frame.outline.is_none() && none.manifest.frame.hole.is_none());
+    let outline = Circle {
+        centre_m: [1280.5, 960.25],
+        radius_m: 900.0,
+    };
+    let hole = Circle {
+        centre_m: [640.0, 480.0],
+        radius_m: 150.5,
+    };
+    let mut value = *world.value::<FrameValue>("frame").ok_or("no frame value")?;
+    value.outline = Some(outline);
+    value.hole = Some(hole);
+    world.insert("frame", Layer::Value(Box::new(value)))?;
+    let package = package_of(&world, &planned, &loaded)?;
+    assert_eq!(package.manifest.frame.outline, Some(outline));
+    assert_eq!(package.manifest.frame.hole, Some(hole));
+    let json = serde_json::to_value(&package.manifest.frame)?;
+    assert_eq!(
+        json["outline"],
+        serde_json::json!({"centre_m": [1280.5, 960.25], "radius_m": 900.0})
+    );
+    assert_eq!(
+        json["hole"],
+        serde_json::json!({"centre_m": [640.0, 480.0], "radius_m": 150.5})
+    );
     Ok(())
 }
 

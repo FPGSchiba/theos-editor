@@ -105,8 +105,9 @@ pub(crate) fn needs(kind: MapKind) -> Vec<LayerSpec> {
         .collect()
 }
 
-/// The package of a finished run: the standard layers in order (`omega` last, when the
-/// world holds it), the manifest with the recipe as it ran, and the features.
+/// The package of a finished run: the standard layers in order (`omega` after them when the
+/// world holds it, then `void` when a cell is void), the manifest with the recipe as it ran,
+/// and the features.
 ///
 /// `generator` is `theos-maps@` plus the generator's version, and `requires` names the capabilities
 /// the world uses (`void`, when a cell is void).
