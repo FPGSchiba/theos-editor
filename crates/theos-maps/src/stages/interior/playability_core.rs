@@ -99,11 +99,12 @@ pub struct Analysis {
     pub critical_path_m: f64,
     /// The longest straight run of free floor, in metres.
     pub longest_sightline_m: f64,
-    /// The free-floor distance from the start's centre to the nearest exit room's centre on its
-    /// level; absent when the graph has no exit room there or none is reached.
+    /// The distance from the start's centre to the nearest exit room's centre: on the free floor
+    /// without levels, along the room graph with the critical route's leg lengths with levels;
+    /// absent when the graph has no exit room or none is reached.
     pub start_to_exit_min_m: Option<f64>,
-    /// The free-floor distance from the goal's centre to the nearest exit room's centre on its
-    /// level; absent when the graph has no exit room there or none is reached.
+    /// The distance from the goal's centre to the nearest exit room's centre, measured as
+    /// `start_to_exit_min_m`; absent when the graph has no exit room or none is reached.
     pub goal_to_exit_min_m: Option<f64>,
     /// The rooms of the critical route from start to goal, revisits included; empty when the
     /// goal cannot be reached.
@@ -207,8 +208,16 @@ pub fn analyse(
     let critical = route(g, floors, &crossings, &mut dist)?;
     let start = role_room(g, Role::Start);
     let goal = role_room(g, Role::Goal);
-    let start_to_exit_min_m = to_exit(g, &mut dist, start)?;
-    let goal_to_exit_min_m = to_exit(g, &mut dist, goal)?;
+    // Without levels P34's straight free-floor distance stays; with levels an exit may lie on
+    // another level, so the distance follows the room graph.
+    let (start_to_exit_min_m, goal_to_exit_min_m) = if with_levels {
+        (
+            to_exit_across(g, floors, &crossings, &mut dist, start)?,
+            to_exit_across(g, floors, &crossings, &mut dist, goal)?,
+        )
+    } else {
+        (to_exit(g, &mut dist, start)?, to_exit(g, &mut dist, goal)?)
+    };
 
     let set = |grid: &Grid<bool>| grid.as_slice().iter().filter(|&&b| b).count();
     let walkable: usize = floors.iter().map(|f| set(&f.space.walkable)).sum();
@@ -687,10 +696,42 @@ fn way<'a>(
         .map(Way::Door)
 }
 
+/// The length in metres of crossing connection `conn` from room `from` to its other room;
+/// infinite when the rasters hold no way across or a leg is out of reach.
+///
+/// A door costs the free-floor path from `from`'s centre to the door's centre and on to the
+/// other room's centre. A link costs the path from each room's centre to the link cell nearest
+/// it on its own level, plus the height between the levels; the walk inside the patch between
+/// those two cells counts 0 (the spec measures "to the patch"), and a drop's vertical part
+/// counts 0 too (P30 spec §5.10).
+fn leg(
+    g: &RoomGraph,
+    floors: &[Floor<'_>],
+    crossings: &[Crossing],
+    dist: &mut Distances<'_>,
+    conn: usize,
+    from: RoomId,
+) -> Result<f64, KernelError> {
+    let (Some(way), Some(joined)) = (way(g, floors, crossings, conn), g.connections.get(conn))
+    else {
+        return Ok(f64::INFINITY);
+    };
+    let to = if from == joined.a { joined.b } else { joined.a };
+    let (from, to) = (usize::from(from), usize::from(to));
+    match way {
+        Way::Door(door) => Ok(dist.metres(from, door.centre)? + dist.metres(to, door.centre)?),
+        Way::Link(cells, climb) => Ok(
+            match (dist.nearest(from, cells)?, dist.nearest(to, cells)?) {
+                (Some((here, _)), Some((there, _))) => here + there + climb,
+                _ => f64::INFINITY,
+            },
+        ),
+    }
+}
+
 /// The critical route: its rooms, its length in metres and its points. Empty with length 0
-/// when the goal cannot be reached (or only over floor that is not connected). A link costs
-/// the raster path from each room's centre to its nearest link cell plus the height between
-/// the levels; a drop's vertical part costs nothing (P30 spec §5.10).
+/// when the goal cannot be reached (or only over floor that is not connected). Each connection
+/// crossed costs its [`leg`].
 fn route(
     g: &RoomGraph,
     floors: &[Floor<'_>],
@@ -699,24 +740,7 @@ fn route(
 ) -> Result<Route, KernelError> {
     let mut failure = None;
     let mut len = |i: usize, from: RoomId| -> f64 {
-        let (Some(way), Some(c)) = (way(g, floors, crossings, i), g.connections.get(i)) else {
-            return f64::INFINITY;
-        };
-        let to = if from == c.a { c.b } else { c.a };
-        let (from, to) = (usize::from(from), usize::from(to));
-        let legs = match way {
-            Way::Door(door) => dist
-                .metres(from, door.centre)
-                .and_then(|x| Ok(x + dist.metres(to, door.centre)?)),
-            Way::Link(cells, climb) => dist.nearest(from, cells).and_then(|a| {
-                let b = dist.nearest(to, cells)?;
-                Ok(match (a, b) {
-                    (Some((a, _)), Some((b, _))) => a + b + climb,
-                    _ => f64::INFINITY,
-                })
-            }),
-        };
-        legs.unwrap_or_else(|e| {
+        leg(g, floors, crossings, dist, i, from).unwrap_or_else(|e| {
             failure.get_or_insert(e);
             f64::INFINITY
         })
@@ -766,8 +790,9 @@ fn route(
     })
 }
 
-/// The free-floor distance from `from`'s centre to the nearest exit room's centre on its level;
-/// `None` without a `from` room, without an exit room there, or when no exit is reached.
+/// The free-floor distance on a map without levels from `from`'s centre to the nearest exit
+/// room's centre; `None` without a `from` room, without an exit room, or when no exit is
+/// reached.
 fn to_exit(
     g: &RoomGraph,
     dist: &mut Distances<'_>,
@@ -776,12 +801,11 @@ fn to_exit(
     let Some(from) = from else {
         return Ok(None);
     };
-    let level = dist.levels.get(from).copied();
     let exits: Vec<usize> = g
         .rooms
         .iter()
         .enumerate()
-        .filter(|&(i, r)| r.role == Role::Exit && dist.levels.get(i).copied() == level)
+        .filter(|(_, r)| r.role == Role::Exit)
         .map(|(i, _)| i)
         .collect();
     let mut best: Option<f64> = None;
@@ -795,6 +819,58 @@ fn to_exit(
         }
     }
     Ok(best)
+}
+
+/// The distance on a map with levels from `from`'s centre to the nearest exit room's centre:
+/// the shortest walk over the room graph, each connection costing its [`leg`] (the critical
+/// route's lengths), locks ignored as on one level and drops passed only from their `from`
+/// room. `None` without a `from` room, without an exit room, or when no exit is reached.
+fn to_exit_across(
+    g: &RoomGraph,
+    floors: &[Floor<'_>],
+    crossings: &[Crossing],
+    dist: &mut Distances<'_>,
+    from: Option<usize>,
+) -> Result<Option<f64>, KernelError> {
+    let n = g.rooms.len();
+    let Some(from) = from.filter(|&f| f < n) else {
+        return Ok(None);
+    };
+    // Dijkstra over the rooms: the next room is the nearest unsettled one, lowest id on ties.
+    let mut best = vec![f64::INFINITY; n];
+    let mut settled = vec![false; n];
+    best[from] = 0.0;
+    while let Some(room) = (0..n)
+        .filter(|&r| !settled[r] && best[r].is_finite())
+        .min_by(|&a, &b| best[a].total_cmp(&best[b]).then(a.cmp(&b)))
+    {
+        settled[room] = true;
+        if g.rooms[room].role == Role::Exit {
+            return Ok(Some(best[room]));
+        }
+        let id = RoomId::try_from(room).unwrap_or(RoomId::MAX);
+        for (i, c) in g.connections.iter().enumerate() {
+            let next = if c.a == id {
+                usize::from(c.b)
+            } else if c.b == id {
+                usize::from(c.a)
+            } else {
+                continue;
+            };
+            let walkable = match c.kind {
+                Passage::Drop { from } => from == id,
+                Passage::Open | Passage::Locked(_) | Passage::Link(_) => true,
+            };
+            if !walkable || next >= n || settled[next] {
+                continue;
+            }
+            let d = best[room] + leg(g, floors, crossings, dist, i, id)?;
+            if d < best[next] {
+                best[next] = d;
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// A raster coordinate as an index.

@@ -162,7 +162,9 @@ pub fn upward_drop(g: &RoomGraph, out: &mut Vec<(Code, String)>) {
             continue;
         };
         let to = if from == c.a { c.b } else { c.a };
-        if level_of(g, from) < level_of(g, to) {
+        if let (Some(lf), Some(lt)) = (level_of(g, from), level_of(g, to))
+            && lf < lt
+        {
             out.push(finding(
                 Code::UpwardDrop,
                 &format!(

@@ -331,3 +331,93 @@ fn critical_route_counts_elevation() {
     assert!(raster > 0);
     assert_eq!(a.critical_path_m, f64::from(raster) * CELL_M);
 }
+
+/// A room on `level` over the cells `cells` of row 0 or more, with `role`.
+fn room_over(level: u8, cells: &[(u16, u16)], role: Role) -> Room {
+    let mut r = room(level, cells[0], role);
+    r.cells = cells
+        .iter()
+        .map(|&(row, col)| Cell { level, row, col })
+        .collect();
+    r
+}
+
+// AC: CE-79.2
+#[test]
+fn goal_upstairs_reaches_the_exit_downstairs() {
+    // Ground: the start at (0,0), an exit hall over (0,1)-(0,2). Upper: the goal hall over
+    // (0,1)-(0,2), a stair down into the exit in block (0,1).
+    let g = RoomGraph {
+        rooms: vec![
+            room(0, (0, 0), Role::Start),
+            room_over(0, &[(0, 1), (0, 2)], Role::Exit),
+            room_over(1, &[(0, 1), (0, 2)], Role::Goal),
+        ],
+        connections: vec![
+            conn(0, 1, Passage::Open),
+            conn(1, 2, Passage::Link(LinkKind::Stair)),
+        ],
+        lattice: LatticeRef { rows: 3, cols: 3 },
+    };
+    let s = spaces(&g);
+    let a = run(&g, &s, &no_cover());
+    assert_eq!(a.findings, []);
+    let stair = cells_of(&s[0], links::STAIR);
+    let raster = nearest(s[1].centres[2], &stair) + nearest(s[0].centres[1], &stair);
+    assert!(raster > 0);
+    assert_eq!(a.goal_to_exit_min_m, Some(f64::from(raster) * CELL_M + 6.0));
+    // The start's exit is on its own level, through the door: centre, door, centre.
+    let door = s[0].doors.0[0].centre;
+    let manhattan = |p: (u32, u32), q: (u32, u32)| p.0.abs_diff(q.0) + p.1.abs_diff(q.1);
+    let walk = manhattan(s[0].centres[0], door) + manhattan(s[0].centres[1], door);
+    assert_eq!(a.start_to_exit_min_m, Some(f64::from(walk) * CELL_M));
+}
+
+// AC: CE-79.2
+#[test]
+fn a_near_exit_down_a_stair_beats_a_far_one_on_the_same_level() {
+    // Ground: an exit at (0,0) beside the start at (0,1). Upper: the goal above the exit, and a
+    // chain of rooms to a far exit at (2,2).
+    let g = RoomGraph {
+        rooms: vec![
+            room(0, (0, 1), Role::Start),
+            room(0, (0, 0), Role::Exit),
+            room(1, (0, 0), Role::Goal),
+            room(1, (0, 1), Role::Path),
+            room(1, (0, 2), Role::Path),
+            room(1, (1, 2), Role::Path),
+            room(1, (2, 2), Role::Exit),
+        ],
+        connections: vec![
+            conn(0, 1, Passage::Open),
+            conn(1, 2, Passage::Link(LinkKind::Stair)),
+            conn(2, 3, Passage::Open),
+            conn(3, 4, Passage::Open),
+            conn(4, 5, Passage::Open),
+            conn(5, 6, Passage::Open),
+        ],
+        lattice: LatticeRef { rows: 3, cols: 3 },
+    };
+    let s = spaces(&g);
+    let a = run(&g, &s, &no_cover());
+    assert_eq!(a.findings, []);
+    let stair = cells_of(&s[0], links::STAIR);
+    let raster = nearest(s[1].centres[2], &stair) + nearest(s[0].centres[1], &stair);
+    let near = f64::from(raster) * CELL_M + 6.0;
+    assert_eq!(a.goal_to_exit_min_m, Some(near));
+    assert!(
+        near < 4.0 * 8.0 * CELL_M,
+        "the far exit is four blocks away"
+    );
+}
+
+// AC: CE-79.2
+#[test]
+fn a_drop_into_a_room_without_cells_is_not_upward() {
+    // The drop 1-5 falls from 5 into 1; room 1 has no cell, so its level is unknown.
+    let mut g = stacked();
+    g.rooms[1].cells.clear();
+    let mut out = Vec::new();
+    crate::stages::interior::playability_links::upward_drop(&g, &mut out);
+    assert_eq!(out, []);
+}
