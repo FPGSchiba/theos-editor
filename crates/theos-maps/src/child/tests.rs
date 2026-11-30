@@ -414,7 +414,12 @@ fn a_window_past_the_parent_edge_checks_only_the_cells_it_covers() {
     let parent = void_parent(&dir, Some((3, 3)));
     super::check_window_over_void(&parent, [-700.0, -700.0], [1600.0, 1600.0]).unwrap();
     super::check_window_over_void(&parent, [-5000.0, -5000.0], [1600.0, 1600.0]).unwrap();
-    assert!(super::check_window_over_void(&parent, [3500.0, 3500.0], [1600.0, 1600.0]).is_err());
+    let err =
+        super::check_window_over_void(&parent, [3500.0, 3500.0], [1600.0, 1600.0]).unwrap_err();
+    assert!(
+        matches!(err, ChildError::WindowOverVoid { row: 3, col: 3, .. }),
+        "{err:?}"
+    );
 }
 
 #[test]
