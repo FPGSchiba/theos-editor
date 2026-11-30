@@ -48,8 +48,8 @@ export const keysSlot = new Compartment();
 
 /** What a record's editor starts with. */
 export interface EditorSeed {
-  /** The record's file, project-relative. */
-  path: string;
+  /** The record's file, project-relative; read each time it is needed, since the file may move. */
+  readonly path: string;
   /** The file as LF text. */
   text: string;
   /** Its front matter, from P02; `null` for a text without one. */

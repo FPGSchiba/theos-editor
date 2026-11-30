@@ -1,7 +1,8 @@
 // Saving a record tab (spec §5.7, CE-34.1): the document as it is goes to `record_save`, which
 // runs P06's `Write` against the tab's base. Saved: the tab takes the new base and the text as its
 // clean text and merge base, the history starts afresh (so the next undo is the command undo), and
-// Validation shows the record's findings after the write. Rejected: nothing is written, the
+// Validation shows the record's findings after the write; the tab's page loads again, since P06
+// indexed the write and no sync will list the file (Read mode, header and title). Rejected: nothing is written, the
 // blocking findings join the draft's (Validation and the inline marks), and the buffer keeps its
 // history. Stale and deleted say so; the merge offer for a stale save is the caller's (§5.9). An
 // unchanged buffer saves nothing. A session has one save in flight: a save asked for meanwhile
@@ -16,6 +17,7 @@ import {
 import { call, failureText, IpcFailure } from '../../../lib/ipc/client';
 import { say } from '../../../lib/state/notice.svelte';
 import { pageOf } from '../pages.svelte';
+import { reloadPage } from '../reload';
 import { codexTabs } from '../tabs.svelte';
 import { draftField, setDraft } from './context';
 import { offerOf, offerText } from './offers.svelte';
@@ -121,21 +123,31 @@ async function saveOnce(s: EditTarget): Promise<SaveOutcome> {
     resetHistory(view);
   }
   s.dirty = !view.state.doc.eq(doc);
+  await reloadPage(s.key);
   const page = pageOf(s.key);
   if (page !== null) {
     page.findings = saved.findings;
   }
-  say(savedText(id, saved.introduced));
+  // The first save of a CRLF record wrote LF line ends (spec §5.11); later saves have nothing to say.
+  say(savedText(id, saved.introduced, s.wasCrlf));
+  s.wasCrlf = false;
   return 'saved';
 }
 
-/** The status bar's text after a save, naming the warnings it introduced. */
-function savedText(id: string, introduced: readonly Finding[]): string {
+/**
+ * The status bar's text after a save, naming the warnings it introduced, and saying so when the
+ * save wrote a CRLF file with LF line ends (`lf`).
+ */
+function savedText(id: string, introduced: readonly Finding[], lf: boolean): string {
   const first = introduced[0];
-  if (first === undefined) {
-    return `Saved ${id}.`;
+  const parts = [`Saved ${id}`];
+  if (first !== undefined) {
+    parts.push(`${counted(introduced.length, 'new warning')}: ${first.message}`);
   }
-  return `Saved ${id} · ${counted(introduced.length, 'new warning')}: ${first.message}`;
+  if (lf) {
+    parts.push('saved with LF line ends');
+  }
+  return parts.length === 1 ? `Saved ${id}.` : parts.join(' · ');
 }
 
 /** What a refused save does: says why, and keeps a rejected save's findings in the draft. */

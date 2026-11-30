@@ -6,6 +6,8 @@ import { history, undoDepth } from '@codemirror/commands';
 import { EditorState, type TransactionSpec } from '@codemirror/state';
 import { beforeEach, expect, test, vi } from 'vitest';
 
+import { pageOf, pages } from '../pages.svelte';
+import { codexTabs } from '../tabs.svelte';
 import { redoOrCommand, undoOrCommand } from './handover';
 import { saveSession } from './save';
 import type { EditTarget } from './session.svelte';
@@ -32,6 +34,7 @@ vi.mock('../../../lib/ipc/bindings', () => {
       recordSave: answer('record_save'),
       recordUndo: answer('record_undo'),
       recordRedo: answer('record_redo'),
+      recordView: answer('record_view'),
     },
   };
 });
@@ -68,6 +71,7 @@ function session(text: string): EditTarget & { view: ReturnType<typeof fakeView>
     dirty: false,
     deleted: false,
     mergeBase: text,
+    wasCrlf: false,
   };
 }
 
@@ -79,6 +83,9 @@ function type(s: ReturnType<typeof session>, insert: string): void {
 }
 
 beforeEach(() => {
+  codexTabs.records = [];
+  codexTabs.active = -1;
+  pages.byKey = {};
   ipc.calls.length = 0;
   ipc.answers = {};
   ipc.hold = null;
@@ -229,4 +236,56 @@ test('a_save_asked_for_during_a_save_waits_and_sends_the_new_base', async () => 
     { cmd: 'record_save', args: ['world/x.md', 'base-1', more] },
   ]);
   expect(s).toMatchObject({ base: 'base-2', clean: more, dirty: false });
+});
+
+/** A `record_view` answer for world/x.md titled `title` (synthetic, not canon). */
+function pageTitled(title: string): unknown {
+  return {
+    status: 'ok',
+    data: {
+      header: {
+        record: { id: 'x', kind: 'floor', locked: [], never: false, path: 'world/x.md', status: null, title },
+      },
+      body: [],
+      lore: [],
+      pictures: [],
+      front_matter: [],
+      links_in: [],
+      used_by: [],
+      findings: [],
+    },
+  };
+}
+
+// AC: CE-34.3
+test('a_save_and_a_command_undo_reload_the_tabs_page', async () => {
+  codexTabs.records = [{ key: 'world/x.md', id: 'x', path: 'world/x.md', title: 'Old', kind: 'floor' }];
+  codexTabs.active = 0;
+  const s = session(OPENED);
+  type(s, ', typed');
+  ipc.answers.record_save = savedAs('base-saved');
+  ipc.answers.record_view = pageTitled('Saved title');
+  expect(await saveSession(s)).toBe('saved');
+  // P06 indexed the write itself, so no sync lists the file: the save loads the page again.
+  expect(ipc.calls.map((call) => call.cmd)).toEqual(['record_save', 'record_view']);
+  expect(pageOf('world/x.md')?.header.record.title).toBe('Saved title');
+  expect(codexTabs.records[0]?.title).toBe('Saved title');
+
+  ipc.answers.record_undo = {
+    status: 'ok',
+    data: { label: 'write world/x.md', text: OPENED, base: 'base-opened' },
+  };
+  ipc.answers.record_view = pageTitled('Undone title');
+  await undoOrCommand(s);
+  expect(ipc.calls.map((call) => call.cmd).slice(-2)).toEqual(['record_undo', 'record_view']);
+  expect(pageOf('world/x.md')?.header.record.title).toBe('Undone title');
+  expect(codexTabs.records[0]?.title).toBe('Undone title');
+
+  ipc.answers.record_redo = {
+    status: 'ok',
+    data: { label: 'write world/x.md', text: TYPED, base: 'base-saved' },
+  };
+  ipc.answers.record_view = pageTitled('Redone title');
+  await redoOrCommand(s);
+  expect(codexTabs.records[0]?.title).toBe('Redone title');
 });

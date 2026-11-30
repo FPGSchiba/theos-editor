@@ -3,6 +3,7 @@
 // command line, else the last project, or from the folder dialog; it syncs on Reload, when the
 // window gets the focus back, and when the watcher says files changed on disk (P12 §5.8).
 
+import { mayOpenAnotherProject } from '../../parts/codex/editor/closing';
 import { closeAllRecords, refreshRecords } from '../../parts/codex/freshness';
 import { pickFolder } from '../ipc/dialog';
 import { call, failureText } from '../ipc/client';
@@ -39,8 +40,14 @@ export const project = $state<ProjectState>({
   opening: true,
 });
 
-/** Opens the project in `path`. A failure keeps the open project and is kept in `error`. */
+/**
+ * Opens the project in `path`. A failure keeps the open project and is kept in `error`. Unsaved
+ * records are asked about first (P12 §5.7); Cancel keeps the open project.
+ */
 export async function openProject(path: string): Promise<void> {
+  if (!(await mayOpenAnotherProject())) {
+    return;
+  }
   project.opening = true;
   try {
     const view = await call(commands.projectOpen(path));

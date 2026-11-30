@@ -2,7 +2,7 @@
 // the editor's own changes while its history has entries (`undoDepth > 0`). Once it is empty,
 // right after a save or an open, they ask P06 for the command undo (`record_undo`): the text and
 // base it answers replace the document in one transaction kept out of the history, and the history
-// starts afresh. Redo is the same with `redoDepth` and `record_redo`. An undo that leaves the file
+// starts afresh, and the tab's page loads again (P06 indexed the step; no sync lists it). Redo is the same with `redoDepth` and `record_redo`. An undo that leaves the file
 // absent closes the tab. The command step needs a clean buffer: over unsaved changes it would
 // replace them, so it asks for a save first and changes nothing.
 
@@ -11,6 +11,7 @@ import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import { commands, type UndoneView } from '../../../lib/ipc/bindings';
 import { call, failureText } from '../../../lib/ipc/client';
 import { say } from '../../../lib/state/notice.svelte';
+import { reloadPage } from '../reload';
 import { closeRecordTab } from '../tabs.svelte';
 import { replaceDocument, type EditTarget } from './session.svelte';
 import { resetHistory } from './setup';
@@ -93,4 +94,5 @@ async function hand(s: EditTarget, direction: Direction): Promise<void> {
   resetHistory(view);
   s.dirty = false;
   say(`${direction.verb}: ${done.label}`);
+  await reloadPage(s.key);
 }

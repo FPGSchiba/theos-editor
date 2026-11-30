@@ -290,10 +290,13 @@ test('a_moved_dirty_tab_keeps_its_buffer_and_saves_to_the_new_file', async ({ pa
   const MOVED = 'world/hearth/f04-choir-hall-moved.md';
   const sync = recording<Record<string, unknown>>('project_sync-reload').value;
   const moved = { ...sync, changed: [], moved: [{ id: 'f04-choir-hall', from: PATH, to: MOVED }] };
+  const view = recording<{ header: { record: Record<string, unknown> } }>('record_view-f04-choir-hall').value;
   const mock = await openFloor(page, {
     answer: { record_save: { base: 'synthetic-saved-base', findings: [], introduced: [] } },
   });
   await typeWord(page);
+  // The save loads the tab's page again, from the new file.
+  mock.answer('record_view', { ...view, header: { ...view.header, record: { ...view.header.record, path: MOVED } } });
   mock.answer('project_sync', moved);
   await mock.emit(EVENT);
   await expect.poll(() => callsOf(mock, 'project_sync').length).toBeGreaterThan(0);
@@ -303,4 +306,31 @@ test('a_moved_dirty_tab_keeps_its_buffer_and_saves_to_the_new_file', async ({ pa
   await expect
     .poll(() => callsOf(mock, 'record_save'))
     .toEqual([{ path: MOVED, base: opened().base, text: mine() }]);
+});
+
+// AC: CE-35.1
+test('link_suggestions_after_a_move_ask_about_the_new_file', async ({ page }) => {
+  // Synthetic move of the floor's file, not canon.
+  const MOVED = 'world/hearth/f04-choir-hall-moved.md';
+  const sync = recording<Record<string, unknown>>('project_sync-reload').value;
+  // As P03 reports a move: the file at its new path is also read again (`changed`).
+  const moved = {
+    ...sync,
+    changed: [{ id: 'f04-choir-hall', path: MOVED }],
+    moved: [{ id: 'f04-choir-hall', from: PATH, to: MOVED }],
+  };
+  const view = recording<{ header: { record: Record<string, unknown> } }>('record_view-f04-choir-hall').value;
+  const mock = await openFloor(page);
+  await caretAtWord(page);
+  mock.answer('project_sync', moved);
+  mock.answer('record_view', { ...view, header: { ...view.header, record: { ...view.header.record, path: MOVED } } });
+  mock.answer('record_open', opened());
+  await mock.emit(EVENT);
+  await expect.poll(() => callsOf(mock, 'record_view').at(-1)).toEqual({ id: 'f04-choir-hall', path: MOVED });
+  await expect(editor(page)).toHaveClass(/cm-mode-source/);
+  await editor(page).locator('.cm-content').focus();
+
+  await page.keyboard.type('[[f0');
+  await expect.poll(() => callsOf(mock, 'record_suggest').length).toBeGreaterThan(0);
+  expect(callsOf(mock, 'record_suggest').at(-1)).toMatchObject({ path: MOVED });
 });

@@ -169,7 +169,8 @@ class SuggestPlugin implements PluginValue {
 
   constructor(
     private readonly view: EditorView,
-    private readonly path: string,
+    /** The record's file, read at each ask: a moved file's tab asks about its new path. */
+    private readonly file: { readonly path: string },
   ) {}
 
   update(update: ViewUpdate): void {
@@ -244,7 +245,7 @@ class SuggestPlugin implements PluginValue {
     try {
       answer = await call(
         commands.recordSuggest(
-          this.path,
+          this.file.path,
           this.view.state.doc.toString(),
           this.view.state.selection.main.head,
           open.query,
@@ -299,7 +300,8 @@ class SuggestPlugin implements PluginValue {
 }
 
 /**
- * The link suggestions of the editor of the record file `session.path`: the query field, the
+ * The link suggestions of the editor of the record file `session.path` (read at each ask, so it
+ * follows a moved file, as the drafts do): the query field, the
  * plugin that asks Rust and draws the popover, and the popover's keys at high precedence (each
  * returns false while no popover shows, so the editor's keys keep their meaning).
  */
@@ -307,7 +309,7 @@ export function linkSuggest(session: { path: string }): Extension {
   const plugin = ViewPlugin.fromClass(
     class extends SuggestPlugin {
       constructor(view: EditorView) {
-        super(view, session.path);
+        super(view, session);
       }
     },
     {

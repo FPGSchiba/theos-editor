@@ -8,15 +8,15 @@
 // Sync names files by path, and tabs are keyed by path (`recordKey`): every match below compares
 // keys, never ids, since two files may carry one id. A tab is never given a key another tab holds.
 
-import { commands, type FileMove, type SyncView } from '../../lib/ipc/bindings';
-import { call, failureText } from '../../lib/ipc/client';
+import type { FileMove, SyncView } from '../../lib/ipc/bindings';
 import { hush, notice, say } from '../../lib/state/notice.svelte';
 import { recordKey } from '../../lib/record-key';
 import { moveReaction, onRecordChanged } from './editor/external';
 import { dropOffer } from './editor/offers.svelte';
 import { moveSave } from './editor/save';
 import { closeAllSessions, rekeySession, sessionOf } from './editor/session.svelte';
-import { forgetPage, pages, storePage } from './pages.svelte';
+import { forgetPage, pages } from './pages.svelte';
+import { reloadPage } from './reload';
 import { closeRecordTab, codexTabs, dropOpening, type RecordTab } from './tabs.svelte';
 import { tree } from './tree.svelte';
 
@@ -103,36 +103,6 @@ export async function refreshRecords(sync: SyncView): Promise<void> {
     return session === undefined ? [] : [session];
   });
   await Promise.all(sessions.map(onRecordChanged));
-}
-
-/**
- * Loads the page of the open file `key` again; its tab takes the new title and kind. The page
- * comes from that file only: an answer for another file closes the tab, whose id is returned to be
- * named as deleted, and never moves it onto that file's key.
- */
-async function reloadPage(key: string): Promise<string | null> {
-  const opened = tabOf(key);
-  if (opened === undefined) {
-    return null;
-  }
-  const { id } = opened;
-  try {
-    const page = await call(commands.recordView(id, opened.path));
-    const tab = tabOf(key);
-    if (tab === undefined) {
-      return null;
-    }
-    const { record } = page.header;
-    if (recordKey(record) !== key) {
-      return closeFile(key);
-    }
-    storePage(key, page);
-    tab.title = record.title ?? id;
-    tab.kind = record.kind;
-  } catch (failure) {
-    pages.error = `${id} could not be reloaded: ${failureText(failure)}`;
-  }
-  return null;
 }
 
 /**

@@ -1,0 +1,93 @@
+// The draft client (spec §5.5): `record_draft` runs once when a session opens and after each pause
+// in typing. A check that is skipped (the workspace was busy, `null`) or that fails asks again by
+// itself, so a session opened while the index was busy does not wait for the next keystroke.
+
+import { EditorState, type TransactionSpec } from '@codemirror/state';
+import type { EditorView } from '@codemirror/view';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+import { DRAFT_DELAY_MS, startDrafts } from './draft.svelte';
+
+const ipc = vi.hoisted(() => ({
+  calls: 0,
+  /** The answers in turn; the last one repeats. */
+  answers: [] as unknown[],
+}));
+
+vi.mock('../../../lib/ipc/bindings', () => ({
+  commands: {
+    recordDraft: () => {
+      const answer = ipc.answers[Math.min(ipc.calls, ipc.answers.length - 1)];
+      ipc.calls += 1;
+      return Promise.resolve(answer);
+    },
+  },
+}));
+
+/** A view without a DOM: a state and a dispatch. */
+function fakeView(text: string): EditorView {
+  const view = {
+    state: EditorState.create({ doc: text }),
+    dispatch(spec: TransactionSpec): void {
+      view.state = view.state.update(spec).state;
+    },
+  };
+  return view as unknown as EditorView;
+}
+
+/** Lets the pending answers and timers of `ms` run. */
+async function wait(ms: number): Promise<void> {
+  await vi.advanceTimersByTimeAsync(ms);
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  ipc.calls = 0;
+  ipc.answers = [];
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const SKIPPED = { status: 'ok', data: null };
+const FAILED = { status: 'error', error: { kind: 'index', message: 'synthetic failure', findings: null } };
+
+// AC: CE-35.2
+test('a_skipped_check_asks_again', async () => {
+  ipc.answers = [SKIPPED];
+  const stop = startDrafts({ key: 'world/x.md', path: 'world/x.md', view: fakeView('Synthetic.\n') });
+  await wait(0);
+  expect(ipc.calls).toBe(1);
+  await wait(DRAFT_DELAY_MS * 4);
+  expect(ipc.calls).toBeGreaterThan(1);
+  stop();
+});
+
+test('a_failed_check_asks_again', async () => {
+  ipc.answers = [FAILED];
+  const stop = startDrafts({ key: 'world/x.md', path: 'world/x.md', view: fakeView('Synthetic.\n') });
+  await wait(0);
+  expect(ipc.calls).toBe(1);
+  await wait(DRAFT_DELAY_MS * 4);
+  expect(ipc.calls).toBeGreaterThan(1);
+  stop();
+});
+
+test('retries_are_bounded_and_stop_with_the_session', async () => {
+  ipc.answers = [SKIPPED];
+  const stop = startDrafts({ key: 'world/x.md', path: 'world/x.md', view: fakeView('Synthetic.\n') });
+  await wait(10 * 60_000);
+  const asked = ipc.calls;
+  expect(asked).toBeLessThan(20);
+  await wait(10 * 60_000);
+  expect(ipc.calls).toBe(asked);
+  stop();
+
+  ipc.calls = 0;
+  const stop2 = startDrafts({ key: 'world/y.md', path: 'world/y.md', view: fakeView('Synthetic.\n') });
+  await wait(0);
+  stop2();
+  await wait(60_000);
+  expect(ipc.calls).toBe(1);
+});

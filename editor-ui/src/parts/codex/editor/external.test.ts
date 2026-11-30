@@ -77,6 +77,7 @@ function session(text: string): EditTarget & { view: ReturnType<typeof fakeView>
     dirty: text !== OPENED,
     deleted: false,
     mergeBase: OPENED,
+    wasCrlf: false,
   };
 }
 
@@ -238,4 +239,38 @@ test('an_offer_moves_with_its_tab', async () => {
   expect(offerOf('synthetic/a.md')).toBeUndefined();
   expect(offerOf('synthetic/b.md')?.theirs.base).toBe('base-2');
   dropOffer('synthetic/b.md');
+});
+
+// AC: CE-34.2
+test('done_refuses_when_the_buffer_changed_while_comparing', async () => {
+  const s = session(MINE);
+  ipc.answers.record_open = opened(THEIRS, 'base-2');
+  await onRecordChanged(s);
+  compareOffer(s);
+  // The side panel edits the buffer while the compare view is open.
+  const edited = 'Synthetic body, mine, edited in the panel.\n';
+  s.view.dispatch({ changes: { from: 0, to: s.view.state.doc.length, insert: edited } });
+
+  finishCompare(s, MINE);
+  expect(s.view.state.doc.toString()).toBe(edited);
+  expect(s.base).toBe('base-0');
+  expect(notice.text).toBe('The text changed; compare again.');
+  // Back to the bar: the offer stays, its compare view closed.
+  expect(offerOf(s.key)?.theirs.base).toBe('base-2');
+  expect(offerOf(s.key)?.compare).toBeNull();
+});
+
+// AC: CE-34.2
+test('a_clean_reload_drops_a_stale_offer', async () => {
+  const s = session(MINE);
+  ipc.answers.record_open = opened(THEIRS, 'base-2');
+  await onRecordChanged(s);
+  expect(offerOf(s.key)).toBeDefined();
+  // The changes are undone: the tab is clean again while the offer is still up.
+  s.view.dispatch({ changes: { from: 0, to: s.view.state.doc.length, insert: OPENED } });
+  s.dirty = false;
+  ipc.answers.record_open = opened(SECOND, 'base-3');
+  await onRecordChanged(s);
+  expect(s.view.state.doc.toString()).toBe(SECOND);
+  expect(offerOf(s.key)).toBeUndefined();
 });

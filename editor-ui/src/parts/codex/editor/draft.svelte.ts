@@ -1,7 +1,9 @@
 // The draft client (spec §5.5): `record_draft` once when a session opens and 300 ms after the last
 // change, the newest answer held in the editor's `draftField` with its ranges mapped through the
 // typing that came after the call, and handed to the front matter and to spell check. The newest
-// draft of each session is also kept here, reactive, for Read mode and the Validation panel.
+// draft of each session is also kept here, reactive, for Read mode and the Validation panel. A
+// check that is skipped (the workspace was busy) or that fails asks again, a few times with a
+// growing pause, unless a change already asked for a newer check.
 
 import { StateEffect } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
@@ -14,6 +16,9 @@ import { noSpellOf, setNoSpell } from './spell';
 
 /** How long typing pauses before the text is checked. */
 export const DRAFT_DELAY_MS = 300;
+
+/** How often a skipped or failed check asks again before it waits for the next change. */
+export const DRAFT_RETRIES = 6;
 
 /** The newest draft of each session by tab key, ranges in the current document's offsets. */
 const drafts = $state<Record<string, DraftView | null>>({});
@@ -53,6 +58,8 @@ export function startDrafts(session: DraftSession): () => void {
   const tracker = new DraftTracker();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
+  /** The retries since the last answer or change. */
+  let retries = 0;
 
   const run = async (): Promise<void> => {
     timer = undefined;
@@ -62,12 +69,18 @@ export function startDrafts(session: DraftSession): () => void {
     try {
       draft = await call(commands.recordDraft(session.path, text));
     } catch {
-      // A failed check keeps the old draft; the next change asks again.
+      // A failed check keeps the old draft and asks again, like a skipped one.
     }
     if (draft === null) {
       tracker.drop(seq);
+      // Asks again unless the session stopped, a change already asked, or the retries ran out.
+      if (!stopped && timer === undefined && retries < DRAFT_RETRIES) {
+        retries += 1;
+        timer = setTimeout(() => void run(), DRAFT_DELAY_MS * 2 ** retries);
+      }
       return;
     }
+    retries = 0;
     const since = tracker.accept(seq);
     if (stopped || since === null) {
       return;
@@ -92,6 +105,7 @@ export function startDrafts(session: DraftSession): () => void {
         }
         if (update.docChanged) {
           tracker.note(update.changes);
+          retries = 0;
           clearTimeout(timer);
           timer = setTimeout(() => void run(), DRAFT_DELAY_MS);
         }

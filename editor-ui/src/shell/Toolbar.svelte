@@ -70,7 +70,7 @@
     >Open in graph</Button
   >
   <span class="tu-spacer"></span>
-  <Button variant="secondary" icon="+" disabled title="New record arrives with P12"
+  <Button variant="secondary" icon="+" disabled title="New record is not built yet"
     >New record</Button
   >
   <Button

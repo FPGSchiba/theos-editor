@@ -1,7 +1,8 @@
 // Closing with unsaved changes (spec §5.7): a dirty tab asks "Save F-04 before closing?" with
 // Save, Don't save and Cancel in the app's own dialog before it closes, and the window asks the
-// same for every dirty record before it closes (Tauri's close-requested event). Save closes only
-// what saved; a save that does not go through keeps the tab, or the window, open.
+// same for every dirty record before it closes (Tauri's close-requested event), and so does
+// opening another project, which closes every tab. Save closes only what saved; a save that does
+// not go through keeps the tab, the window, or the project open.
 
 import { ask } from '../../../lib/state/dialog.svelte';
 import { activeKey, closeRecordTab, codexTabs, type RecordTab } from '../tabs.svelte';
@@ -53,10 +54,10 @@ export async function closeActiveAsking(): Promise<void> {
 }
 
 /**
- * Whether the window may close: yes without unsaved changes; else the dialog asks, listing every
- * dirty record, and Save saves them all first.
+ * Whether the open records may go before `doing` (such as "closing"): yes without unsaved
+ * changes; else the dialog asks, listing every dirty record, and Save saves them all first.
  */
-export async function mayCloseWindow(): Promise<boolean> {
+async function maySaveAllBefore(doing: string): Promise<boolean> {
   const dirty = dirtyTabs();
   const first = dirty[0];
   if (first === undefined) {
@@ -64,12 +65,28 @@ export async function mayCloseWindow(): Promise<boolean> {
   }
   const title =
     dirty.length === 1
-      ? `Save ${first.tab.id} before closing?`
-      : `Save ${dirty.length} records before closing?`;
+      ? `Save ${first.tab.id} before ${doing}?`
+      : `Save ${dirty.length} records before ${doing}?`;
   const names = dirty.map(({ tab }) => tab.id).join(', ');
   const choice = await ask(title, `Unsaved changes: ${names}.`, CHOICES);
   if (choice === CANCEL) {
     return false;
   }
   return choice === DISCARD || (await saveAll(dirty));
+}
+
+/**
+ * Whether the window may close: yes without unsaved changes; else the dialog asks, listing every
+ * dirty record, and Save saves them all first.
+ */
+export function mayCloseWindow(): Promise<boolean> {
+  return maySaveAllBefore('closing');
+}
+
+/**
+ * Whether another project may open, which closes every record tab: asked like closing the window
+ * (spec §5.7). Cancel or a save that does not go through keeps the open project.
+ */
+export function mayOpenAnotherProject(): Promise<boolean> {
+  return maySaveAllBefore('opening another project');
 }

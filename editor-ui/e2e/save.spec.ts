@@ -198,3 +198,52 @@ test('mod_z_in_the_find_field_stays_native', async ({ page }) => {
   expect(callsOf(mock, 'record_undo')).toEqual([]);
   expect(await sourceText(page)).toBe(save().args.text);
 });
+
+// AC: CE-34.2
+test('opening_another_project_asks_about_unsaved_changes', async ({ page }) => {
+  const mock = await openFloor(page, { answer: { 'plugin:dialog|open': '<project>' } });
+  const opens = (): number => callsOf(mock, 'project_open').length;
+  const before = opens();
+  await caretAtWord(page);
+  await page.keyboard.type(WORD);
+  await page.keyboard.press('Control+O');
+  const dialog = page.getByRole('dialog', {
+    name: 'Save f04-choir-hall before opening another project?',
+  });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button')).toHaveText(['Save', "Don't save", 'Cancel']);
+  // Cancel keeps the project and the unsaved text.
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(opens()).toBe(before);
+  await expect(tab(page)).toHaveAttribute('data-dirty', 'true');
+  expect(await sourceText(page)).toBe(save().args.text);
+
+  // Don't save opens the other project, and the record's tab goes with the old one.
+  await page.keyboard.press('Control+O');
+  await dialog.getByRole('button', { name: "Don't save" }).click();
+  await expect.poll(opens).toBe(before + 1);
+  await expect(tab(page)).toHaveCount(0);
+  expect(callsOf(mock, 'record_save')).toEqual([]);
+});
+
+// AC: CE-34.1
+test('the_first_save_of_a_crlf_record_says_lf', async ({ page }) => {
+  const opening = recording<Record<string, unknown>>('record_open-f04-choir-hall').value;
+  const mock = await openFloor(page, {
+    answer: {
+      record_open: { ...opening, was_crlf: true },
+      record_save: { base: 'synthetic-base-after-save', findings: [], introduced: [] },
+    },
+  });
+  await caretAtWord(page);
+  await page.keyboard.type(WORD);
+  await page.keyboard.press('Control+S');
+  await expect(status(page)).toContainText('Saved f04-choir-hall · saved with LF line ends');
+  // Only the first save says so: the file has LF line ends from then on.
+  await page.keyboard.type(WORD);
+  await page.keyboard.press('Control+S');
+  await expect.poll(() => callsOf(mock, 'record_save').length).toBe(2);
+  await expect(status(page)).toContainText('Saved f04-choir-hall.');
+  await expect(status(page)).not.toContainText('LF line ends');
+});

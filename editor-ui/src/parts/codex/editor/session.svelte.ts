@@ -39,6 +39,8 @@ export interface Session {
   deleted: boolean;
   /** The text at the last open, save or merge: the base of a three-way merge (spec §5.9). */
   mergeBase: string;
+  /** Whether the file on disk has CRLF line ends, which the next save writes as LF (spec §5.11). */
+  wasCrlf: boolean;
 }
 
 /**
@@ -86,8 +88,12 @@ async function load(tab: RecordTab, path: string): Promise<Session> {
     throw new Error(`${tab.id} was closed while it opened`);
   }
   let view: EditorView | null = null;
+  /** The session once made: the editor reads its file from it, which follows a move. */
+  const made: { session?: Session } = {};
   const state = editorState({
-    path,
+    get path() {
+      return made.session?.path ?? path;
+    },
     text: opened.text,
     front: opened.front,
     mode: 'read',
@@ -110,8 +116,10 @@ async function load(tab: RecordTab, path: string): Promise<Session> {
     dirty: false,
     deleted: false,
     mergeBase: opened.text,
+    wasCrlf: opened.was_crlf,
   };
   const session = sessions[tab.key] as Session;
+  made.session = session;
   stops[tab.key] = startDrafts(session);
   return session;
 }

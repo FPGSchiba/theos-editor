@@ -92,6 +92,8 @@ async function react(s: EditTarget): Promise<void> {
     putOffer(s.key, theirs);
     return;
   }
+  // An offer left from when the tab was dirty is stale: the tab now takes the disk's version.
+  dropOffer(s.key);
   takeBase(s, theirs);
   replaceDocument(view, theirs.text, { history: false });
   // The history's entries refer to text that no longer exists, as after a save.
@@ -107,6 +109,7 @@ function takeBase(s: EditTarget, theirs: OpenedView): void {
   s.base = theirs.base;
   s.clean = theirs.text;
   s.mergeBase = theirs.text;
+  s.wasCrlf = theirs.was_crlf;
   s.dirty = s.view !== null && s.view.state.doc.toString() !== theirs.text;
 }
 
@@ -166,10 +169,17 @@ export function compareOffer(s: EditTarget): void {
  * Done in the compare view: its left side goes into the buffer, and the tab takes the base of the
  * disk's version the view showed. When the file changed again while the view was open, the offer
  * comes back with that newer version, so no change on disk is overwritten unseen (spec §5.9).
+ * When the buffer changed while the view was open (the side panel edits it in every mode), Done
+ * would replace those edits, so it refuses and goes back to the bar.
  */
 export function finishCompare(s: EditTarget, text: string): void {
   const offer = offerOf(s.key);
   if (offer === undefined) {
+    return;
+  }
+  if (offer.compare !== null && s.view?.state.doc.toString() !== offer.compare.mine) {
+    setCompare(s.key, null);
+    say('The text changed; compare again.');
     return;
   }
   const newest = offer.theirs;
