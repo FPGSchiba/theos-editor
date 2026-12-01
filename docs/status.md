@@ -49,7 +49,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
 | P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
 | P52 | Fast slow tests | theos-editor | spec-approved | #94 | |
-| P53 | PR watch | theos-editor | in-progress | #96 | |
+| P53 | PR watch | theos-editor | pr-open | #96 | |
 | P54 | Platforms on every pull request | theos-editor | todo | | |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
@@ -62,6 +62,12 @@ version 12.
 
 ## Needs Jann
 
+- P53 (build PR, 1 Dec 2026):
+  - Spec erratum for P53, as a docs PR after the merge: the digest reads the job log through
+    `gh api repos/<repo>/actions/jobs/<id>/logs`, because `gh run view --job <id> --log-failed`
+    refuses until the whole run has ended (spec §5.1, §5.4); a draft pull request prints
+    `PENDING · … · draft: mark it ready for review`; the Windows rule to stop the watch before a
+    local xtask rebuild.
 - P07 (build PR, 30 Nov 2026):
   - Spec errata for P07, as a docs PR after the merge (rulings R14, R20, R22, R26 in the PR):
     session ids also count a high-water mark (`ids.json` key `s`), so removed sessions never
