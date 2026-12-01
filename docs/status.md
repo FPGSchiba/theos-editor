@@ -48,6 +48,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P49 | Releases and the check action | theos-editor | spec-pr | | |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
 | P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
+| P52 | Fast slow tests | theos-editor | spec-approved | #94 | |
 | P55 | Coverage without a cold baseline | theos-editor | spec-pr | | |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
@@ -55,7 +56,8 @@ Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and 
 (decision 0004, #31). Rows P46 and P47 and the new P06 come from umbrella version 5 (the split of
 P06, #33). Rows P48 and P49 and the new P05 come from umbrella version 6 (the split of P05,
 #34). Row P50 comes from umbrella version 7 (#45), amended by version 8. Row P51 comes from
-umbrella version 9. Row P55 comes from umbrella version 13.
+umbrella version 9. Row P52 comes from umbrella version 11. Row P55 comes from umbrella
+version 13.
 
 ## Needs Jann
 
