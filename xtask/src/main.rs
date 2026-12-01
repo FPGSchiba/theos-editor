@@ -241,8 +241,8 @@ fn main() -> ExitCode {
     }
 }
 
-/// Runs the subcommand and says whether it passed.
-/// Runs a cargo check over the whole workspace, as the subcommands of one check do.
+/// Runs a cargo check over the whole workspace: the standalone subcommands never narrow to the
+/// gate package.
 fn cargo_workspace(
     check: Check,
     root: &Path,
@@ -252,6 +252,7 @@ fn cargo_workspace(
     cargo_cmds::run(check, root, ci, Packages::Workspace, out)
 }
 
+/// Runs the subcommand and says whether it passed.
 fn run(cli: &Cli) -> anyhow::Result<bool> {
     let root = cli.root.clone().unwrap_or_else(default_root);
     tracing::debug!(root = %root.display(), "repository root");
