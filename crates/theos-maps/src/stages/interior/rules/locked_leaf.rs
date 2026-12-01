@@ -8,7 +8,10 @@ use crate::rng::StageRng;
 use crate::rooms::solve::fixed_point;
 use crate::rooms::{Passage, Role, Room, RoomId};
 use crate::stage::ParamError;
-use crate::stages::interior::mission_core::{Match, MissionState, Rule, RuleParams, parse_params};
+use crate::stages::interior::level_filter::LevelFilter;
+use crate::stages::interior::mission_core::{
+    Match, MissionState, Rule, RuleParams, params_of, parse_params,
+};
 use crate::stages::interior::rules::leaf::attach_matches;
 
 /// The rule `locked_leaf`.
@@ -16,7 +19,11 @@ pub struct LockedLeaf;
 
 /// The parameters of `locked_leaf`: none.
 #[derive(Debug, Deserialize)]
-struct Params {}
+struct Params {
+    /// The levels the rule acts on; every level when left out.
+    #[serde(default)]
+    level: LevelFilter,
+}
 
 impl Rule for LockedLeaf {
     fn id(&self) -> &'static str {
@@ -28,11 +35,15 @@ impl Rule for LockedLeaf {
     }
 
     /// Every free cell next to a reached, non-locked room; none before a start exists.
-    fn matches(&self, s: &MissionState, _: &dyn RuleParams) -> Vec<Match> {
+    fn matches(&self, s: &MissionState, p: &dyn RuleParams) -> Vec<Match> {
+        let Some(p) = params_of::<Params>(p) else {
+            return Vec::new();
+        };
         let reach = fixed_point(&s.graph, true);
-        attach_matches(s, |i, room| {
+        let found = attach_matches(s, |i, room| {
             !room.locked && reach.rooms.get(i).copied().unwrap_or(false)
-        })
+        });
+        p.level.retain(s, found)
     }
 
     /// Places the next locked leaf of the program (else a generic one) behind a new lock, and

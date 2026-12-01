@@ -6,12 +6,12 @@ use std::path::Path;
 
 use theos_maps::recipe::{self, RecipeError};
 use theos_maps::stage::Registry;
-use theos_maps::{CancelToken, RunError, RunRequest, describe, run};
+use theos_maps::{CancelToken, RunError, RunRequest, VERSION, describe, run};
 
 use crate::support::{TestResult, request};
 
 /// The ids of the recipes built into the crate, in the catalog's order.
-const BUILT_IN: [&str; 10] = [
+const BUILT_IN: [&str; 11] = [
     "choir-hall-ruin",
     "fixture-small",
     "grid-town",
@@ -20,6 +20,7 @@ const BUILT_IN: [&str; 10] = [
     "market-town",
     "ring-floor",
     "ruin-undercroft",
+    "stacked-works",
     "village",
     "works-halls",
 ];
@@ -33,7 +34,12 @@ const TERRAIN: [&str; 4] = [
 ];
 
 /// The built-in interior recipes; their first stage is `envelope`, a terrain's is `grid`.
-const INTERIORS: [&str; 3] = ["choir-hall-ruin", "ruin-undercroft", "works-halls"];
+const INTERIORS: [&str; 4] = [
+    "choir-hall-ruin",
+    "ruin-undercroft",
+    "stacked-works",
+    "works-halls",
+];
 
 const GRID: &str = "\n[[stage]]\nid = \"grid\"\nsides = { north = \"wall\", east = \"wall\", south = \"open\", west = \"wall\" }\n";
 const TECTONICS: &str = "\n[[stage]]\nid = \"tectonics\"\n";
@@ -101,7 +107,7 @@ fn refusal(outcome: (Result<(), RunError>, bool)) -> Result<RecipeError, String>
 fn describe_lists_the_built_in_recipes() -> TestResult {
     let d = describe(&[])?;
     assert_eq!(d.name, "theos-maps");
-    assert_eq!(d.version, "1.3.0");
+    assert_eq!(d.version, VERSION);
     assert_eq!(d.produces, ["map"]);
     assert!(!d.accepts_notes);
     assert!(d.problems.is_empty(), "{:?}", d.problems);

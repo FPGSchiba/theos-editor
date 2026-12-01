@@ -149,7 +149,18 @@ async fn project_info_over_stdio() -> TestResult {
     assert_eq!(value["cache"], "file");
     assert_eq!(value["records"], FIXTURE_RECORDS);
     let ws = studio(&project)?;
-    assert_eq!(value, json(&project::info(&ws, &tools)?)?);
+    let mut expected = json(&project::info(&ws, &tools)?)?;
+    // The server reports the root as the OS resolves it (`/private/var/…` for `/var/…` on
+    // macOS): it must name the same folder; everything else must be equal.
+    let root = value["root"].as_str().ok_or("no root")?;
+    assert_eq!(
+        std::fs::canonicalize(root)?,
+        std::fs::canonicalize(&project)?
+    );
+    let mut value = value;
+    value["root"] = serde_json::Value::Null;
+    expected["root"] = serde_json::Value::Null;
+    assert_eq!(value, expected);
     client.cancel().await?;
     Ok(())
 }

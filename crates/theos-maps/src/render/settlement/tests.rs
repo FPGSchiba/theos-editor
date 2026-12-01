@@ -81,6 +81,7 @@ fn draw(
         options: None,
         cancel: &cancel,
         title: title.to_owned(),
+        level: None,
     };
     render(MapKind::Settlement, kind).unwrap()(&input)
 }
@@ -261,6 +262,7 @@ fn plan_has_a_title_and_legend() -> TestResult {
         options: None,
         cancel: &cancel,
         title: String::new(),
+        level: None,
     };
     let labels: BTreeSet<String> = entries(&input).into_iter().map(|e| e.label).collect();
     for want in [
@@ -333,6 +335,7 @@ fn the_renders_stop_on_the_token_and_name_a_missing_layer() {
             options: None,
             cancel: &cancel,
             title: String::new(),
+            level: None,
         };
         let draw = render(MapKind::Settlement, name).unwrap();
         assert!(

@@ -59,6 +59,8 @@ pub(super) fn draw(
                 present.open = true;
                 bar(pixmap, place, door, ends, ink.door);
             }
+            // A link has a patch, not a door; its renders come with the per-level renders.
+            Passage::Link(_) => {}
             Passage::Locked(key) => {
                 present.locked = true;
                 let [x, y] = bar(pixmap, place, door, ends, ink.locked);

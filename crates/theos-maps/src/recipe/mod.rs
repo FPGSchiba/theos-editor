@@ -8,6 +8,7 @@
 mod builtin;
 mod frame;
 mod inputs;
+mod levels;
 mod load;
 mod plan;
 mod schema;

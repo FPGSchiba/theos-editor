@@ -689,3 +689,40 @@ fn ids_by_kind_stay_unique_across_set_roads_and_water() -> TestResult {
     assert_eq!(unique.len(), ids.len(), "{ids:?}");
     Ok(())
 }
+
+fn levels() -> Vec<theos_map_format::Level> {
+    ["ground", "upper"]
+        .iter()
+        .zip([0.0, 3.0])
+        .map(|(id, elevation_m)| theos_map_format::Level {
+            id: (*id).to_owned(),
+            elevation_m,
+            name: None,
+        })
+        .collect()
+}
+
+// AC: CE-79.1
+#[test]
+fn a_feature_without_a_level_on_a_map_with_levels_is_an_error() -> TestResult {
+    let mut with = point("room", "hall", [1.0, 1.0]);
+    with.props
+        .insert("level".to_owned(), Prop::Text("upper".to_owned()));
+    let without = point("room", "cellar", [2.0, 1.0]);
+    let (ok, _) = assemble(&assembly(vec![with.clone()]), IdScheme::ByKind)?;
+    require_levels(&ok, &levels())?;
+    assert_eq!(
+        prop(&ok.features[0], "level"),
+        Some(&Value::from("upper")),
+        "an existing level passes through"
+    );
+    let (bad, _) = assemble(&assembly(vec![with, without]), IdScheme::ByKind)?;
+    let err = require_levels(&bad, &levels()).err();
+    assert!(
+        matches!(&err, Some(FeaturesError::LevelMissing { id }) if id == "room-2"),
+        "{err:?}"
+    );
+    // without levels nothing is required
+    require_levels(&bad, &[])?;
+    Ok(())
+}

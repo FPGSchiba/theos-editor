@@ -4,12 +4,13 @@
 use std::any::Any;
 
 use super::StageContext;
+use super::levels::Sel;
 use crate::grid::Grid;
 use crate::stage::{Access, StageError};
 use crate::world::{Layer, LayerKind, ValueType};
 
 /// A cell type of a raster layer, tied to its [`Layer`] variant.
-trait Cell: Copy + 'static {
+pub(super) trait Cell: Copy + 'static {
     /// The kind of the layers holding cells of this type.
     const KIND: LayerKind;
 
@@ -109,7 +110,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn f64(&self, name: &str) -> Result<&Grid<f64>, StageError> {
-        self.raster(name)
+        self.raster(Sel::Bound, name)
     }
 
     /// The byte raster `name`.
@@ -117,7 +118,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn u8(&self, name: &str) -> Result<&Grid<u8>, StageError> {
-        self.raster(name)
+        self.raster(Sel::Bound, name)
     }
 
     /// The mask `name`.
@@ -125,7 +126,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn mask(&self, name: &str) -> Result<&Grid<bool>, StageError> {
-        self.raster(name)
+        self.raster(Sel::Bound, name)
     }
 
     /// The `u32` raster `name`.
@@ -133,7 +134,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn u32(&self, name: &str) -> Result<&Grid<u32>, StageError> {
-        self.raster(name)
+        self.raster(Sel::Bound, name)
     }
 
     /// The float raster `name`, `None` when absent.
@@ -141,7 +142,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn f64_opt(&self, name: &str) -> Result<Option<&Grid<f64>>, StageError> {
-        self.raster_opt(name)
+        self.raster_opt(Sel::Bound, name)
     }
 
     /// The byte raster `name`, `None` when absent.
@@ -149,7 +150,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn u8_opt(&self, name: &str) -> Result<Option<&Grid<u8>>, StageError> {
-        self.raster_opt(name)
+        self.raster_opt(Sel::Bound, name)
     }
 
     /// The mask `name`, `None` when absent.
@@ -157,7 +158,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn mask_opt(&self, name: &str) -> Result<Option<&Grid<bool>>, StageError> {
-        self.raster_opt(name)
+        self.raster_opt(Sel::Bound, name)
     }
 
     /// The `u32` raster `name`, `None` when absent.
@@ -165,7 +166,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn u32_opt(&self, name: &str) -> Result<Option<&Grid<u32>>, StageError> {
-        self.raster_opt(name)
+        self.raster_opt(Sel::Bound, name)
     }
 
     /// Takes the float raster `name` out of the world, to write it back updated.
@@ -173,7 +174,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn take_f64(&mut self, name: &str) -> Result<Grid<f64>, StageError> {
-        self.take_raster(name)
+        self.take_raster(Sel::Bound, name)
     }
 
     /// Takes the byte raster `name` out of the world, to write it back updated.
@@ -181,7 +182,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn take_u8(&mut self, name: &str) -> Result<Grid<u8>, StageError> {
-        self.take_raster(name)
+        self.take_raster(Sel::Bound, name)
     }
 
     /// Takes the mask `name` out of the world, to write it back updated.
@@ -189,7 +190,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn take_mask(&mut self, name: &str) -> Result<Grid<bool>, StageError> {
-        self.take_raster(name)
+        self.take_raster(Sel::Bound, name)
     }
 
     /// Takes the `u32` raster `name` out of the world, to write it back updated.
@@ -197,7 +198,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn take_u32(&mut self, name: &str) -> Result<Grid<u32>, StageError> {
-        self.take_raster(name)
+        self.take_raster(Sel::Bound, name)
     }
 
     /// The value `name` as a `T`.
@@ -205,7 +206,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn value<T: ValueType>(&self, name: &str) -> Result<&T, StageError> {
-        self.value_opt(name)?.ok_or_else(|| self.missing(name))
+        self.value_sel(Sel::Bound, name)
     }
 
     /// The value `name` as a `T`, `None` when absent.
@@ -213,16 +214,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn value_opt<T: ValueType>(&self, name: &str) -> Result<Option<&T>, StageError> {
-        let kind = LayerKind::Value(T::NAME);
-        self.check_declared(name, Access::Read, kind)?;
-        match self.world.get(name) {
-            None => Ok(None),
-            Some(layer) => self
-                .world
-                .value::<T>(name)
-                .map(Some)
-                .ok_or_else(|| self.wrong_kind(name, kind, layer.kind())),
-        }
+        self.value_opt_sel(Sel::Bound, name)
     }
 
     /// Takes the value `name` out of the world, to write it back updated.
@@ -230,12 +222,7 @@ impl StageContext<'_> {
     /// # Errors
     /// See [reading and taking layers](StageContext#reading-and-taking-layers).
     pub fn take_value<T: ValueType>(&mut self, name: &str) -> Result<Box<T>, StageError> {
-        self.check_declared(name, Access::Write, LayerKind::Value(T::NAME))?;
-        self.value::<T>(name)?;
-        self.world
-            .remove(name)
-            .and_then(into_value::<T>)
-            .ok_or_else(|| self.missing(name))
+        self.take_value_sel(Sel::Bound, name)
     }
 
     /// Takes the value `name` out of the world when it holds one, else starts a `T::default()`:
@@ -250,22 +237,93 @@ impl StageContext<'_> {
         &mut self,
         name: &str,
     ) -> Result<Box<T>, StageError> {
-        if self.value_opt::<T>(name)?.is_some() {
-            self.take_value(name)
+        self.take_value_or_default_sel(Sel::Bound, name)
+    }
+}
+
+/// The accessors behind the plain and the `_at` forms; `sel` says which level they address.
+impl StageContext<'_> {
+    /// The value `name` as a `T`.
+    pub(super) fn value_sel<T: ValueType>(
+        &self,
+        sel: Sel<'_>,
+        name: &str,
+    ) -> Result<&T, StageError> {
+        self.value_opt_sel(sel, name)?
+            .ok_or_else(|| self.missing(name))
+    }
+
+    /// The value `name` as a `T`, `None` when absent.
+    pub(super) fn value_opt_sel<T: ValueType>(
+        &self,
+        sel: Sel<'_>,
+        name: &str,
+    ) -> Result<Option<&T>, StageError> {
+        let kind = LayerKind::Value(T::NAME);
+        let key = self.locate(sel, name, Access::Read, kind)?;
+        let view = self.world.at(key.level.as_deref());
+        match view.get(name) {
+            None => Ok(None),
+            Some(layer) => view
+                .value::<T>(name)
+                .map(Some)
+                .ok_or_else(|| self.wrong_kind(name, kind, layer.kind())),
+        }
+    }
+
+    /// Takes the value `name` out of the world.
+    pub(super) fn take_value_sel<T: ValueType>(
+        &mut self,
+        sel: Sel<'_>,
+        name: &str,
+    ) -> Result<Box<T>, StageError> {
+        let key = self.locate(sel, name, Access::Write, LayerKind::Value(T::NAME))?;
+        self.value_sel::<T>(sel, name)?;
+        self.world
+            .remove_at(key.level.as_deref(), name)
+            .and_then(into_value::<T>)
+            .ok_or_else(|| self.missing(name))
+    }
+
+    /// Takes the value `name` out of the world when it holds one, else a `T::default()`.
+    pub(super) fn take_value_or_default_sel<T: ValueType + Default>(
+        &mut self,
+        sel: Sel<'_>,
+        name: &str,
+    ) -> Result<Box<T>, StageError> {
+        if self.value_opt_sel::<T>(sel, name)?.is_some() {
+            self.take_value_sel(sel, name)
         } else {
             Ok(Box::default())
         }
     }
 
+    /// Takes the float raster `name` out of the world when it holds one.
+    pub(super) fn take_f64_opt_sel(
+        &mut self,
+        sel: Sel<'_>,
+        name: &str,
+    ) -> Result<Option<Grid<f64>>, StageError> {
+        if self.raster_opt::<f64>(sel, name)?.is_none() {
+            return Ok(None);
+        }
+        self.take_raster(sel, name).map(Some)
+    }
+
     /// The raster `name` of cells `T`.
-    fn raster<T: Cell>(&self, name: &str) -> Result<&Grid<T>, StageError> {
-        self.raster_opt(name)?.ok_or_else(|| self.missing(name))
+    pub(super) fn raster<T: Cell>(&self, sel: Sel<'_>, name: &str) -> Result<&Grid<T>, StageError> {
+        self.raster_opt(sel, name)?
+            .ok_or_else(|| self.missing(name))
     }
 
     /// The raster `name` of cells `T`, `None` when absent.
-    fn raster_opt<T: Cell>(&self, name: &str) -> Result<Option<&Grid<T>>, StageError> {
-        self.check_declared(name, Access::Read, T::KIND)?;
-        match self.world.get(name) {
+    pub(super) fn raster_opt<T: Cell>(
+        &self,
+        sel: Sel<'_>,
+        name: &str,
+    ) -> Result<Option<&Grid<T>>, StageError> {
+        let key = self.locate(sel, name, Access::Read, T::KIND)?;
+        match self.world.at(key.level.as_deref()).get(name) {
             None => Ok(None),
             Some(layer) => T::grid(layer)
                 .map(Some)
@@ -275,11 +333,15 @@ impl StageContext<'_> {
 
     /// Takes the raster `name` of cells `T` out of the world; it is checked like a read first,
     /// so a refused take leaves the layer in place.
-    fn take_raster<T: Cell>(&mut self, name: &str) -> Result<Grid<T>, StageError> {
-        self.check_declared(name, Access::Write, T::KIND)?;
-        self.raster::<T>(name)?;
+    pub(super) fn take_raster<T: Cell>(
+        &mut self,
+        sel: Sel<'_>,
+        name: &str,
+    ) -> Result<Grid<T>, StageError> {
+        let key = self.locate(sel, name, Access::Write, T::KIND)?;
+        self.raster::<T>(sel, name)?;
         self.world
-            .remove(name)
+            .remove_at(key.level.as_deref(), name)
             .and_then(T::into_grid)
             .ok_or_else(|| self.missing(name))
     }

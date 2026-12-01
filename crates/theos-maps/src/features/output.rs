@@ -106,6 +106,12 @@ pub enum FeaturesError {
         /// How many exterior rings its cells make.
         outlines: usize,
     },
+    /// A feature of a map with levels has no `properties.level`.
+    #[error("feature {id} has no level, but its map has levels")]
+    LevelMissing {
+        /// The feature's id.
+        id: String,
+    },
     /// A lake has no exterior ring.
     #[error("lake {lake} has no outline")]
     NoOutline {
@@ -356,6 +362,7 @@ fn set_feature(f: &Feature, id: &str, named: &Named) -> Result<Gj, FeaturesError
     props.extend(base(f.kind, &f.ty));
     let geometry = match &f.geometry {
         Geometry::Point(p) => Some(GeometryValue::new_point(position(p, id)?)),
+        Geometry::PointZ(p) => Some(GeometryValue::new_point(position(p, id)?)),
         Geometry::Line(points) => Some(GeometryValue::new_line_string(
             points
                 .iter()
@@ -384,6 +391,35 @@ pub(crate) fn build(
     scheme: IdScheme,
 ) -> Result<(FeatureCollection, BTreeMap<String, usize>), FeaturesError> {
     assemble_terrain(world, scheme)
+}
+
+/// Checks that on a map with `levels` every feature of `features` has `properties.level`; with
+/// no levels nothing is required. The level itself is set by whoever builds the feature.
+///
+/// # Errors
+/// [`FeaturesError::LevelMissing`] naming the first feature without a level.
+pub(crate) fn require_levels(
+    features: &FeatureCollection,
+    levels: &[theos_map_format::Level],
+) -> Result<(), FeaturesError> {
+    if levels.is_empty() {
+        return Ok(());
+    }
+    for feature in &features.features {
+        let has_level = feature
+            .properties
+            .as_ref()
+            .is_some_and(|props| props.contains_key("level"));
+        if !has_level {
+            let id = match &feature.id {
+                Some(geojson::feature::Id::String(id)) => id.clone(),
+                Some(geojson::feature::Id::Number(n)) => n.to_string(),
+                None => String::new(),
+            };
+            return Err(FeaturesError::LevelMissing { id });
+        }
+    }
+    Ok(())
 }
 
 /// The features of `assembly`, numbered by `ids`, and how many features each type has.

@@ -1,0 +1,163 @@
+# Intent: a works on three stacked storeys. Entered from the south rim on `ground`, where the
+# main hall is the goal. Galleries form two open routes to it, one through a lock; a stair core
+# and ladders climb to `upper` and down to `lower`, a lift car shaft joins all three, a loop
+# over the stairs crosses levels, and a drop falls from `upper` back toward ground already
+# walked. Machine halls, stores and locked stores fill each storey; the exits are on `ground`.
+# Room types and level ids are ids, not canon.
+id      = "stacked-works"
+title   = "Stacked works"
+kind    = "interior"
+grid    = [160, 160]
+size_km = [0.16, 0.16]
+
+[[levels]]
+id          = "lower"
+elevation_m = -6.0
+
+[[levels]]
+id          = "ground"
+elevation_m = 0.0
+
+[[levels]]
+id          = "upper"
+elevation_m = 6.0
+
+[[stage]]
+id       = "envelope"
+shape    = "rect"
+margin_m = 2.0
+pitch_m  = 16.0
+jitter_m = 3.0
+
+[[stage]]
+id = "mission"
+  [[stage.room]]
+  type = "entrance"
+  role = "start"
+  [[stage.room]]
+  type      = "main-hall"
+  role      = "goal"
+  footprint = [2, 2]
+  [[stage.room]]
+  type  = "stair-core"
+  role  = "path"
+  count = 3
+  [[stage.room]]
+  type  = "lift-car"
+  role  = "path"
+  count = 3
+  [[stage.room]]
+  type      = "gallery"
+  role      = "path"
+  count     = [30, 40]
+  footprint = [1, 2]
+  shape     = "passage"
+  [[stage.room]]
+  type      = "machine-hall"
+  role      = "leaf"
+  count     = 6
+  footprint = [2, 2]
+  [[stage.room]]
+  type   = "store"
+  role   = "leaf"
+  count  = 4
+  locked = true
+  [[stage.room]]
+  type  = "store"
+  role  = "leaf"
+  count = 30
+  [[stage.room]]
+  type  = "exit"
+  role  = "exit"
+  count = 3
+  [[stage.rule]]
+  rule    = "main_cycle"
+  side    = "south"
+  cycle   = "lock_key"
+  min_arc = 3
+  level   = "ground"
+  [[stage.rule]]
+  rule  = "extend_arc"
+  count = [8, 12]
+  [[stage.rule]]
+  rule      = "stair"
+  direction = "up"
+  level     = "ground"
+  count     = 3
+  [[stage.rule]]
+  rule      = "stair"
+  direction = "down"
+  level     = "ground"
+  count     = 3
+  [[stage.rule]]
+  rule      = "stair"
+  direction = "any"
+  kind      = "ladder"
+  count     = 2
+  [[stage.rule]]
+  rule  = "lift"
+  span  = 3
+  level = "lower"
+  [[stage.rule]]
+  rule    = "level_cycle"
+  min_arc = 4
+  count   = 2
+  [[stage.rule]]
+  rule    = "level_cycle"
+  min_arc = 4
+  back    = "drop"
+  [[stage.rule]]
+  rule  = "insert_cycle"
+  count = 3
+  [[stage.rule]]
+  rule  = "merge_hall"
+  mode  = "merge"
+  count = [2, 4]
+  [[stage.rule]]
+  rule  = "locked_leaf"
+  count = [2, 3]
+  [[stage.rule]]
+  rule  = "leaf"
+  count = 9
+  level = "lower"
+  [[stage.rule]]
+  rule  = "leaf"
+  count = 9
+  level = "upper"
+  [[stage.rule]]
+  rule      = "drop_shaft"
+  min_route = 4
+  level     = "upper"
+  [[stage.rule]]
+  rule  = "leaf"
+  count = 14
+  [[stage.rule]]
+  rule  = "leaf"
+  role  = "exit"
+  count = [2, 3]
+  level = "ground"
+
+[[stage]]
+id = "space"
+
+[[stage]]
+id = "cover"
+
+[[stage]]
+id = "playability"
+
+[constraints]
+"stages.mission.short"                  = [0, 0]
+"stages.playability.rooms"              = [80, 105]
+"stages.playability.critical_path_m"    = [250, 1600]   # measured 316-1500 on seeds 1-8
+"stages.playability.dead_end_pct"       = [20, 40]      # measured 24.7-36.7
+"stages.playability.cycles"             = [6, 12]       # measured 8-10
+"stages.playability.levels_used"        = [3, 3]
+"stages.playability.stairs"             = [8, 14]       # measured 11
+"stages.playability.ladders"            = [1, 3]        # measured 2
+"stages.playability.lifts"              = [1, 3]        # measured 2 (one lift over three levels)
+"stages.playability.level_drops"        = [1, 4]        # measured 2
+"stages.playability.cross_level_cycles" = [1, 8]        # measured 4-6
+"stages.space.lower.rooms"              = [12, 30]      # measured 16-23
+"stages.space.ground.rooms"             = [26, 52]      # measured 30-43
+"stages.space.upper.rooms"              = [26, 46]      # measured 32-38

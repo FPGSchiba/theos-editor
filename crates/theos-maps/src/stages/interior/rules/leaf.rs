@@ -9,6 +9,7 @@ use serde::Deserialize;
 use crate::rng::StageRng;
 use crate::rooms::{Cell, Passage, Role, Room, RoomId};
 use crate::stage::ParamError;
+use crate::stages::interior::level_filter::LevelFilter;
 use crate::stages::interior::mission_core::{
     Match, MissionState, Rule, RuleParams, params_of, parse_params,
 };
@@ -50,6 +51,9 @@ struct Params {
     /// The role of the attached rooms; `leaf` when left out.
     #[serde(default)]
     role: Attach,
+    /// The levels the rule acts on; every level when left out.
+    #[serde(default)]
+    level: LevelFilter,
 }
 
 /// Every (free cell, host room) pair where the cell borders the host and `host_ok` accepts the
@@ -102,9 +106,10 @@ impl Rule for Leaf {
         if p.role == Attach::Exit && !s.program.has(Role::Exit, false) {
             return Vec::new();
         }
-        attach_matches(s, |_, room| {
+        let found = attach_matches(s, |_, room| {
             !room.locked && p.from_roles.contains(&room.role)
-        })
+        });
+        p.level.retain(s, found)
     }
 
     /// Places the next open room of the program of the rule's role on the match cell, joined
@@ -263,5 +268,42 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.parameter.as_deref(), Some("role"));
         assert_eq!(Leaf.makes_keys(parsed("").as_ref(), 9), 0);
+    }
+
+    #[test]
+    fn level_filter_restricts_matches() {
+        use crate::stages::interior::rules::testkit::{cell_at, stacked, state_on_levels};
+        let mut s = state_on_levels(stacked(3, 3, 2), &program(&[]));
+        let a = s.add_room(room("porch", Role::Start, cell_at(0, 1, 1), false));
+        let b = s.add_room(room("altar", Role::Goal, cell_at(0, 1, 2), false));
+        let up = s.add_room(room("loft", Role::Path, cell_at(1, 1, 1), false));
+        s.connect(a, b, Passage::Open, true);
+        s.connect(a, up, Passage::Link(crate::rooms::LinkKind::Stair), false);
+        let every = Leaf.matches(&s, parsed("").as_ref());
+        assert!(every.iter().any(|m| m.cells[0].level == 0));
+        let upper = Leaf.matches(&s, parsed("level = \"upper\"").as_ref());
+        assert_ne!(upper.len(), 0);
+        assert!(
+            upper
+                .iter()
+                .all(|m| m.cells[0].level == 1 && m.rooms == [up])
+        );
+        let both = Leaf.matches(&s, parsed("level = [\"ground\", \"upper\"]").as_ref());
+        assert_eq!(both, every);
+        let r = run(&mut s, &[entry("leaf", 3, true, "level = \"upper\"")], 2);
+        assert_eq!(r.applied, 3);
+        assert!(s.graph.rooms[3..].iter().all(|r| r.cells[0].level == 1));
+        assert_eq!(s.graph.validate(&|c| s.lattice.is_enabled(c)), Ok(()));
+    }
+
+    #[test]
+    fn a_level_filter_on_one_level_is_a_parameter_error() {
+        use crate::stages::interior::mission_core::run_mission;
+        let mut s = with_vault(&[]);
+        let mut rng = crate::rng::StageRng::for_key(0, "mission");
+        let one = [entry("leaf", 1, true, "level = \"ground\"")];
+        let err = run_mission(&mut s, &one, &super::super::rules(), &mut rng).unwrap_err();
+        assert!(err.to_string().contains("rule[0].level"), "{err}");
+        assert_eq!(s.graph.rooms.len(), 3, "nothing ran");
     }
 }

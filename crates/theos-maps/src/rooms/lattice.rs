@@ -103,8 +103,10 @@ pub struct Lattice {
     pub origin: (u32, u32),
     /// Which wall lines move.
     pub stagger: Stagger,
-    /// Whether each cell is enabled, row-major.
-    pub enabled: Vec<bool>,
+    /// Whether each cell is enabled: per level, bottom first, row-major. One level serialises as
+    /// the flat vector it was before levels existed.
+    #[serde(with = "stacked")]
+    pub enabled: Vec<Vec<bool>>,
     /// Offsets of the moving lines: per lane (lattice row for `Rows`, column for `Columns`),
     /// one entry per line along it; the outer lines are zero.
     offsets: Vec<i32>,
@@ -152,7 +154,7 @@ impl Lattice {
             cols: u16::try_from(cols).unwrap_or(u16::MAX),
             origin,
             stagger,
-            enabled: vec![true; rows * cols],
+            enabled: vec![vec![true; rows * cols]],
             offsets,
         })
     }
@@ -245,9 +247,14 @@ impl Lattice {
         (seg.len() >= MIN_SPAN).then_some(seg)
     }
 
-    /// Enables the cells whose whole block lies inside `envelope`, and disables the others.
-    pub fn enable_inside(&mut self, envelope: &Grid<bool>) {
-        let cells: Vec<Cell> = self.cells().collect();
+    /// Enables the cells of `level` whose whole block lies inside `envelope`, and disables the
+    /// others; a level that does not exist yet is added, all disabled, first.
+    pub fn enable_inside(&mut self, level: u8, envelope: &Grid<bool>) {
+        let size = usize::from(self.rows) * usize::from(self.cols);
+        while self.enabled.len() <= usize::from(level) {
+            self.enabled.push(vec![false; size]);
+        }
+        let cells: Vec<Cell> = self.cells_on(0).collect();
         for c in cells {
             let b = self.block(c);
             let inside = b.r1 as usize <= envelope.rows()
@@ -255,26 +262,70 @@ impl Lattice {
                 && (b.r0..b.r1)
                     .all(|r| (b.c0..b.c1).all(|col| envelope.get(r as usize, col as usize)));
             let i = usize::from(c.row) * usize::from(self.cols) + usize::from(c.col);
-            self.enabled[i] = inside;
+            self.enabled[usize::from(level)][i] = inside;
         }
     }
 
-    /// Whether the cell is enabled; cells outside the lattice are not.
+    /// Whether the cell is enabled on its level; cells outside the lattice are not.
     #[must_use]
     pub fn is_enabled(&self, c: Cell) -> bool {
         c.row < self.rows
             && c.col < self.cols
             && self
                 .enabled
-                .get(usize::from(c.row) * usize::from(self.cols) + usize::from(c.col))
+                .get(usize::from(c.level))
+                .and_then(|level| {
+                    level.get(usize::from(c.row) * usize::from(self.cols) + usize::from(c.col))
+                })
                 .copied()
                 .unwrap_or(false)
     }
 
-    /// Every cell, row-major.
-    pub fn cells(&self) -> impl Iterator<Item = Cell> + use<> {
+    /// The number of levels the lattice holds (at least 1).
+    #[must_use]
+    pub fn level_count(&self) -> u8 {
+        u8::try_from(self.enabled.len()).unwrap_or(u8::MAX)
+    }
+
+    /// Every cell of `level`, row-major (all levels share the grid).
+    pub fn cells_on(&self, level: u8) -> impl Iterator<Item = Cell> + use<> {
         let cols = self.cols;
-        (0..self.rows).flat_map(move |row| (0..cols).map(move |col| Cell { row, col }))
+        (0..self.rows).flat_map(move |row| (0..cols).map(move |col| Cell { level, row, col }))
+    }
+
+    /// Every cell of every level, in `(level, row, col)` order.
+    pub fn cells(&self) -> impl Iterator<Item = Cell> + use<> {
+        let (rows, cols) = (self.rows, self.cols);
+        (0..self.level_count()).flat_map(move |level| {
+            (0..rows).flat_map(move |row| (0..cols).map(move |col| Cell { level, row, col }))
+        })
+    }
+}
+
+/// Serde for [`Lattice::enabled`]: one level is the flat vector, more are a vector per level.
+mod stacked {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    /// Either shape of the field.
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Shape {
+        Stacked(Vec<Vec<bool>>),
+        Flat(Vec<bool>),
+    }
+
+    pub fn serialize<S: Serializer>(levels: &[Vec<bool>], s: S) -> Result<S::Ok, S::Error> {
+        match levels {
+            [only] => only.serialize(s),
+            _ => levels.serialize(s),
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Vec<bool>>, D::Error> {
+        Ok(match Shape::deserialize(d)? {
+            Shape::Stacked(levels) => levels,
+            Shape::Flat(only) => vec![only],
+        })
     }
 }
 
@@ -306,12 +357,52 @@ mod tests {
         Lattice::new(n, n, pitch, jitter, stagger, &mut rng).unwrap()
     }
 
+    /// The `canonical_json` of `one_level_lattice`, captured before levels existed.
+    const ONE_LEVEL_JSON: &str = r#"{"cols":2,"enabled":[true,false,true,true],"offsets":[0,0,0,0,4,0],"origin":[4,4],"pitch":16,"rows":2,"stagger":"rows"}"#;
+
+    fn one_level_lattice() -> Lattice {
+        let mut l = make(40, 16, 4, Stagger::Rows, 1);
+        l.enabled[0][1] = false;
+        l
+    }
+
+    #[test]
+    fn one_level_lattice_json_is_unchanged() {
+        let json = one_level_lattice().canonical_json().unwrap().to_string();
+        assert_eq!(json, ONE_LEVEL_JSON);
+        let back: Lattice = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, one_level_lattice());
+    }
+
+    #[test]
+    fn levels_enable_separately() {
+        let mut l = one_level_lattice();
+        l.enabled.push(vec![true; 4]);
+        assert!(!l.is_enabled(Cell {
+            level: 0,
+            row: 0,
+            col: 1
+        }));
+        assert!(l.is_enabled(Cell {
+            level: 1,
+            row: 0,
+            col: 1
+        }));
+        assert!(!l.is_enabled(Cell {
+            level: 2,
+            row: 0,
+            col: 1
+        }));
+        let back: Lattice = serde_json::from_str(&l.canonical_json().unwrap().to_string()).unwrap();
+        assert_eq!(back, l);
+    }
+
     // AC: CE-80.3
     #[test]
     fn size_and_centring() {
         let l = make(100, 16, 4, Stagger::Rows, 1);
         assert_eq!((l.rows, l.cols, l.origin), (6, 6, (2, 2)));
-        assert_eq!(l.enabled.len(), 36);
+        assert_eq!(l.enabled, [vec![true; 36]]);
         assert_eq!(Lattice::NAME, "lattice");
         assert!(l.canonical_json().is_ok());
     }
@@ -322,10 +413,14 @@ mod tests {
         for seed in 1..=20 {
             let l = make(100, 16, 4, Stagger::Rows, seed);
             for row in 0..l.rows {
-                let first = l.block(Cell { row, col: 0 });
+                let first = l.block(Cell {
+                    level: 0,
+                    row,
+                    col: 0,
+                });
                 let mut edge = l.origin.1;
                 for col in 0..l.cols {
-                    let b = l.block(Cell { row, col });
+                    let b = l.block(Cell { level: 0, row, col });
                     assert_eq!(b.c0, edge, "gap or overlap, seed {seed}");
                     assert!(b.c1 > b.c0);
                     assert_eq!((b.r0, b.r1), (first.r0, first.r1));
@@ -347,7 +442,14 @@ mod tests {
             let l = make(100, 16, 4, Stagger::Rows, seed);
             for row in 0..l.rows - 1 {
                 for col in 0..l.cols {
-                    let (a, b) = (Cell { row, col }, Cell { row: row + 1, col });
+                    let (a, b) = (
+                        Cell { level: 0, row, col },
+                        Cell {
+                            level: 0,
+                            row: row + 1,
+                            col,
+                        },
+                    );
                     let s = l.shared_segment(a, b).unwrap();
                     assert!(s.horizontal);
                     assert!(s.len() >= 16 - 2 * 4 && s.len() >= 8);
@@ -381,17 +483,32 @@ mod tests {
     fn columns_stagger_mirrors_rows() {
         let l = make(100, 16, 4, Stagger::Columns, 7);
         for col in 0..l.cols {
-            let first = l.block(Cell { row: 0, col });
+            let first = l.block(Cell {
+                level: 0,
+                row: 0,
+                col,
+            });
             let mut edge = l.origin.0;
             for row in 0..l.rows {
-                let b = l.block(Cell { row, col });
+                let b = l.block(Cell { level: 0, row, col });
                 assert_eq!(b.r0, edge);
                 edge = b.r1;
                 assert_eq!((b.c0, b.c1), (first.c0, first.c1));
             }
         }
         let s = l
-            .shared_segment(Cell { row: 0, col: 0 }, Cell { row: 0, col: 1 })
+            .shared_segment(
+                Cell {
+                    level: 0,
+                    row: 0,
+                    col: 0,
+                },
+                Cell {
+                    level: 0,
+                    row: 0,
+                    col: 1,
+                },
+            )
             .unwrap();
         assert!(!s.horizontal);
         assert!(s.len() >= 8);
@@ -404,8 +521,22 @@ mod tests {
     #[test]
     fn non_neighbours_have_no_segment() {
         let l = make(100, 16, 4, Stagger::Rows, 1);
-        let a = Cell { row: 0, col: 0 };
-        assert_eq!(l.shared_segment(a, Cell { row: 1, col: 1 }), None);
+        let a = Cell {
+            level: 0,
+            row: 0,
+            col: 0,
+        };
+        assert_eq!(
+            l.shared_segment(
+                a,
+                Cell {
+                    level: 0,
+                    row: 1,
+                    col: 1
+                }
+            ),
+            None
+        );
         assert_eq!(l.shared_segment(a, a), None);
     }
 
@@ -444,12 +575,20 @@ mod tests {
                 .collect(),
         )
         .unwrap();
-        l.enable_inside(&mask);
+        l.enable_inside(0, &mask);
         for (row, col) in [(0, 0), (0, 5), (5, 0), (5, 5)] {
-            assert!(!l.is_enabled(Cell { row, col }));
+            assert!(!l.is_enabled(Cell { level: 0, row, col }));
         }
-        assert!(l.is_enabled(Cell { row: 2, col: 3 }));
-        assert!(!l.is_enabled(Cell { row: 9, col: 9 }));
+        assert!(l.is_enabled(Cell {
+            level: 0,
+            row: 2,
+            col: 3
+        }));
+        assert!(!l.is_enabled(Cell {
+            level: 0,
+            row: 9,
+            col: 9
+        }));
         assert_eq!(l.cells().count(), 36);
     }
 }

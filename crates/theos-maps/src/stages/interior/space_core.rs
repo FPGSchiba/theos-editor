@@ -1,5 +1,9 @@
 //! The space core (spec §5.7): rooms, walls and doors on the raster, from a room graph on its
 //! lattice.
+//!
+//! On a map with levels (P30 spec §5.9) the core builds one level at a time
+//! ([`build_level`]): the rooms of that level, the doors between them, and the link patches
+//! (module [`super::links`]) of every link that touches it.
 
 use std::any::Any;
 use std::collections::BTreeSet;
@@ -10,7 +14,8 @@ use crate::grid::Grid;
 use crate::kernels::labels::{Connectivity, labels};
 use crate::rng::StageRng;
 use crate::rooms::lattice::Lattice;
-use crate::rooms::{Connection, Passage, RoomGraph, RoomId, Shape};
+use crate::rooms::{Connection, Passage, Room, RoomGraph, RoomId, Shape};
+use crate::stages::interior::links::{self, LinkError, LinkSizes, Patch, PatchInputs, PatchRect};
 use crate::stages::interior::shapes;
 use crate::world::{ValueType, WorldValue};
 
@@ -80,6 +85,10 @@ pub struct SpaceOut {
     pub doors: Doors,
     /// The centre of every room, `(row, col)`, by room number.
     pub centres: Vec<(u32, u32)>,
+    /// The link class per cell ([`links`]): 0 off the patches.
+    pub links: Grid<u8>,
+    /// The link patches that touch the level, in connection order.
+    pub patches: Vec<Patch>,
 }
 
 /// Why the space core refused a graph.
@@ -125,6 +134,37 @@ pub enum SpaceError {
         /// The cell, `(row, col)`.
         cell: (u32, u32),
     },
+    /// A link has no patch.
+    #[error(transparent)]
+    Link(#[from] LinkError),
+    /// [`build_space`] was handed a graph with a connection between two levels; such a graph is
+    /// built level by level with [`build_level`].
+    #[error("connection {connection} joins two levels; build the graph level by level")]
+    LinksNeedLevels {
+        /// The index of the first such connection.
+        connection: usize,
+    },
+    /// A link patch is not all inside its room on this level.
+    #[error("the patch of link {connection} is not inside its room")]
+    PatchOutside {
+        /// The index of the link's connection.
+        connection: usize,
+    },
+}
+
+/// Which level [`build_level`] builds, and how it places link patches.
+pub struct OnLevel<'a> {
+    /// The level index, bottom 0.
+    pub level: u8,
+    /// The patch sizes in raster cells.
+    pub sizes: LinkSizes,
+    /// The stream of a purpose every level shares (`StageContext::map_sub_rng`).
+    pub links_rng: &'a dyn Fn(&str) -> StageRng,
+}
+
+/// The level of a room: the level of its first cell (a room lies on one level).
+fn room_level(room: &Room) -> u8 {
+    room.cells.first().map_or(0, |c| c.level)
 }
 
 /// The widest door, in raster cells (ruling R1).
@@ -153,7 +193,11 @@ pub(crate) const MAX_DOOR: u32 = 2;
 /// [`SpaceError::BadParam`] for a parameter out of range; [`SpaceError::EmptyRoom`] for a block
 /// that leaves less than 2x2 room cells inside its walls; [`SpaceError::OutsideEnvelope`] for a
 /// block beyond the raster; [`SpaceError::NoSharedSegment`] for a connection without a segment
-/// long enough for its door; then the first failed check of `check`.
+/// long enough for its door; [`SpaceError::LinksNeedLevels`] for a graph with a connection
+/// between two levels; then the first failed check of `check`.
+///
+/// For a graph on one level only: a graph on stacked levels is built level by level with
+/// [`build_level`], whose link patches draw from the stream every level shares.
 pub fn build_space(
     g: &RoomGraph,
     lat: &Lattice,
@@ -162,22 +206,60 @@ pub fn build_space(
     ragged_noise: &Grid<f64>,
     doors_rng: &mut StageRng,
 ) -> Result<SpaceOut, SpaceError> {
+    if let Some(connection) = g
+        .connections
+        .iter()
+        .position(|c| links::is_link(g, c.a, c.b))
+    {
+        return Err(SpaceError::LinksNeedLevels { connection });
+    }
+    // Without links no patch is placed, so the patch sizes and the stream are never used.
+    let unused = |purpose: &str| StageRng::for_key(0, purpose);
+    let on = OnLevel {
+        level: 0,
+        sizes: LinkSizes {
+            stair: 1,
+            lift: 1,
+            shaft: 1,
+        },
+        links_rng: &unused,
+    };
+    build_level(g, lat, envelope, p, &on, ragged_noise, doors_rng)
+}
+
+/// [`build_space`] for the level `on.level` of a graph on stacked levels (P30 spec §5.9):
+/// only the rooms of that level get blocks, walls and shapes, and only the doors between them
+/// are cut. The doors of every level are placed in connection order from `doors_rng`, so each
+/// level's run makes the same draws and knows every door stub; a link (a connection between two
+/// levels) draws nothing there. Then the patches of all links are placed
+/// ([`links::plan_patches`]), and those touching this level are carved into their rooms,
+/// joined to the room's centre by a straight integer line as door stubs are, and marked in
+/// `links`. On a graph on one level this is exactly [`build_space`].
+///
+/// # Errors
+/// As [`build_space`], and [`SpaceError::Link`] for a link without a patch,
+/// [`SpaceError::PatchOutside`] for a patch not inside its room.
+pub fn build_level(
+    g: &RoomGraph,
+    lat: &Lattice,
+    envelope: &Grid<bool>,
+    p: &SpaceParams,
+    on: &OnLevel<'_>,
+    ragged_noise: &Grid<f64>,
+    doors_rng: &mut StageRng,
+) -> Result<SpaceOut, SpaceError> {
     check_params(p)?;
+    let level = on.level;
     let (rows, cols) = (envelope.rows(), envelope.cols());
-    let owner = owners(g, lat, rows, cols, p.wall)?;
-    let mut walls = wall_cells(g, lat, &owner, p.wall);
+    let owner = owners(g, lat, rows, cols, p.wall, level)?;
+    let mut walls = wall_cells(g, lat, &owner, p.wall, level);
     let mut base = owner;
     for (o, &w) in base.as_mut_slice().iter_mut().zip(walls.as_slice()) {
         if w {
             *o = 0;
         }
     }
-    let placed = g
-        .connections
-        .iter()
-        .enumerate()
-        .map(|(i, c)| place_door(g, lat, p, doors_rng, i, c))
-        .collect::<Result<Vec<Placed>, SpaceError>>()?;
+    let (placed, patches) = doors_and_patches(g, lat, p, on, doors_rng)?;
 
     let mut walkable = Grid::filled(rows, cols, false);
     let mut corridors = Grid::filled(rows, cols, false);
@@ -196,10 +278,26 @@ pub fn build_space(
     };
     let mut rooms = Grid::filled(rows, cols, 0_u32);
     let boxes = bounds(&base, g.rooms.len());
+    let mut link_classes = Grid::filled(rows, cols, links::NONE);
     for (i, room) in g.rooms.iter().enumerate() {
+        if room_level(room) != level {
+            continue;
+        }
         let stubs: Vec<((u32, u32), bool)> = placed.iter().flat_map(|d| d.stubs_of(i)).collect();
+        let mine: Vec<PatchRect> = patches
+            .iter()
+            .filter(|patch| patch.on(g, level).is_some_and(|(r, _)| usize::from(r) == i))
+            .map(|patch| patch.rect)
+            .collect();
         if let Some(b) = boxes.get(i).copied().flatten() {
-            shaping.room(&mut rooms, b, number(i), room.shape, &stubs);
+            shaping.room(&mut rooms, b, number(i), room.shape, &stubs, &mine);
+        }
+    }
+    for patch in &patches {
+        if let Some((_, class)) = patch.on(g, level) {
+            for (r, c) in patch.rect.cells() {
+                link_classes.set(us(r), us(c), class);
+            }
         }
     }
     let centres = room_centres(&rooms, g.rooms.len());
@@ -221,9 +319,62 @@ pub fn build_space(
         corridors,
         doors: Doors(placed.into_iter().map(|d| d.door).collect()),
         centres,
+        links: link_classes,
+        patches,
     };
-    check(&out, g, envelope)?;
+    check(&out, g, envelope, level)?;
     Ok(out)
+}
+
+/// The doors of `on.level` and the link patches that touch it (see [`build_level`]): the doors
+/// of every level are placed in connection order from `doors_rng`, so every level's run makes
+/// the same draws and knows every door stub, then all patches are placed clear of the stubs.
+fn doors_and_patches(
+    g: &RoomGraph,
+    lat: &Lattice,
+    p: &SpaceParams,
+    on: &OnLevel<'_>,
+    doors_rng: &mut StageRng,
+) -> Result<(Vec<Placed>, Vec<Patch>), SpaceError> {
+    let level = on.level;
+    let every = g
+        .connections
+        .iter()
+        .enumerate()
+        .filter(|(_, c)| !links::is_link(g, c.a, c.b))
+        .map(|(i, c)| place_door(g, lat, p, doors_rng, i, c))
+        .collect::<Result<Vec<Placed>, SpaceError>>()?;
+    let stubs: Vec<(RoomId, (u32, u32))> = every
+        .iter()
+        .flat_map(|d| {
+            d.sides
+                .iter()
+                .flat_map(|(room, cells)| cells.iter().map(move |&c| (*room, c)))
+        })
+        .collect();
+    let patches: Vec<Patch> = links::plan_patches(
+        g,
+        &PatchInputs {
+            lattice: lat,
+            wall: p.wall,
+            sizes: on.sizes,
+            stubs: &stubs,
+            rng: on.links_rng,
+        },
+    )?
+    .into_iter()
+    .filter(|patch| patch.on(g, level).is_some())
+    .collect();
+    let on_level = |r: RoomId| {
+        g.rooms
+            .get(usize::from(r))
+            .is_some_and(|room| room_level(room) == level)
+    };
+    let placed = every
+        .into_iter()
+        .filter(|d| on_level(d.door.rooms.0))
+        .collect();
+    Ok((placed, patches))
 }
 
 /// The first parameter out of range, by name (`wall`, `door`, `passage`) with its value:
@@ -257,10 +408,14 @@ fn owners(
     rows: usize,
     cols: usize,
     wall: u32,
+    level: u8,
 ) -> Result<Grid<u32>, SpaceError> {
     let least = wall.saturating_mul(2).saturating_add(2);
     let mut owner = Grid::filled(rows, cols, 0_u32);
     for (i, room) in g.rooms.iter().enumerate() {
+        if room_level(room) != level {
+            continue;
+        }
         for &cell in &room.cells {
             let b = lat.block(cell);
             if b.r1.saturating_sub(b.r0) < least || b.c1.saturating_sub(b.c0) < least {
@@ -284,8 +439,8 @@ fn owners(
     Ok(owner)
 }
 
-/// The wall cells of every room's blocks (see [`build_space`]).
-fn wall_cells(g: &RoomGraph, lat: &Lattice, owner: &Grid<u32>, w: u32) -> Grid<bool> {
+/// The wall cells of the blocks of every room on `level` (see [`build_space`]).
+fn wall_cells(g: &RoomGraph, lat: &Lattice, owner: &Grid<u32>, w: u32, level: u8) -> Grid<bool> {
     let at = |r: i64, c: i64| -> u32 {
         match (usize::try_from(r), usize::try_from(c)) {
             (Ok(r), Ok(c)) if r < owner.rows() && c < owner.cols() => owner.get(r, c),
@@ -294,6 +449,9 @@ fn wall_cells(g: &RoomGraph, lat: &Lattice, owner: &Grid<u32>, w: u32) -> Grid<b
     };
     let mut walls = Grid::filled(owner.rows(), owner.cols(), false);
     for (i, room) in g.rooms.iter().enumerate() {
+        if room_level(room) != level {
+            continue;
+        }
         let id = number(i);
         for &cell in &room.cells {
             let b = lat.block(cell);
@@ -446,9 +604,9 @@ struct Shaping<'a> {
 }
 
 impl Shaping<'_> {
-    /// Shapes the room numbered `id` inside its rectangle `b`, carves its door stubs to the
-    /// shaped room's centre and writes its cells into `rooms`; a room without a cell writes
-    /// nothing.
+    /// Shapes the room numbered `id` inside its rectangle `b`, carves its door stubs and its
+    /// link `patches` (raster rectangles) to the shaped room's centre and writes its cells into
+    /// `rooms`; a room without a cell writes nothing.
     fn room(
         &self,
         rooms: &mut Grid<u32>,
@@ -456,6 +614,7 @@ impl Shaping<'_> {
         id: u32,
         shape: Shape,
         stubs: &[((u32, u32), bool)],
+        patches: &[PatchRect],
     ) {
         let room = window(self.base, b, 0).map(|v| v == id);
         let Some(anchor) = shapes::centre(&room) else {
@@ -476,6 +635,17 @@ impl Shaping<'_> {
         for &((r, c), rows_first) in stubs {
             if let (Some(lr), Some(lc)) = (us(r).checked_sub(b.0), us(c).checked_sub(b.2)) {
                 shapes::carve(&mut mask, &room, (lr, lc), centre, rows_first);
+            }
+        }
+        let local = |(r, c): (u32, u32)| Some((us(r).checked_sub(b.0)?, us(c).checked_sub(b.2)?));
+        for patch in patches {
+            if let Some(start) = local((patch.r0, patch.c0)) {
+                shapes::carve(&mut mask, &room, start, centre, true);
+            }
+            for (lr, lc) in patch.cells().filter_map(local) {
+                if lr < mask.rows() && lc < mask.cols() && room.get(lr, lc) {
+                    mask.set(lr, lc, true);
+                }
             }
         }
         // One walkable piece per room: whatever the shape and the carving left apart from the
@@ -520,8 +690,14 @@ pub fn room_centres(rooms: &Grid<u32>, n: usize) -> Vec<(u32, u32)> {
 /// # Errors
 /// [`SpaceError::EmptyRoom`] for a room without cells; [`SpaceError::RoomsTouch`] for two rooms'
 /// cells side by side; [`SpaceError::DoorMismatch`] for a door beside other rooms than its two;
-/// [`SpaceError::OutsideEnvelope`] for a walkable cell outside `envelope`.
-fn check(out: &SpaceOut, g: &RoomGraph, envelope: &Grid<bool>) -> Result<(), SpaceError> {
+/// [`SpaceError::OutsideEnvelope`] for a walkable cell outside `envelope`;
+/// [`SpaceError::PatchOutside`] for a link patch not all inside its room on `level`.
+fn check(
+    out: &SpaceOut,
+    g: &RoomGraph,
+    envelope: &Grid<bool>,
+    level: u8,
+) -> Result<(), SpaceError> {
     let rooms = &out.rooms;
     let mut count = vec![0_usize; g.rooms.len()];
     for &v in rooms.as_slice() {
@@ -529,7 +705,11 @@ fn check(out: &SpaceOut, g: &RoomGraph, envelope: &Grid<bool>) -> Result<(), Spa
             *n += 1;
         }
     }
-    if let Some(i) = count.iter().position(|&n| n == 0) {
+    if let Some(i) = count
+        .iter()
+        .zip(&g.rooms)
+        .position(|(&n, room)| n == 0 && room_level(room) == level)
+    {
         return Err(SpaceError::EmptyRoom { room: room_id(i) });
     }
     for i in 0..rooms.len() {
@@ -556,6 +736,19 @@ fn check(out: &SpaceOut, g: &RoomGraph, envelope: &Grid<bool>) -> Result<(), Spa
             let (r, c) = out.walkable.cell(i);
             return Err(SpaceError::OutsideEnvelope {
                 cell: (to_u32(r), to_u32(c)),
+            });
+        }
+    }
+    for patch in &out.patches {
+        let Some((room, _)) = patch.on(g, level) else {
+            continue;
+        };
+        let want = u32::from(room) + 1;
+        if patch.rect.cells().any(|(r, c)| {
+            us(r) >= rooms.rows() || us(c) >= rooms.cols() || rooms.get(us(r), us(c)) != want
+        }) {
+            return Err(SpaceError::PatchOutside {
+                connection: patch.connection,
             });
         }
     }
@@ -598,6 +791,9 @@ fn to_u32(v: usize) -> u32 {
 }
 
 #[cfg(test)]
+mod levels_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::kernels::noise::spectral_noise;
@@ -617,7 +813,10 @@ mod tests {
         Room {
             ty: "hall".to_owned(),
             role: Role::Path,
-            cells: cells.iter().map(|&(row, col)| Cell { row, col }).collect(),
+            cells: cells
+                .iter()
+                .map(|&(row, col)| Cell { level: 0, row, col })
+                .collect(),
             shape,
             keys: Vec::new(),
             locked: false,
@@ -678,7 +877,7 @@ mod tests {
     /// A 3x3 lattice with one 1x1 room per cell, row-major, of the given shapes.
     fn nine(lat: &Lattice, shapes: &[(usize, Shape)], connections: Vec<Connection>) -> RoomGraph {
         let rooms = lat
-            .cells()
+            .cells_on(0)
             .enumerate()
             .map(|(i, c)| {
                 let shape = shapes
@@ -748,7 +947,7 @@ mod tests {
             }
             // Unconnected neighbours keep a solid wall along their whole shared segment.
             for (one, two) in [(0, 3), (1, 4), (4, 7), (5, 8)] {
-                let cells: Vec<Cell> = lat.cells().collect();
+                let cells: Vec<Cell> = lat.cells_on(0).collect();
                 let seg = lat.shared_segment(cells[one], cells[two]).unwrap();
                 for along in seg.from..seg.to {
                     let (row, col) = if seg.horizontal {
@@ -883,7 +1082,7 @@ mod tests {
             noise: &z,
         };
         let mut rooms = Grid::filled(15, 15, 0_u32);
-        shaping.room(&mut rooms, (0, 15, 0, 15), 1, Shape::Round, &[]);
+        shaping.room(&mut rooms, (0, 15, 0, 15), 1, Shape::Round, &[], &[]);
         let centre = room_centres(&rooms, 1)[0];
         assert_eq!(rooms.get(centre.0 as usize, centre.1 as usize), 1);
         let (_, parts) = labels(&rooms.map(|v| v == 1), Connectivity::Four);
@@ -1045,8 +1244,8 @@ mod tests {
         let n = 40;
         let env = circle(n, 19);
         let mut lat = lattice(n, 8, 2, 3);
-        lat.enable_inside(&env);
-        let cells: Vec<Cell> = lat.cells().filter(|&c| lat.is_enabled(c)).collect();
+        lat.enable_inside(0, &env);
+        let cells: Vec<Cell> = lat.cells_on(0).filter(|&c| lat.is_enabled(c)).collect();
         assert!(cells.len() >= 5);
         let rooms: Vec<Room> = cells
             .iter()
@@ -1145,12 +1344,12 @@ mod tests {
         let g = nine(&lat, &[], snake());
         let env = Grid::filled(24, 24, true);
         let out = build(&g, &lat, &env, &params(), &noise(24, 1), 1).unwrap();
-        assert_eq!(check(&out, &g, &env), Ok(()));
+        assert_eq!(check(&out, &g, &env, 0), Ok(()));
 
         let mut empty = out.clone();
         empty.rooms = out.rooms.map(|v| if v == 3 { 0 } else { v });
         assert_eq!(
-            check(&empty, &g, &env),
+            check(&empty, &g, &env, 0),
             Err(SpaceError::EmptyRoom { room: 2 })
         );
 
@@ -1158,21 +1357,21 @@ mod tests {
         let mut touch = out.clone();
         touch.rooms.set(4, 8, 1);
         assert_eq!(
-            check(&touch, &g, &env),
+            check(&touch, &g, &env, 0),
             Err(SpaceError::RoomsTouch { a: 0, b: 1 })
         );
 
         let mut moved = out.clone();
         moved.doors.0[0].cells = vec![(4, 4)];
         assert_eq!(
-            check(&moved, &g, &env),
+            check(&moved, &g, &env, 0),
             Err(SpaceError::DoorMismatch { door: 0 })
         );
 
         let mut outside = env.clone();
         outside.set(4, 4, false);
         assert_eq!(
-            check(&out, &g, &outside),
+            check(&out, &g, &outside, 0),
             Err(SpaceError::OutsideEnvelope { cell: (4, 4) })
         );
     }

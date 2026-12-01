@@ -494,6 +494,150 @@ fn a_kind_is_printed_in_the_recipe_spelling() {
     assert_eq!(crate::stage::MapKind::Terrain.to_string(), "terrain");
 }
 
+mod levels {
+    use super::*;
+    use crate::recipe::test_stages::{interior_text, levels_text};
+
+    const THREE: [(&str, &str); 3] = [("lower", "-6.0"), ("ground", "0.0"), ("upper", "6.0")];
+
+    fn plan_text(text: &str) -> Result<Plan, RecipeError> {
+        let loaded = parse(text, RecipeOrigin::Builtin).unwrap();
+        plan(&loaded, &registry(), &no_inputs(), Planning::Standalone)
+    }
+
+    fn interior(levels: &[(&str, &str)], stages: &[&str]) -> Result<Plan, RecipeError> {
+        plan_text(&interior_text(&levels_text(levels), stages))
+    }
+
+    fn message(result: Result<Plan, RecipeError>) -> String {
+        let err = result.unwrap_err();
+        fields(&err).3.to_owned()
+    }
+
+    // AC: CE-79.1
+    #[test]
+    fn colliding_picture_names_are_refused_at_plan_time() {
+        let text = interior_text(
+            &levels_text(&[("upper", "0.0"), ("ruin-upper", "6.0")]),
+            &[],
+        )
+        .replacen(
+            "kind = \"interior\"
+",
+            "kind = \"interior\"
+renders = [\"blueprint-ruin\"]
+",
+            1,
+        );
+        let err = plan_text(&text).unwrap_err();
+        let (_, _, parameter, message) = fields(&err);
+        assert_eq!(parameter, Some("levels"), "{message}");
+        assert!(message.contains("blueprint-ruin-upper"), "{message}");
+    }
+
+    // AC: CE-79.1
+    #[test]
+    fn a_repeated_extra_render_still_plans() {
+        let text = interior_text(&levels_text(&[]), &[]).replacen(
+            "kind = \"interior\"
+",
+            "kind = \"interior\"
+renders = [\"blueprint-ruin\", \"blueprint-ruin\"]
+",
+            1,
+        );
+        assert!(text.contains("blueprint-ruin\", \"blueprint-ruin"));
+        plan_text(&text).unwrap();
+    }
+
+    // AC: CE-79.1
+    #[test]
+    fn levels_parse_into_the_plan() {
+        let planned = interior(&THREE, &[]).unwrap();
+        let ids: Vec<&str> = planned.levels.iter().map(|l| l.id.as_str()).collect();
+        assert_eq!(ids, ["lower", "ground", "upper"]);
+        assert!((planned.levels[0].elevation_m + 6.0).abs() < 1e-12);
+        assert_eq!(interior(&[], &[]).unwrap().levels.len(), 0);
+    }
+
+    #[test]
+    fn levels_refused_for_terrain_and_settlement() {
+        let terrain = text(&levels_text(&THREE), &[]);
+        assert!(message(plan_text(&terrain)).contains("terrain"));
+        let settlement = "id = \"t\"\ntitle = \"T\"\nkind = \"settlement\"\n".to_owned()
+            + "size_km = [0.5, 0.5]\n"
+            + &levels_text(&THREE);
+        let msg = message(plan_text(&settlement));
+        assert!(
+            msg.contains("settlement") && msg.contains("levels"),
+            "{msg}"
+        );
+    }
+
+    #[test]
+    fn levels_refuse_bad_ids() {
+        for (levels, needle) in [
+            (vec![("ground", "0.0"), ("Upper", "6.0")], "Upper"),
+            (vec![("ground", "0.0"), ("a/b", "6.0")], "a/b"),
+            (vec![("ground", "0.0"), ("ground", "6.0")], "ground"),
+            (vec![("ground", "0.0")], "at least two"),
+        ] {
+            let msg = message(interior(&levels, &[]));
+            assert!(msg.contains(needle), "{levels:?}: {msg}");
+        }
+    }
+
+    #[test]
+    fn levels_refuse_bad_elevations() {
+        for levels in [
+            vec![("a", "0.0"), ("b", "0.0")],
+            vec![("a", "6.0"), ("b", "0.0")],
+            vec![("a", "0.0"), ("b", "0.03")],
+            vec![("a", "0.0"), ("b", "nan")],
+        ] {
+            let msg = message(interior(&levels, &[]));
+            assert!(msg.contains("elevation"), "{levels:?}: {msg}");
+        }
+    }
+
+    #[test]
+    fn order_check_refuses_scope_mismatch() {
+        let msg = message(interior(&THREE, &["lw", "mr"]));
+        assert_eq!(
+            msg,
+            "stage `mr` reads `walkable` for the whole map, but an earlier stage writes it \
+             per level"
+        );
+        assert!(interior(&THREE, &["lw", "lr"]).is_ok());
+    }
+
+    #[test]
+    fn each_level_stage_may_not_write_a_map_layer() {
+        let err = interior(&THREE, &["emw"]).unwrap_err();
+        let (stage, layer, _, _) = fields(&err);
+        assert_eq!((stage, layer), (Some("emw"), Some("m")));
+    }
+
+    #[test]
+    fn per_level_summary_paths_are_known() {
+        let known = |levels: &[(&str, &str)], path: &str| {
+            let text = interior_text(
+                &format!(
+                    "{}[constraints]\n\"{path}\" = [0.0, 9.0]\n",
+                    levels_text(levels)
+                ),
+                &["each"],
+            );
+            plan_text(&text).is_ok()
+        };
+        assert!(known(&THREE, "stages.each.upper.rooms"));
+        assert!(!known(&THREE, "stages.each.rooms"));
+        assert!(!known(&THREE, "stages.each.attic.rooms"));
+        assert!(known(&[], "stages.each.rooms"));
+        assert!(!known(&[], "stages.each.upper.rooms"));
+    }
+}
+
 /// Plans stages `ids` with `constraints` as the lines of a `[constraints]` table (none when empty).
 fn plan_with(ids: &[&str], constraints: &str) -> Result<Plan, RecipeError> {
     let extra = if constraints.is_empty() {
