@@ -1,6 +1,6 @@
 # Theos content editor — umbrella spec
 
-Status: accepted when this file is merged by Jann · version 14 · 2 Dec 2026 (version 1: 31 Oct 2026;
+Status: accepted when this file is merged by Jann · version 14 · 1 Dec 2026 (version 1: 31 Oct 2026;
 version 2, 5 Nov 2026, adds the world atlas, quests and art from lore: G19, P20–P28, slices S8 and
 S9; version 3, 10 Nov 2026, moves the map generator to Rust in this repo, decision 0003: G1, G4,
 G11, G20, P08 rewritten, P09 (with `theos gen`), P22 and P23 adjusted, P29, P30 and slice S10;
@@ -24,7 +24,7 @@ when their inputs already passed; version 12, 1 Dec 2026,
 adds P53 PR watch (CE-08W), a watcher of a pull request's checks and mergeability with the
 working rules of a public repository, and P54 Platforms on every pull request (CE-08P);
 version 13, 1 Dec 2026, adds P55 Coverage without a cold baseline (CE-08V) and rewords CE-08C.2
-for it; version 14, 2 Dec 2026, rewords G2 for P54 (CE-08P.2))
+for it; version 14, 1 Dec 2026, rewords G2 for P54 (CE-08P.2))
 Owner of architecture: Jann · Built by: Claude Code with superpowers
 
 This spec defines the whole build as phases. Each phase runs one superpowers cycle:

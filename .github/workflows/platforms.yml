@@ -14,7 +14,8 @@
 #
 # `select` has a concurrency group of its own (per pull request, and per label for a label run): a
 # newer push cancels the `select` of the older push run, so that run's `platform` job never starts
-# and cannot join its group after the newer one and cancel it; a label run never cancels a push run.
+# and cannot join its group after the newer one and cancel it. A label run's `select` never cancels
+# a push run's `select`; its `platform` job still replaces the push run's job of the same OS.
 #
 # One job per OS, created by the run that needs it. The `select` job asks `xtask platforms` which
 # OSes this run runs (`xtask::platforms::PLATFORMS`, which also holds each OS's runner, checks and
