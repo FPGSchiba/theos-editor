@@ -74,10 +74,15 @@ fn the_interior_table_is_p34s() {
     assert_eq!((t.title)("r", 3, &serde_json::json!({})), "r \u{b7} seed 3");
     // Without a `mission` stage the known types are the static ones.
     assert_eq!(
-        t.known_types(&[]),
+        t.known_types(&[], false),
         [
             "open", "locked", "drop", "open", "locked", "oneway", "critical"
         ]
+    );
+    // A map with levels adds the links between them.
+    assert_eq!(
+        &t.known_types(&[], true)[7..],
+        ["stair", "ladder", "lift", "drop"]
     );
     assert_eq!(
         (t.metrics)(

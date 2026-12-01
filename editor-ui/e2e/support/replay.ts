@@ -18,6 +18,12 @@
 // in `tolerate` (`record_draft`, which runs after every pause in typing) may be called with args no
 // recording holds: such a call rejects with `{ kind: 'index', message: 'not recorded' }`, as a
 // failing command would, instead of failing the test.
+//
+// The page's browser reports the same OS as `app_info` (`navigator.platform`: `Win32`, `MacIntel`,
+// `Linux x86_64`), as the webview does in the app: CodeMirror reads its keys (Mod, Home, Ctrl+A)
+// from it, and the app's OS before `app_info` answers. Without that, a test of Windows keys on a
+// Mac runner would drive an editor that takes Ctrl for macOS's Control key. `browser` names
+// another OS for a test that needs the two to differ.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -31,6 +37,21 @@ import type { Answer } from './install-ipc-mock';
 
 /** The OS the app says it runs on (`app_info`), which picks Ctrl or Cmd. */
 export type Os = 'windows' | 'macos' | 'linux';
+
+/**
+ * The OS of the machine the tests run on. Its browser's own editing keys in a text field (Ctrl+Z,
+ * Cmd+Z on macOS) are that OS's, whatever `navigator.platform` says; a test of such a key replays
+ * this OS.
+ */
+export const HOST_OS: Os =
+  process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux';
+
+/** What `navigator.platform` says in the webview on each OS. */
+const PLATFORMS: Readonly<Record<Os, string>> = {
+  windows: 'Win32',
+  macos: 'MacIntel',
+  linux: 'Linux x86_64',
+};
 
 /** One file of e2e/ipc/, named `<cmd>[-<variant>].json`. */
 export interface Recording extends Answer {
@@ -48,6 +69,8 @@ export interface Recording extends Answer {
 export interface ReplayOptions {
   /** The OS `app_info` answers with. */
   os: Os;
+  /** The OS the browser reports (`navigator.platform`); `os` unless a test needs them to differ. */
+  browser?: Os;
   /** Recordings that answer instead of others with the same cmd and args. */
   use?: readonly string[];
   /** Commands that reject, each with the error value it rejects with, instead of a recording. */
@@ -222,6 +245,9 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
     }
     return { result: chosen.result, value: chosen.value };
   });
+  await page.addInitScript((platform) => {
+    Object.defineProperty(Navigator.prototype, 'platform', { get: () => platform, configurable: true });
+  }, PLATFORMS[options.browser ?? options.os]);
   await page.addInitScript({ content: await installScript() });
   const emit = (name: string, payload?: unknown): Promise<void> =>
     page.evaluate(([event, data]) => window.theosReplayEmit(event as string, data), [name, payload]);

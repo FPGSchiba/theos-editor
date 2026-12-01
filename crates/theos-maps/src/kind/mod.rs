@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 
 use geojson::FeatureCollection;
 use serde_json::Value;
-use theos_map_format::FormatError;
+use theos_map_format::{FormatError, Level};
 
 use crate::child::{FrameRule, ParentContext};
 use crate::error::RunError;
@@ -49,7 +49,8 @@ pub(crate) type FrameCheck = fn(&MapFrame) -> Result<(), String>;
 
 /// Refuses planned stages whose parameters do not fit together, naming the stage and the
 /// parameter to blame.
-pub(crate) type PlanCheck = fn(&[PlannedStage], &MapFrame) -> Result<(), ParamError>;
+/// It also gets the map's levels (empty for a map without levels).
+pub(crate) type PlanCheck = fn(&[PlannedStage], &MapFrame, &[Level]) -> Result<(), ParamError>;
 
 /// The top-level metrics of the summary, from the world and the stages' metrics.
 pub(crate) type MetricsFn = fn(&World, &[(String, Metrics)]) -> Result<Value, FormatError>;
@@ -84,12 +85,18 @@ pub(crate) struct KindTable {
     pub layers: &'static [PackageLayer],
     /// Package layers written when the world holds them.
     pub optional_layers: &'static [PackageLayer],
+    /// Package layers written once per level, after [`KindTable::layers`], only on a map with
+    /// levels.
+    pub level_layers: &'static [PackageLayer],
     /// The capabilities the kind may use.
     pub capabilities: &'static [Capability],
     /// The standard and extra renders of the kind.
     pub renders: &'static [Render],
     /// The feature types as `(kind, type)`; the paths `features.<type>` of constraints.
     pub types: &'static [(&'static str, &'static str)],
+    /// The feature types a map with levels adds to [`KindTable::types`], so that a map without
+    /// levels keeps its summary, and with it its package bytes.
+    pub level_types: &'static [(&'static str, &'static str)],
     /// The feature types a recipe adds to [`KindTable::types`].
     pub recipe_types: RecipeTypesFn,
     /// How feature ids are numbered.
@@ -109,6 +116,8 @@ pub(crate) struct KindTable {
     /// Refuses a frame the kind cannot use, with the reason; the plan names `size_km`. `None`
     /// for a kind that takes every frame the recipe checks allow.
     pub check_frame: Option<FrameCheck>,
+    /// Whether the kind accepts `[[levels]]` in a recipe.
+    pub levels: bool,
     /// Refuses planned stages whose parameters do not fit together (an interior's walls and its
     /// lattice); `None` for a kind whose stages are checked one by one only.
     pub check_plan: Option<PlanCheck>,
@@ -116,9 +125,15 @@ pub(crate) struct KindTable {
 
 impl KindTable {
     /// Every feature type a recipe of this kind with the planned `stages` knows: the static
-    /// types, then the recipe's own.
-    pub(crate) fn known_types(&self, stages: &[PlannedStage]) -> Vec<String> {
-        let mut out: Vec<String> = self.types.iter().map(|(_, t)| (*t).to_owned()).collect();
+    /// types, those of a map with levels when `with_levels`, then the recipe's own.
+    pub(crate) fn known_types(&self, stages: &[PlannedStage], with_levels: bool) -> Vec<String> {
+        let levels: &[(&str, &str)] = if with_levels { self.level_types } else { &[] };
+        let mut out: Vec<String> = self
+            .types
+            .iter()
+            .chain(levels)
+            .map(|(_, t)| (*t).to_owned())
+            .collect();
         out.extend((self.recipe_types)(stages));
         out
     }

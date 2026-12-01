@@ -10,9 +10,19 @@ pub struct StageReport {
     pub values: BTreeMap<String, f64>,
     /// Findings made during the run.
     pub findings: Vec<Finding>,
+    /// The level of the run, set by the runner after `run` returns and before `checks` and
+    /// `metrics`, which read the run's layers through `world.at(report.level())`. `None` for a
+    /// run once for the whole map and on a map without levels. A stage leaves it `None`.
+    pub level: Option<String>,
 }
 
 impl StageReport {
+    /// The level of the run the report is of; `None` for a run without a level.
+    #[must_use]
+    pub fn level(&self) -> Option<&str> {
+        self.level.as_deref()
+    }
+
     /// Sets the value `name` to `value`.
     pub fn put(&mut self, name: &str, value: f64) {
         self.values.insert(name.to_owned(), value);

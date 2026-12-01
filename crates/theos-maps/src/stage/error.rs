@@ -64,6 +64,25 @@ pub enum StageError {
         /// The layer.
         layer: String,
     },
+    /// A plain accessor named a level layer in a run that is bound to no level, on a map with
+    /// levels (spec §5.2 item 9).
+    #[error(
+        "stage `{stage}`: layer `{layer}` exists once per level and the run has no level; use the `_at` accessor with a level"
+    )]
+    NoLevel {
+        /// The stage.
+        stage: String,
+        /// The layer.
+        layer: String,
+    },
+    /// An `_at` accessor named a level the world does not list.
+    #[error("stage `{stage}` named level `{level}`, which the map does not have")]
+    UnknownLevel {
+        /// The stage.
+        stage: String,
+        /// The level id.
+        level: String,
+    },
     /// The run's cancel token was set.
     #[error("the run was cancelled")]
     Cancelled,

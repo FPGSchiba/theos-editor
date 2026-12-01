@@ -1,0 +1,81 @@
+# synthetic fixture (P30), not canon
+# A 60 x 60 interior on two stacked levels at 1 m: a 5 x 5 lattice at 12 m. The main cycle of two
+# open routes lies on `ground`; a stair climbs to `upper`, a drop falls back from it, and leaves
+# fill the rest. Tests only; not a built-in, so `describe` does not list it.
+id      = "fixture-levels"
+title   = "A small two-level interior, 60 squared"
+kind    = "interior"
+grid    = [60, 60]
+size_km = [0.06, 0.06]
+
+[[levels]]
+id          = "ground"
+elevation_m = 0.0
+
+[[levels]]
+id          = "upper"
+elevation_m = 4.0
+
+[[stage]]
+id       = "envelope"
+shape    = "rect"
+margin_m = 0.0
+pitch_m  = 12.0
+
+[[stage]]
+id = "mission"
+  [[stage.room]]
+  type = "entrance"
+  role = "start"
+  [[stage.room]]
+  type = "hall"
+  role = "goal"
+  [[stage.room]]
+  type  = "gallery"
+  role  = "path"
+  count = 3
+  [[stage.room]]
+  type  = "store"
+  role  = "leaf"
+  count = 2
+  [[stage.room]]
+  type = "gate"
+  role = "exit"
+  [[stage.rule]]
+  rule    = "main_cycle"
+  side    = "south"
+  cycle   = "two_routes"
+  min_arc = 1
+  level   = "ground"
+  [[stage.rule]]
+  rule      = "stair"
+  direction = "up"
+  count     = 2
+  [[stage.rule]]
+  rule  = "leaf"
+  count = 3
+  level = "upper"
+  [[stage.rule]]
+  rule      = "drop_shaft"
+  min_route = 2
+  [[stage.rule]]
+  rule = "leaf"
+  role = "exit"
+
+[[stage]]
+id = "space"
+
+[[stage]]
+id = "cover"
+
+[[stage]]
+id = "playability"
+
+[constraints]
+"stages.mission.short"                = [0, 0]
+"stages.playability.rooms"            = [10, 16]
+"stages.playability.levels_used"      = [2, 2]
+"stages.playability.stairs"           = [1, 4]
+"stages.playability.level_drops"      = [1, 4]
+"stages.space.ground.rooms"           = [5, 14]
+"stages.space.upper.rooms"            = [2, 10]

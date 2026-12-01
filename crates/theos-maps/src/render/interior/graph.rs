@@ -4,17 +4,18 @@
 
 use tiny_skia::{Color, Pixmap};
 
-use super::geo::{self, Cell2, Placement};
+use super::geo::{self, Placement};
+use super::links;
 use super::skin::{self, BLUEPRINT, GRAPH_BACKGROUND, NODE_EDGE, ROLES};
 use super::{canvas_with_margins, critical_path_title, legend_beside};
-use crate::kernels::num::to_f32;
+use crate::kernels::num::{to_f32, to_u32, to_usize};
 use crate::render::canvas::{self, LineStyle};
 use crate::render::fonts::{Face, fonts};
 use crate::render::legend::{Entry, Swatch};
 use crate::render::truth::{MARGIN, TRUTH_TOP_PX, draw_title};
 use crate::render::{RenderError, RenderInput, text};
 use crate::rooms::lattice::Lattice;
-use crate::rooms::{Passage, RoomGraph};
+use crate::rooms::{LinkKind, Passage, RoomGraph};
 use crate::stage::LayerSpec;
 use crate::stages::interior::playability_core::Analysis;
 use crate::world::ValueType;
@@ -45,33 +46,87 @@ fn radius(cells: usize) -> f64 {
     (NODE_PX + HALL_GROWTH_PX * extra).min(NODE_MAX_PX)
 }
 
-/// Draws `graph`.
+/// The space between two columns of levels, pixels; the links run across it.
+const COLUMN_GAP_PX: u32 = 40;
+/// The size of a level's id above its column, pixels.
+const LEVEL_NAME_PX: f32 = 10.0;
+
+/// The placement of the column of each level, left to right (bottom to top); one column at the
+/// origin for a map without levels.
+fn columns(input: &RenderInput<'_>, plan_width: u32, top: f64) -> Vec<Placement> {
+    let n = u32::try_from(input.world.levels().len().max(1)).unwrap_or(1);
+    (0..n)
+        .map(|i| Placement {
+            offset: [f64::from(i * (plan_width + COLUMN_GAP_PX)), top],
+        })
+        .collect()
+}
+
+/// Draws `graph`: the rooms at their lattice positions, one column per level from the lowest on
+/// the left, the links between the columns.
 pub(crate) fn graph(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
     input.check_cancel()?;
-    let rooms = input.value::<RoomGraph>("room_graph")?;
-    let lattice = input.value::<Lattice>("lattice")?;
-    let analysis = input.value::<Analysis>("analysis")?;
-    let blank = canvas::pixmap(input.world.frame())?;
-    let mut pixmap = canvas_with_margins(&blank, TRUTH_TOP_PX, 0)?;
+    let rooms = input.map_value::<RoomGraph>("room_graph")?;
+    let lattice = input.map_value::<Lattice>("lattice")?;
+    let analysis = input.map_value::<Analysis>("analysis")?;
+    let plan = canvas::pixmap(input.world.frame())?;
+    let top = f64::from(TRUTH_TOP_PX);
+    let columns = columns(input, plan.width(), top);
+    let width = to_u32(columns.len()) * (plan.width() + COLUMN_GAP_PX) - COLUMN_GAP_PX;
+    let size = RenderError::Canvas {
+        width: to_usize(width),
+        height: to_usize(plan.height()),
+    };
+    let wide = Pixmap::new(width, plan.height()).ok_or(size)?;
+    let mut pixmap = canvas_with_margins(&wide, TRUTH_TOP_PX, 0)?;
     let [r, g, b] = GRAPH_BACKGROUND;
     pixmap.fill(Color::from_rgba8(r, g, b, u8::MAX));
-    let top = f64::from(TRUTH_TOP_PX);
     margin(&mut pixmap, top);
-    let place = Placement { offset: [0.0, top] };
     let face = &fonts()?.inter;
     let centres = geo::centres(rooms, lattice);
-    let at = |n: u16| {
-        centres
-            .get(usize::from(n))
-            .copied()
-            .flatten()
-            .map(|c| place.px(c))
-    };
+    // Each room at its lattice position in the column of its level.
+    let spots: Vec<Option<[f64; 2]>> = rooms
+        .rooms
+        .iter()
+        .zip(&centres)
+        .map(|(room, centre)| {
+            let level = room.cells.first().map_or(0, |c| usize::from(c.level));
+            let place = columns.get(level).or(columns.first())?;
+            centre.map(|c| place.px(c))
+        })
+        .collect();
+    let at = |n: u16| spots.get(usize::from(n)).copied().flatten();
+    draw_levels(&mut pixmap, input, face, &columns)?;
     draw_route(&mut pixmap, analysis, &at);
     draw_edges(&mut pixmap, input, face, rooms, &at)?;
-    draw_nodes(&mut pixmap, input, rooms, &centres, place)?;
+    draw_nodes(&mut pixmap, input, rooms, &spots)?;
     draw_title(&mut pixmap, face, &critical_path_title(input, analysis))?;
     legend_beside(&pixmap, face, &entries(rooms))
+}
+
+/// Writes the id of each level at the top of its column; nothing on a map without levels.
+fn draw_levels(
+    pixmap: &mut Pixmap,
+    input: &RenderInput<'_>,
+    face: &Face,
+    columns: &[Placement],
+) -> Result<(), RenderError> {
+    for (level, place) in input.world.levels().iter().zip(columns) {
+        input.check_cancel()?;
+        let origin = [
+            to_f32(place.offset[0]) + 4.0,
+            to_f32(place.offset[1]) + LEVEL_NAME_PX,
+        ];
+        text::draw(
+            pixmap,
+            face,
+            &level.id,
+            LEVEL_NAME_PX,
+            origin,
+            BLUEPRINT.ink.label,
+        )?;
+    }
+    Ok(())
 }
 
 /// Paints the title margin.
@@ -115,6 +170,13 @@ fn draw_edges(
         };
         match c.kind {
             Passage::Open => canvas::polyline(pixmap, &[a, b], &line(ink.door)),
+            Passage::Link(kind) => {
+                canvas::polyline(pixmap, &[a, b], &line(ink.door));
+                let mid = [f64::midpoint(a[0], b[0]), f64::midpoint(a[1], b[1])];
+                let origin = [to_f32(mid[0]) - 8.0, to_f32(mid[1]) - 3.0];
+                let name = links::kind_name(Passage::Link(kind));
+                text::draw(pixmap, face, name, KEY_NAME_PX, origin, ink.door)?;
+            }
             Passage::Locked(key) => {
                 canvas::polyline(pixmap, &[a, b], &line(ink.locked));
                 let mid = [f64::midpoint(a[0], b[0]), f64::midpoint(a[1], b[1])];
@@ -136,13 +198,11 @@ fn draw_nodes(
     pixmap: &mut Pixmap,
     input: &RenderInput<'_>,
     graph: &RoomGraph,
-    centres: &[Option<Cell2>],
-    place: Placement,
+    spots: &[Option<[f64; 2]>],
 ) -> Result<(), RenderError> {
-    for (room, centre) in graph.rooms.iter().zip(centres) {
+    for (room, spot) in graph.rooms.iter().zip(spots) {
         input.check_cancel()?;
-        let Some(centre) = centre else { continue };
-        let at = place.px(*centre);
+        let Some(at) = *spot else { continue };
         let r = radius(room.cells.len());
         geo::dot(pixmap, at, r + 1.0, NODE_EDGE);
         geo::dot(pixmap, at, r, skin::role_colour(room.role));
@@ -170,11 +230,20 @@ fn entries(graph: &RoomGraph) -> Vec<Entry> {
             dash: None,
         })
     };
-    let has = |f: fn(&Passage) -> bool| graph.connections.iter().any(|c| f(&c.kind));
-    if has(|k| matches!(k, Passage::Locked(_))) {
+    let has = |f: &dyn Fn(&Passage) -> bool| graph.connections.iter().any(|c| f(&c.kind));
+    if has(&|k| matches!(k, Passage::Locked(_))) {
         out.push(Entry::new(line(ink.locked), "locked"));
     }
-    if has(|k| matches!(k, Passage::Drop { .. })) {
+    for (kind, name) in [
+        (LinkKind::Stair, "stair"),
+        (LinkKind::Ladder, "ladder"),
+        (LinkKind::Lift, "lift"),
+    ] {
+        if has(&|k| *k == Passage::Link(kind)) {
+            out.push(Entry::new(line(ink.door), name));
+        }
+    }
+    if has(&|k| matches!(k, Passage::Drop { .. })) {
         out.push(Entry::new(line(ink.drop), "drop"));
     }
     out.push(Entry::new(line(ink.route), "critical route"));

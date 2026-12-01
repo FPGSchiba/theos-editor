@@ -6,7 +6,7 @@
 
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { loadRecordings, replay, type Replay, type ReplayOptions } from './support/replay';
+import { HOST_OS, loadRecordings, replay, type Replay, type ReplayOptions } from './support/replay';
 
 /** The value and args of the recording `name`. */
 function recording<V, A = unknown>(name: string): { value: V; args: A } {
@@ -65,13 +65,19 @@ async function sourceText(page: Page): Promise<string> {
   return (await editor(page).locator('.cm-content > .cm-line').allTextContents()).join('\n');
 }
 
-/** Switches to Source mode, whose lines are the document; puts the caret where the word goes. */
-async function caretAtWord(page: Page): Promise<void> {
+/**
+ * Switches to Source mode, whose lines are the document; puts the caret where the word goes. The
+ * switch is Ctrl+Shift+E unless `toSource` makes it (on macOS the native menu owns Cmd+Shift+E).
+ */
+async function caretAtWord(
+  page: Page,
+  toSource = (): Promise<void> => page.keyboard.press('Control+Shift+E'),
+): Promise<void> {
   const text = opened();
   const at = save().args.text.indexOf(WORD);
   // The recorded save is the opened text with the word added there, and nothing else.
   expect(text.slice(0, at) + WORD + text.slice(at)).toBe(save().args.text);
-  await page.keyboard.press('Control+Shift+E');
+  await toSource();
   await expect(editor(page)).toHaveClass(/cm-mode-source/);
   await expect(editor(page)).toHaveClass(/cm-focused/);
   // The caret starts at the body's start, the line after the front matter's closing fence.
@@ -187,17 +193,24 @@ test('closing_a_dirty_tab_asks', async ({ page }) => {
 
 test('mod_z_in_the_find_field_stays_native', async ({ page }) => {
   // The field searches 120 ms after the last key (`codex_search`), which a slow run reaches before
-  // Mod+Z empties it; no recording holds the query, and the hits do not matter here.
+  // Mod+Z empties it; no recording holds the query, and the hits do not matter here. The field's
+  // own undo is the browser's, whose key is the host's (Cmd+Z on a Mac), so the app runs as on the
+  // host and Mod is that key.
   const mock = await openFloor(page, {
+    os: HOST_OS,
     answer: { codex_search: { hits: [], truncated: false, note: null } },
   });
-  await caretAtWord(page);
+  await caretAtWord(page, () =>
+    HOST_OS === 'macos'
+      ? mock.emit('menu://command', { id: 'mode.source' })
+      : page.keyboard.press('Control+Shift+E'),
+  );
   await page.keyboard.type(WORD);
   const find = page.getByRole('combobox', { name: 'Find record' });
   await find.click();
   await page.keyboard.type('hall');
   await expect(find).toHaveValue('hall');
-  await page.keyboard.press('Control+Z');
+  await page.keyboard.press(HOST_OS === 'macos' ? 'Meta+Z' : 'Control+Z');
   await expect(find).toHaveValue('');
   expect(callsOf(mock, 'record_undo')).toEqual([]);
   expect(await sourceText(page)).toBe(save().args.text);

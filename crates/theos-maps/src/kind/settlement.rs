@@ -19,8 +19,10 @@ pub(super) const TABLE: KindTable = KindTable {
     layers: SETTLEMENT_LAYERS,
     capabilities: &[],
     optional_layers: &[],
+    level_layers: &[],
     renders: SETTLEMENT_RENDERS,
     types: settlement::TYPES,
+    level_types: &[],
     recipe_types: no_recipe_types,
     ids: IdScheme::ByType,
     summary_paths: &metrics::PATHS,
@@ -32,6 +34,7 @@ pub(super) const TABLE: KindTable = KindTable {
         spec: LayerSpec::value(CLASS_FRAME, "class_frame"),
         build: class_frame,
     }],
+    levels: false,
     check_frame: None,
     check_plan: None,
 };

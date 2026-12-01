@@ -6,6 +6,7 @@ mod fixture_pairs;
 mod floor;
 mod golden;
 mod interiors;
+mod levels;
 mod parity;
 mod recipes;
 mod resolution;

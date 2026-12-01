@@ -121,7 +121,11 @@ pub(crate) fn run(
         .into_iter()
         .filter_map(|one| one.warnings.map(|f| summary(one.process, f)))
         .collect();
-    Ok(StageReport { values, findings })
+    Ok(StageReport {
+        values,
+        findings,
+        level: None,
+    })
 }
 
 /// Runs `one` process for the step `now` in its child context with its own stream, checks its

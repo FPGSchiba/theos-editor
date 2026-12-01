@@ -1,5 +1,6 @@
 //! The values a run seeds into its world before the first stage (spec P29 §5.2 item 5) and
-//! their golden pseudo stage `parent#0` (L12).
+//! their golden pseudo stage `parent#0` (L12). Seeded values are map layers, also on a map with
+//! levels (P30 spec §5.2 item 18).
 
 use std::collections::BTreeMap;
 
@@ -17,9 +18,9 @@ use crate::world::World;
 /// The key of the pseudo stage that holds the hashes of the seeded values.
 pub(super) const KEY: &str = "parent#0";
 
-/// Puts the values `plan` seeds into `world`: `parent.*` from the parent package, the others
-/// from the entry of the kind's table that offers them. Returns the golden pseudo stage with
-/// the hash of every seeded value, `None` when the plan seeds nothing.
+/// Puts the values `plan` seeds into `world` as map layers: `parent.*` from the parent package,
+/// the others from the entry of the kind's table that offers them. Returns the golden pseudo
+/// stage with the hash of every seeded value, `None` when the plan seeds nothing.
 ///
 /// # Errors
 /// [`ChildError::NoParent`] or [`ChildError::ParentMismatch`] when the plan names a parent and

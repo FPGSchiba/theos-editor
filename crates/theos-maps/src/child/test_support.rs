@@ -178,7 +178,9 @@ fn write_plan_values(ctx: &mut StageContext<'_>, grid: (usize, usize)) -> Result
         goal_to_exit_min_m: None,
         route: Vec::new(),
         route_points: Vec::new(),
+        route_stretches: Vec::new(),
         findings: Vec::new(),
+        levels: None,
     };
     ctx.write("lattice", Layer::Value(Box::new(lattice)))?;
     ctx.write("room_graph", Layer::Value(Box::new(graph)))?;

@@ -33,7 +33,10 @@ pub(crate) fn label(key: &LayerKey) -> String {
 
 /// Refuses a layer name or level id that could leave `layers/` once it is part of an entry path:
 /// empty, `.`, `..`, or containing `/`, `\` or NUL.
-pub(crate) fn check_name(kind: &'static str, name: &str) -> Result<(), FormatError> {
+///
+/// # Errors
+/// [`FormatError::InvalidName`] naming the `kind` (`layer` or `level`) and the name.
+pub fn check_name(kind: &'static str, name: &str) -> Result<(), FormatError> {
     if name.is_empty() || name == "." || name == ".." || name.contains(['/', '\\', '\0']) {
         return Err(FormatError::InvalidName {
             kind,

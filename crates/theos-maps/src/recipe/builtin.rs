@@ -40,4 +40,8 @@ pub(crate) const BUILTIN: &[(&str, &str)] = &[
         "works-halls.toml",
         include_str!("../../recipes/works-halls.toml"),
     ),
+    (
+        "stacked-works.toml",
+        include_str!("../../recipes/stacked-works.toml"),
+    ),
 ];

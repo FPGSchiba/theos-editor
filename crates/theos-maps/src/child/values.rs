@@ -211,6 +211,10 @@ fn translated(geometry: &Geometry, origin: [f64; 2]) -> Geometry {
     let xy = |p: &[f64; 2]| [p[0] - origin[0], p[1] - origin[1]];
     match geometry {
         Geometry::Point(p) => Geometry::Point(xy(p)),
+        Geometry::PointZ([x, y, z]) => {
+            let [x, y] = xy(&[*x, *y]);
+            Geometry::PointZ([x, y, *z])
+        }
         Geometry::Line(points) => Geometry::Line(
             points
                 .iter()
@@ -229,6 +233,7 @@ fn translated(geometry: &Geometry, origin: [f64; 2]) -> Geometry {
 fn touches(geometry: &Geometry, origin: [f64; 2], size: [f64; 2]) -> bool {
     let points: Vec<[f64; 2]> = match geometry {
         Geometry::Point(p) => vec![*p],
+        Geometry::PointZ([x, y, _]) => vec![[*x, *y]],
         Geometry::Line(points) => points.iter().map(|p| [p[0], p[1]]).collect(),
         Geometry::Polygon(rings) => rings.iter().flatten().copied().collect(),
         Geometry::None => return false,

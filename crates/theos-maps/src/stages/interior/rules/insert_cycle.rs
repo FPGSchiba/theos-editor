@@ -12,6 +12,7 @@ use crate::rng::StageRng;
 use crate::rooms::solve::later_order;
 use crate::rooms::{Cell, Passage, Role, Room, RoomId};
 use crate::stage::ParamError;
+use crate::stages::interior::level_filter::LevelFilter;
 use crate::stages::interior::mission_core::{
     Match, MissionState, Rule, RuleParams, near_far, params_of, parse_params, sorted,
 };
@@ -28,6 +29,9 @@ struct Params {
     /// Whether the detour's far connection is locked.
     #[serde(default)]
     lock: bool,
+    /// The levels the rule acts on; every level when left out.
+    #[serde(default)]
+    level: LevelFilter,
 }
 
 /// The border of the `h` x `w` block whose top-left cell is `at`, clockwise from `at`. The
@@ -36,10 +40,26 @@ fn ring(at: Cell, h: u16, w: u16) -> Vec<Cell> {
     let (r0, c0) = (at.row, at.col);
     let (r1, c1) = (r0 + h - 1, c0 + w - 1);
     let mut out = Vec::new();
-    out.extend((c0..=c1).map(|col| Cell { row: r0, col }));
-    out.extend((r0 + 1..=r1).map(|row| Cell { row, col: c1 }));
-    out.extend((c0..c1).rev().map(|col| Cell { row: r1, col }));
-    out.extend((r0 + 1..r1).rev().map(|row| Cell { row, col: c0 }));
+    out.extend((c0..=c1).map(|col| Cell {
+        level: at.level,
+        row: r0,
+        col,
+    }));
+    out.extend((r0 + 1..=r1).map(|row| Cell {
+        level: at.level,
+        row,
+        col: c1,
+    }));
+    out.extend((c0..c1).rev().map(|col| Cell {
+        level: at.level,
+        row: r1,
+        col,
+    }));
+    out.extend((r0 + 1..r1).rev().map(|row| Cell {
+        level: at.level,
+        row,
+        col: c0,
+    }));
     out
 }
 
@@ -55,7 +75,11 @@ fn blocks_around(s: &MissionState, cells: &[Cell], h: u16, w: u16) -> BTreeSet<C
         let rows_at = c.row.saturating_sub(h - 1)..=c.row.min(rows - h);
         for row in rows_at {
             let cols_at = c.col.saturating_sub(w - 1)..=c.col.min(cols - w);
-            out.extend(cols_at.map(|col| Cell { row, col }));
+            out.extend(cols_at.map(|col| Cell {
+                level: c.level,
+                row,
+                col,
+            }));
         }
     }
     out
@@ -131,7 +155,10 @@ impl Rule for InsertCycle {
     /// Per open connection, its rooms as (near, far) and every detour of the first shape that
     /// fits; the match holds the detour's cells, weight 1. Locked connections and drops are
     /// never offered.
-    fn matches(&self, s: &MissionState, _: &dyn RuleParams) -> Vec<Match> {
+    fn matches(&self, s: &MissionState, p: &dyn RuleParams) -> Vec<Match> {
+        let Some(p) = params_of::<Params>(p) else {
+            return Vec::new();
+        };
         let order = later_order(&s.graph);
         let mut out = Vec::new();
         for c in s
@@ -147,7 +174,7 @@ impl Rule for InsertCycle {
                 weight: 1,
             }));
         }
-        out
+        p.level.retain(s, out)
     }
 
     /// Places the detour as 1x1 open `path` rooms of the program, joined open in order from the

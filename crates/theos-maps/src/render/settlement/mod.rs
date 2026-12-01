@@ -38,12 +38,14 @@ pub(crate) const RENDERS: &[Render] = &[
         role: Role::Standard,
         draw: base::base,
         needs: NEEDS,
+        per_level: false,
     },
     Render {
         name: "plan",
         role: Role::Standard,
         draw: plan::plan,
         needs: NEEDS,
+        per_level: false,
     },
 ];
 
