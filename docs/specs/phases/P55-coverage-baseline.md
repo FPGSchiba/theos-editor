@@ -29,8 +29,8 @@ only, not for every dependency again. After P55:
   every other check as not needed with the reason; `docs/gate.md` says for each such check why
   a change to these paths cannot affect it.
 - CE-08V.2 When the coverage baseline of the merge base is not cached, `coverage` builds it in the
-  build directory the head's measurement used, after the head's result is stored, so that no
-  dependency the head built is built again; the head's verdict and the stored baseline are the
+  build directory the head's measurement used, after the head's coverage has been read, so that
+  no dependency the head built is built again; the head's verdict and the stored baseline are the
   same as before.
 - CE-08V.3 Runs of `ci` for pushes to `main` start at once and never wait for or cancel each
   other; runs for a pull request still cancel the older run of the same pull request.
@@ -147,17 +147,22 @@ All of it is configuration or one more case in existing code.
 - **`test` under `GateDocs`** runs `cargo_cmds::test` with `-p xtask` instead of `--workspace`.
   Its summary line says so: "test: the gate package only (gate documents changed)".
 - **The jobs.** `coverage` and `ui` report not needed, as on a docs-only pull request. `test`
-  builds only xtask's test targets, and `gate` runs `lints`, `ac-trace` and `commit-msg`. No job
-  installs the GUI packages: `xtask needs` asks the same scope.
+  builds only xtask's test targets and installs no GUI packages: `xtask needs` learns that `test`
+  under `GateDocs` builds no Tauri crate. `gate` runs `lints`, `ac-trace` and `commit-msg`.
+  `lints` and `ac-trace` read the shared workspace view (`xtask/src/view/`, `cargo check
+  --workspace --all-targets`), and `ac-trace` collects tags from every crate, so `gate` still
+  installs the GUI packages and checks the whole workspace. That took about 4 minutes on #94,
+  which is the long pole of a gate-document pull request after P55.
 - **The ruleset and the required checks** do not change. Every job still reports.
 
 ### 5.3 The warm baseline (CE-08V.2)
 
 `baseline::measure_with` passes the head's build directory (`target/llvm-cov-target`, the
 directory `cargo llvm-cov` used for the head) as `--target-dir`, instead of
-`target/xtask/coverage/target`. The order already puts the head's result in the cache before the
-baseline is measured (`coverage/mod.rs`, `baseline::store` before `measure_with`), so nothing of
-the head's result is lost. The builder confirms with a probe that cargo reuses the dependencies:
+`target/xtask/coverage/target`. The head's `llvm-cov` export is parsed into
+memory before `measure_with` runs, so reusing the directory loses nothing. A pull request still
+does not write its head result to the coverage cache: only a push to `main` stores (`stores_head`),
+and on such a push the merge base is the head, so no baseline is measured at all. The builder confirms with a probe that cargo reuses the dependencies:
 the log of the baseline build compiles only workspace crates.
 
 Expected: a baseline miss costs about 3 min of workspace crates and 2.5 of tests instead of 9.4
@@ -194,7 +199,7 @@ concurrency:
 | AC | Proof |
 |---|---|
 | CE-08V.1 | `scope` unit tests: umbrella only gives `GateDocs`; umbrella + `docs/status.md` gives `GateDocs`; `docs/status.md` only gives `DocsOnly`; umbrella + an `.rs` file gives every check; umbrella on a `phase/` branch gives every check; `gate_docs` unreadable gives every check. `runs` tests for every check under `GateDocs`. A `cargo_cmds::test` test that the gate-package form uses `-p xtask`. A `gate_doc.rs` test that `docs/gate.md` lists `gate_docs` as the file does. Evidence: the next spec PR's run |
-| CE-08V.2 | A `baseline` unit test with the recording `Llvm` fake: `measure_with` gets the head's build directory, after `store`. Evidence: the build PR's run log shows the baseline compiling only workspace crates (the build PR changes `xtask`, so it gets a baseline miss whenever the base is fresh; if the run hits the cache, a manual run with the cache key removed shows it) |
+| CE-08V.2 | A `baseline` unit test with the recording `Llvm` fake: `measure_with` gets the head's build directory, and runs after the head's export is parsed. Evidence: the build PR's run log shows the baseline compiling only workspace crates (the build PR changes `xtask`, so it gets a baseline miss whenever the base is fresh; if the run hits the cache, a manual run with the cache key removed shows it) |
 | CE-08V.3 | The workflow-shape test of `ci.yml`'s `concurrency`. Evidence: two merges to `main` within minutes, whose runs overlap |
 
 ## 6. Interfaces
@@ -220,6 +225,7 @@ concurrency:
   `gate/**` is code.
 - A PR that changes `docs/specs/phases/P55-…md` only: `DocsOnly`, as today.
 - The `ui` job under `GateDocs`: not needed, no Node install.
+- The `test` job under `GateDocs`: no GUI packages; the `gate` job: GUI packages, as for `lints` today.
 - `coverage` on a code PR whose base baseline is cached: unchanged, no baseline build.
 - A local `cargo xtask gate` on a spec branch: the same `GateDocs` scope.
 

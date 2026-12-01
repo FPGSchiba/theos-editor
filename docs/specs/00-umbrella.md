@@ -1090,8 +1090,8 @@ other. This phase changes protected paths, so its PR waits for Jann.
   every other check as not needed with the reason; `docs/gate.md` says for each such check why
   a change to these paths cannot affect it.
 - CE-08V.2 When the coverage baseline of the merge base is not cached, `coverage` builds it in the
-  build directory the head's measurement used, after the head's result is stored, so that no
-  dependency the head built is built again; the head's verdict and the stored baseline are the
+  build directory the head's measurement used, after the head's coverage has been read, so that
+  no dependency the head built is built again; the head's verdict and the stored baseline are the
   same as before.
 - CE-08V.3 Runs of `ci` for pushes to `main` start at once and never wait for or cancel each
   other; runs for a pull request still cancel the older run of the same pull request.
