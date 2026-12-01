@@ -13,6 +13,9 @@ pub const MAX_CHARS: usize = 200;
 /// What the digest says when no rule matched.
 const NOTHING_FOUND: &str = "(no failure lines found in the log; open the link)";
 
+/// The tab that separates the job, the step and the text of a log line.
+const TAB: char = '\u{9}';
+
 /// The gate prints one row per check, `FAIL` and the check's name, at the start of the line.
 const GATE_FAIL_ROW: &str = "FAIL  ";
 
@@ -20,7 +23,8 @@ const GATE_FAIL_ROW: &str = "FAIL  ";
 /// characters, without repeats, in the order of the log.
 #[must_use]
 pub fn digest(log: &str) -> Vec<String> {
-    let texts: Vec<&str> = log.lines().map(text_of).collect();
+    let clean: Vec<String> = log.lines().map(plain).collect();
+    let texts: Vec<&str> = clean.iter().map(|line| text_of(line)).collect();
     let mut found: Vec<String> = Vec::new();
     for (at, text) in texts.iter().enumerate() {
         let mut keep = |line: &str| {
@@ -38,7 +42,7 @@ pub fn digest(log: &str) -> Vec<String> {
             keep(text);
         } else if text.contains("panicked at") {
             keep(text);
-            if let Some(next) = texts.get(at + 1) {
+            if let Some(next) = texts.get(at + 1).filter(|next| !next.trim().is_empty()) {
                 keep(next);
             }
         }
@@ -51,6 +55,14 @@ pub fn digest(log: &str) -> Vec<String> {
         found.push(NOTHING_FOUND.to_owned());
     }
     found
+}
+
+/// A log line as plain text: ANSI escape sequences are removed, then every other control
+/// character (a bare carriage return, a stray ESC) is dropped, except the tabs of the prefix.
+fn plain(line: &str) -> String {
+    let mut text = anstream::adapter::strip_str(line).to_string();
+    text.retain(|c| c == TAB || !c.is_control());
+    text
 }
 
 /// The text of a log line without its `<job>\t<step>\t` prefix and its timestamp.
@@ -78,9 +90,12 @@ fn is_timestamp(word: &str) -> bool {
         && word.ends_with('Z')
 }
 
-/// At most [`MAX_CHARS`] characters of a line, cut on a character boundary.
+/// At most [`MAX_CHARS`] characters of a line, cut on a character boundary; tabs become spaces.
 fn cut(line: &str) -> String {
-    line.chars().take(MAX_CHARS).collect()
+    line.chars()
+        .take(MAX_CHARS)
+        .map(|c| if c == TAB { ' ' } else { c })
+        .collect()
 }
 
 #[cfg(test)]
@@ -99,8 +114,13 @@ mod tests {
     #[test]
     fn a_gate_table_gives_its_fail_rows() {
         let found = digest(GATE);
-        assert_eq!(found[0], "FAIL  commit-msg", "{found:?}");
-        assert!(!found.iter().any(|l| l.starts_with("pass")), "{found:?}");
+        assert_eq!(found.len(), 7, "{found:?}");
+        assert_eq!(found[0], "FAIL  commit-msg");
+        assert!(
+            found[1..].iter().all(|l| l.starts_with("##[error]")),
+            "{found:?}"
+        );
+        assert!(found[6].ends_with("exit code 1."), "{found:?}");
     }
 
     // AC: CE-08W.2
@@ -168,6 +188,29 @@ mod tests {
             ["(no failure lines found in the log; open the link)"]
         );
         assert_eq!(digest("").len(), 1);
+    }
+
+    // AC: CE-08W.2
+    #[test]
+    fn colours_and_control_characters_are_removed() {
+        let esc = char::from(27);
+        let bell = char::from(7);
+        let cr = char::from(13);
+        let log = format!(
+            "{}{}",
+            line(&format!(
+                "{esc}[1;31merror{esc}[0m: bad {esc}[31mred{esc}[0m{cr}text{bell}"
+            )),
+            line(&format!("##[error]x{esc}]0;title{bell}y")),
+        );
+        assert_eq!(digest(&log), ["error: bad redtext", "##[error]xy"]);
+    }
+
+    // AC: CE-08W.2
+    #[test]
+    fn a_blank_line_after_a_panic_takes_no_slot() {
+        let log = format!("{}{}", line("thread 't' panicked at a.rs:1:1:"), line(""));
+        assert_eq!(digest(&log), ["thread 't' panicked at a.rs:1:1:"]);
     }
 
     // AC: CE-08W.2
