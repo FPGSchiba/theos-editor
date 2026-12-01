@@ -289,25 +289,10 @@ version 12. Row P55 comes from umbrella version 13.
   - The Linux credential store (Secret Service) has no CI test: CI has no Secret Service. A
     manual start on Linux that sets and clears the LLM API key closes it.
 - P14 (build PR, 30 Nov 2026):
-  - Spec errata for a follow-up docs PR after the merge (the build follows the code; the spec
-    text still says otherwise):
-    - §5.1: the secrets module is `settings/os_store.rs` (a permission rule denies paths under
-      `secrets/` and `credentials/`; Jann chose the rename). The Linux store is
-      `dbus-secret-service-keyring-store` (crypto-rust), not the zbus one: zbus 5 carries the
-      unmaintained advisories RUSTSEC-2026-0370/0371/0372 and `deny.toml` is protected.
-    - §5.10: "Open settings.toml" uses the `open` crate, not `tauri-plugin-opener` (same zbus
-      advisories on Linux).
-    - §5.7: the window reads the theme once more after mount through a new command
-      `settings_theme` (user layer only), so a reload or a later window gets the current theme
-      without touching the credential store.
-    - §5.2/§5.5: an empty or whitespace-only text or folder value is no value (writing one
-      resets the key); a relative binaries folder shows as missing with "use an absolute
-      folder"; "changed" means "differs from the default", while reset shows for any value set
-      in a writable layer.
-    - §5.4: whether a secret is set is checked per OS without reading it (macOS: a keychain
-      search that loads attributes only; keyring-core's default `get_attributes` reads it).
-  - The macOS credential-store test (`real_store_round_trip`) and the macOS keychain arm run
-    only on the `macos`-labelled CI run of the PR.
+  - The spec is amended as built in `docs(spec): start and settings as built (docs)`, which
+    waits for Jann.
+  - The macOS keychain arm and `real_store_round_trip` passed on #89's `macos` run
+    (46631007339: all 130 `theos-editor` tests).
   - If Jann prefers silencing the zbus advisories in `deny.toml` instead, the zbus store and
     `tauri-plugin-opener` can come back in a small follow-up.
 
