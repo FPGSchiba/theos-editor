@@ -3170,9 +3170,9 @@ fn input_required(action: &Yaml, input: &str) -> bool {
     action["inputs"][input]["required"].as_bool() == Some(true)
 }
 
+// AC: CE-08R.6
 /// The shape of the `os-checks` action: set-up, the question whether the run needs `ui`, the set-up
 /// of the UI, and the gate, with the inputs the job and the release workflow pass.
-// AC: CE-08R.6
 #[test]
 fn os_checks_runs_setup_the_ui_question_the_ui_and_the_gate() -> TestResult {
     let action = parse(OS_CHECKS_ACTION)?;
@@ -3233,9 +3233,9 @@ fn os_checks_runs_setup_the_ui_question_the_ui_and_the_gate() -> TestResult {
     Ok(())
 }
 
+// AC: CE-08R.6
 /// Inputs of a composite action are strings, so every condition that names one compares it with
 /// `'true'` or `'false'`: `inputs.ui` alone is the non-empty string `false`, which is true.
-// AC: CE-08R.6
 #[test]
 fn boolean_inputs_are_compared_as_strings() -> TestResult {
     let mut conditions = 0;
