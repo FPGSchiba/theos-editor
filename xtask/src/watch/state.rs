@@ -80,14 +80,14 @@ impl Kind {
     #[must_use]
     pub fn word(&self) -> &'static str {
         match self {
-            Kind::Merged => STATE_WORDS[0],
-            Kind::Closed => STATE_WORDS[1],
-            Kind::Conflict { .. } => STATE_WORDS[2],
-            Kind::Fail { .. } => STATE_WORDS[3],
-            Kind::WaitingForJann { .. } => STATE_WORDS[4],
-            Kind::Behind => STATE_WORDS[5],
-            Kind::Pending { .. } => STATE_WORDS[6],
-            Kind::Green { .. } => STATE_WORDS[7],
+            Kind::Merged => "MERGED",
+            Kind::Closed => "CLOSED",
+            Kind::Conflict { .. } => "CONFLICT",
+            Kind::Fail { .. } => "FAIL",
+            Kind::WaitingForJann { .. } => "WAITING FOR JANN",
+            Kind::Behind => "BEHIND",
+            Kind::Pending { .. } => "PENDING",
+            Kind::Green { .. } => "GREEN",
         }
     }
 }
@@ -139,13 +139,13 @@ fn kind_of(current: &Snapshot, previous: Option<&Snapshot>) -> Kind {
 
     let stable =
         previous.is_some_and(|p| p.pr.head == pr.head && p.check_keys() == current.check_keys());
-    let passed = |c: &&CheckState| matches!(c.bucket, Bucket::Pass | Bucket::Skipping);
+    let passed = |c: &CheckState| matches!(c.bucket, Bucket::Pass | Bucket::Skipping);
     let known = pr.mergeable != Mergeable::Unknown;
 
     if waiting
         && matches!(pr.merge_state, MergeState::Blocked | MergeState::Behind)
         && known
-        && others.iter().all(passed)
+        && others.iter().all(|c| passed(c))
         && approval.is_some_and(|a| a.bucket == Bucket::Fail)
         && stable
     {
@@ -155,7 +155,7 @@ fn kind_of(current: &Snapshot, previous: Option<&Snapshot>) -> Kind {
         return Kind::Behind;
     }
     if !current.checks.is_empty()
-        && current.checks.iter().all(|c| passed(&c))
+        && current.checks.iter().all(passed)
         && known
         && matches!(
             pr.merge_state,
@@ -456,12 +456,98 @@ mod tests {
         assert_eq!(kind(&s), Kind::Pending { done: 1, all: 1 });
     }
 
+    // AC: CE-08W.2
+    #[test]
+    fn waiting_conditions_on_the_first_poll_are_pending() {
+        let s = open(MergeState::Blocked, &["needs-jann"], waiting_checks());
+        assert_eq!(classify(&s, None).kind, Kind::Pending { done: 2, all: 2 });
+    }
+
+    // AC: CE-08W.2
+    #[test]
+    fn waiting_conditions_with_unknown_mergeability_are_pending() {
+        let s = snap(
+            PrLifecycle::Open,
+            Mergeable::Unknown,
+            MergeState::Blocked,
+            &["needs-jann"],
+            waiting_checks(),
+        );
+        assert_eq!(kind(&s), Kind::Pending { done: 2, all: 2 });
+    }
+
+    // AC: CE-08W.2
+    #[test]
+    fn approval_red_next_to_another_red_check_lists_only_the_other() {
+        let s = open(
+            MergeState::Blocked,
+            &["needs-jann"],
+            vec![check("test", Bucket::Fail), check("approval", Bucket::Fail)],
+        );
+        let Kind::Fail { failed, .. } = kind(&s) else {
+            panic!("not a fail");
+        };
+        assert_eq!(failed.len(), 1);
+        assert_eq!(failed[0].name, "test");
+    }
+
+    // AC: CE-08W.2
+    #[test]
+    fn a_cancelled_approval_while_waiting_is_not_a_fail_nor_waiting() {
+        let s = open(
+            MergeState::Blocked,
+            &["needs-jann"],
+            vec![
+                check("test", Bucket::Pass),
+                check("approval", Bucket::Cancel),
+            ],
+        );
+        assert_eq!(kind(&s), Kind::Pending { done: 2, all: 2 });
+    }
+
+    // AC: CE-08W.2
+    #[test]
+    fn a_pending_approval_while_waiting_is_pending() {
+        let s = open(
+            MergeState::Blocked,
+            &["needs-jann"],
+            vec![
+                check("test", Bucket::Pass),
+                check("approval", Bucket::Pending),
+            ],
+        );
+        assert_eq!(kind(&s), Kind::Pending { done: 1, all: 2 });
+    }
+
+    // AC: CE-08W.2
+    #[test]
+    fn green_candidate_with_unknown_mergeability_is_pending() {
+        let s = snap(
+            PrLifecycle::Open,
+            Mergeable::Unknown,
+            MergeState::Clean,
+            &[],
+            vec![check("a", Bucket::Pass)],
+        );
+        assert_eq!(kind(&s), Kind::Pending { done: 1, all: 1 });
+    }
+
     #[test]
     fn words_match_the_states() {
-        assert_eq!(Kind::Green { checks: 1 }.word(), "GREEN");
-        assert_eq!(
-            Kind::WaitingForJann { behind: false }.word(),
-            "WAITING FOR JANN"
-        );
+        let kinds = [
+            Kind::Merged,
+            Kind::Closed,
+            Kind::Conflict { files: vec![] },
+            Kind::Fail {
+                failed: vec![],
+                behind: Behind::No,
+            },
+            Kind::WaitingForJann { behind: false },
+            Kind::Behind,
+            Kind::Pending { done: 0, all: 0 },
+            Kind::Green { checks: 0 },
+        ];
+        let words: Vec<&str> = kinds.iter().map(Kind::word).collect();
+        assert_eq!(words, STATE_WORDS);
     }
 }
