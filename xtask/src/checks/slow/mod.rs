@@ -52,7 +52,7 @@ use crate::{Error, Result};
 use graph::Entry;
 
 pub mod graph;
-mod includes;
+pub mod includes;
 pub mod manifest;
 mod members;
 
@@ -327,7 +327,7 @@ pub fn watched(path: &str, dirs: &BTreeSet<String>) -> bool {
 }
 
 /// Whether `path` lies in the folder `dir`; every path lies in the root, which is empty.
-fn inside(path: &str, dir: &str) -> bool {
+pub(crate) fn inside(path: &str, dir: &str) -> bool {
     dir.is_empty()
         || path
             .strip_prefix(dir)

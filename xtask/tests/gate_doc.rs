@@ -7,6 +7,7 @@ use std::fs;
 use std::path::Path;
 
 use xtask::code_paths::CodePaths;
+use xtask::gate_doc_readers;
 use xtask::markdown;
 use xtask::verdict::{Check, GATE_ORDER};
 
@@ -81,5 +82,22 @@ fn gate_md_explains_every_check_a_docs_change_skips() -> TestResult {
             "a row has an empty cell: {row:?}"
         );
     }
+    Ok(())
+}
+
+// AC: CE-08V.1
+#[test]
+fn no_member_but_xtask_reads_a_gate_document() -> TestResult {
+    let root = root()?;
+    let paths = CodePaths::load(root)?;
+    let readers = gate_doc_readers::readers(root, &paths)?;
+    let lines: Vec<String> = readers
+        .iter()
+        .map(|reader| format!("{} reads {}", reader.file, reader.doc))
+        .collect();
+    assert!(
+        readers.is_empty(),
+        "under the GateDocs scope only xtask's tests run, so only xtask may read a gate document: {lines:?}"
+    );
     Ok(())
 }
