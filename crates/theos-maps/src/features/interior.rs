@@ -92,7 +92,11 @@ pub(crate) fn interior_features(world: &World) -> Result<Assembly, FeaturesError
     }
     for (i, c) in graph.connections.iter().enumerate() {
         let (ty, from, to) = match c.kind {
-            Passage::Open | Passage::Link(_) => ("open", c.a, c.b),
+            Passage::Open => ("open", c.a, c.b),
+            Passage::Link(_) => {
+                let (from, to) = stacked.lower_first(c.a, c.b);
+                ("open", from, to)
+            }
             Passage::Locked(_) => ("locked", c.a, c.b),
             Passage::Drop { from } => ("oneway", from, if from == c.a { c.b } else { c.a }),
         };

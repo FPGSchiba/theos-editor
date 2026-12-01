@@ -120,6 +120,30 @@ fn link_features_follow_the_format() -> TestResult {
 
 // AC: CE-79.1
 #[test]
+fn a_stair_down_from_the_lower_room_id_keeps_its_levels_consistent() -> TestResult {
+    let (dir, manifest) = run_outputs("stair_down")?;
+    let features = features_of(dir.path(), &manifest)?;
+    let all = by_id(&features);
+    let link = features
+        .iter()
+        .find(|f| kind_of(f) == "link")
+        .ok_or("no link")?;
+    assert_eq!(text(link, "from_level"), "ground");
+    let connection = all[text(link, "connection")];
+    // Room 1 (the lower id) lies upstairs; the connection still carries the link's level.
+    assert_eq!(text(connection, "level"), text(link, "level"));
+    assert_eq!(text(connection, "level"), "ground");
+    let from = connection["properties"]["from"].as_str().unwrap_or("");
+    assert_eq!(text(all[from], "level"), "ground");
+    assert_eq!(
+        connection["properties"]["to"],
+        link["properties"]["rooms"][1]
+    );
+    Ok(())
+}
+
+// AC: CE-79.1
+#[test]
 fn route_parts_per_level() -> TestResult {
     let (dir, manifest) = run_outputs("passes")?;
     let features = features_of(dir.path(), &manifest)?;

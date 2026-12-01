@@ -148,13 +148,16 @@ const GENERIC_LEAF: &str = "leaf";
 pub const GENERIC_TYPES: &[&str] = &[GENERIC_PATH, GENERIC_LEAF];
 
 /// Whether a program may not name the room type `ty`: it is one of the interior kind's static
-/// feature types (doors, connections, the route) or a [`GENERIC_TYPES`] entry. A room type of
+/// feature types (doors, connections, the route), one of its level link types (stair, ladder,
+/// lift, drop) or a [`GENERIC_TYPES`] entry. A room type of
 /// one of these names would share its `features.<type>` count with them.
 fn reserved(ty: &str) -> bool {
+    let table = crate::kind::table(MapKind::Interior);
     GENERIC_TYPES.contains(&ty)
-        || crate::kind::table(MapKind::Interior)
+        || table
             .types
             .iter()
+            .chain(table.level_types)
             .any(|&(_, t)| t == ty)
 }
 
@@ -178,7 +181,7 @@ pub fn check_program(stage: &str, program: &[ProgramRoom]) -> Result<(), ParamEr
                 stage,
                 format!("room[{i}].type"),
                 format!(
-                    "`{}` is reserved for the interior's door, connection, route or generic room types",
+                    "`{}` is reserved for the interior's door, connection, route, link or generic room types",
                     room.ty
                 ),
             ));
@@ -502,7 +505,8 @@ mod tests {
     fn check_program_refuses_reserved_room_types() {
         let ok = room("crypt", Role::Leaf, CountSpec::Fixed(1));
         for name in [
-            "open", "locked", "drop", "oneway", "critical", "path", "leaf",
+            "open", "locked", "drop", "oneway", "critical", "path", "leaf", "stair", "ladder",
+            "lift",
         ] {
             let mut reserved = ok.clone();
             reserved.ty = name.to_owned();

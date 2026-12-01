@@ -54,6 +54,8 @@ enum Variant {
     /// As `DropOnly`, with the goal behind a lock whose key lies upstairs in neither the start
     /// room nor the drop room.
     DropOnlyLocked,
+    /// The start upstairs, a stair down to the goal: the lower room id is on the upper level.
+    StairDown,
 }
 
 /// The parameters of `hand_graph_levels`.
@@ -155,6 +157,18 @@ fn drop_only_graph(locked: bool) -> (Vec<Room>, Vec<Connection>) {
     (rooms, connections)
 }
 
+/// The graph whose stair goes down from room 0 upstairs to room 1, so that the lower room id
+/// lies on the upper level.
+fn stair_down_graph() -> (Vec<Room>, Vec<Connection>) {
+    let rooms = vec![
+        room("entrance", Role::Start, (1, 4, 1)),
+        room("gallery", Role::Path, (0, 4, 1)),
+        room("hall", Role::Goal, (0, 3, 1)),
+    ];
+    let connections = vec![conn(0, 1, STAIR), conn(1, 2, Passage::Open)];
+    (rooms, connections)
+}
+
 impl TypedStage for HandGraphLevels {
     type Params = HandParams;
     const ID: &'static str = "hand_graph_levels";
@@ -174,6 +188,7 @@ impl TypedStage for HandGraphLevels {
         let (rooms, connections) = match p.variant {
             Variant::DropOnly => drop_only_graph(false),
             Variant::DropOnlyLocked => drop_only_graph(true),
+            Variant::StairDown => stair_down_graph(),
             v => main_graph(v),
         };
         let mut g = RoomGraph {

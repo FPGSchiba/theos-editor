@@ -54,6 +54,16 @@ impl<'a> Stacked<'a> {
         self.levels.get(self.index(room)).map(|l| l.id.as_str())
     }
 
+    /// The two rooms `a` and `b` of a link, the one on the lower level first. Room ids do not
+    /// follow levels, so this is not always `(a, b)`.
+    pub(super) fn lower_first(&self, a: RoomId, b: RoomId) -> (RoomId, RoomId) {
+        if self.index(b) < self.index(a) {
+            (b, a)
+        } else {
+            (a, b)
+        }
+    }
+
     /// The elevation of level `index`, metres.
     fn elevation(&self, index: usize) -> f64 {
         self.levels.get(index).map_or(0.0, |l| l.elevation_m)
