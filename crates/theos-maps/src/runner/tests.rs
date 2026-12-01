@@ -1219,3 +1219,52 @@ fn every_stage_context_sees_the_plans_walk_model() {
     assert!((probe.1.0["off_path_factor"] + 1.0).abs() < 1e-12);
     assert!((probe.1.0["child_off_path_factor"] + 1.0).abs() < 1e-12);
 }
+
+/// What a [`LevelWalkProbe`] run saw: its level and the off-path factor of its walk model.
+type WalkSeen = Arc<std::sync::Mutex<Vec<(Option<String>, Option<f64>)>>>;
+
+/// A stage of an interior that runs once per level and records the walk model its context sees.
+struct LevelWalkProbe(WalkSeen);
+
+impl TypedStage for LevelWalkProbe {
+    type Params = Knob;
+    const ID: &'static str = "level-walk-probe";
+    const SUMMARY: &'static str = "Records the walk model of each level run.";
+    const KINDS: &'static [MapKind] = &[MapKind::Interior];
+    const LEVELS: crate::stage::LevelRuns = crate::stage::LevelRuns::EachLevel;
+    fn reads(&self, _: &Knob) -> Vec<LayerSpec> {
+        Vec::new()
+    }
+    fn writes(&self, _: &Knob) -> Vec<LayerSpec> {
+        Vec::new()
+    }
+    fn run(&self, ctx: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
+        let factor = ctx.walk_model().map(|m| m.off_path_factor);
+        self.0
+            .lock()
+            .unwrap()
+            .push((ctx.level().map(str::to_owned), factor));
+        Ok(StageReport::default())
+    }
+}
+
+// AC: CE-79.1
+#[test]
+fn every_level_run_sees_the_plans_walk_model() {
+    let seen = WalkSeen::default();
+    let reg = registry(vec![Box::new(LevelWalkProbe(Arc::clone(&seen)))]);
+    let mut plan = interior_plan(&reg, TWO, &["level-walk-probe"]);
+    plan.walk_model = Some(crate::kernels::walk::WalkModel {
+        off_path_factor: 0.7,
+        ..crate::kernels::walk::WalkModel::default()
+    });
+    let (result, _) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
+    result.unwrap();
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [
+            (Some("ground".to_owned()), Some(0.7)),
+            (Some("upper".to_owned()), Some(0.7)),
+        ]
+    );
+}
