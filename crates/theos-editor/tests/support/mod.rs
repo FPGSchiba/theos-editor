@@ -79,20 +79,22 @@ pub fn call(window: &WebviewWindow<MockRuntime>, cmd: &str, args: Value) -> Resu
         .map_err(|error| Value::String(error.to_string()))
 }
 
-/// The folder of a project's index cache, which a copy leaves out.
-const CACHE: &str = ".theos";
+/// The folder of a project's index cache, inside `.theos/`, which a copy leaves out.
+const CACHE: &str = "cache";
 
 /// A copy of the fixture project `name` in `into`, so tests never write into the fixtures. A
-/// `.theos/` folder (a cache a manual start left in the fixture) is not copied.
+/// `.theos/cache/` folder (a cache a manual start left in the fixture) is not copied; the
+/// project's `.theos/settings.toml` is.
 pub fn copy_fixture(name: &str, into: &Path) -> std::io::Result<()> {
     copy_dir(&fixtures().join(name), into)
 }
 
-fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+/// Copies the folder `from` into `to`, byte for byte, leaving out a `.theos/cache` folder.
+pub fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
-        if entry.file_name() == CACHE {
+        if entry.file_name() == CACHE && from.file_name().is_some_and(|name| name == ".theos") {
             continue;
         }
         let target = to.join(entry.file_name());

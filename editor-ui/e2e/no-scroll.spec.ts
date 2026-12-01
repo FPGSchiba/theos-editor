@@ -254,6 +254,8 @@ test('a_very_long_record_path_is_cut_in_the_breadcrumb_and_the_page_does_not_scr
     os: 'windows',
     use: ['project_last', 'codex_tree-where'],
     answer: { project_open: projectWithEveryLayout(), record_view: view },
+    // The tab opens its editing session (P12 ruling R34); the made-up file has no recording.
+    tolerate: ['record_open', 'record_draft'],
   });
   await page.goto('/');
   await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');

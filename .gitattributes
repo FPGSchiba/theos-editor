@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# The byte-oracle corpus (P12, copied from P10) keeps its bytes: one file has CRLF line ends.
+editor-ui/e2e/bytes/corpus/records/** -text

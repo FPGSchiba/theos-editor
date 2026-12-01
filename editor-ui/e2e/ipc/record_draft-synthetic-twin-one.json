@@ -1,0 +1,182 @@
+{
+  "args": {
+    "path": "world/synthetic-twin.md",
+    "text": "---\n# synthetic fixture (P11), not canon: another file has the same id\nid: synthetic-twin\nkind: location\ntitle: Synthetic twin one\nparent: tower\n---\nSynthetic text.\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "duplicate-id",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Synthetic text.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 71,
+          "to": 89
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "synthetic-twin"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 90,
+          "to": 104
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "location"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 105,
+          "to": 130
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic twin one"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "floor",
+            "location"
+          ],
+          "type": "link"
+        },
+        "key": "parent",
+        "range": {
+          "from": 131,
+          "to": 144
+        },
+        "required": true,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "tower",
+            "shown": null,
+            "target": {
+              "id": "tower",
+              "kind": "tower",
+              "locked": [],
+              "never": false,
+              "path": "world/tower.md",
+              "status": null,
+              "title": "Synthetic tower"
+            }
+          }
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "the id `synthetic-twin` is also the file name of `world/synthetic-copy/synthetic-twin.md`; ids must be unique, even apart from ASCII case",
+        "range": {
+          "from": 75,
+          "to": 89
+        },
+        "rule": "index/duplicate-id",
+        "severity": "error"
+      },
+      {
+        "message": "`parent` must link to a floor or location; `tower` is a tower",
+        "range": {
+          "from": 139,
+          "to": 144
+        },
+        "rule": "link/kind",
+        "severity": "error"
+      },
+      {
+        "message": "a location belongs in `world/tower/`, under its parent `tower`; this file is in `world/`",
+        "range": {
+          "from": 139,
+          "to": 144
+        },
+        "rule": "index/placement",
+        "severity": "warning"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 148
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "tower",
+        "range": {
+          "from": 139,
+          "to": 144
+        },
+        "shown": null,
+        "slot": "`parent`",
+        "target": {
+          "id": "tower",
+          "kind": "tower",
+          "locked": [],
+          "never": false,
+          "path": "world/tower.md",
+          "status": null,
+          "title": "Synthetic tower"
+        }
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "type"
+      }
+    ]
+  }
+}

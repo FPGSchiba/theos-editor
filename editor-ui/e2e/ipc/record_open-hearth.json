@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "world/hearth.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "9079a994f202e202597a218a0eb40430fa4411bf2550cffd3b75c84ed2957231",
+    "front": {
+      "from": 0,
+      "to": 124
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: hearth\nkind: band\ntitle: Hearth\nstatus: draft\nparent: tower\nfloors: [1, 20]\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}

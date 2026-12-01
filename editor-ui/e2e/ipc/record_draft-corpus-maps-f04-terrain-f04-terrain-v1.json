@@ -1,0 +1,328 @@
+{
+  "args": {
+    "path": "maps/f04-terrain/f04-terrain-v1.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: f04-terrain-v1\nkind: map-version\ntitle: Choir-Hall terrain, seed 1\nmap: f04-terrain\ngenerator: theos_maps@0.3.0\nrecipe: hearth-valley\nseed: 1\noutputs:\n  truth: maps/f04/s1-truth.png@sha256:…\n  inworld: maps/f04/s1-inworld.png@sha256:…\n  package: maps/f04/s1_engine.zip@sha256:…\nresults:\n  relief_m: 1234\n  lakes_pct: 2.99\n  pass: true\nrating: keep\n---\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 59
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "f04-terrain-v1"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 60,
+          "to": 77
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "map-version"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 78,
+          "to": 111
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Choir-Hall terrain, seed 1"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "map"
+          ],
+          "type": "link"
+        },
+        "key": "map",
+        "range": {
+          "from": 112,
+          "to": 128
+        },
+        "required": true,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "f04-terrain",
+            "shown": null,
+            "target": {
+              "id": "f04-terrain",
+              "kind": "map",
+              "locked": [],
+              "never": false,
+              "path": "maps/f04-terrain.md",
+              "status": null,
+              "title": "Choir-Hall terrain"
+            }
+          }
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "generator",
+        "range": {
+          "from": 129,
+          "to": 156
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "theos_maps@0.3.0"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "recipe",
+        "range": {
+          "from": 157,
+          "to": 178
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "hearth-valley"
+        }
+      },
+      {
+        "editor": {
+          "max": 2147483647,
+          "min": -2147483648,
+          "type": "integer"
+        },
+        "key": "seed",
+        "range": {
+          "from": 179,
+          "to": 186
+        },
+        "required": false,
+        "value": {
+          "type": "text",
+          "value": "1"
+        }
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "outputs",
+        "range": {
+          "from": 187,
+          "to": 322
+        },
+        "required": true,
+        "value": {
+          "type": "map",
+          "value": [
+            {
+              "key": "truth",
+              "value": {
+                "type": "text",
+                "value": "maps/f04/s1-truth.png@sha256:…"
+              }
+            },
+            {
+              "key": "inworld",
+              "value": {
+                "type": "text",
+                "value": "maps/f04/s1-inworld.png@sha256:…"
+              }
+            },
+            {
+              "key": "package",
+              "value": {
+                "type": "text",
+                "value": "maps/f04/s1_engine.zip@sha256:…"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "type": "entries"
+        },
+        "key": "results",
+        "range": {
+          "from": 323,
+          "to": 379
+        },
+        "required": false,
+        "value": {
+          "type": "map",
+          "value": [
+            {
+              "key": "relief_m",
+              "value": {
+                "type": "text",
+                "value": "1234"
+              }
+            },
+            {
+              "key": "lakes_pct",
+              "value": {
+                "type": "text",
+                "value": "2.99"
+              }
+            },
+            {
+              "key": "pass",
+              "value": {
+                "type": "text",
+                "value": "true"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "unrated",
+            "keep",
+            "kill",
+            "mix"
+          ]
+        },
+        "key": "rating",
+        "range": {
+          "from": 380,
+          "to": 392
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "keep"
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "`outputs` must be a path and `sha256:` with 64 lower-case hex digits, joined by @, not `maps/f04/s1-truth.png@sha256:…`",
+        "range": {
+          "from": 205,
+          "to": 235
+        },
+        "rule": "schema/value",
+        "severity": "error"
+      },
+      {
+        "message": "`outputs` must be a path and `sha256:` with 64 lower-case hex digits, joined by @, not `maps/f04/s1-inworld.png@sha256:…`",
+        "range": {
+          "from": 247,
+          "to": 279
+        },
+        "rule": "schema/value",
+        "severity": "error"
+      },
+      {
+        "message": "`outputs` must be a path and `sha256:` with 64 lower-case hex digits, joined by @, not `maps/f04/s1_engine.zip@sha256:…`",
+        "range": {
+          "from": 291,
+          "to": 322
+        },
+        "rule": "schema/value",
+        "severity": "error"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 396
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "f04-terrain",
+        "range": {
+          "from": 117,
+          "to": 128
+        },
+        "shown": null,
+        "slot": "`map`",
+        "target": {
+          "id": "f04-terrain",
+          "kind": "map",
+          "locked": [],
+          "never": false,
+          "path": "maps/f04-terrain.md",
+          "status": null,
+          "title": "Choir-Hall terrain"
+        }
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "type": "entries"
+        },
+        "key": "inputs"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "map-version"
+          ],
+          "type": "link"
+        },
+        "key": "from"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "addresses"
+      }
+    ]
+  }
+}

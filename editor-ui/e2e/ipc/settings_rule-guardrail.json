@@ -6,6 +6,7 @@
   "cmd": "settings_rule",
   "result": "error",
   "value": {
+    "findings": null,
     "kind": "setting",
     "message": "`validate.severity.lore/never-confirm`: always blocks"
   }

@@ -1,0 +1,162 @@
+{
+  "args": {
+    "path": "lore/truths/T-012.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: T-012\nkind: truth\ntitle: Synthetic truth T-012\nstatus: draft\ntarget: hinted\n---\nSynthetic text.\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Synthetic text.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 50
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "T-012"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 51,
+          "to": 62
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "truth"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 63,
+          "to": 91
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic truth T-012"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status",
+        "range": {
+          "from": 92,
+          "to": 105
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "draft"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "hinted",
+            "suspected",
+            "confirmed",
+            "never"
+          ]
+        },
+        "key": "target",
+        "range": {
+          "from": 106,
+          "to": 120
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "hinted"
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "Only two clues move T-012 to hinted. The three-clue rule asks for three.",
+        "range": {
+          "from": 114,
+          "to": 120
+        },
+        "rule": "lore/three-clue",
+        "severity": "warning"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 124
+    },
+    "links": [],
+    "missing": [
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "truth"
+          ],
+          "type": "links"
+        },
+        "key": "requires"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "topic"
+          ],
+          "type": "link"
+        },
+        "key": "topic"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "equation"
+          ],
+          "type": "links"
+        },
+        "key": "cites"
+      }
+    ]
+  }
+}

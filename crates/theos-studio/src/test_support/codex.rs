@@ -32,6 +32,11 @@ pub(crate) fn codex_workspace() -> Result<(TempDir, Workspace), Box<dyn std::err
     fixture_workspace("projects/codex")
 }
 
+/// The `editor-codex` fixture (P11's) copied to a temporary folder, opened.
+pub(crate) fn editor_codex_workspace() -> Result<(TempDir, Workspace), Box<dyn std::error::Error>> {
+    fixture_workspace("projects/editor-codex")
+}
+
 /// The `review` fixture (P07) copied to a temporary folder, opened.
 pub(crate) fn review_workspace() -> Result<(TempDir, Workspace), Box<dyn std::error::Error>> {
     fixture_workspace("review")

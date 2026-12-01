@@ -88,7 +88,8 @@ test('save_is_listed_dimmed_and_does_nothing', async ({ page }) => {
   await page.keyboard.type('save');
   const save = palette(page).getByRole('option', { name: /Save/ });
   await expect(save).toHaveAttribute('aria-disabled', 'true');
-  await expect(save).toContainText('arrives with P12');
+  // Built in P12, and disabled while no record has unsaved changes.
+  await expect(save).not.toContainText('arrives with');
   await expect(save).toContainText('Ctrl+S');
   await page.keyboard.press('Enter');
   await expect(palette(page)).toBeVisible();

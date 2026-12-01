@@ -1,0 +1,17 @@
+{
+  "args": {
+    "path": "world/synthetic-twin.md"
+  },
+  "cmd": "record_open",
+  "fixture": "duplicate-id",
+  "result": "ok",
+  "value": {
+    "base": "8739fe6d5b10addc2af995c1ab39cb6b285442d4b6200d6d979c5610a050ab46",
+    "front": {
+      "from": 0,
+      "to": 148
+    },
+    "text": "---\n# synthetic fixture (P11), not canon: another file has the same id\nid: synthetic-twin\nkind: location\ntitle: Synthetic twin one\nparent: tower\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}

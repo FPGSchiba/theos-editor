@@ -94,7 +94,7 @@ fn commands_before_open_fail_with_no_project() -> TestResult {
     let (_app, window) = app()?;
     assert_eq!(
         call(&window, "project_sync", json!({ "reason": "reload" })),
-        Err(json!({ "kind": "no_project", "message": "no project is open" }))
+        Err(json!({ "kind": "no_project", "message": "no project is open", "findings": null }))
     );
     assert_eq!(call(&window, "project_last", json!({})), Ok(Value::Null));
     Ok(())

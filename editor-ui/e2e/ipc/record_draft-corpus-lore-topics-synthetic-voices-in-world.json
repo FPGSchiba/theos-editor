@@ -1,0 +1,786 @@
+{
+  "args": {
+    "path": "lore/topics/synthetic-voices-in-world.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: synthetic-voices-in-world\nkind: topic\ntitle: Synthetic voices, in-world\nstatus: draft\ntrack: in-world\ncounterpart: synthetic-links-explaining\n---\nA synthetic in-world paragraph before the first voice block.\n\n> [!voice] [[hearth-folk]]\n> The hall sings because the Fates are at their weaving. When the hum drops low, the Cutter is near, so we light three candles and keep the children in.\n\n> [!voice] [[throat-kin]] · [[B-020]] · T2\n> Sing a name the way it was first sung and they lean close to hear it.\n> Sing it wrong and you have only made noise in an empty hall.\n> — a binder, teaching the naming-song\n\n> [!voice] [[hearth-folk]] · [[B-014]] · T1\n> The hall sings because the Fates are at their weaving.\n>\n> When the hum drops low, the Cutter is near, so we light three candles and keep the children in.\n>\n> — a saying on the shrine stair\n\n> [!voice] [[mother-ilse]] · [[B-016]] · T1\n> The Fates spin for those who climb. Hum with me, stair-child,\nand they will hear you.\n\n> [!voice] [[throat-kin]]\n> A synthetic voice line with the word ledger in it.\n\n> [!voice] [[throat-kin]]\n> -- a line that starts with two hyphens is not a caption.\n> — a real caption after it\n\n> [!design]\n> A synthetic designer remark inside an in-world text.\n\nDesign note: the player first meets this belief at the [[fates-shrine|Fates' shrine]] on F4, before any clue to T-012 is confirmed.\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "A synthetic in-world paragraph before the first voice block.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "beliefs": [],
+        "caption": null,
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "The hall sings because the Fates are at their weaving. When the hum drops low, the Cutter is near, so we light three candles and keep the children in.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "speaker": {
+          "fragment": null,
+          "id": "hearth-folk",
+          "shown": null,
+          "target": null
+        },
+        "tier": null,
+        "type": "voice"
+      },
+      {
+        "beliefs": [
+          {
+            "fragment": null,
+            "id": "B-020",
+            "shown": null,
+            "target": null
+          }
+        ],
+        "caption": [
+          {
+            "text": "a binder, teaching the naming-song",
+            "type": "text"
+          }
+        ],
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "Sing a name the way it was first sung and they lean close to hear it. Sing it wrong and you have only made noise in an empty hall.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "speaker": {
+          "fragment": null,
+          "id": "throat-kin",
+          "shown": null,
+          "target": null
+        },
+        "tier": "T2",
+        "type": "voice"
+      },
+      {
+        "beliefs": [
+          {
+            "fragment": null,
+            "id": "B-014",
+            "shown": null,
+            "target": null
+          }
+        ],
+        "caption": [
+          {
+            "text": "a saying on the shrine stair",
+            "type": "text"
+          }
+        ],
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "The hall sings because the Fates are at their weaving.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          },
+          {
+            "inlines": [
+              {
+                "text": "When the hum drops low, the Cutter is near, so we light three candles and keep the children in.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "speaker": {
+          "fragment": null,
+          "id": "hearth-folk",
+          "shown": null,
+          "target": null
+        },
+        "tier": "T1",
+        "type": "voice"
+      },
+      {
+        "beliefs": [
+          {
+            "fragment": null,
+            "id": "B-016",
+            "shown": null,
+            "target": null
+          }
+        ],
+        "caption": null,
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "The Fates spin for those who climb. Hum with me, stair-child, and they will hear you.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "speaker": {
+          "fragment": null,
+          "id": "mother-ilse",
+          "shown": null,
+          "target": {
+            "id": "mother-ilse",
+            "kind": "npc",
+            "locked": [],
+            "never": false,
+            "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+            "status": null,
+            "title": "Mother Ilse"
+          }
+        },
+        "tier": "T1",
+        "type": "voice"
+      },
+      {
+        "beliefs": [],
+        "caption": null,
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "A synthetic voice line with the word ledger in it.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "speaker": {
+          "fragment": null,
+          "id": "throat-kin",
+          "shown": null,
+          "target": null
+        },
+        "tier": null,
+        "type": "voice"
+      },
+      {
+        "beliefs": [],
+        "caption": [
+          {
+            "text": "a real caption after it",
+            "type": "text"
+          }
+        ],
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "-- a line that starts with two hyphens is not a caption.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "speaker": {
+          "fragment": null,
+          "id": "throat-kin",
+          "shown": null,
+          "target": null
+        },
+        "tier": null,
+        "type": "voice"
+      },
+      {
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "A synthetic designer remark inside an in-world text.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "design"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Design note: the player first meets this belief at the ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "fates-shrine",
+            "shown": "Fates' shrine",
+            "target": null,
+            "type": "link"
+          },
+          {
+            "text": " on F4, before any clue to T-012 is confirmed.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [
+      {
+        "head": {
+          "from": 253,
+          "to": 279
+        },
+        "name": "voice",
+        "range": {
+          "from": 253,
+          "to": 432
+        },
+        "state": null,
+        "voice": {
+          "beliefs": [],
+          "speaker": {
+            "fragment": null,
+            "id": "hearth-folk",
+            "shown": null,
+            "target": null
+          },
+          "tier": null
+        }
+      },
+      {
+        "head": {
+          "from": 434,
+          "to": 476
+        },
+        "name": "voice",
+        "range": {
+          "from": 434,
+          "to": 650
+        },
+        "state": null,
+        "voice": {
+          "beliefs": [
+            {
+              "fragment": null,
+              "id": "B-020",
+              "shown": null,
+              "target": null
+            }
+          ],
+          "speaker": {
+            "fragment": null,
+            "id": "throat-kin",
+            "shown": null,
+            "target": null
+          },
+          "tier": "T2"
+        }
+      },
+      {
+        "head": {
+          "from": 652,
+          "to": 695
+        },
+        "name": "voice",
+        "range": {
+          "from": 652,
+          "to": 887
+        },
+        "state": null,
+        "voice": {
+          "beliefs": [
+            {
+              "fragment": null,
+              "id": "B-014",
+              "shown": null,
+              "target": null
+            }
+          ],
+          "speaker": {
+            "fragment": null,
+            "id": "hearth-folk",
+            "shown": null,
+            "target": null
+          },
+          "tier": "T1"
+        }
+      },
+      {
+        "head": {
+          "from": 889,
+          "to": 932
+        },
+        "name": "voice",
+        "range": {
+          "from": 889,
+          "to": 1020
+        },
+        "state": null,
+        "voice": {
+          "beliefs": [
+            {
+              "fragment": null,
+              "id": "B-016",
+              "shown": null,
+              "target": null
+            }
+          ],
+          "speaker": {
+            "fragment": null,
+            "id": "mother-ilse",
+            "shown": null,
+            "target": {
+              "id": "mother-ilse",
+              "kind": "npc",
+              "locked": [],
+              "never": false,
+              "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+              "status": null,
+              "title": "Mother Ilse"
+            }
+          },
+          "tier": "T1"
+        }
+      },
+      {
+        "head": {
+          "from": 1022,
+          "to": 1047
+        },
+        "name": "voice",
+        "range": {
+          "from": 1022,
+          "to": 1100
+        },
+        "state": null,
+        "voice": {
+          "beliefs": [],
+          "speaker": {
+            "fragment": null,
+            "id": "throat-kin",
+            "shown": null,
+            "target": null
+          },
+          "tier": null
+        }
+      },
+      {
+        "head": {
+          "from": 1102,
+          "to": 1127
+        },
+        "name": "voice",
+        "range": {
+          "from": 1102,
+          "to": 1214
+        },
+        "state": null,
+        "voice": {
+          "beliefs": [],
+          "speaker": {
+            "fragment": null,
+            "id": "throat-kin",
+            "shown": null,
+            "target": null
+          },
+          "tier": null
+        }
+      },
+      {
+        "head": {
+          "from": 1216,
+          "to": 1227
+        },
+        "name": "design",
+        "range": {
+          "from": 1216,
+          "to": 1282
+        },
+        "state": null,
+        "voice": null
+      }
+    ],
+    "design_notes": [
+      {
+        "from": 1284,
+        "to": 1415
+      }
+    ],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 70
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "synthetic-voices-in-world"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 71,
+          "to": 82
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "topic"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 83,
+          "to": 116
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic voices, in-world"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status",
+        "range": {
+          "from": 117,
+          "to": 130
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "draft"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "explaining",
+            "in-world"
+          ]
+        },
+        "key": "track",
+        "range": {
+          "from": 131,
+          "to": 146
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "in-world"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "topic"
+          ],
+          "type": "link"
+        },
+        "key": "counterpart",
+        "range": {
+          "from": 147,
+          "to": 186
+        },
+        "required": false,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "synthetic-links-explaining",
+            "shown": null,
+            "target": {
+              "id": "synthetic-links-explaining",
+              "kind": "topic",
+              "locked": [],
+              "never": false,
+              "path": "lore/topics/synthetic-links-explaining.md",
+              "status": "draft",
+              "title": "Synthetic links, explaining"
+            }
+          }
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "`hearth-folk` names no record",
+        "range": {
+          "from": 264,
+          "to": 279
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`throat-kin` names no record",
+        "range": {
+          "from": 445,
+          "to": 459
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`B-020` names no record",
+        "range": {
+          "from": 462,
+          "to": 471
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`hearth-folk` names no record",
+        "range": {
+          "from": 663,
+          "to": 678
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`B-014` names no record",
+        "range": {
+          "from": 681,
+          "to": 690
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`B-016` names no record",
+        "range": {
+          "from": 918,
+          "to": 927
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`throat-kin` names no record",
+        "range": {
+          "from": 1033,
+          "to": 1047
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`throat-kin` names no record",
+        "range": {
+          "from": 1113,
+          "to": 1127
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`fates-shrine` names no record",
+        "range": {
+          "from": 1339,
+          "to": 1369
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 190
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "synthetic-links-explaining",
+        "range": {
+          "from": 160,
+          "to": 186
+        },
+        "shown": null,
+        "slot": "`counterpart`",
+        "target": {
+          "id": "synthetic-links-explaining",
+          "kind": "topic",
+          "locked": [],
+          "never": false,
+          "path": "lore/topics/synthetic-links-explaining.md",
+          "status": "draft",
+          "title": "Synthetic links, explaining"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "hearth-folk",
+        "range": {
+          "from": 264,
+          "to": 279
+        },
+        "shown": null,
+        "slot": "a voice speaker",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "throat-kin",
+        "range": {
+          "from": 445,
+          "to": 459
+        },
+        "shown": null,
+        "slot": "a voice speaker",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "B-020",
+        "range": {
+          "from": 462,
+          "to": 471
+        },
+        "shown": null,
+        "slot": "a voice belief",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "hearth-folk",
+        "range": {
+          "from": 663,
+          "to": 678
+        },
+        "shown": null,
+        "slot": "a voice speaker",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "B-014",
+        "range": {
+          "from": 681,
+          "to": 690
+        },
+        "shown": null,
+        "slot": "a voice belief",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "mother-ilse",
+        "range": {
+          "from": 900,
+          "to": 915
+        },
+        "shown": null,
+        "slot": "a voice speaker",
+        "target": {
+          "id": "mother-ilse",
+          "kind": "npc",
+          "locked": [],
+          "never": false,
+          "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+          "status": null,
+          "title": "Mother Ilse"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "B-016",
+        "range": {
+          "from": 918,
+          "to": 927
+        },
+        "shown": null,
+        "slot": "a voice belief",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "throat-kin",
+        "range": {
+          "from": 1033,
+          "to": 1047
+        },
+        "shown": null,
+        "slot": "a voice speaker",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "throat-kin",
+        "range": {
+          "from": 1113,
+          "to": 1127
+        },
+        "shown": null,
+        "slot": "a voice speaker",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "fates-shrine",
+        "range": {
+          "from": 1339,
+          "to": 1369
+        },
+        "shown": "Fates' shrine",
+        "slot": "a mention",
+        "target": null
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "source"
+      }
+    ]
+  }
+}
