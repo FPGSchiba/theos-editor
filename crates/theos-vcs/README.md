@@ -29,6 +29,12 @@ and the writes: stage and unstage, commit, merge, fetch, push and housekeeping.
 | `repo::first_parent` | The first parent of a commit, `None` for a root commit: what a commit's diff compares with |
 | Read options | Every read passes `--no-optional-locks`, `--literal-pathspecs` and the `-c` settings that keep a user's colour, signatures, path quoting and output encoding out of git's answers, and show the root commit (`log.showRoot=true`) |
 
+## What P07 provides
+
+| Item | What it does |
+|---|---|
+| `range::log` | `log(git, top, base, tip)`: the non-merge commits of `base..tip` on the first-parent line, newest first, as `RangeCommit`s with id, subject, whole message, `Trailer`s and every `RangeFile` (`change`, `path`, `from`). Renames are found with `--find-renames` whatever `diff.renames` says. It shares `history`'s format and parser |
+
 ## What P47 provides
 
 Every write starts with the same options (`write_args`): literal pathspecs, no colour, no path
@@ -43,6 +49,9 @@ do not change a result (spec §5.12).
 | `merge::merge` | Merges an upstream into the current branch and leaves a clean merge staged, uncommitted, so the caller can check it. `Merged` is `UpToDate`, `FastForward`, `Staged` or `Conflicts`. `merge_state` reads a pending merge, `conclude` commits it, `abort_merge` drops it, `merge_base` and `changed_since` find what each side changed |
 | `remote::fetch` | Fetches a remote, cancellable. theos never reads or stores a credential: git asks the user's credential helper, and there is no terminal prompt and no askpass program. ssh runs in batch mode unless the user set an ssh command |
 | `push::push`, `PushTarget` | Pushes `HEAD` to a branch of a remote, optionally with `--set-upstream`. `Pushed` is `UpToDate` or `Updated`; `PushError::Rejected` carries a `Rejection` (`NotFastForward`, `RemoteRefused`, `Other`) and git's message whole |
+| `worktree::add`, `remove`, `list`, `delete_branch`, `Worktree` | P07: `add` makes a worktree on a new branch from a start point; `remove` is `worktree remove --force` plus `prune` and keeps the branch; `list` reads `--porcelain -z` (path, head, branch); `delete_branch` is `branch -D`. Paths go to git as `OsStr` |
+| `apply::apply_commit`, `ApplyOutcome` | P07: applies one commit's change three-way onto a commit in a temporary index file (`read-tree`, then `diff --binary --full-index <c>~1 <c>` into `apply --3way --cached`, all with `GIT_INDEX_FILE` set; the real index and tree are never touched). `ApplyOutcome` is `Clean`, `Conflict(paths)` (also a delete or an add that meets a change of `onto`, found by comparing the trees, never from git's message) or `Empty` (the result equals the tree of `onto`) |
+| `commit_tree::write_tree`, `with_trailers`, `commit_tree`, `update_ref`, `checkout_paths`, `remove_paths`, `committer`, `Ident` | P07: the steps of an approval commit. `with_trailers` puts trailers last through `interpret-trailers` and keeps `#` lines; `commit_tree` signs as `commit.gpgSign` says and runs no hook; `update_ref` fails when the ref is not at `old`; `checkout_paths` and `remove_paths` touch only the paths given (NUL-separated on stdin); `committer` is `git var GIT_COMMITTER_IDENT` |
 | `housekeeping::housekeeping` | Runs `git maintenance run --auto` in the foreground, cancellable |
 | `read::checkout_bytes` | The bytes a checkout would write for a path in the index (filters applied), for an undoable discard |
 | `repo::head`, `value`, `remotes` | The current commit (`None` before the first), a setting's value (`None` when unset) and the remotes' names |

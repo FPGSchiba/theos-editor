@@ -115,3 +115,24 @@ async fn without_a_project_there_are_no_prompts_and_get_names_the_reason() -> Te
     client.cancel().await?;
     Ok(())
 }
+
+#[tokio::test]
+async fn prompts_get_of_an_unreadable_guide_is_invalid_params() -> TestResult {
+    let (_dir, project) = fixture_copy()?;
+    // A folder where a guide's file should be: it exists and cannot be read as text.
+    std::fs::create_dir(project.join("tools/guides/broken.md"))?;
+    let client = client(&project, &[]).await?;
+
+    let error = client
+        .get_prompt(GetPromptRequestParams::new("broken"))
+        .await
+        .err()
+        .ok_or("the unreadable guide was returned")?;
+
+    let ServiceError::McpError(data) = error else {
+        return Err(format!("expected an MCP error, got {error}").into());
+    };
+    assert_eq!(data.code, ErrorCode::INVALID_PARAMS);
+    client.cancel().await?;
+    Ok(())
+}

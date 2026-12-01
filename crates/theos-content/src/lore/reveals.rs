@@ -19,7 +19,7 @@ pub fn truths_of(
     ctx: &mut Context<'_>,
     clue: &RecordFacts,
 ) -> Result<Vec<Rc<RecordFacts>>, FactError> {
-    let reveals = Slot::Field("reveals".to_owned());
+    let reveals = Slot::Field(crate::lore::CLUE_REVEALS.to_owned());
     let Some(link) = clue.links_in(&reveals).next() else {
         return Ok(Vec::new());
     };
@@ -36,7 +36,7 @@ pub fn truths_of(
 ///
 /// Fails when the store fails.
 pub fn clues_of(ctx: &mut Context<'_>, truth_id: &str) -> Result<Vec<Rc<RecordFacts>>, FactError> {
-    let reveals = Slot::Field("reveals".to_owned());
+    let reveals = Slot::Field(crate::lore::CLUE_REVEALS.to_owned());
     let mut seen = BTreeSet::new();
     let mut clues = Vec::new();
     for link in ctx.linking_to(truth_id)? {
@@ -62,7 +62,7 @@ pub(crate) struct Breach {
 
 /// The `moves_to` state of a clue, when valid.
 pub(crate) fn moves_to(clue: &RecordFacts) -> Option<State> {
-    clue.text("moves_to")
+    clue.text(crate::lore::CLUE_MOVES_TO)
         .and_then(|value| value.text.as_deref())
         .and_then(State::parse)
 }

@@ -116,3 +116,19 @@ fn the_flag_wins_over_the_settings() {
         BinariesFolder::Folder(flag)
     );
 }
+
+// A standing error in the `review` fixture would block every proposal and approval built on it.
+#[test]
+fn the_review_fixture_has_no_errors() -> TestResult {
+    let project = TempProject::copy_of_studio("review")?;
+    let mut workspace = Workspace::open(project.root())?;
+    let checked = check(&mut workspace, BinariesFolder::NotSet)?;
+    let errors: Vec<String> = checked
+        .findings
+        .iter()
+        .filter(|f| f.severity == theos_content::Severity::Error)
+        .map(|f| format!("{} {}: {}", f.path, f.rule, f.message))
+        .collect();
+    assert_eq!(errors, Vec::<String>::new());
+    Ok(())
+}

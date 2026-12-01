@@ -21,7 +21,7 @@ fn check(ctx: &mut Context<'_>, subject: &Subject) -> Result<Vec<Finding>, FactE
 /// A truth with the target `never` is revealed by any clue. A truth without a valid target is
 /// skipped: the finding on that fault exists already.
 fn breach(clue: &RecordFacts, truth: &RecordFacts) -> Option<Breach> {
-    if truth.text("target")?.text.as_deref() != Some("never") {
+    if truth.text(crate::lore::TRUTH_TARGET)?.text.as_deref() != Some("never") {
         return None;
     }
     Some(Breach {

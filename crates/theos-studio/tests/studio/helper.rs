@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use theos_studio::{CommandError, Workspace, lock};
+use theos_studio::{CommandError, Workspace, lock, session};
 
 use crate::common::{TestResult, append};
 
@@ -36,6 +36,47 @@ pub enum HelperTask {
         count: usize,
         /// Written once the workspace is open.
         ready: PathBuf,
+    },
+    /// Holds the liveness lock of session `id`, writes the file `ready`, and waits until the file
+    /// `stop` exists (or it is killed).
+    Alive {
+        /// The project folder.
+        root: PathBuf,
+        /// The session id.
+        id: String,
+        /// Written once the lock is held.
+        ready: PathBuf,
+        /// The helper lets go when this file exists.
+        stop: PathBuf,
+    },
+    /// Opens a session in the repository `root`, writes its id to the file `ready` and holds the
+    /// session until it is killed.
+    Session {
+        /// The project folder (the top of the repository).
+        root: PathBuf,
+        /// An empty git configuration file.
+        git_config: PathBuf,
+        /// Receives the session id once the session is open.
+        ready: PathBuf,
+    },
+    /// Opens a session once `barrier` exists, creates `creates` truths and clues without ids and
+    /// proposes edits to the shared shrine and to a record of its own (named with `tag`), writes
+    /// the session id and the new ids to `done`, and closes the session once `release` exists.
+    OpenAndPropose {
+        /// The project folder (the top of the repository).
+        project: PathBuf,
+        /// An empty git configuration file.
+        git_config: PathBuf,
+        /// The helper starts when this file exists.
+        barrier: PathBuf,
+        /// A word in the titles and in the id of the helper's own records.
+        tag: String,
+        /// How many truths and how many clues to create.
+        creates: usize,
+        /// Receives the session id and the ids.
+        done: PathBuf,
+        /// The helper closes its session when this file exists.
+        release: PathBuf,
     },
 }
 
@@ -106,6 +147,55 @@ fn helper() -> TestResult {
             std::fs::write(&ready, "ready")?;
             append_lines(&mut workspace, &path, &tag, count)?;
         }
+        HelperTask::Alive {
+            root,
+            id,
+            ready,
+            stop,
+        } => {
+            let alive = session::hold(&root, &id)?;
+            std::fs::write(&ready, "ready")?;
+            let start = Instant::now();
+            while !stop.exists() {
+                if start.elapsed() > Duration::from_secs(60) {
+                    return Err("timed out waiting for the stop file".into());
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            drop(alive);
+        }
+        HelperTask::Session {
+            root,
+            git_config,
+            ready,
+        } => {
+            let config = git_config.to_str().ok_or("config path")?;
+            let git = theos_vcs::Git::find()?
+                .with_env(&[("GIT_CONFIG_GLOBAL", config), ("GIT_CONFIG_NOSYSTEM", "1")]);
+            let session = session::Session::open(&root, &git, "synthetic-helper", "", &[])?;
+            let pending = ready.with_extension("tmp");
+            std::fs::write(&pending, session.id())?;
+            std::fs::rename(&pending, &ready)?;
+            std::thread::sleep(Duration::from_secs(60));
+            drop(session);
+        }
+        HelperTask::OpenAndPropose {
+            project,
+            git_config,
+            barrier,
+            tag,
+            creates,
+            done,
+            release,
+        } => crate::sessions_helper::run(&crate::sessions_helper::Job {
+            root: project,
+            git_config,
+            barrier,
+            tag,
+            creates,
+            done,
+            release,
+        })?,
     }
     Ok(())
 }
