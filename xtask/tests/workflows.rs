@@ -219,7 +219,7 @@ const PLATFORM_NAME: &str = "${{ matrix.name }}";
 
 /// The condition of `select`: every event except a pull request label other than `windows` and
 /// `macos`, so `approved` or `needs-jann` start no job and no xtask build.
-const SELECT_IF: &str = "github.event_name != 'pull_request' || github.event.label.name == 'windows' || github.event.label.name == 'macos'";
+const SELECT_IF: &str = "github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'windows' || github.event.label.name == 'macos'";
 
 /// The condition of the matrix job: a run that selected no OS creates nothing.
 const PLATFORM_IF: &str = "needs.select.outputs.matrix != '[]'";
@@ -238,8 +238,8 @@ const PLATFORM_CHECKS_ENV: &str = "${{ matrix.checks }}";
 const PLATFORM_STATUS_PENDING: &str = "gh api --method POST \"repos/$GITHUB_REPOSITORY/statuses/$SHA\" -f state=pending -f context=\"platforms result / $NAME\" -f description=running -f target_url=\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"";
 const PLATFORM_STATUS_RESULT: &str = "case \"$STATE\" in cancelled) STATE=error ;; esac; gh api --method POST \"repos/$GITHUB_REPOSITORY/statuses/$SHA\" -f state=\"$STATE\" -f context=\"platforms result / $NAME\" -f description=\"finished with $STATE\" -f target_url=\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"";
 /// The conditions of those steps: a pull request run only; the last runs always, so a job that timed out or was cancelled by hand reports `error` and does not stay `pending`.
-const PLATFORM_STATUS_PENDING_IF: &str = "github.event_name == 'pull_request'";
-const PLATFORM_STATUS_RESULT_IF: &str = "${{ always() && github.event_name == 'pull_request' }}";
+const PLATFORM_STATUS_PENDING_IF: &str = "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository";
+const PLATFORM_STATUS_RESULT_IF: &str = "${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}";
 /// The `env` of both steps: the head commit (not the merge commit), the OS and the token.
 const PLATFORM_STATUS_SHA: &str = "${{ github.event.pull_request.head.sha }}";
 const PLATFORM_STATUS_STATE: &str = "${{ job.status }}";
@@ -1250,27 +1250,35 @@ fn select_starts_no_job_for_another_label() -> TestResult {
         after_marker(condition, "github.event.label.name == '", |c| c == '\''),
         ["windows", "macos"]
     );
-    assert!(condition.starts_with("github.event_name != 'pull_request' || "));
-    // A label that starts no OS job starts no job at all, not even the xtask build.
-    let runs = |event: &str, label: &str| {
-        event != "pull_request" || label == "windows" || label == "macos"
+    assert!(condition.starts_with(
+        "github.event_name != 'pull_request' || github.event.action != 'labeled' || "
+    ));
+    // A label that starts no OS job starts no job at all, not even the xtask build; a push
+    // always runs `select`, which answers from the scope.
+    let runs = |event: &str, action: &str, label: &str| {
+        event != "pull_request" || action != "labeled" || label == "windows" || label == "macos"
     };
     for label in ["windows", "macos", "macos-intel", "needs-jann", "approved"] {
         let expected = label == "windows" || label == "macos";
-        assert_eq!(runs("pull_request", label), expected, "label {label}");
+        assert_eq!(
+            runs("pull_request", "labeled", label),
+            expected,
+            "label {label}"
+        );
         assert_eq!(
             !selected("pull_request", label, &[]).is_empty(),
             expected,
             "label {label}"
         );
     }
-    assert!(runs("schedule", "") && runs("workflow_dispatch", ""));
+    assert!(runs("schedule", "", "") && runs("workflow_dispatch", "", ""));
+    assert!(runs("pull_request", "synchronize", ""));
     Ok(())
 }
 
-// AC: CE-08C.6, CE-08.12
+// AC: CE-08C.6, CE-08.12, CE-08P.1
 #[test]
-fn macos_runs_weekly_on_demand_and_by_label_on_apple_silicon() -> TestResult {
+fn macos_runs_weekly_on_demand_by_label_and_on_every_push() -> TestResult {
     let on = &workflow("platforms.yml")?["on"];
     assert_eq!(
         keys(on)?,
@@ -1280,7 +1288,10 @@ fn macos_runs_weekly_on_demand_and_by_label_on_apple_silicon() -> TestResult {
     assert_eq!(schedule.len(), 1, "one schedule");
     // Monday, 04:00 UTC.
     assert_eq!(schedule[0]["cron"].as_str(), Some("0 4 * * 1"));
-    assert_eq!(strings(&on["pull_request"]["types"])?, ["labeled"]);
+    assert_eq!(
+        strings(&on["pull_request"]["types"])?,
+        ["opened", "synchronize", "reopened", "labeled"]
+    );
 
     let inputs = &on["workflow_dispatch"]["inputs"];
     assert_eq!(keys(inputs)?, set(&["windows", "macos", "macos_intel"]));
@@ -1312,6 +1323,7 @@ fn intel_runs_only_on_demand() -> TestResult {
         selected(event, label, inputs).contains(&"macos-intel")
     };
     assert!(!intel("schedule", "", &[]));
+    assert!(!intel("pull_request", "", &[]));
     assert!(!intel("pull_request", "macos", &[]));
     assert!(!intel("pull_request", "macos-intel", &[]));
     assert!(!intel("workflow_dispatch", "", &["macos"]));
@@ -1325,9 +1337,9 @@ fn intel_runs_only_on_demand() -> TestResult {
     Ok(())
 }
 
-// AC: CE-08C.6
+// AC: CE-08C.6, CE-08P.1
 #[test]
-fn a_newer_label_run_cancels_the_older_one() -> TestResult {
+fn a_newer_run_cancels_the_older_one_of_the_same_pr_and_os() -> TestResult {
     let job = platform_workflow_job("platform")?;
     let concurrency = &job.node["concurrency"];
     // Per pull request and per OS, so labels of two OSes do not cancel each other.
@@ -2268,8 +2280,9 @@ fn history_is_fetched_where_commits_or_the_merge_base_are_read() -> TestResult {
             .find(|step| step_kind(step).is_ok_and(|kind| kind == "checkout"))
             .ok_or("no checkout step")?;
         let depth = &checkout["with"]["fetch-depth"];
-        // `select` runs no check; the matrix job runs the checks of every platform.
-        let mut reads_history = false;
+        // `select` reads the changed paths since the merge base (the scope); the matrix job runs
+        // the checks of every platform.
+        let mut reads_history = job.name == "select";
         if job.name == PLATFORM_NAME {
             for platform in &PLATFORMS {
                 reads_history |= platform
@@ -3097,6 +3110,7 @@ fn ruleset_requires_ui() -> TestResult {
 
 // The result of each OS is a commit status of the head commit, because the pull request page shows
 // the jobs of one `platforms` run per commit and every label starts a run of its own.
+// AC: CE-08P.1
 #[test]
 fn the_platform_job_writes_its_result_as_a_status() -> TestResult {
     let job = platform_workflow_job("platform")?;
