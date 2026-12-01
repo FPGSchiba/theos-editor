@@ -36,7 +36,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P27 | Asset pipelines | theos-editor | todo | | |
 | P28 | Workflow catalogue and asset guide | tower-of-theos | todo | | |
 | P29 | Settlements and child maps | theos-editor | done | #54 | #79 |
-| P30 | Levels in the generator | theos-editor | pr-open | #80 | #107 |
+| P30 | Levels in the generator | theos-editor | done | #80 | #107 |
 | P31 | Floor frame and places | theos-editor | done | #83 | #95 |
 | P32 | Recipe families | theos-editor | todo | | |
 | P33 | Map metrics and batch tool | theos-editor | todo | | |

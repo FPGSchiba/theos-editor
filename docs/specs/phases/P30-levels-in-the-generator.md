@@ -1,6 +1,7 @@
 # P30 · Levels in the generator — phase spec
 
-Status: spec PR · repo of the build: `theos-editor`
+Status: approved (#80) · built in #107 · as built (§12, this erratum, 1 Dec 2026) · repo of the build:
+`theos-editor`
 Source: `docs/specs/00-umbrella.md` §3 P30, decision 0003 §7, decision 0004 (decision 6), the
 P08 spec (Stage contract, runner, determinism, golden hashes) and the P34 spec (interiors, the
 room graph, the solver), whose interfaces this phase extends. Scope and acceptance criteria come
@@ -564,3 +565,73 @@ Further tests (no AC of their own):
   §5.2's interface.
 - Task order, provided the core change (§5.2) lands first with the one-level byte check, then the
   room graph and solver, then rules, space, analysis, features and renders.
+
+## 12. As built (1 Dec 2026)
+
+The build (#107) kept the design. Where it had to differ from the text above, this section is
+the authority. Each item names the build ledger's ruling or review finding.
+
+**The contract (§5.2), additions:**
+
+- `StageContext` binds its level with a builder, `bound_to(level)`, instead of an argument of
+  `new`, which would have exceeded clippy's argument limit. A context bound to a level the map
+  does not list fails with `UnknownLevel` at its first access.
+- `StageContext::map_sub_rng(purpose)`: a stream keyed without `@<L>`, for draws that every level
+  must share. Link patches (§5.9) and door positions use it; without levels it equals `sub_rng`.
+- `StageReport::level()`: the runner records the run's level on the report, so the `checks` and
+  `metrics` of an `EachLevel` stage read `world.at(report.level())`. The `Stage` trait's
+  signatures do not change.
+- `Stage::check_levels(params, levels)` (default `Ok`): the plan builder calls it after
+  `check_frame`, so an unknown level, or a `level` parameter on a map without levels, is refused
+  before any stage runs (mission rules' `level` filters, `envelope`'s `[stage.level.<L>]`).
+- `KindTable::level_layers` (interior: `links`) and `KindTable::level_types` (`stair`, `ladder`,
+  `lift`, `drop`) apply only on maps with levels, so one-level packages and summaries keep their
+  bytes (§5.3). The link types are reserved: no room type of a program may use them.
+- Level ids must also match `[a-z0-9_-]` (the format calls them slugs).
+- With P31 (#95), the plan's walk model reaches every per-level run, and implied constraints are
+  evaluated once per planned stage.
+
+**One-level identity (§5.3, §5.15).** The package bytes hold the generator version, so across
+versions the check compares every stage's layer hashes and the `features` hash, not the package
+hash. For child runs it also skips the layers `parent.feature` and `parent.features`, which hold
+the parent package's hash. `space` reports its per-level metrics and writes `links` only on maps
+with levels.
+
+**Rules (§5.8).**
+
+- `level_cycle` starts from an open connection only. A cycle around a locked connection would let
+  the party reach the far side without the key. `min_arc` lies in 2..=12, and the arc search
+  prunes paths that cannot reach their end.
+- `lift` opens doors only to non-locked flat neighbours and needs at least one. The room type it
+  draws from the program is `lift-car`.
+
+**Space (§5.9).** A link patch's ties come from `map_sub_rng("links/<a>-<b>")`, so both levels draw
+the same patch. A stair's patch is `stair_m` × 2·`stair_m`. The fit check guarantees room for
+one patch per block; two large patches in one block fail the run with `NoRoom`.
+
+**Analysis (§5.10).**
+
+- The metric `links` counts stairs, ladders and lifts; cross-level drops count in `level_drops`.
+- On maps with levels, `start_to_exit_min_m` and `goal_to_exit_min_m` follow the room graph with
+  the critical route's leg lengths, so exits on other levels count.
+- The level metrics are declared on one-level maps too but reported only with levels.
+
+**Features and renders (§5.11).**
+
+- A link's connection feature takes the room on the lower level as `from`, so its `level` equals
+  its link's `from_level`.
+- A route part's `length_m` is its own line on its level; `critical_path_m` keeps the climbs.
+- `blueprint-ruin` is drawn per level like `blueprint`.
+- Picture names that would collide (`<render>-<level id>`) are refused when the recipe is planned.
+
+**Versions (§5.14).** P31 (#95) took theos-maps 1.3.0 and format "1.3". P30 is theos-maps 1.4.0;
+the format stays "1.3", since P30's additions are optional properties (documented as "(1.2)").
+
+**Open.**
+
+- The example's contact sheet does not draw per-level renders yet, so `stacked-works` was tuned
+  against its constraints on seeds 1–8, not by viewing a sheet.
+- macOS evidence for CE-77.1 on P30's goldens comes from the weekly `platforms` run. The PR's
+  macOS job failed on two macOS faults already on `main`, which #103 fixed afterwards. P30's
+  theos-maps tests passed in that job, and the Windows run passed.
+
