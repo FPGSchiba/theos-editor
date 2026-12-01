@@ -37,7 +37,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P28 | Workflow catalogue and asset guide | tower-of-theos | todo | | |
 | P29 | Settlements and child maps | theos-editor | done | #54 | #79 |
 | P30 | Levels in the generator | theos-editor | spec-approved | #80 | |
-| P31 | Floor frame and places | theos-editor | spec-pr | #83 | |
+| P31 | Floor frame and places | theos-editor | pr-open | #83 | #95 |
 | P32 | Recipe families | theos-editor | todo | | |
 | P33 | Map metrics and batch tool | theos-editor | todo | | |
 | P34 | Interiors | theos-editor | done | #55 | #69 |
@@ -48,10 +48,10 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P49 | Releases and the check action | theos-editor | spec-pr | | |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
 | P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
-| P52 | Fast slow tests | theos-editor | spec-approved | #94 | |
+| P52 | Fast slow tests | theos-editor | done | #94 | #102 |
 | P53 | PR watch | theos-editor | spec-approved | #96 | |
 | P54 | Platforms on every pull request | theos-editor | todo | | |
-| P55 | Coverage without a cold baseline | theos-editor | pr-open | #100 | |
+| P55 | Coverage without a cold baseline | theos-editor | pr-open | #100 | #105 |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
 (decision 0003, #24). Rows P31–P34 and P45, and the new P29 and P30, come from umbrella version 4
@@ -63,6 +63,10 @@ version 12. Row P55 comes from umbrella version 13.
 
 ## Needs Jann
 
+- P52 (build PR, 1 Dec 2026):
+  - Add `slow-tests` to the required status checks of the live `main` ruleset when approving the
+    build PR (`cargo xtask github apply`, or the repository settings); until then the `settings`
+    check reports the difference.
 - P07 (merged in #90, 1 Dec 2026): its spec errata wait for Jann in
   `docs(spec): agent sessions, review, mcp propose as built (docs)`.
   - #90's `platforms` runs (1 Dec 2026): Windows passed; macOS failed on three checks that fail
@@ -70,11 +74,17 @@ version 12. Row P55 comes from umbrella version 13.
     `theos-editor`'s `app` test is never used on macOS, P51), `ui` (Playwright
     `chrome-windows-sends-no-native-menu-model` and `shell-a-failing-app-info-keeps-the-defaults-and-says-so`,
     P51/P11), and `test` (`theos-mcp` `project_info_over_stdio`, the P48 follow-up below).
-- P31 spec (`docs/specs/phases/P31-floor-frame-and-places.md`): a settlement or ruin near the rim
-  or the Bore can have its child map refused, because P31 has no void inside settlement and
-  interior maps (§5.12, ruling 8). The Hem's ring town needs that later work. Ruling 11 reads
-  the umbrella's "`void` and the frame's edges come as a format capability" as one capability,
-  `void`, listed only by packages with void cells.
+- P31 (build PR #95):
+  - A settlement or ruin near the rim or the Bore can have its child map refused, because P31 has
+    no void inside settlement and interior maps (spec §5.12, ruling 8). The Hem's ring town needs
+    that later work. Ruling 11 reads the umbrella's "`void` and the frame's edges come as a format
+    capability" as one capability, `void`, listed only by packages with void cells.
+  - Docs erratum for a docs PR: `docs/map-package.md` §4.4's `flow_dir` row names only cells that
+    drain off the map; P31 also gives 0 to cells that drain into the void (spec §5.4, plan
+    ruling L17), so the row should add "and cells that drain into the void (1.3)".
+  - The spec's version swap (§5.9) is not done: the crate writes format "1.3" whichever of P30
+    and P31 merges first, so `docs/map-package.md` stays as merged (plan ruling L9, agreed with
+    the P30 session; P30 takes `theos-maps` 1.4.0).
 - P29 (settlements) build PR: the CI `slow-tests` job runs in debug, so the 10 s budget of a
   1,600 m town (spec §7; measured 1.6 s in release) is asserted only by a manual release run
   (`slow_town_400_stays_within_the_speed_budget`). A release slow job would be a gate PR.
@@ -289,25 +299,10 @@ version 12. Row P55 comes from umbrella version 13.
   - The Linux credential store (Secret Service) has no CI test: CI has no Secret Service. A
     manual start on Linux that sets and clears the LLM API key closes it.
 - P14 (build PR, 30 Nov 2026):
-  - Spec errata for a follow-up docs PR after the merge (the build follows the code; the spec
-    text still says otherwise):
-    - §5.1: the secrets module is `settings/os_store.rs` (a permission rule denies paths under
-      `secrets/` and `credentials/`; Jann chose the rename). The Linux store is
-      `dbus-secret-service-keyring-store` (crypto-rust), not the zbus one: zbus 5 carries the
-      unmaintained advisories RUSTSEC-2026-0370/0371/0372 and `deny.toml` is protected.
-    - §5.10: "Open settings.toml" uses the `open` crate, not `tauri-plugin-opener` (same zbus
-      advisories on Linux).
-    - §5.7: the window reads the theme once more after mount through a new command
-      `settings_theme` (user layer only), so a reload or a later window gets the current theme
-      without touching the credential store.
-    - §5.2/§5.5: an empty or whitespace-only text or folder value is no value (writing one
-      resets the key); a relative binaries folder shows as missing with "use an absolute
-      folder"; "changed" means "differs from the default", while reset shows for any value set
-      in a writable layer.
-    - §5.4: whether a secret is set is checked per OS without reading it (macOS: a keychain
-      search that loads attributes only; keyring-core's default `get_attributes` reads it).
-  - The macOS credential-store test (`real_store_round_trip`) and the macOS keychain arm run
-    only on the `macos`-labelled CI run of the PR.
+  - The spec is amended as built in `docs(spec): start and settings as built (docs)`, which
+    waits for Jann.
+  - The macOS keychain arm and `real_store_round_trip` passed on #89's `macos` run
+    (46631007339: all 130 `theos-editor` tests).
   - If Jann prefers silencing the zbus advisories in `deny.toml` instead, the zbus store and
     `tauri-plugin-opener` can come back in a small follow-up.
 

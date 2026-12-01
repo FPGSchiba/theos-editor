@@ -38,7 +38,9 @@
 //!    first fill: a few rim cells next to a terminal depression, which drain over its pass on the
 //!    first fill, may drain into it on the second (ridge cells with little area; accepted).
 //! 7. **Rasters** (`rasters.rs`): `river` and `big_river` where the discharge exceeds `river_q` and
-//!    `big_river_q` outside lakes; `lake`, `lake_id` (0 none, else the lake's number in the scan
+//!    `big_river_q` outside lakes and outside the `void`, which stays dry: `flow_dir` is 0 on void
+//!    cells and on cells whose receiver is void, so a river line ends on the last floor cell
+//!    before the void (plan ruling L17); `lake`, `lake_id` (0 none, else the lake's number in the scan
 //!    order of its depression's first cell), `lake_level` (the level on lake cells, else 0) and
 //!    `water_surface` (the level on lake cells, else `height`).
 //! 8. **Features** (`lines.rs`, `outlines.rs`): the river lines, traced over the same receivers
@@ -56,6 +58,8 @@ mod outlines;
 mod rasters;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod void_tests;
 
 use std::any::Any;
 
@@ -286,6 +290,7 @@ impl TypedStage for Hydrology {
             LayerSpec::f64("height"),
             LayerSpec::value("climate", Climate::NAME),
             LayerSpec::mask("fixed"),
+            LayerSpec::mask("void"),
         ]
     }
 
@@ -346,7 +351,7 @@ impl TypedStage for Hydrology {
         let fields = climate.fields_of(height, &frame);
         let limits = params.limits();
         let water = water(height, ctx.mask("fixed")?, &fields, &frame, &limits);
-        let rasters = rasters::rasters(&water, &params.thresholds);
+        let rasters = rasters::rasters(&water, &params.thresholds, ctx.mask("void")?);
         let report = report(&water, frame.cell_area_m2());
         let geometry = Geometry {
             width_a: params.width_a,

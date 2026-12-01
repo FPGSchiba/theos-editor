@@ -35,7 +35,8 @@
           { "context": "coverage", "integration_id": 15368 },
           { "context": "pr", "integration_id": 15368 },
           { "context": "approval", "integration_id": 15368 },
-          { "context": "ui", "integration_id": 15368 }
+          { "context": "ui", "integration_id": 15368 },
+          { "context": "slow-tests", "integration_id": 15368 }
         ]
       }
     }

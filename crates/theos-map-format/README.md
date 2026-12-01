@@ -8,12 +8,20 @@ the bytes.
 - `manifest`: the manifest types (`Manifest`, `Frame`, `LayerEntry`, `DType`, `Level`, `Parent`).
   A child map (a settlement or an interior) carries `frame.origin_m` and `frame.parent`, the
   parent package's SHA-256 and the feature it details.
+  `frame.edges` is `Sides` (`north`, `east`, `south`, `west`, each a `SideKind`: `rim`, `wall` or
+  `open`), and `frame.outline` and `frame.hole` are `Circle`s (`centre_m`, `radius_m`, metres from
+  the north-west corner). The format is 1.3.
 - `layer`: `LayerData` (`f32`, `u8`, `u16` rasters), `LayerKey` and their on-disk encoding.
 - `package`: `Package`, the manifest plus layers plus features, with `validate`.
 - `write`: `write` and `write_cancellable`. The ZIP has fixed headers, so equal packages give
   equal bytes.
 - `read`: `read`. Lenient towards what a later minor version adds, strict about integrity (sizes,
-  hashes, names).
+  hashes, names). A package that `requires` a capability not in `IMPLEMENTED_CAPABILITIES` (today
+  `void`) is refused (`FormatError::UnsupportedCapability`); a new capability is a name there and
+  a check in `package/capabilities.rs`.
+- Capability `void`: `validate` (on read and on write) wants, when `requires` names `void`, a
+  map-scoped `u8` layer `void` of 0 and 1 with at least one 1, and `frame.edges`; and it refuses a
+  `void` layer when `requires` lacks `void`.
 - `json`: the canonical JSON writer (object keys in lexicographic order, `serde_json`'s pretty
   printer, one LF at the end), and `to_checked_value`, the one conversion of a value into it.
   Everything that is hashed or compared as bytes goes through them.

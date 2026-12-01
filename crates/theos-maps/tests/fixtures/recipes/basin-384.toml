@@ -13,7 +13,7 @@ renders = []
 
 [[stage]]
 id    = "grid"
-edges = ["south"]
+sides = { north = "wall", east = "wall", south = "open", west = "wall" }
 
 [[stage]]
 id                   = "tectonics"

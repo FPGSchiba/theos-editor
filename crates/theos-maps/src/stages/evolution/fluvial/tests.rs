@@ -20,7 +20,7 @@ use crate::stages::evolution::flow::FlowWeights;
 use crate::stages::evolution::resolve_sinks::{Depressions, SpillPoint};
 use crate::stages::evolution::test_support::{evolve, processes};
 use crate::stages::terrain::climate::{Climate, ClimateFields, ClimateParams};
-use crate::stages::terrain::grid::GridStage;
+use crate::stages::terrain::grid::{GridStage, sides_for_edges};
 use crate::stages::terrain::support::{run_stage, world};
 use crate::world::{Layer, MapFrame, ValueType, World};
 
@@ -85,7 +85,7 @@ fn with_runoff(runoff: Grid<f64>) -> Climate {
 /// no erosion or deposition yet, and a climate without fields.
 fn landscape(edges: &str, seed: u64) -> World {
     let mut w = world(N, N);
-    run_stage(&mut w, &GridStage, &format!("edges = {edges}")).unwrap();
+    run_stage(&mut w, &GridStage, &sides_for_edges(edges)).unwrap();
     let fixed = w.mask("fixed").unwrap().clone();
     let mut rng = StageRng::for_key(seed, "smooth");
     let smooth = spectral_noise(N, N, &mut rng, 3.0, 0.0, None);

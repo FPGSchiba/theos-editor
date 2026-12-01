@@ -4,7 +4,8 @@
 //! A test is slow when a segment of its name, the path nextest shows, starts with `slow_`:
 //! `maps::parity::slow_recipes_match` or `stages::slow_runs::full_pipeline`. The nextest profiles
 //! of `gate/nextest.toml` split the tests by that name: `default` and `ci` leave the slow ones
-//! out, `slow` runs only them. This check is [`cargo_cmds::slow_tests`].
+//! out, `slow` runs only them. This check is [`cargo_cmds::slow_tests`]: it builds the members
+//! with slow tests only (`-p`, [`slow_packages`]), the same selection everywhere.
 //!
 //! On a pull request the check runs the slow tests only when the pull request can change their
 //! outcome ([`needed_by`]): when it changes a file of a workspace member with slow tests, of a
@@ -52,7 +53,9 @@ use crate::{Error, Result};
 use graph::Entry;
 
 pub mod graph;
+pub mod hash;
 pub mod includes;
+pub mod jobs;
 pub mod manifest;
 mod members;
 
@@ -81,8 +84,13 @@ pub const NOT_NEEDED: &str = "the slow tests did not run: the pull request chang
      nextest profile, and no change to the build part of the root Cargo.toml or to the build \
      graph of a member with slow tests";
 
-/// Runs the slow tests in `root`, or, on a pull request that cannot change their outcome,
-/// reports it as not needed with the reason [`NOT_NEEDED`], without running them.
+/// The reason when no workspace member has slow tests.
+pub const NO_SLOW_TESTS: &str = "no workspace member has slow tests";
+
+/// Runs the slow tests of the members that have them in `root` (built with `-p`, one package
+/// selection everywhere), or, on a pull request that cannot change their outcome, reports it as
+/// not needed with the reason [`NOT_NEEDED`], without running them; with no such member it
+/// reports [`NO_SLOW_TESTS`].
 ///
 /// When they run on a pull request, `out` gets the line `slow tests needed: <reason>` first.
 /// Cargo's own output goes straight to the terminal and the caller writes the verdict.
@@ -93,8 +101,13 @@ pub const NOT_NEEDED: &str = "the slow tests did not run: the pull request chang
 /// the workspace, a source file cannot be read, or cargo cannot be started. Failing tests are a
 /// finding, not an error.
 pub fn run(root: &Path, ci: Option<&CiEvent>, out: &mut dyn Write) -> Result<Verdict> {
+    let members = members(root)?;
+    let packages = slow_packages(&members);
+    if packages.is_empty() {
+        return Ok(Verdict::not_needed(Check::SlowTests, NO_SLOW_TESTS));
+    }
     if let Some(CiEvent::PullRequest(pull_request)) = ci {
-        let Some(reason) = needed_by(root, pull_request)? else {
+        let Some(reason) = needed_by_members(root, pull_request, &members)? else {
             return Ok(Verdict::not_needed(Check::SlowTests, NOT_NEEDED));
         };
         writeln!(out, "slow tests needed: {reason}").map_err(|source| Error::Io {
@@ -102,7 +115,18 @@ pub fn run(root: &Path, ci: Option<&CiEvent>, out: &mut dyn Write) -> Result<Ver
             source,
         })?;
     }
-    cargo_cmds::run_cargo_check(root, Check::SlowTests, &cargo_cmds::slow_tests())
+    cargo_cmds::run_cargo_check(root, Check::SlowTests, &cargo_cmds::slow_tests(&packages))
+}
+
+/// The packages of the members with slow tests, in member order: the `-p` selection the slow
+/// tests are built with, locally, in CI and in `platforms` alike.
+#[must_use]
+pub fn slow_packages(members: &[Member]) -> Vec<&str> {
+    members
+        .iter()
+        .filter(|member| member.has_slow_tests)
+        .map(|member| member.package.as_str())
+        .collect()
 }
 
 /// Why `pull_request` can change the outcome of a slow test, or `None` when it cannot. The first
@@ -133,11 +157,19 @@ pub fn run(root: &Path, ci: Option<&CiEvent>, out: &mut dyn Write) -> Result<Ver
 /// Fails when either commit is not in the repository, cargo or git cannot be run, or a file
 /// cannot be read. A base commit that cannot be checked out is no error: the slow tests run.
 pub fn needed_by(root: &Path, pull_request: &PullRequestEvent) -> Result<Option<String>> {
+    needed_by_members(root, pull_request, &members(root)?)
+}
+
+/// [`needed_by`] with the members of `root` already read.
+fn needed_by_members(
+    root: &Path,
+    pull_request: &PullRequestEvent,
+    members: &[Member],
+) -> Result<Option<String>> {
     let git = Git::new(root);
     let changed = changes::of_pull_request(&git, pull_request)?.paths;
-    let members = members(root)?;
-    let dirs = watched_dirs(&members);
-    let files = watched_includes(&members, &dirs);
+    let dirs = watched_dirs(members);
+    let files = watched_includes(members, &dirs);
     if let Some(path) = changed
         .iter()
         .find(|path| watched(path, &dirs) || files.contains(*path))
@@ -158,7 +190,7 @@ pub fn needed_by(root: &Path, pull_request: &PullRequestEvent) -> Result<Option<
             manifest::IGNORED.join(", ")
         )));
     }
-    graphs_differ(root, &git, base, &members)
+    graphs_differ(root, &git, base, members)
 }
 
 /// Whether a change to `path` (relative to the root, with `/`) can change the dependencies the
@@ -189,11 +221,7 @@ pub type Side = std::result::Result<Graphs, String>;
 /// The first member with slow tests whose build graph at `root` is not the one at `base`, as a
 /// reason ([`difference`]).
 fn graphs_differ(root: &Path, git: &Git, base: &str, members: &[Member]) -> Result<Option<String>> {
-    let packages: Vec<&str> = members
-        .iter()
-        .filter(|member| member.has_slow_tests)
-        .map(|member| member.package.as_str())
-        .collect();
+    let packages = slow_packages(members);
     let head = read_side(root, &packages, HEAD)?;
     if let Err(reason) = &head {
         return Ok(Some(reason.clone()));
@@ -348,6 +376,23 @@ mod tests {
             includes: Vec::new(),
             has_slow_tests,
         }
+    }
+
+    #[test]
+    fn the_slow_packages_keep_only_members_with_slow_tests_in_member_order() {
+        let members = [
+            member("crates/b", &[], true),
+            member("crates/a", &[], false),
+            member("crates/c", &[], true),
+        ];
+        assert_eq!(slow_packages(&members), ["crates/b", "crates/c"]);
+        assert_eq!(slow_packages(&members[1..2]), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn the_no_slow_tests_reason_is_one_line_of_single_spaced_text() {
+        assert!(!NO_SLOW_TESTS.contains("  "), "{NO_SLOW_TESTS}");
+        assert!(!NO_SLOW_TESTS.contains('\n'));
     }
 
     #[test]

@@ -241,14 +241,14 @@ impl TypedStage for Tectonics {
 mod tests {
     use super::*;
     use crate::stage::Stage;
-    use crate::stages::terrain::grid::GridStage;
+    use crate::stages::terrain::grid::{GridStage, SOUTH_OPEN};
     use crate::stages::terrain::support::{run_stage, table, world};
     use crate::world::World;
 
     /// A 64 x 64 world after `grid` (default edges) and `tectonics` with `toml`.
     fn tectonic_world(toml: &str) -> World {
         let mut w = world(64, 64);
-        run_stage(&mut w, &GridStage, "").unwrap();
+        run_stage(&mut w, &GridStage, SOUTH_OPEN).unwrap();
         run_stage(&mut w, &Tectonics, toml).unwrap();
         w
     }

@@ -336,13 +336,13 @@ mod tests {
     }
 
     use crate::stage::Stage;
-    use crate::stages::terrain::grid::GridStage;
+    use crate::stages::terrain::grid::{GridStage, SOUTH_OPEN};
     use crate::stages::terrain::support::{run_stage, table, world};
 
     #[test]
     fn the_stage_writes_parameters_without_fields() {
         let mut w = world(16, 16);
-        run_stage(&mut w, &GridStage, "").unwrap();
+        run_stage(&mut w, &GridStage, SOUTH_OPEN).unwrap();
         run_stage(
             &mut w,
             &ClimateModel,

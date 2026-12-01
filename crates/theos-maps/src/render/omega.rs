@@ -7,7 +7,7 @@ use super::canvas::sample;
 use super::palette::{self, Unit};
 use super::styles::poi_mark;
 use super::view::View;
-use super::{HEIGHT_SPEC, RenderError, RenderInput, feats, relief};
+use super::{HEIGHT_SPEC, RenderError, RenderInput, VOID_SPEC, feats, relief, void};
 use crate::kernels::num::{max, min, to_u8_unit};
 use crate::stage::LayerSpec;
 
@@ -27,7 +27,7 @@ fn ramp(t: f64) -> Unit {
 }
 
 /// The layers `omega` reads (ledger ruling P3).
-pub(super) const NEEDS: &[LayerSpec] = &[HEIGHT_SPEC, LayerSpec::f64("omega")];
+pub(super) const NEEDS: &[LayerSpec] = &[HEIGHT_SPEC, LayerSpec::f64("omega"), VOID_SPEC];
 
 /// Draws `omega`.
 pub(crate) fn omega(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
@@ -46,5 +46,6 @@ pub(crate) fn omega(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
             ruin.draw(&mut pixmap, view.px(at));
         }
     }
+    void::paint_input(&mut pixmap, input, &view)?;
     Ok(pixmap)
 }

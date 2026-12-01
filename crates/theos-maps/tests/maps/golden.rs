@@ -5,6 +5,7 @@
 //! same package bytes (plan ruling L28).
 
 use std::collections::BTreeMap;
+use std::io::Write as _;
 
 use theos_maps::golden::{
     GOLDEN_RUNS, GoldenFile, GoldenMismatch, GoldenRun, GoldenSpec, GoldenStage, compare,
@@ -39,13 +40,26 @@ fn spec_key(spec: &GoldenSpec) -> Key<'_> {
 
 use crate::support::{TestResult, golden_run};
 
-// The hearth-valley run makes this a map-scale test (`slow_`, about 75–100 s in the test
-// profile). A mismatch names, per golden run, the first stage and layer that differ, and the
-// fresh hashes go to stderr so a platform's whole record can be compared with the file.
+/// The generator version before the floor frame; its golden file stays as recorded.
+const PREVIOUS: &str = "1.2.0";
+
+/// The number of parts the golden runs are split into, one `slow_golden_part_<k>` test each.
+const GOLDEN_PARTS: usize = 4;
+/// The part the golden run at `index` of `GOLDEN_RUNS` belongs to.
+fn golden_part(index: usize) -> usize {
+    index % GOLDEN_PARTS
+}
+/// The number of `slow_golden_part_*` tests below.
+const GOLDEN_PART_TESTS: usize = 4;
+const _: () = assert!(
+    GOLDEN_PARTS == GOLDEN_PART_TESTS,
+    "one slow_golden_part_ test per part"
+);
+
 // AC: CE-77.1
 // AC: CE-78.4
 #[test]
-fn slow_outputs_match_the_golden_hashes_of_this_version() -> TestResult {
+fn the_golden_file_holds_exactly_the_golden_runs() {
     let path = golden_path(VERSION);
     let file = load(&path).unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(file.generator, format!("{GENERATOR}@{VERSION}"));
@@ -59,16 +73,61 @@ fn slow_outputs_match_the_golden_hashes_of_this_version() -> TestResult {
          raise `VERSION` instead",
         path.display()
     );
+}
+
+// AC: CE-08S.1
+#[test]
+fn every_golden_run_is_in_exactly_one_part() {
+    let mut seen = vec![0_usize; GOLDEN_RUNS.len()];
+    for part in 0..GOLDEN_PARTS {
+        let members: Vec<usize> = (0..GOLDEN_RUNS.len())
+            .filter(|&i| golden_part(i) == part)
+            .collect();
+        assert!(!members.is_empty(), "part {part} runs nothing");
+        for i in members {
+            seen[i] += 1;
+        }
+    }
+    assert!(seen.iter().all(|&n| n == 1), "{seen:?}");
+}
+
+// The hearth-valley run makes these map-scale tests (`slow_`). A mismatch names, per golden run,
+// the first stage and layer that differ, and the fresh hashes go to stderr so a platform's whole
+// record can be compared with the file.
+fn check_golden_part(part: usize) -> TestResult {
+    let path = golden_path(VERSION);
+    let file = load(&path).map_err(|error| error.to_string())?;
     let mut mismatches = Vec::new();
-    for (expected, spec) in file.run.iter().zip(GOLDEN_RUNS) {
+    for (index, spec) in GOLDEN_RUNS.iter().enumerate() {
+        if golden_part(index) != part {
+            continue;
+        }
+        let expected = file.run.get(index).ok_or_else(|| {
+            format!(
+                "{} has no run {index}, for {} seed {}",
+                path.display(),
+                spec.recipe,
+                spec.seed
+            )
+        })?;
+        if run_key(expected) != spec_key(spec) {
+            return Err(format!(
+                "{} run {index} is not {} seed {}",
+                path.display(),
+                spec.recipe,
+                spec.seed
+            )
+            .into());
+        }
         let fresh = golden_run(spec)?;
         if let Err(mismatch) = compare(expected, &fresh) {
-            eprintln!(
-                "fresh hashes of {} seed {}:\n{}",
+            let hashes = format!(
+                "fresh hashes of {} seed {}:\n{}\n",
                 fresh.recipe,
                 fresh.seed,
                 toml::to_string(&fresh)?
             );
+            std::io::stderr().lock().write_all(hashes.as_bytes())?;
             mismatches.push(format!("{} seed {}: {mismatch}", fresh.recipe, fresh.seed));
         }
     }
@@ -79,6 +138,35 @@ fn slow_outputs_match_the_golden_hashes_of_this_version() -> TestResult {
         mismatches.join("\n")
     );
     Ok(())
+}
+
+// AC: CE-77.1
+// AC: CE-78.4
+// AC: CE-08S.1
+#[test]
+fn slow_golden_part_0() -> TestResult {
+    check_golden_part(0)
+}
+
+// AC: CE-77.1
+// AC: CE-78.4
+#[test]
+fn slow_golden_part_1() -> TestResult {
+    check_golden_part(1)
+}
+
+// AC: CE-77.1
+// AC: CE-78.4
+#[test]
+fn slow_golden_part_2() -> TestResult {
+    check_golden_part(2)
+}
+
+// AC: CE-77.1
+// AC: CE-78.4
+#[test]
+fn slow_golden_part_3() -> TestResult {
+    check_golden_part(3)
 }
 
 // The interior runs (a standalone one and a child of a terrain ruin) are recorded and fresh
@@ -217,6 +305,82 @@ fn a_changed_output_fails_the_golden_comparison() -> TestResult {
         ),
         "a changed features output was not seen"
     );
+    Ok(())
+}
+
+// A `void` hash that changes in `ring-floor`'s `grid#0` is named (CE-77.2).
+// AC: CE-77.2
+#[test]
+fn a_changed_void_hash_of_the_ring_floor_is_named() -> TestResult {
+    let file = load(&golden_path(VERSION))?;
+    let golden = file
+        .run
+        .iter()
+        .find(|r| r.recipe == "ring-floor" && r.seed == 1)
+        .ok_or("ring-floor seed 1 is not recorded")?;
+    let mut changed = golden.clone();
+    let stage = changed
+        .stages
+        .iter_mut()
+        .find(|s| s.key == "grid#0")
+        .ok_or("no grid#0 stage")?;
+    let hash = stage.layers.get_mut("void").ok_or("grid#0 has no void")?;
+    *hash = "0".repeat(64);
+    let message = compare(golden, &changed)
+        .err()
+        .ok_or("the change was not seen")?
+        .to_string();
+    assert!(
+        message.contains("stage `grid#0`, layer `void`"),
+        "{message}"
+    );
+    Ok(())
+}
+
+// AC: CE-77.1
+#[test]
+fn the_golden_runs_cover_a_floor_with_void() -> TestResult {
+    assert!(
+        GOLDEN_RUNS
+            .iter()
+            .any(|s| s.recipe == "ring-floor" && s.seed == 1),
+        "GOLDEN_RUNS has no ring-floor seed 1"
+    );
+    let file = load(&golden_path(VERSION))?;
+    let run = file
+        .run
+        .iter()
+        .find(|r| r.recipe == "ring-floor" && r.seed == 1)
+        .ok_or("ring-floor seed 1 is not recorded")?;
+    let grid = run
+        .stages
+        .iter()
+        .find(|s| s.key == "grid#0")
+        .ok_or("no grid#0 stage")?;
+    assert!(grid.layers.contains_key("void"), "no void hash in grid#0");
+    Ok(())
+}
+
+// Both files are read, no run: the generator and format versions are in the manifest, so every
+// package hash differs from the previous version's.
+// AC: CE-77.1
+#[test]
+fn every_package_hash_changes_with_the_version() -> TestResult {
+    let old = load(&golden_path(PREVIOUS))?;
+    let new = load(&golden_path(VERSION))?;
+    assert_eq!(old.run.len(), 8, "the 1.2.0 file holds eight runs");
+    for before in &old.run {
+        let after = new
+            .run
+            .iter()
+            .find(|r| run_key(r) == run_key(before))
+            .ok_or_else(|| format!("{} seed {} is not recorded", before.recipe, before.seed))?;
+        assert_ne!(
+            before.package, after.package,
+            "{} seed {}",
+            before.recipe, before.seed
+        );
+    }
     Ok(())
 }
 

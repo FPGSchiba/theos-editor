@@ -1,6 +1,6 @@
 # P14 · Start and Settings — phase spec
 
-Status: waiting for Jann's approval · 29 Nov 2026 · repo of the build: `theos-editor`
+Status: approved (#82) · built in #89 (1 Dec 2026), amended as built · repo of the build: `theos-editor`
 Source: `docs/specs/00-umbrella.md` §3 P14. CE-39.5 is added by umbrella version 10 in this same
 PR (Jann, 29 Nov 2026). Scope and acceptance criteria come from there; this spec decides how.
 
@@ -111,18 +111,22 @@ documents, so it is ours (§5.1).
 | Layer files, read and write | `theos-studio/src/settings/layers.rs` | `toml_edit` (format-preserving), `tempfile` (atomic write of the user file) | dotted-key get, set, remove |
 | Resolver | `theos-studio/src/settings/resolve.rs` | – | a lookup per key, newest layer wins |
 | Project writes | via P06 `Write` of `.theos/settings.toml` | P06 command layer, P04 `settings/*` rules | none: the verdict, undo and the journal come with it |
-| Secrets | `theos-studio/src/settings/secrets.rs` | `keyring-core` with the per-OS stores of the `keyring` 4 family: `windows-native-keyring-store`, `apple-native-keyring-store` (keychain), `zbus-secret-service-keyring-store` on Linux; `keyring-core`'s mock store in tests | a thin wrapper; the store is chosen once in `theos-editor` |
-| Command lookup for generator status | `theos-studio/src/settings/generators.rs` | `which` (already in the workspace) | the status per adapter |
+| Secrets | `theos-studio/src/settings/os_store.rs` (a permission rule denies source paths under `secrets/` and `credentials/`; Jann chose the name) | `keyring-core` with the per-OS stores of the `keyring` 4 family: `windows-native-keyring-store`, `apple-native-keyring-store` (keychain), `dbus-secret-service-keyring-store` (`crypto-rust`) on Linux; `keyring-core`'s mock store in tests | a thin wrapper; the store is chosen once in `theos-editor/src/os_store.rs`, which also holds the existence check of §5.4 |
+| Command lookup for generator status | `theos-studio/src/settings/generators.rs` | `which` (already in the workspace); `url` for the ComfyUI address | the status per adapter |
 | Recent and pinned projects | `theos-editor/src/state.rs` (the state file of P11) | `serde_json` | two more fields |
 | New project and adopt folder | `theos-studio/src/new_project.rs` | `toml_edit` for `theos.toml`; `theos-vcs` for git | the tree list (P01 §4.1) |
 | `git init`, `git remote add` | `theos-vcs/src/init.rs` | the git command line (G6) | two calls, like the other `theos-vcs` commands |
 | Folder dialog, drop | `editor-ui` | `tauri-plugin-dialog` (P11), Tauri's `onDragDropEvent` | none |
+| "Open settings.toml" | `theos-editor/src/ipc/settings.rs` | the `open` crate, called from Rust | none |
 | Theme | `editor-ui/src/lib/state/theme.svelte.ts` | the design system's `data-theme` (`grid-noir`, `grid-light`), `matchMedia('(prefers-color-scheme: light)')` | which token set the root uses |
 | Forms | `editor-ui/src/settings/` | the components of `src/components/` (`Seg`, `PropRow`, `Button`, `Note`) | one control per value type |
 
 New crates: `toml_edit`, `keyring-core` and the three store crates, each store as a
-`[target.'cfg(…)'.dependencies]` entry of `theos-editor` only. The plan probes the versions on the
-pinned toolchain and checks every licence against `deny.toml` before it pins them.
+`[target.'cfg(…)'.dependencies]` entry of `theos-editor` only, plus `url` and `open`. The Linux
+store and the opener avoid zbus: zbus 5 carries the unmaintained advisories RUSTSEC-2026-0370,
+-0371 and -0372, which `deny` refuses, and both the zbus Secret Service store and
+`tauri-plugin-opener` pull it in. `dbus`, which the D-Bus store uses, is already linked on Linux
+through `tao`.
 
 ### 5.2 The layers (G14, CE-39.1)
 
@@ -143,8 +147,11 @@ pinned toolchain and checks every licence against `deny.toml` before it pins the
 - **Format-preserving.** Both files are read and written with `toml_edit`. A write changes only
   the one key; comments, order and unknown keys stay as they were. The project file is written
   with LF, as every P06 write is (a CRLF file becomes LF on its first write from the screen); the
-  user file keeps its line ends. A reset removes the key and its table if the table is left
-  empty.
+  user file keeps its line ends and a leading BOM (`toml_edit` writes LF and drops a BOM, so the
+  writer restores both). A reset removes the key and its table if the table is left empty.
+- **A blank value is no value.** An empty or whitespace-only text or folder value counts as not
+  set everywhere: in the view, in the typed getters (so the CLI never reads `binaries_root = ""`
+  as a folder) and in the writer, where setting a blank value removes the key.
 - **The user file** is written atomically (a temp file in the same folder, then rename). A user
   file that does not parse is never overwritten. The Settings screen shows it as a problem, its
   keys count as absent there, and every control of the user scope is disabled until the file is
@@ -188,6 +195,14 @@ pub struct Setting {
 - The view sent to the UI (`SettingsView`, a specta type in `theos-editor/src/ipc/settings.rs`
   that mirrors `theos-studio`'s plain type) holds: pages, and per setting its definition, its
   values per layer, its effective layer, whether it differs from the default, and its problems. The UI never reads TOML.
+- **Changed and reset.** "Changed" means the effective value differs from the default; it drives
+  the change counts, the status bar and `@modified`. Reset shows for any value set in a writable
+  layer, also when it equals the default, so the line can still be removed.
+- **Write scope.** A setting allowed in one layer is always written there; only a setting allowed
+  in both follows "Showing: User | Project". Rules are always written to the project file.
+- A folder setting's row carries `folder`: `exists`, `missing` or `not_set`. A relative folder is
+  `missing` with the problem "use an absolute folder", because the app's working directory is not
+  a base the user chose.
 
 ### 5.4 Secrets (CE-39.3)
 
@@ -195,9 +210,17 @@ pub struct Setting {
   credential store under service `theos-editor` and the setting key as the account.
 - The view returns only whether a secret is set; the value never crosses IPC back to the UI.
   `secret_set(key, value)` stores it, `secret_clear(key)` deletes it.
+- **Whether a secret is set is asked without reading it.** The editor's `Presence` asks the store:
+  `get_attributes` on the Windows and Secret Service stores, and a search that loads attributes
+  only on the macOS keychain store, whose `get_attributes` falls back to keyring-core's default,
+  which reads the secret. The check runs only when the Settings view is built.
+- A settings file that does not parse is reported with its line, column and description only;
+  the message never quotes the file, so a broken secret line cannot reach the view.
 - A secret key found in either settings file is a problem ("API keys live in the OS credential
   store; remove this line"); its value is not read, not logged, not shown in the raw file panel
-  (the line shows `= «hidden»`).
+  (the line shows `= «hidden»`). The masking works on a `toml_edit` copy of the file, so inline
+  tables and multi-line strings are masked too; if a value cannot be masked, the panel shows no
+  text for that file.
 - `theos-editor` chooses the store at start per OS. Without a usable store (a Linux session with
   no Secret Service), the field is disabled with that reason; nothing falls back to a file.
 - The first secret is `llm.api_key` on the "LLM endpoint" page, next to `llm.endpoint` (user,
@@ -219,6 +242,9 @@ pub struct Setting {
   write path checks the same thing: `settings_set` refuses any severity for a guardrail or fixed
   rule before it builds a plan, and P06's verdict rejects a project file that lowers one
   (`settings/guardrail`) if a hand edit tries.
+- **Rule reset.** A configurable rule set in the project file shows "changed · reset"; reset
+  removes its `[validate.severity]` entry through P06 (`settings_rule_reset`), with the same
+  refusals as setting it.
 - **`git.validate`.** P04 left the mockup's one switch to P14 (P04 ruling, "maps the switch onto
   the three entries or aligns the key"). P14 aligns: the severities are set per rule on the
   Validation rules page, and the Git page's switch is not built (ruling 6).
@@ -236,7 +262,7 @@ list over with its generator registry). Each row shows id, adapter,
 | Adapter | Status |
 |---|---|
 | `builtin` | "built in" when the generator name is linked into this build, else "unknown builtin" |
-| `process` | "ready" when `command[0]` is found (`which`, or a path relative to the project root that exists), else "command not found: …" |
+| `process` | "ready" when `command[0]` is found: a bare name through `which`, a name with a path separator as a file under the project root, an absolute path as that file; else "command not found: …". An empty program is "invalid: empty command" |
 | `comfyui` | "configured · checked when used" when `url` parses; no request is sent (G12) |
 | anything else, or a missing required key | "invalid: …" |
 
@@ -252,7 +278,10 @@ read the same value.
 - `appearance.theme` is user-only. `system` follows `prefers-color-scheme` and changes live when
   the OS changes.
 - At start, Rust reads the user layer before the window is shown and passes the theme to the
-  page in the initialization script, so there is no flash of the wrong theme.
+  page in a plugin's initialization script (`window.__THEOS_THEME__`), so there is no flash of
+  the wrong theme. After mount the page asks once more through `settings_theme`, which reads only
+  the user layer, so a reload or a later window gets the current theme without building the
+  settings view or touching the credential store.
 - A change is saved, then broadcast as the Tauri event `settings-changed` to every window; each
   window sets `data-theme` on its root. There is one window today; the event is app-wide, so
   windows that later phases open follow without code of their own.
@@ -266,7 +295,13 @@ read the same value.
   opened_at}]` and `pinned: [path]`. P11's `last_project` stays and is the first recent entry. The
   file stays app state, not a setting (P11 ruling 8).
 - Opening a project moves it to the top of `recent` with the name, kind and record count it has
-  now. At most 20 recent entries; pinned ones are not counted and never dropped.
+  now. At most 20 recent entries; pinned ones are not counted, never dropped and listed only
+  under Pinned. Paths are compared in their canonical form (8.3 names and the `\\?\` prefix
+  on Windows, `/private/var` on macOS).
+- A `game` or `tool` project that is refused on open is still listed under Recent with its tag,
+  but never becomes `last_project`, so the next start does not hit the refusal. Removing the
+  project `last_project` names, or clearing the list, clears `last_project`.
+- One lock serialises every read-modify-write of the state file.
 - **Missing.** When Start shows, every listed path is checked: a folder that does not exist, or
   has no `theos.toml`, is a row with "FOLDER MISSING", its path, and Remove instead of Open. It is
   never removed on its own (a drive may come back).
@@ -287,9 +322,16 @@ The New project panel follows the mockup:
 - **Name, Location** (folder dialog), **Start with** Empty · Tower skeleton (default skeleton),
   **Git** "init repo + first commit" (default on), **Remote** (optional URL), **Parts**: one box
   per part of the registry that a project can enable; parts with `always` are checked and
-  disabled. The preview "Writes theos.toml" updates as the form changes and is the exact text
+  disabled. The list comes from the part registry through `start_view`, so a new part needs no
+  UI change. The preview "Writes theos.toml" updates as the form changes and is the exact text
   that will be written.
-- **What Create writes** into `<location>/<name>/`, which must not exist or be empty:
+- **Names** are refused when empty, `.` or `..`, holding a path separator, `<>:"|?*` or a control
+  character, starting with whitespace, ending in a dot or whitespace, or naming a Windows device
+  (`CON`, `NUL`, `COM1`…, with or without an extension), on every OS.
+- **What Create writes** into `<location>/<name>/`, which must not exist or be empty. Git is
+  looked for before anything is written. Create writes into a sibling temporary folder and
+  renames it into place, so a failure leaves nothing; git runs after the rename, and a git
+  failure keeps the files and names the folder:
   - always: `theos.toml` in the form of data model §13 (`[project] name, kind = "content",
     schema_version`, `[parts] enabled`), `.theos/settings.toml` (a comment only, as P01 §4.2),
     `.theos/.gitignore` (`cache/`), `.gitattributes` (P01 §4.3);
@@ -303,11 +345,14 @@ The New project panel follows the mockup:
     `theos_vcs::stage` of every written file and one raw `theos_vcs` commit ("chore: new theos
     project"). P47's checked commit is not used: it needs an open workspace and the repo lock,
     and a new project has no record to check. Then P05's pre-commit hook is installed, so the
-    new repo is guarded like `tower-of-theos`. Nothing is pushed.
+    new repo is guarded like `tower-of-theos`, when the `theos` CLI is found (next to the editor,
+    else on `PATH`); otherwise the project is created and a notice says how to install the hook.
+    Nothing is pushed.
   - All files are written with LF. Then the project opens.
 - **From an existing folder** (CE-38.3): pick a folder. If it has a `theos.toml`, it just opens.
   Otherwise the panel shows Name (the folder's name) and Parts, and Adopt writes only
-  `theos.toml`, `.theos/settings.toml` and `.theos/.gitignore`. It never changes, moves or
+  `.theos/settings.toml`, `.theos/.gitignore` and, last, `theos.toml`, so a failure halfway
+  leaves a folder that can be adopted again. It never changes, moves or
   deletes an existing file; the test hashes every file before and after. No commit is made: the
   user commits from Changes.
 - A folder on a synced or streamed drive is not detected (architecture §2 asks for a local disk);
@@ -322,7 +367,9 @@ The New project panel follows the mockup:
   Start), `settings.open` (Settings…, `Mod+,`). They join File and the palette; on macOS
   `settings.open` sits in the app menu instead, as macOS apps do. `project.open` (P11) stays.
 - **Settings** opens as the Settings preset of the rail (P11 §6.3). Without a project, Start's
-  side nav opens it in the user scope.
+  side nav opens it in the user scope, as a state of the Start screen.
+- With unsaved records, Close project and New project first ask to save (P12 §5.7, added when
+  P12 merged after P14).
 - The Settings screen follows the mockup: the page tree with change counts, the form, the top bar
   (search, `@modified`, "Showing: User | Project", "Open settings.toml" opens the file of the
   shown scope in the OS), the right column (raw file of each layer, "How settings stack", the two

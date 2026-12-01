@@ -28,6 +28,8 @@ pub(crate) struct Layers {
     pub lake: Grid<bool>,
     /// `flow_dir`.
     pub flow_dir: Grid<u8>,
+    /// `void`.
+    pub void: Grid<bool>,
 }
 
 impl Layers {
@@ -43,6 +45,7 @@ impl Layers {
             big_river: ctx.mask("big_river")?.clone(),
             lake: ctx.mask("lake")?.clone(),
             flow_dir: ctx.u8("flow_dir")?.clone(),
+            void: ctx.mask("void")?.clone(),
         })
     }
 
@@ -55,6 +58,7 @@ impl Layers {
             big_river: &self.big_river,
             lake: &self.lake,
             flow_dir: &self.flow_dir,
+            void: Some(&self.void),
         }
     }
 }

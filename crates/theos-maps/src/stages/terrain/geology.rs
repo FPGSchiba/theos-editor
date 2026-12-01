@@ -316,7 +316,7 @@ fn fill_basins(sag: &Grid<f64>, rock: &mut [u8]) {
 mod tests {
     use super::*;
     use crate::stage::Stage;
-    use crate::stages::terrain::grid::GridStage;
+    use crate::stages::terrain::grid::{GridStage, SOUTH_OPEN};
     use crate::stages::terrain::support::{run_stage, table, world};
     use crate::stages::terrain::tectonics::Tectonics;
     use crate::world::World;
@@ -327,7 +327,7 @@ mod tests {
 
     fn geo_world(tectonics: &str, geology: &str) -> World {
         let mut w = world(64, 64);
-        run_stage(&mut w, &GridStage, "").unwrap();
+        run_stage(&mut w, &GridStage, SOUTH_OPEN).unwrap();
         run_stage(&mut w, &Tectonics, tectonics).unwrap();
         run_stage(&mut w, &Geology, geology).unwrap();
         w
@@ -475,7 +475,7 @@ mod tests {
     #[test]
     fn a_cancel_stops_the_plutons() {
         let mut w = world(64, 64);
-        run_stage(&mut w, &GridStage, "").unwrap();
+        run_stage(&mut w, &GridStage, SOUTH_OPEN).unwrap();
         run_stage(&mut w, &Tectonics, "").unwrap();
         let params = Geology
             .params(&table("plutons = [1000000, 1000000]"))
@@ -510,7 +510,7 @@ mod tests {
     #[test]
     fn a_cancel_stops_a_million_provinces_within_a_second() {
         let mut w = world(64, 64);
-        run_stage(&mut w, &GridStage, "").unwrap();
+        run_stage(&mut w, &GridStage, SOUTH_OPEN).unwrap();
         run_stage(&mut w, &Tectonics, "").unwrap();
         let params = Geology
             .params(&table("provinces = 1000000\nplutons = [0, 0]"))

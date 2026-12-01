@@ -129,21 +129,20 @@ fn test_workspace(profile: &str) -> Vec<CargoCommand> {
     ]
 }
 
-/// `cargo nextest run --workspace --locked --profile slow --no-tests=warn`: the slow tests, the
-/// ones the profiles of [`test`](fn@test) leave out (`gate/nextest.toml`), locally and in CI alike. A
-/// workspace without slow tests passes with nextest's warning. The `slow-tests` check
-/// ([`crate::checks::slow`]) decides whether these run.
+/// `cargo nextest run --locked -p <package>… --profile slow --no-tests=warn`: the slow tests, the
+/// ones the profiles of [`test`](fn@test) leave out (`gate/nextest.toml`), locally and in CI alike.
+/// `packages` are the members with slow tests ([`crate::checks::slow::slow_packages`]); building
+/// only them keeps every place that runs the slow tests on one build selection, and needs no
+/// build of the other members (the Tauri app). The `slow-tests` check ([`crate::checks::slow`])
+/// decides whether these run.
 #[must_use]
-pub fn slow_tests() -> Vec<CargoCommand> {
-    vec![cargo(&[
-        "nextest",
-        "run",
-        "--workspace",
-        "--locked",
-        "--profile",
-        "slow",
-        "--no-tests=warn",
-    ])]
+pub fn slow_tests(packages: &[&str]) -> Vec<CargoCommand> {
+    let mut args = vec!["nextest", "run", "--locked"];
+    for package in packages {
+        args.extend(["-p", package]);
+    }
+    args.extend(["--profile", "slow", "--no-tests=warn"]);
+    vec![cargo(&args)]
 }
 
 /// `cargo doc --workspace --no-deps --locked` with `RUSTDOCFLAGS=-D warnings` on the child.
@@ -362,13 +361,16 @@ mod tests {
             ]
         );
         assert_eq!(
-            slow_tests(),
+            slow_tests(&["theos-maps", "theos-map-format"]),
             [cmd(
                 &[
                     "nextest",
                     "run",
-                    "--workspace",
                     "--locked",
+                    "-p",
+                    "theos-maps",
+                    "-p",
+                    "theos-map-format",
                     "--profile",
                     "slow",
                     "--no-tests=warn"
