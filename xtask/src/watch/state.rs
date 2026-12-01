@@ -1,5 +1,6 @@
 //! The state of a snapshot (spec section 5.3): the first rule that applies.
 
+use super::lines::check_name;
 use super::snapshot::Snapshot;
 use crate::github::{Bucket, CheckState, MergeState, Mergeable, PrLifecycle};
 
@@ -18,7 +19,10 @@ pub enum Behind {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Kind {
     /// Merged.
-    Merged,
+    Merged {
+        /// The checks still running, as `<workflow> / <name>`.
+        running: Vec<String>,
+    },
     /// Closed without a merge.
     Closed,
     /// Conflicts with main. `classify` leaves `files` empty; the loop fills them.
@@ -82,7 +86,7 @@ impl Kind {
     #[must_use]
     pub fn word(&self) -> &'static str {
         match self {
-            Kind::Merged => "MERGED",
+            Kind::Merged { .. } => "MERGED",
             Kind::Closed => "CLOSED",
             Kind::Conflict { .. } => "CONFLICT",
             Kind::Fail { .. } => "FAIL",
@@ -104,10 +108,23 @@ pub fn classify(current: &Snapshot, previous: Option<&Snapshot>) -> State {
     }
 }
 
+/// The checks that have not finished, named like the `FAIL` lines name them.
+fn pr_running(snapshot: &Snapshot) -> Vec<String> {
+    snapshot
+        .checks
+        .iter()
+        .filter(|c| c.bucket == Bucket::Pending)
+        .map(check_name)
+        .collect()
+}
+
 fn kind_of(current: &Snapshot, previous: Option<&Snapshot>) -> Kind {
     let pr = &current.pr;
     match pr.state {
-        PrLifecycle::Merged => return Kind::Merged,
+        PrLifecycle::Merged => {
+            let running = pr_running(current);
+            return Kind::Merged { running };
+        }
         PrLifecycle::Closed => return Kind::Closed,
         PrLifecycle::Open => {}
     }
@@ -250,7 +267,7 @@ mod tests {
             &[],
             vec![],
         );
-        assert_eq!(classify(&m, None).kind, Kind::Merged);
+        assert_eq!(classify(&m, None).kind, Kind::Merged { running: vec![] });
         assert_eq!(classify(&c, None).kind, Kind::Closed);
         assert_eq!(classify(&m, None).head, "abc");
     }
@@ -630,7 +647,7 @@ mod tests {
     #[test]
     fn words_match_the_states() {
         let kinds = [
-            Kind::Merged,
+            Kind::Merged { running: vec![] },
             Kind::Closed,
             Kind::Conflict { files: vec![] },
             Kind::Fail {

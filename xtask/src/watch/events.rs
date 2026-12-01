@@ -57,7 +57,7 @@ pub fn events(previous: Option<&State>, current: &State) -> Vec<Event> {
 fn changed(before: &Kind, now: &Kind) -> bool {
     match (before, now) {
         (Kind::Conflict { .. }, Kind::Conflict { .. })
-        | (Kind::Merged, Kind::Merged)
+        | (Kind::Merged { .. }, Kind::Merged { .. })
         | (Kind::Closed, Kind::Closed)
         | (Kind::Behind, Kind::Behind)
         | (Kind::Green { .. }, Kind::Green { .. }) => false,
@@ -79,7 +79,7 @@ fn changed(before: &Kind, now: &Kind) -> bool {
     }
 }
 
-fn same_check(a: &CheckState, b: &CheckState) -> bool {
+pub(super) fn same_check(a: &CheckState, b: &CheckState) -> bool {
     a.workflow == b.workflow && a.name == b.name
 }
 

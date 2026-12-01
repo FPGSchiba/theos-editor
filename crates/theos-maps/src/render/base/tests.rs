@@ -284,7 +284,7 @@ fn base_gives_the_same_bytes_twice_and_matches_the_recorded_hash() -> TestResult
     let first = w.png("base")?;
     assert_eq!(w.png("base")?, first);
     // Recorded on Windows x64 only (Task 39, rustc 1.99.1, dev and release profiles). Linux CI
-    // on every PR and the weekly `platforms` workflow (Windows, macOS) confirm it elsewhere.
+    // on every PR and the `platforms` workflow (every pull request that touches code, and weekly; Windows, macOS) confirm it elsewhere.
     assert_eq!(
         sha256_hex(&first),
         "39d87125346c4e4fc2bea721a7efe0c4426c852fbe805cddcf4a26e91422772b"

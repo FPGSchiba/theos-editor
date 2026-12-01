@@ -177,27 +177,33 @@ the change touches no code (the rule below). Inside a CI job, `cargo xtask gate`
 `slow-tests` the event, so on a pull request, a `platforms` run started by a label included, the
 rule above decides.
 
-**Windows and macOS** are not in the per-PR checks, because their runs take longer and need a build
-of their own per OS (until P54 changes the trigger). Instead the workflow `platforms` has one job
-per OS, so each runner is set up and built once. The jobs `windows` (`windows-latest`) and `macos`
-(`macos-latest`, Apple silicon) run `clippy`, `test`, `slow-tests`, `lints`, `ac-trace` and (from
-P11) `ui`. The job `macos-intel` (`macos-15-intel`) runs `test` and `slow-tests` only, and only on
-demand. The triggers: Monday 04:00 UTC for `windows` and `macos`; the label `windows` or `macos`
-added to a PR (each label runs its own OS); a manual run with the inputs `windows` and `macos` (on
-by default) and `macos_intel` (off). A job `select` runs `cargo xtask platforms`
-(`xtask/src/platforms.rs`, the table `PLATFORMS` with each OS's runner, checks and browsers folder)
-and the matrix job `platform` creates one job per selected OS. A run started by one label therefore
-has no skipped job of the other OS; such a job would show as skipped under the same name and cover
-the real check of the other run on the PR. Any other label skips `select` and costs nothing. The
-rule for pull requests that change no code (below) does not apply there: a label or a manual run is
-a deliberate request. The PR page shows the jobs of one `platforms` run per commit, and every label
-starts a run, so each OS job also writes its result as the commit status `platforms result / <os>`
-on the PR's head commit; that way no OS's result is hidden. The full test suite is `test` and
-`slow-tests` together; `release.yml` runs both on all four runners before every release
-(`docs/release.md`). These runs are not required checks. A red run is fixed before the next release;
-it is listed in `docs/status.md` under "Needs Jann" until then. `lints` and `ac-trace` run there too
-because they read what the compiler builds on the machine they run on, and code behind
-`#[cfg(windows)]` or `#[cfg(target_os = "macos")]` is only built there.
+**Windows and macOS** are checked on every pull request that touches code (the rule of "Pull
+requests that change no code" below, decided by `cargo xtask platforms`), weekly, on a label and on
+demand. They are not required checks, so a pull request does not wait for them; the watch reports
+them before and after the merge (`cargo xtask pr-watch <n> --after-merge`). Their runs take longer
+and need a build of their own per OS, so the workflow `platforms` has one job per OS and each runner
+is set up and built once. The jobs `windows` (`windows-latest`) and `macos` (`macos-latest`, Apple
+silicon) run `clippy`, `test`, `slow-tests`, `lints`, `ac-trace` and (from P11) `ui`. The job
+`macos-intel` (`macos-15-intel`) runs `test` and `slow-tests` only, and only on demand. The
+triggers: every push to a pull request that touches code (the job `select` picks `windows` and
+`macos` when the run's scope runs any of their checks; a newer push cancels the older run of the
+same pull request and OS); Monday 04:00 UTC for `windows` and `macos`; the label `windows` or
+`macos` added to a PR (each label runs its own OS, also for a change that touches no code); a manual
+run with the inputs `windows` and `macos` (on by default) and `macos_intel` (off). A job `select`
+runs `cargo xtask platforms` (`xtask/src/platforms.rs`, the table `PLATFORMS` with each OS's runner,
+checks and browsers folder) and the matrix job `platform` creates one job per selected OS. A run
+started by one label therefore has no skipped job of the other OS; such a job would show as skipped
+under the same name and cover the real check of the other run on the PR. Any other label skips
+`select` and costs nothing. The rule for pull requests that change no code (below) does not apply
+there: a label or a manual run is a deliberate request. Pull request runs restore the build cache of
+the last scheduled run and save none. Pull requests from forks get no status. The PR page shows the
+jobs of one `platforms` run per commit, and every label starts a run, so each OS job also writes its
+result as the commit status `platforms result / <os>` on the PR's head commit; that way no OS's
+result is hidden. The full test suite is `test` and `slow-tests` together; `release.yml` runs both
+on all four runners before every release (`docs/release.md`). These runs are not required checks. A
+red run is fixed before the next release; it is listed in `docs/status.md` under "Needs Jann" until
+then. `lints` and `ac-trace` run there too because they read what the compiler builds on the machine
+they run on, and code behind `#[cfg(windows)]` or `#[cfg(target_os = "macos")]` is only built there.
 
 `cargo xtask gate` runs every check except `pr-body`, `pr-title` and `approval` locally, on
 Windows and Linux, with the same results as CI (`commit-msg` checks the commits since `main`).
@@ -264,7 +270,7 @@ each check reads, with the place in the code:
 |---|---|---|
 | `fmt` | the workspace `.rs` files (`xtask/src/checks/cargo_cmds.rs:40`) | no non-code path is Rust code |
 | `clippy` | the workspace, and by `include_str!` the umbrella (`xtask/src/umbrella.rs:287`) and the PR template (`xtask/src/checks/pr_body.rs:129`, `xtask/tests/pr_body.rs:10`) | the umbrella is always code, and `.github/**` is code |
-| `test`, `coverage` | `docs/gate.md` (`xtask/tests/settings.rs:79`, `xtask/tests/workflows.rs:1392`, `xtask/tests/approval.rs:579`), `CONTRIBUTING.md` (`xtask/tests/commit_msg.rs:436`), the workflows, and the files `clippy` includes; no crate takes a doc file into its docs (no `doc = include_str!`), so no doc test reads one | `docs/gate.md` is always code, and the others are code |
+| `test`, `coverage` | `docs/gate.md` (`xtask/tests/settings.rs:79`, `xtask/tests/workflows.rs:1411`, `xtask/tests/approval.rs:579`), `CONTRIBUTING.md` (`xtask/tests/commit_msg.rs:436`), the workflows, and the files `clippy` includes; no crate takes a doc file into its docs (no `doc = include_str!`), so no doc test reads one | `docs/gate.md` is always code, and the others are code |
 | `docs` | the workspace sources, through rustdoc (`xtask/src/checks/cargo_cmds.rs:150`) | no non-code path is Rust code |
 | `deny` | the Cargo files, `deny.toml` and the advisory database (`xtask/src/checks/cargo_cmds.rs:159`) | Cargo files and `deny.toml` are code; a new advisory is not caused by the pull request and shows at the next code PR and the next push to `main` |
 | `engine-free` | `cargo metadata` and `gate/engine-crates.toml` (`xtask/src/checks/engine_free.rs:42`) | both are code |

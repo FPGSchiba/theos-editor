@@ -14,7 +14,7 @@ use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::filter::LevelFilter;
 use xtask::branch::Phase;
@@ -125,7 +125,8 @@ enum Command {
     /// Pick the operating systems a `platforms` run tests and print them as a JSON matrix.
     ///
     /// Decided from the event: the schedule runs `windows` and `macos`, a manual run the ones it
-    /// asks for, and a pull request the one its label names. Under GitHub Actions the matrix is
+    /// asks for, a label on a pull request the platform it names, and a push to a pull request
+    /// `windows` and `macos` when the run's scope runs any of their checks. Under GitHub Actions the matrix is
     /// also appended to the step outputs as `matrix=[...]`.
     Platforms,
     /// Check that every commit of the branch is a Conventional Commit.
@@ -203,14 +204,9 @@ enum Command {
     /// closed (`docs/specs/phases/P53-pr-watch.md`).
     ///
     /// Meant for Monitor: every line is flushed as it is written. Exit code 0 when the pull
-    /// request ended, 1 when there is no pull request to watch.
-    PrWatch {
-        /// The pull request. Default: the one of the branch that is checked out.
-        pr: Option<u64>,
-        /// Seconds between two polls (at least 10).
-        #[arg(long, default_value_t = watch::DEFAULT_INTERVAL.as_secs(), value_parser = clap::value_parser!(u64).range(watch::MIN_INTERVAL.as_secs()..))]
-        interval: u64,
-    },
+    /// request ended, 1 when there is no pull request to watch (with `--after-merge`: also when
+    /// the pull request is still open).
+    PrWatch(PrWatchArgs),
     /// Check or apply the repository settings: the rulesets, the merge settings and the labels
     /// kept in `gate/` (`docs/gate.md` §6).
     Github {
@@ -221,6 +217,19 @@ enum Command {
         #[command(subcommand)]
         action: GithubAction,
     },
+}
+
+/// The arguments of `pr-watch`.
+#[derive(Args)]
+struct PrWatchArgs {
+    /// The pull request. Default: the one of the branch that is checked out.
+    pr: Option<u64>,
+    /// Seconds between two polls (at least 10).
+    #[arg(long, default_value_t = watch::DEFAULT_INTERVAL.as_secs(), value_parser = clap::value_parser!(u64).range(watch::MIN_INTERVAL.as_secs()..))]
+    interval: u64,
+    /// Watch the checks of a merged pull request until they finish.
+    #[arg(long)]
+    after_merge: bool,
 }
 
 /// The jobs of the slow-test workflow; each runs only under GitHub Actions.
@@ -340,7 +349,7 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             let package = requires_package.as_deref();
             return Ok(needs::run(&root, ci.as_ref(), checks, package, &mut out)?);
         }
-        Command::Platforms => return run_platforms(&mut out),
+        Command::Platforms => return run_platforms(&root, &mut out),
         Command::CommitMsg {
             base: None,
             head: None,
@@ -383,7 +392,7 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             let verdicts = gate::run_pr(&root, ci.as_ref(), &mut out)?;
             return finish(&verdicts, None, ci.is_some(), &mut out);
         }
-        Command::PrWatch { pr, interval } => return run_pr_watch(&root, *pr, *interval, &mut out),
+        Command::PrWatch(args) => return run_pr_watch(&root, args, &mut out),
         Command::Github {
             repo,
             action: GithubAction::Check,
@@ -398,18 +407,13 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
 }
 
 /// `pr-watch`: resolves the pull request, then polls it until it ends. Says whether it ended.
-fn run_pr_watch(
-    root: &Path,
-    pr: Option<u64>,
-    interval: u64,
-    out: &mut dyn Write,
-) -> anyhow::Result<bool> {
+fn run_pr_watch(root: &Path, args: &PrWatchArgs, out: &mut dyn Write) -> anyhow::Result<bool> {
     let github = match GhCli::for_checkout(root, None) {
         Ok(github) => github,
         Err(error) => return cannot_watch(out, &error),
     };
     let git = Git::new(root);
-    let pr = match watch::resolve_pr(&github, &git, pr) {
+    let pr = match watch::resolve_pr(&github, &git, args.pr) {
         Ok(Ok(pr)) => pr,
         Ok(Err(reason)) => {
             watch::write_line(out, &reason)?;
@@ -419,17 +423,23 @@ fn run_pr_watch(
     };
     let options = watch::Options {
         pr,
-        interval: std::time::Duration::from_secs(interval),
+        interval: std::time::Duration::from_secs(args.interval),
     };
-    let mut conflicts = watch::GitConflicts { git };
-    match watch::watch(
-        &github,
-        &mut conflicts,
-        &mut watch::RealSleeper,
-        &options,
-        out,
-    )? {
+    let outcome = if args.after_merge {
+        watch::after_merge::watch(&github, &mut watch::RealSleeper, &options, out)?
+    } else {
+        let mut conflicts = watch::GitConflicts { git };
+        watch::watch(
+            &github,
+            &mut conflicts,
+            &mut watch::RealSleeper,
+            &options,
+            out,
+        )?
+    };
+    match outcome {
         watch::Outcome::Ended => Ok(true),
+        watch::Outcome::NotMerged(_) => Ok(false),
         watch::Outcome::NotFound(reason) => {
             watch::write_line(out, &reason)?;
             Ok(false)
@@ -475,9 +485,9 @@ fn run_slow(
 }
 
 /// `platforms` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`.
-fn run_platforms(out: &mut dyn Write) -> anyhow::Result<bool> {
+fn run_platforms(root: &Path, out: &mut dyn Write) -> anyhow::Result<bool> {
     let output_file = std::env::var_os(xtask::github_output::OUTPUT_FILE);
-    Ok(platforms::run(output_file.as_deref(), out)?)
+    Ok(platforms::run(root, output_file.as_deref(), out)?)
 }
 
 /// The `ui` check with the scope of the run: the table, and under GitHub Actions the summary with

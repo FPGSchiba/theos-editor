@@ -148,3 +148,44 @@ fn no_member_but_xtask_reads_a_gate_document() -> TestResult {
     );
     Ok(())
 }
+
+/// The paragraph of `body` (blocks split at blank lines) that starts with `marker`.
+fn paragraph_starting<'a>(body: &'a str, marker: &str) -> TestResult<&'a str> {
+    body.split("\n\n")
+        .map(str::trim)
+        .find(|block| block.starts_with(marker))
+        .ok_or_else(|| format!("no paragraph starts with {marker}").into())
+}
+
+// AC: CE-08P.2
+#[test]
+fn g2_and_the_gate_say_windows_and_macos_run_on_every_pull_request_that_touches_code() -> TestResult
+{
+    let umbrella = fs::read_to_string(root()?.join("docs/specs/00-umbrella.md"))?;
+    let gate_md = fs::read_to_string(root()?.join("docs/gate.md"))?;
+    let g2 = markdown::list_items(&umbrella)
+        .into_iter()
+        .find(|item| item.text.starts_with("G2"))
+        .ok_or("the umbrella has no list item G2")?
+        .text;
+    let section_one = markdown::sections(&gate_md, 2)
+        .into_iter()
+        .find(|section| section.heading.text.starts_with("1."))
+        .ok_or("docs/gate.md has no section 1")?;
+    let platforms = paragraph_starting(section_one.body, "**Windows and macOS**")?;
+    for (name, text) in [("G2", g2.as_str()), ("gate.md §1", platforms)] {
+        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(
+            flat.contains("every pull request that touches code")
+                || flat.contains("every PR that touches code"),
+            "{name}: {flat}"
+        );
+        assert!(flat.contains("Apple silicon"), "{name}");
+        assert!(
+            flat.contains("not required") || flat.contains("only the Linux checks are required"),
+            "{name}"
+        );
+        assert!(!flat.contains("until P54"), "{name}");
+    }
+    Ok(())
+}

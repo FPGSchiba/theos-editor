@@ -51,7 +51,8 @@ not in the fixes of the final review loop either (`CLAUDE.md` hard rule 3).
 Commit as often as the work needs. Runner minutes are free: push when CI feedback helps, and
 after every push watch the PR with `cargo xtask pr-watch <n>` under Monitor (`timeout_ms` at its
 maximum; re-arm it when it expires until the watch ends). Report the PR as finished only on
-`GREEN`, `WAITING FOR JANN` or `MERGED`; on `BEHIND` or `CONFLICT`, merge `origin/main` into the
+`GREEN`, `WAITING FOR JANN` or `MERGED`; a `MERGED · still running` line is followed by a Monitor on
+`cargo xtask pr-watch <n> --after-merge`; on `BEHIND` or `CONFLICT`, merge `origin/main` into the
 branch, resolve and push (`CLAUDE.md`, "CI and pull requests").
 On Windows a running watch locks the xtask binary of its worktree: stop the Monitor before a local
 `cargo xtask` command that rebuilds xtask (after changing xtask or merging `origin/main`) and
