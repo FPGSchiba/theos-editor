@@ -54,12 +54,14 @@ use graph::Entry;
 
 pub mod graph;
 pub mod hash;
-mod includes;
+pub mod includes;
 pub mod jobs;
 pub mod manifest;
 mod members;
 
-pub use members::{GATE_PACKAGE, MARKER, Member, file_has_slow_tests, has_slow_tests, members};
+pub use members::{
+    GATE_PACKAGE, MARKER, Member, file_has_slow_tests, has_slow_tests, members, rust_sources,
+};
 
 /// The paths outside the members whose change can change the outcome of a slow test: the
 /// toolchain (the compiler), the cargo configuration, and the nextest profiles that pick the slow
@@ -355,7 +357,7 @@ pub fn watched(path: &str, dirs: &BTreeSet<String>) -> bool {
 }
 
 /// Whether `path` lies in the folder `dir`; every path lies in the root, which is empty.
-fn inside(path: &str, dir: &str) -> bool {
+pub(crate) fn inside(path: &str, dir: &str) -> bool {
     dir.is_empty()
         || path
             .strip_prefix(dir)

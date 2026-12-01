@@ -2335,6 +2335,7 @@ fn coverage_restores_and_saves_the_baseline_cache() -> TestResult {
     Ok(())
 }
 
+// AC: CE-08V.3
 #[test]
 fn triggers_and_concurrency_follow_the_spec() -> TestResult {
     let ci = workflow("ci.yml")?;
@@ -2381,18 +2382,24 @@ fn triggers_and_concurrency_follow_the_spec() -> TestResult {
     // Monday, 05:00 UTC.
     assert_eq!(schedule[0]["cron"].as_str(), Some("0 5 * * 1"));
 
-    // Outdated runs of the CI and the PR checks are cancelled; an approval run never is, so a
-    // label change is not cut off halfway.
-    let group = "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}";
-    for file in ["ci.yml", "pr.yml"] {
-        let concurrency = &workflow(file)?["concurrency"];
-        assert_eq!(concurrency["group"].as_str(), Some(group), "{file}");
-        assert_eq!(
-            concurrency["cancel-in-progress"].as_str(),
-            Some("${{ github.event_name == 'pull_request' }}"),
-            "{file}"
-        );
-    }
+    // Outdated runs of a pull request are cancelled; an approval run never is, so a label change
+    // is not cut off halfway. A push has a group per commit, so runs of `main` never wait for or
+    // cancel each other.
+    let cancel = "${{ github.event_name == 'pull_request' }}";
+    let concurrency = &workflow("ci.yml")?["concurrency"];
+    assert_eq!(
+        concurrency["group"].as_str(),
+        Some("${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}"),
+        "ci.yml"
+    );
+    assert_eq!(concurrency["cancel-in-progress"].as_str(), Some(cancel));
+    let concurrency = &workflow("pr.yml")?["concurrency"];
+    assert_eq!(
+        concurrency["group"].as_str(),
+        Some("${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"),
+        "pr.yml"
+    );
+    assert_eq!(concurrency["cancel-in-progress"].as_str(), Some(cancel));
     let concurrency = &approval["concurrency"];
     assert_eq!(
         concurrency["group"].as_str(),
