@@ -1,8 +1,12 @@
 # P07 · Agent sessions, review, MCP propose — phase spec
 
-Status: proposed · 29 Nov 2026 · repo of the build: `theos-editor`
+Status: approved (#84) · 29 Nov 2026 · repo of the build: `theos-editor`
 Source: `docs/specs/00-umbrella.md` §3 P07, version 9. Scope and acceptance criteria come from
 there; this spec decides how.
+Changes: 1 Dec 2026 — errata from the build (#90): §5.2 (session ids never reused; removal at
+close; projects in a repository subfolder), §5.4, §5.5 (approvals absorbed, `Behind` clears by
+rejection, `script_propose` built after catch-up), §5.6 (the lock's span and wait), §5.8 (what is
+an entry), §5.9 step 4 (conflicts of deletes and adds), §5.12 (`list --all` after removal).
 
 ## 1. Goal
 
@@ -151,9 +155,14 @@ No new dependency.
 
 ### 5.2 Sessions
 
-- **Id.** `s-` and four or more digits, the next after the highest of every registry file and
-  every `agent/s-*` branch (`git for-each-ref refs/heads/agent/`), taken under the repo lock.
-  Branch `agent/<id>`, worktree `.theos/cache/worktrees/<id>`.
+- **Id.** `s-` and four or more digits, the next after the highest of every registry file, every
+  `agent/s-*` branch (`git for-each-ref refs/heads/agent/`) and the session high-water mark
+  (`ids.json` key `s`, §5.4 item 4), taken under the repo lock. The mark is raised at every open,
+  so a removed session never gives its id back (erratum, build R1 I-4). Branch `agent/<id>`,
+  worktree `.theos/cache/worktrees/<id>`.
+- **Project in a subfolder.** When the project is a folder below the repository's top
+  (`repo::place`, P46), the session's project root is the worktree joined with that place; the
+  session's workspace and every path mapping use it (erratum, build R1 I-6).
 - **Open** (`Session::open(project_root, git, brief, scope)`), under the repo lock:
   1. close dead sessions (§5.2, "Dead sessions");
   2. pick the id; take the session's liveness lock `.theos/sessions/<id>.lock` and keep it for
@@ -165,9 +174,12 @@ No new dependency.
   6. open a P05 `Workspace` on the worktree. It has its own `.theos/cache` (P03 §6).
 - **Close** (`Session::close`): under the repo lock, `git worktree remove --force <path>`, then
   `git worktree prune`; the registry file gets `closed_at`; the liveness lock is released. The
-  branch stays (CE-23.4). When every entry of the session is approved, the branch and the registry
-  file are deleted with it; when any is pending or rejected they stay until the human removes the
-  session (`theos session close --remove`, §5.12).
+  branch stays (CE-23.4). When the session has no entry, or every entry is approved, the branch
+  and the registry file are deleted with it, at close, at a dead session's close and at a close
+  from outside of a dead session (one rule, `review::all_approved`; erratum, build R1 I-2); when
+  any entry is pending or rejected they stay until the human removes the session
+  (`theos session close --remove`, §5.12). The last approval of an already closed session removes
+  them too (§5.9).
 - **The process's side.** `theos-mcp` opens its session lazily: on `session_open` or the first
   propose call. When stdin closes, it closes the session before it exits. A Windows file open in
   the worktree (the session's own index cache) blocks the removal, so the server drops the
@@ -227,7 +239,8 @@ repo lock. The studio writes `.theos/sessions/.gitignore` with `*` when it creat
   3. the ids on every `agent/*` branch (`git ls-tree -r --name-only` of each branch, ids read from
      the file names, which the data model makes equal to the id),
 
-  4. the high-water mark `.theos/sessions/ids.json`: per prefix, the highest number ever reserved.
+  4. the high-water mark `.theos/sessions/ids.json`: per prefix, the highest number ever reserved
+     (the same file keeps key `s`, the highest session number, §5.2).
      It is only ever raised, so removing a session (and its branch) never frees numbers that its
      rejected proposals used (data model §3: never reused),
 
@@ -260,11 +273,17 @@ repo lock. The studio writes `.theos/sessions/.gitignore` with `*` when it creat
       conflicts (a later pending proposal builds on the rejected change) is aborted and fails
       with `DependsOnRejected { entry, records }`; the human reviews the later entry, and the
       next call tries again.
-   2. **Merge the human's branch:** `git merge --no-edit --no-autostash --ff <human HEAD>` (with
+   2. **Absorb approvals.** Every approval commit of this session's entries on the human's branch
+      since `base` that is not yet an ancestor of `agent/<id>` is absorbed, oldest first: merge
+      its parent normally (a conflict is a real `Behind`), then `git merge -s ours` the approval
+      commit (its change is the session's own entry). The merge base then moves past approved
+      entries, so a later human edit of the same lines merges cleanly (erratum, build ruling R14).
+   3. **Merge the human's branch:** `git merge --no-edit --no-autostash --ff <human HEAD>` (with
       P47's write options). A conflict aborts the merge (`git merge --abort`) and fails with
       `Behind { records }`: a pending proposal of this session and the human's branch changed the
-      same records. It clears when that entry is approved (the human's branch then holds the same
-      change) or rejected (step 2.1 reverts it).
+      same records. It clears when that entry is rejected (step 2.1 reverts it). Approving it does
+      not clear it: the approval applies the same three-way merge and conflicts too (erratum,
+      build ruling R13).
 
    Merge and revert commits on `agent/<id>` are no entries (§5.8). Both are commits, so P05's
    `pre-commit` hook judges them like any commit (§5.6 "Errors"). The worktree's index is synced.
@@ -299,7 +318,10 @@ Steps name records by id, read in the session's workspace after step 2, so a lat
 an earlier step of the same proposal did. The base each command needs is taken from the file as it
 is right then in the worktree: the session's worktree has no other writer.
 
-**`script_propose`** builds one step from a structured script: `id` (absent: a new script from the
+**`script_propose`** is a step of its own (`Step::Script`), built inside `propose` after step 2,
+so a paused or closed session answers that first, the script is read as the human's branch now
+holds it, and failures are logged; an `id` whose record is not a script is refused (erratum,
+build R1 I-5). It builds one step from a structured script: `id` (absent: a new script from the
 `S-` block), `title`, `where`, `fields`, and `beats`: `[{ "name", "at", "with", "says", "reveals",
 "text" }]`. It renders the body with the beat grammar (`## Beat <n> — <name>` and
 the beat attribute lines of data model §9.4, by the beat renderer of §5.1, not a template in P07) and proposes a `create`, or
@@ -317,8 +339,11 @@ a `write` of the whole script when it exists. Beats are numbered in the order gi
 
 After the last step, the proposal commits (step 7 of §5.5):
 
-1. take the repo lock on the project root (purpose `propose s-0004`);
-2. stage the touched paths in the worktree (P47's `stage_records` on the session workspace);
+1. stage the touched paths in the worktree and judge its staged snapshot, without the repo lock:
+   both touch only the session's own worktree, index and cache (erratum, build F0);
+2. take the repo lock on the project root (purpose `propose s-0004`); agent operations wait up to
+   60 s for it (`AGENT_WAIT`), longer than a human command's 10 s, since an MCP call is not
+   interactive (erratum, build F0); take the entry number;
 3. `theos_vcs::commit` in the worktree with the message `<summary>` and the trailers
    `Session: s-0004`, `Proposal: s-0004.3` and `Significance: high` (§5.10). Hooks run as for any
    commit; P05's `pre-commit` judges the worktree's staged snapshot again.
@@ -356,7 +381,9 @@ whose plan reaches a record the request did not name, like a rename's inbound li
 
 ### 5.8 Review entries
 
-- **Entry:** a non-merge commit on `agent/<id>` with the trailer `Proposal: <id>.<n>`. Its id is
+- **Entry:** a non-merge commit on `agent/<id>` whose trailer `Proposal:` names this session
+  (`<id>.<n>`) and that carries no `Approved-by:`; after a fast-forward catch-up, another session's
+  approval commit is on the branch too and is no entry (erratum, build R1 I-3). Its id is
   the trailer's value (`s-0004.3`). The range log of §5.1 (`theos-vcs::range`) over
   `<base>..agent/<id>` lists a session's entries with their files and trailers.
 - **Payload:** `ReviewPayload::Content(ContentEntry { id, session, commit, summary, significance,
@@ -386,7 +413,10 @@ lock (purpose `approve s-0004.3`) from step 2 to the end:
 4. **Apply** into a temporary index file in `.theos/cache/` (`GIT_INDEX_FILE`): `read-tree HEAD`,
    then `diff --binary --full-index <commit>~1 <commit> | apply --3way --cached`. Conflicted paths
    give `Conflict { records }`; an empty result (the change is already on the branch) gives
-   `AlreadyApplied`.
+   `AlreadyApplied`. A delete or add that meets a human change (delete/modify, add/add such as two
+   sessions creating one slug) makes `apply` fail without unmerged entries; the conflicting paths
+   are then the paths both `<commit>~1..<commit>` and `<commit>~1..HEAD` change (`diff-tree`),
+   given as `Conflict { records }` too (erratum, build rulings R22, R28).
 5. **Validate the merged result** (CE-24.1): P05's `check_staged` on the temporary index. Any error
    gives `Errors(StagedCheck)`: the approval aborts, nothing is written, the entry stays pending.
    "Any error" is P05's commit rule, read literally from CE-24.1: the approval is a commit, and a
@@ -457,6 +487,8 @@ theos session close  <session> [--remove] [--project <folder>] [--json]
 - `approve` prints the new commit's id. `reject` requires `--note`.
 - `close --remove` also deletes the branch and the registry file of a closed session whose entries
   are all reviewed; a pending entry refuses it.
+- A removed session leaves the list, `--all` included; its approvals stay in git log with their
+  `Proposal:` and `Approved-by:` trailers (erratum, build ruling R20).
 - **Exit codes** (P05 §5.4): 0 done; 2 could not run or refused (`Errors`, `Conflict`,
   `NotPending`, `Locked`, git failing); **3: `approve` waits** (`Waiting`): stderr says "approval
   waits: uncommitted edits to T-012; commit or discard them, then approve again". 1 stays `check`'s.
