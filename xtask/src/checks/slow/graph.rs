@@ -1,9 +1,11 @@
 //! The build graph of the members with slow tests, read from cargo's resolved graph
 //! (`cargo metadata`), so that two checkouts of the same dependencies give the same sets.
 //!
-//! The slow tests are built with `--workspace`, so cargo turns on in every shared dependency the
-//! features any member asks for, also a member without slow tests, and an optional dependency
-//! such a feature turns on is linked too. `resolve` of `cargo metadata` is that resolution: the
+//! The slow tests are built with `-p` for the members that have them, but cargo resolves
+//! features over the whole workspace, so it turns on in every shared dependency the
+//! features any member asks for, also a member without slow tests (a superset of what the `-p`
+//! build links), and an optional dependency such a feature turns on is linked too. `resolve` of
+//! `cargo metadata` is that workspace resolution: the
 //! features of each node are the ones the workspace unifies, and an optional dependency is an
 //! edge only when a feature turned it on. The set compared for a member is every package reached
 //! from it over those edges ([`closure`]).
