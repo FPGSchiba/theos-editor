@@ -1,6 +1,6 @@
 use std::io::Cursor;
 
-use theos_map_format::{DType, LayerData, LayerKey, Package};
+use theos_map_format::{Circle, DType, LayerData, LayerKey, Package};
 
 use super::table::{ROADS_LEGEND, ROCK_LEGEND};
 use super::{PackageError, RunRecord, TERRAIN_LAYERS, build};
@@ -11,6 +11,7 @@ use crate::progress::CancelToken;
 use crate::recipe::{LoadedRecipe, Plan, RecipeOrigin, parse, plan};
 use crate::runner::{RunOptions, execute};
 use crate::stage::{MapKind, Registry};
+use crate::stages::terrain::grid::FrameValue;
 use crate::stages::terrain::roads::RoadClass;
 use crate::stages::terrain::rocks::Rock;
 use crate::world::{Layer, MapFrame, World};
@@ -117,6 +118,92 @@ fn the_package_holds_the_standard_terrain_layers_in_order() -> TestResult {
     Ok(())
 }
 
+/// Sets three cells of the world's `void` mask.
+fn with_void_cells(world: &mut World) -> TestResult {
+    let mut mask = world.mask("void").ok_or("no void mask")?.clone();
+    for c in 0..3 {
+        mask.set(0, c, true);
+    }
+    world.insert("void", Layer::Mask(mask))?;
+    Ok(())
+}
+
+// AC: CE-81.1
+#[test]
+fn a_package_with_void_requires_it() -> TestResult {
+    let (mut world, planned, loaded) = run(1)?;
+    with_void_cells(&mut world)?;
+    let frame = *world.value::<FrameValue>("frame").ok_or("no frame value")?;
+    let package = package_of(&world, &planned, &loaded)?;
+    assert_eq!(package.manifest.requires, ["void"]);
+    assert_eq!(package.manifest.frame.edges, Some(frame.sides));
+    let entry = package
+        .manifest
+        .layers
+        .iter()
+        .find(|l| l.name == "void")
+        .ok_or("no void entry")?;
+    assert_eq!(entry.dtype, DType::U8);
+    let mask = world.mask("void").ok_or("no void mask")?;
+    let LayerData::U8(data) = &package.layers[&key("void")] else {
+        return Err("void is not u8".into());
+    };
+    let expected: Vec<u8> = mask.as_slice().iter().map(|&on| u8::from(on)).collect();
+    assert_eq!(*data, expected);
+    assert_eq!(expected.iter().map(|&v| usize::from(v)).sum::<usize>(), 3);
+    let mut bytes = Vec::new();
+    theos_map_format::write(&package, Cursor::new(&mut bytes))?;
+    let back = theos_map_format::read(Cursor::new(bytes))?;
+    assert_eq!(back.manifest.requires, ["void"]);
+    Ok(())
+}
+
+// AC: CE-81.2
+#[test]
+fn the_manifest_carries_the_declared_circles() -> TestResult {
+    let (mut world, planned, loaded) = run(1)?;
+    let none = package_of(&world, &planned, &loaded)?;
+    assert!(none.manifest.frame.outline.is_none() && none.manifest.frame.hole.is_none());
+    let outline = Circle {
+        centre_m: [1280.5, 960.25],
+        radius_m: 900.0,
+    };
+    let hole = Circle {
+        centre_m: [640.0, 480.0],
+        radius_m: 150.5,
+    };
+    let mut value = *world.value::<FrameValue>("frame").ok_or("no frame value")?;
+    value.outline = Some(outline);
+    value.hole = Some(hole);
+    world.insert("frame", Layer::Value(Box::new(value)))?;
+    let package = package_of(&world, &planned, &loaded)?;
+    assert_eq!(package.manifest.frame.outline, Some(outline));
+    assert_eq!(package.manifest.frame.hole, Some(hole));
+    let json = serde_json::to_value(&package.manifest.frame)?;
+    assert_eq!(
+        json["outline"],
+        serde_json::json!({"centre_m": [1280.5, 960.25], "radius_m": 900.0})
+    );
+    assert_eq!(
+        json["hole"],
+        serde_json::json!({"centre_m": [640.0, 480.0], "radius_m": 150.5})
+    );
+    Ok(())
+}
+
+#[test]
+fn a_package_without_void_lists_no_capability() -> TestResult {
+    let (world, planned, loaded) = run(1)?;
+    let package = package_of(&world, &planned, &loaded)?;
+    assert_eq!(package.manifest.requires, Vec::<String>::new());
+    assert!(!names(&package).contains(&"void"));
+    assert!(package.manifest.frame.edges.is_some());
+    let mut bytes = Vec::new();
+    theos_map_format::write(&package, Cursor::new(&mut bytes))?;
+    theos_map_format::read(Cursor::new(bytes))?;
+    Ok(())
+}
+
 #[test]
 fn quantised_layers_round_trip_within_half_a_step() -> TestResult {
     let (mut world, planned, loaded) = run(1)?;
@@ -154,7 +241,7 @@ fn the_manifest_records_recipe_seed_frame_and_empty_requires() -> TestResult {
     let (world, planned, loaded) = run(1)?;
     let package = package_of(&world, &planned, &loaded)?;
     let m = &package.manifest;
-    assert_eq!(m.generator, "theos-maps@1.2.0");
+    assert_eq!(m.generator, "theos-maps@1.3.0");
     assert_eq!(m.requires.len(), 0);
     assert_eq!(m.kind, "terrain");
     assert_eq!(m.recipe_id, "water-small");
@@ -375,6 +462,7 @@ fn slow_town_1_package_holds_the_five_settlement_layers() -> TestResult {
     let run = crate::full_runs::child_run("market-town", "town-1", 1);
     let package = theos_map_format::read(std::fs::File::open(run.output("package"))?)?;
     assert_eq!(package.manifest.kind, "settlement");
+    assert!(package.manifest.frame.edges.is_none() && package.manifest.requires.is_empty());
     let names: Vec<&str> = package
         .manifest
         .layers

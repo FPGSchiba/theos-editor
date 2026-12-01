@@ -12,8 +12,8 @@ use super::roads;
 use super::styles::{RoadStyle, resource_colour, resource_mark};
 use super::view::View;
 use super::{
-    HEIGHT_SPEC, LAKE_SPEC, RenderError, RenderInput, WATER_FEATURES_SPEC, feats, fonts::fonts,
-    relief,
+    HEIGHT_SPEC, LAKE_SPEC, RenderError, RenderInput, VOID_SPEC, WATER_FEATURES_SPEC, feats,
+    fonts::fonts, relief, void,
 };
 use crate::kernels::num::{max, to_f32, to_u8_unit};
 use crate::stage::LayerSpec;
@@ -37,7 +37,7 @@ const GOLD: Rgb = [0xff, 0xd3, 0x4d];
 const EXCEPTIONAL: &str = "exceptional";
 
 /// The layers `resources` reads (ledger ruling P3).
-pub(super) const NEEDS: &[LayerSpec] = &[HEIGHT_SPEC, LAKE_SPEC, WATER_FEATURES_SPEC];
+pub(super) const NEEDS: &[LayerSpec] = &[HEIGHT_SPEC, LAKE_SPEC, WATER_FEATURES_SPEC, VOID_SPEC];
 
 /// Draws `resources`.
 pub(crate) fn resources(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
@@ -85,6 +85,7 @@ pub(crate) fn resources(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> 
             canvas::ring(&mut pixmap, [x, y], radius + RING_GAP_PX, 1.4, GOLD);
         }
     }
+    void::paint_input(&mut pixmap, input, &view)?;
     let mut entries = legend::marks_of(input.features, "resource", |ty| resource_mark(ty, 9));
     if exceptional {
         entries.push(Entry::new(Swatch::Ring(GOLD), "exceptional tier"));

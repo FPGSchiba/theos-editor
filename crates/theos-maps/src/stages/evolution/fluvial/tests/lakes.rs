@@ -13,7 +13,7 @@ use crate::kernels::num::{max, to_f64, to_usize};
 use crate::stage::{Finding, StageReport};
 use crate::stages::evolution::resolve_sinks::Depressions;
 use crate::stages::evolution::test_support::{evolve, processes};
-use crate::stages::terrain::grid::GridStage;
+use crate::stages::terrain::grid::{GridStage, SOUTH_OPEN, sides_for_edges};
 use crate::stages::terrain::support::{run_stage, world};
 use crate::world::{Layer, World};
 
@@ -27,7 +27,7 @@ pub(super) fn row(values: Vec<f64>) -> Layer {
 /// west edge drains (cell 0 is fixed); no erosion or deposition yet and a climate without fields.
 pub(super) fn strip(height: Vec<f64>, erodibility: Vec<f64>) -> World {
     let mut w = world(1, height.len());
-    run_stage(&mut w, &GridStage, r#"edges = ["west"]"#).unwrap();
+    run_stage(&mut w, &GridStage, &sides_for_edges(r#"["west"]"#)).unwrap();
     let zeros = vec![0.0; height.len()];
     w.insert("height", row(height)).unwrap();
     w.insert("erodibility", row(erodibility)).unwrap();
@@ -373,7 +373,7 @@ fn merged_lakes() -> World {
         height[at(r, c)] = h;
     }
     let mut w = world(MERGED_ROWS, MERGED_COLS);
-    run_stage(&mut w, &GridStage, r#"edges = ["south"]"#).unwrap();
+    run_stage(&mut w, &GridStage, SOUTH_OPEN).unwrap();
     let fixed = w.mask("fixed").unwrap().as_slice().to_vec();
     for (h, &f) in height.iter_mut().zip(&fixed) {
         if f {

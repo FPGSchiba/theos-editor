@@ -23,7 +23,10 @@ use super::canvas::{self, PX_PER_CELL, sample};
 use super::farmland::{self, FarmRow, Farmland};
 use super::palette::{self, Rgb, Unit};
 use super::shade::shading;
-use super::{HEIGHT_SPEC, LAKE_SPEC, RenderError, RenderInput, WATER_FEATURES_SPEC};
+use super::view::View;
+use super::{
+    HEIGHT_SPEC, LAKE_SPEC, RenderError, RenderInput, VOID_SPEC, WATER_FEATURES_SPEC, void,
+};
 use crate::features::FeatureSet;
 use crate::grid::Grid;
 use crate::kernels::diff::slope;
@@ -192,6 +195,7 @@ pub(super) const NEEDS: &[LayerSpec] = &[
     LayerSpec::f64("snow"),
     LAKE_SPEC,
     WATER_FEATURES_SPEC,
+    VOID_SPEC,
 ];
 
 /// Draws `base`.
@@ -206,5 +210,6 @@ pub(crate) fn base(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
     let metres_per_px = canvas::metres_per_px(&frame);
     draw_rivers(&mut pixmap, &layers.water.rivers, metres_per_px, check)?;
     fill_lakes(&mut pixmap, layers.lake, check)?;
+    void::paint_input(&mut pixmap, input, &View::new(&frame, [0.0, 0.0]))?;
     Ok(pixmap)
 }

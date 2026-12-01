@@ -8,7 +8,7 @@ use crate::kernels::num::to_f64;
 use crate::rng::StageRng;
 use crate::stage::{LayerSpec, Stage, StageError};
 use crate::stages::evolution::test_support::{evolve, processes};
-use crate::stages::terrain::grid::GridStage;
+use crate::stages::terrain::grid::{GridStage, sides_for_edges};
 use crate::stages::terrain::support::{run_stage, world};
 use crate::world::{Layer, ValueType, World, WorldValue};
 
@@ -41,7 +41,7 @@ fn lifted(level: f64, k: usize) -> f64 {
 /// A 64 x 64 world whose drained `edges` (a TOML list) are fixed, holding `height`.
 fn world_with(edges: &str, height: Grid<f64>) -> World {
     let mut w = world(N, N);
-    run_stage(&mut w, &GridStage, &format!("edges = {edges}")).unwrap();
+    run_stage(&mut w, &GridStage, &sides_for_edges(edges)).unwrap();
     w.insert("height", Layer::F64(height)).unwrap();
     w
 }
