@@ -20,7 +20,7 @@ fn native() -> keyring_core::Result<Arc<CredentialStore>> {
     Ok(apple_native_keyring_store::keychain::Store::new()?)
 }
 
-/// The Secret Service over D-Bus (GNOME Keyring, KWallet).
+/// The Secret Service over D-Bus (GNOME Keyring, `KWallet`).
 #[cfg(target_os = "linux")]
 fn native() -> keyring_core::Result<Arc<CredentialStore>> {
     Ok(dbus_secret_service_keyring_store::Store::new()?)
@@ -34,21 +34,23 @@ fn native() -> keyring_core::Result<Arc<CredentialStore>> {
     ))
 }
 
-/// Whether the credential `user` of `service` exists, without reading its secret. On macOS the
-/// attributes of an entry are read through its secret (keyring-core's default `get_attributes`), so
-/// the check is a search, which loads attributes only; the Windows and Secret Service stores answer
-/// `get_attributes` from the attributes alone. `None` when the store cannot tell.
-#[cfg(target_os = "macos")]
-fn exists(service: &str, user: &str) -> Option<bool> {
-    let spec = std::collections::HashMap::from([("service", service), ("user", user)]);
-    keyring_core::Entry::search(&spec)
-        .ok()
-        .map(|found| !found.is_empty())
-}
+/// The vendor text of `apple-native-keyring-store`'s keychain store.
+const KEYCHAIN_VENDOR: &str = "macOS Keychain Store";
 
-/// See the macOS function: here the attributes answer without the secret.
-#[cfg(not(target_os = "macos"))]
+/// Whether the credential `user` of `service` exists, without reading its secret. The macOS
+/// keychain store leaves `get_attributes` to keyring-core's default, which reads the secret, so
+/// for that store the check is a search, which loads attributes only. The Windows and Secret
+/// Service stores (and the mock store of the tests) answer `get_attributes` from the attributes
+/// alone. `None` when the store cannot tell.
 fn exists(service: &str, user: &str) -> Option<bool> {
+    let keychain = keyring_core::get_default_store()
+        .is_some_and(|store| store.vendor().starts_with(KEYCHAIN_VENDOR));
+    if keychain {
+        let spec = std::collections::HashMap::from([("service", service), ("user", user)]);
+        return keyring_core::Entry::search(&spec)
+            .ok()
+            .map(|found| !found.is_empty());
+    }
     match keyring_core::Entry::new(service, user)
         .ok()?
         .get_attributes()
@@ -95,9 +97,11 @@ mod tests {
         let entry = Entry::new("theos-editor-test", "round-trip").unwrap();
         let present = || super::exists("theos-editor-test", "round-trip");
         assert_eq!(present(), Some(false));
-        entry.set_password("sk-test").unwrap();
+        // Made at run time: a literal here reads as a leaked password to secret scanners.
+        let value = format!("round-trip-{}", std::process::id());
+        entry.set_password(&value).unwrap();
         assert_eq!(present(), Some(true));
-        assert_eq!(entry.get_password().unwrap(), "sk-test");
+        assert_eq!(entry.get_password().unwrap(), value);
         entry.delete_credential().unwrap();
         assert_eq!(present(), Some(false));
         assert!(matches!(entry.get_password(), Err(Error::NoEntry)));
