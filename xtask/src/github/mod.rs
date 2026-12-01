@@ -239,7 +239,7 @@ pub trait PullRequests {
     /// [`PullRequests::pr_state`].
     fn branch_pr(&self, branch: &str) -> Result<Option<u64>>;
 
-    /// The log of the failed steps of the Actions job that `job_link` points to.
+    /// The log of the Actions job that `job_link` points to.
     ///
     /// # Errors
     ///

@@ -1,7 +1,8 @@
-//! The few lines that say why a GitHub Actions job failed, picked from its
-//! `gh run view --job <id> --log-failed` output.
+//! The few lines that say why a GitHub Actions job failed, picked from its log.
 //!
-//! Each log line reads `<job>\t<step>\t<timestamp> <text>`. The filter keeps, in order: the rows of
+//! The log comes from `gh api repos/<repo>/actions/jobs/<id>/logs`: each line reads
+//! `<timestamp> <text>`, and the first one starts with a UTF-8 byte order mark. (The `gh run view
+//! --log-failed` shape `<job>\t<step>\t<timestamp> <text>` is read too.) The filter keeps, in order: the rows of
 //! the gate's verdict table that say `FAIL`, nextest's `FAIL [` lines with their `panicked at`
 //! line and the line after it, cargo's `error[` and `error:` lines, and `##[error]` lines.
 
@@ -15,6 +16,9 @@ const NOTHING_FOUND: &str = "(no failure lines found in the log; open the link)"
 
 /// The tab that separates the job, the step and the text of a log line.
 const TAB: char = '\u{9}';
+
+/// The byte order mark the first line of a job log starts with.
+const BOM: char = '\u{feff}';
 
 /// The gate prints one row per check, `FAIL` and the check's name, at the start of the line.
 const GATE_FAIL_ROW: &str = "FAIL  ";
@@ -57,10 +61,17 @@ pub fn digest(log: &str) -> Vec<String> {
     found
 }
 
+/// A line of text from GitHub as one clean line: colours and control characters removed, at most
+/// [`MAX_CHARS`] characters.
+#[must_use]
+pub fn clean_line(line: &str) -> String {
+    cut(plain(line).trim())
+}
+
 /// A log line as plain text: ANSI escape sequences are removed, then every other control
 /// character (a bare carriage return, a stray ESC) is dropped, except the tabs of the prefix.
 fn plain(line: &str) -> String {
-    let mut text = anstream::adapter::strip_str(line).to_string();
+    let mut text = anstream::adapter::strip_str(line.trim_start_matches(BOM)).to_string();
     text.retain(|c| c == TAB || !c.is_control());
     text
 }
@@ -106,6 +117,8 @@ mod tests {
     const NEXTEST: &str = include_str!("../../tests/fixtures/pr-watch/log-nextest-fail.txt");
     const CARGO: &str = include_str!("../../tests/fixtures/pr-watch/log-cargo-error.txt");
 
+    const API: &str = include_str!("../../tests/fixtures/pr-watch/log-api-job.txt");
+
     fn line(text: &str) -> String {
         format!("job\tstep\t2026-12-01T12:17:37.5859299Z {text}\n")
     }
@@ -149,6 +162,18 @@ mod tests {
                 .any(|l| l.starts_with("error: could not compile"))
         );
         assert!(!found.iter().any(|l| l.contains("Checking")), "{found:?}");
+    }
+
+    // AC: CE-08W.2
+    #[test]
+    fn an_api_log_has_a_bom_and_no_tab_prefix() {
+        assert!(API.starts_with('\u{feff}'));
+        assert_eq!(
+            digest(API),
+            ["##[error]Process completed with exit code 1."]
+        );
+        let bom = "\u{feff}2026-12-01T14:38:58.3800380Z error: first\n";
+        assert_eq!(digest(bom), ["error: first"]);
     }
 
     // AC: CE-08W.2

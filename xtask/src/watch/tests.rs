@@ -19,11 +19,24 @@ impl Sleeper for CountingSleeper {
 struct FakeConflicts {
     files: Vec<String>,
     calls: usize,
+    /// The heads asked for, in order.
+    heads: Vec<String>,
+    /// Fail like a git step with a multi-line stderr.
+    fail: bool,
 }
 
 impl ConflictFinder for FakeConflicts {
-    fn files(&mut self, _pr: u64, _head: &str) -> Result<Vec<String>> {
+    fn files(&mut self, _pr: u64, head: &str) -> Result<Vec<String>> {
         self.calls += 1;
+        self.heads.push(head.to_owned());
+        if self.fail {
+            return Err(Error::Command {
+                program: "git".to_owned(),
+                args: vec!["fetch".to_owned(), "origin".to_owned()],
+                status: Some(128),
+                stderr: "fatal: secret line one\nfatal: secret line two".to_owned(),
+            });
+        }
         Ok(self.files.clone())
     }
 }
@@ -32,6 +45,8 @@ fn conflicts(files: &[&str]) -> FakeConflicts {
     FakeConflicts {
         files: files.iter().map(|f| (*f).to_string()).collect(),
         calls: 0,
+        heads: Vec::new(),
+        fail: false,
     }
 }
 
@@ -350,6 +365,91 @@ fn a_conflict_prints_the_files_once() -> TestResult {
         "pr #7 · CONFLICT with main in a.rs, docs/status.md · git merge origin/main, resolve, push"
     );
     assert_eq!(got.lines.len(), 2);
+    Ok(())
+}
+
+fn conflicting_on(head: &str) -> Poll {
+    Poll::Ok(
+        pr(
+            PrLifecycle::Open,
+            Mergeable::Conflicting,
+            MergeState::Dirty,
+            head,
+            &[],
+        ),
+        pending2(),
+    )
+}
+
+// AC: CE-08W.2
+#[test]
+fn a_new_head_that_still_conflicts_prints_its_files_again() -> TestResult {
+    let github = FakeGitHub::new().with_polls(vec![
+        conflicting_on("a"),
+        conflicting_on("b"),
+        ended(PrLifecycle::Closed),
+    ]);
+    let got = run_with(github, conflicts(&["a.rs"]))?;
+    assert_eq!(got.conflict_calls, 2);
+    let with_files: Vec<&String> = got.lines.iter().filter(|l| l.contains("in a.rs")).collect();
+    assert_eq!(with_files.len(), 2, "{:?}", got.lines);
+    Ok(())
+}
+
+// AC: CE-08W.2
+#[test]
+fn a_git_failure_names_the_step_and_status_only() -> TestResult {
+    let github = FakeGitHub::new().with_polls(vec![conflicting(), ended(PrLifecycle::Closed)]);
+    let mut finder = conflicts(&[]);
+    finder.fail = true;
+    let got = run_with(github, finder)?;
+    assert_eq!(got.lines.len(), 2, "{:?}", got.lines);
+    assert!(
+        got.lines[0].contains("(files not available: git fetch failed, status 128)"),
+        "{:?}",
+        got.lines
+    );
+    assert!(got.lines.iter().all(|l| !l.contains("secret")));
+    Ok(())
+}
+
+// AC: CE-08W.2
+#[test]
+fn a_log_that_failed_to_read_is_read_again_later() -> TestResult {
+    let failing = check("ci", "test", Bucket::Fail);
+    let link = failing.link.clone();
+    let blocked = |checks| Poll::Ok(open(MergeState::Blocked, "a"), checks);
+    let github = FakeGitHub::new()
+        .with_polls(vec![
+            blocked(vec![failing.clone()]),
+            Poll::Ok(open(MergeState::Blocked, "b"), vec![failing.clone()]),
+            ended(PrLifecycle::Merged),
+        ])
+        .with_failed_log(&link, Err(gh_error()))
+        .with_failed_log(&link, Ok("##[error]boom".to_string()));
+    let got = run_with(github, conflicts(&[]))?;
+    assert!(
+        got.lines.iter().any(|l| l == "    ##[error]boom"),
+        "{:?}",
+        got.lines
+    );
+    Ok(())
+}
+
+// AC: CE-08W.2
+#[test]
+fn a_status_description_is_cleaned() -> TestResult {
+    let mut status = check("", "platforms", Bucket::Fail);
+    status.link = "https://example.test/status".to_string();
+    status.description = "windows
+failed\u{1b}[31m red"
+        .to_string();
+    let got = run(vec![
+        Poll::Ok(open(MergeState::Blocked, "a"), vec![status]),
+        ended(PrLifecycle::Merged),
+    ])?;
+    assert_eq!(got.lines.len(), 3, "{:?}", got.lines);
+    assert_eq!(got.lines[1], "    windowsfailed red");
     Ok(())
 }
 

@@ -93,13 +93,9 @@ fn log_args(repo: &str, job_link: &str) -> Result<Vec<String>> {
         message: "no job id after `/job/`".to_owned(),
     })?;
     Ok(args(&[
-        "run",
-        "view",
-        "--job",
-        &id.to_string(),
-        "-R",
-        repo,
-        "--log-failed",
+        "api",
+        "--allow-escape-sequences",
+        &format!("repos/{repo}/actions/jobs/{id}/logs"),
     ]))
 }
 
@@ -261,7 +257,7 @@ fn read_log(reply: &Reply) -> Result<String> {
     if reply.succeeded() {
         Ok(reply.stdout.clone())
     } else {
-        Err(classify("gh run view --log-failed", None, reply))
+        Err(classify("gh api <job logs>", None, reply))
     }
 }
 
@@ -283,9 +279,11 @@ pub(super) fn branch_pr(repo: &str, branch: &str) -> Result<Option<u64>> {
     read_branch_pr(&reply)
 }
 
-/// The log of the failed steps of the job `job_link` points to.
+/// The log of the job `job_link` points to, read from the API: unlike `gh run view --log-failed`
+/// it is there while other jobs of the run still run. `--allow-escape-sequences` because `gh`
+/// refuses a log with colours otherwise; the digest removes them.
 pub(super) fn failed_log(repo: &str, job_link: &str) -> Result<String> {
-    let reply = run(&log_args(repo, job_link)?, "gh run view --log-failed")?;
+    let reply = run(&log_args(repo, job_link)?, "gh api <job logs>")?;
     read_log(&reply)
 }
 
@@ -516,7 +514,11 @@ mod tests {
         );
         assert_eq!(
             log_args(repo, "https://github.com/o/r/actions/runs/5/job/77")?,
-            strings(&["run", "view", "--job", "77", "-R", repo, "--log-failed"])
+            strings(&[
+                "api",
+                "--allow-escape-sequences",
+                "repos/owner/repo/actions/jobs/77/logs"
+            ])
         );
         Ok(())
     }

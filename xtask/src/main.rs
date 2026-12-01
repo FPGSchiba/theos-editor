@@ -373,7 +373,8 @@ fn run_pr_watch(
     let pr = match watch::resolve_pr(&github, &git, pr)? {
         Ok(pr) => pr,
         Err(reason) => {
-            let _ = writeln!(std::io::stderr(), "{reason}");
+            writeln!(out, "{reason}")?;
+            out.flush()?;
             return Ok(false);
         }
     };
@@ -391,7 +392,8 @@ fn run_pr_watch(
     )? {
         watch::Outcome::Ended => Ok(true),
         watch::Outcome::NotFound(reason) => {
-            let _ = writeln!(std::io::stderr(), "{reason}");
+            writeln!(out, "{reason}")?;
+            out.flush()?;
             Ok(false)
         }
     }

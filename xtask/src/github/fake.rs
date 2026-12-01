@@ -338,7 +338,7 @@ impl PullRequests for FakeGitHub {
             .position(|(link, _)| link == job_link)
         {
             Some(index) => state.failed_logs.remove(index).1,
-            None => Err(failed("gh run view --log-failed", "no log scripted")),
+            None => Err(failed("gh api <job logs>", "no log scripted")),
         }
     }
 }

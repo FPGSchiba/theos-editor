@@ -24,7 +24,7 @@ use std::time::Duration;
 use crate::git::Git;
 use crate::github::{CheckState, PullRequests};
 use crate::{Error, Result};
-use digest::digest;
+use digest::{clean_line, digest};
 use events::events;
 use lines::{github_error, render};
 use snapshot::Snapshot;
@@ -104,15 +104,17 @@ pub fn watch(
             Ok(snapshot) => {
                 errors = 0;
                 let mut state = classify(&snapshot, previous.as_ref());
-                let was_conflict = previous_state
+                let known_head = previous_state
                     .as_ref()
-                    .is_some_and(|s| matches!(s.kind, Kind::Conflict { .. }));
+                    .filter(|s| matches!(s.kind, Kind::Conflict { .. }))
+                    .map(|s| s.head.as_str());
+                let look_up = known_head != Some(state.head.as_str());
                 if let Kind::Conflict { files } = &mut state.kind
-                    && !was_conflict
+                    && look_up
                 {
                     *files = conflicts
                         .files(pr, &state.head)
-                        .unwrap_or_else(|error| vec![format!("(files not available: {error})")]);
+                        .unwrap_or_else(|error| vec![files_unavailable(&error)]);
                 }
                 for event in events(previous_state.as_ref(), &state) {
                     for line in render(pr, &event, &|check| logs.lines(check)) {
@@ -143,6 +145,26 @@ pub fn watch(
     }
 }
 
+/// The line that stands for the conflicting files when git could not find them: the step and its
+/// status only (git's own words can span lines), the full error goes to the debug log.
+fn files_unavailable(error: &Error) -> String {
+    tracing::debug!(%error, "conflicting files not found");
+    let reason = match error {
+        Error::Command {
+            program,
+            args,
+            status,
+            ..
+        } => {
+            let step = args.first().map_or("", String::as_str);
+            let status = status.map_or("no status".to_owned(), |code| format!("status {code}"));
+            format!("{program} {step} failed, {status}")
+        }
+        _ => "git failed".to_owned(),
+    };
+    format!("(files not available: {reason})")
+}
+
 /// One poll: the pull request, then its checks.
 fn poll(github: &dyn PullRequests, pr: u64) -> Result<Snapshot> {
     let pr_state = github.pr_state(pr)?;
@@ -163,7 +185,8 @@ fn write_line(out: &mut dyn Write, line: &str) -> Result<()> {
     out.flush().map_err(io)
 }
 
-/// The digest lines of failed checks, read once per job link.
+/// The digest lines of failed checks, read once per job link. Only a log that was read is kept; a
+/// log that could not be read is tried again the next time the check is shown.
 struct DigestCache<'a> {
     github: &'a dyn PullRequests,
     logs: RefCell<HashMap<String, Vec<String>>>,
@@ -179,20 +202,26 @@ impl<'a> DigestCache<'a> {
 
     fn lines(&self, check: &CheckState) -> Vec<String> {
         if !check.is_actions_job() {
-            return if check.description.is_empty() {
+            let description = clean_line(&check.description);
+            return if description.is_empty() {
                 Vec::new()
             } else {
-                vec![check.description.clone()]
+                vec![description]
             };
         }
-        self.logs
-            .borrow_mut()
-            .entry(check.link.clone())
-            .or_insert_with(|| match self.github.failed_log(&check.link) {
-                Ok(log) => digest(&log),
-                Err(error) => vec![format!("(log not available: {error})")],
-            })
-            .clone()
+        if let Some(lines) = self.logs.borrow().get(&check.link) {
+            return lines.clone();
+        }
+        match self.github.failed_log(&check.link) {
+            Ok(log) => {
+                let lines = digest(&log);
+                self.logs
+                    .borrow_mut()
+                    .insert(check.link.clone(), lines.clone());
+                lines
+            }
+            Err(error) => vec![format!("(log not available: {error})")],
+        }
     }
 }
 
