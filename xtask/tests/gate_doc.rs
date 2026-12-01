@@ -3,6 +3,7 @@
 //! the same order, and explain every check their rule skips. Read through `xtask::markdown`, so a
 //! change of layout does not matter, only of content.
 
+use std::collections::BTreeSet;
 use std::error::Error;
 use std::fs;
 use std::path::Path;
@@ -118,16 +119,16 @@ fn gate_md_lists_the_gate_documents_of_gate_toml() -> TestResult {
 fn gate_md_explains_every_check_a_gate_document_change_skips() -> TestResult {
     let gate_md = fs::read_to_string(root()?.join("docs/gate.md"))?;
     let explained = explained_checks(subsection(&gate_md, GATE_DOCS_HEADING)?)?;
-    for check in GATE_ORDER
+    let explained: BTreeSet<&str> = explained.iter().map(String::as_str).collect();
+    let skipped: BTreeSet<&str> = GATE_ORDER
         .into_iter()
         .filter(|check| !scope::runs(&Scope::GateDocs, *check))
-    {
-        assert!(
-            explained.iter().any(|name| name == check.name()),
-            "the table has no row for `{}`; it has {explained:?}",
-            check.name()
-        );
-    }
+        .map(Check::name)
+        .collect();
+    assert_eq!(
+        explained, skipped,
+        "the table must have a row for every check the gate-document rule skips, and no other"
+    );
     Ok(())
 }
 

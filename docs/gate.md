@@ -60,10 +60,12 @@ the head built, so only the workspace crates are compiled again. The head's verd
 baseline are the same as with a build directory of its own.
 
 **Runs of `ci`.** Each push to `main` has a concurrency group of its own, named by its commit, so
-it starts at once and never waits for or cancels another run of `main`. A manual run also has one
-group per commit and cancels nothing. A pull request has one group per number, and a new push
-cancels its older run (`.github/workflows/ci.yml:25`). Two runs of `main` may save the same build
-cache at the same time; one save wins and the other is skipped, which is harmless.
+it starts at once and never waits for or cancels a run of `main` on another commit. A manual run
+also has one group per commit and cancels nothing: it never waits for a run on another commit,
+and it shares its group with the push of the same commit, so the later of the two waits for the
+earlier. A pull request has one group per number, and a new push cancels its older run
+(`.github/workflows/ci.yml:25`). Two runs of `main` may save the same build cache at the same
+time; one save wins and the other is skipped, which is harmless.
 
 **Slow tests** are tests that take minutes, such as the map generator's parity and golden runs
 (P08 spec §5.14). A test is slow when a segment of its name, the path nextest shows, starts with
@@ -209,9 +211,10 @@ does no changed path at all. Only non-code paths run `commit-msg` and nothing el
 paths and gate documents, at least one of them a gate document, run the checks of the next
 subsection. Anything else runs every check. The changed paths are those of the whole pull
 request since its merge base with `main`, never those of the last push or of its base, and a
-rename counts as a deletion and an addition. The base is not used because a base change starts no `ci` run, so a verdict made against
-an old base could stay green. A push to `main`, a manual run, a `platforms` run started by a label
-and a detached head have no rule: every check runs. Every doubt adds checks; none removes one.
+rename counts as a deletion and an addition. The base is not used because a base change starts no
+`ci` run, so a verdict made against an old base could stay green. A push to `main`, a manual run,
+a `platforms` run started by a label and a detached head have no rule: every check runs. Every
+doubt adds checks; none removes one.
 
 A non-code change cannot alter a skipped check, because no check reads such a path. This is what
 each check reads, with the place in the code:
