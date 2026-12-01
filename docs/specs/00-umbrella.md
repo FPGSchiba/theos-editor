@@ -1,6 +1,6 @@
 # Theos content editor — umbrella spec
 
-Status: accepted when this file is merged by Jann · version 10 · 29 Nov 2026 (version 1: 31 Oct 2026;
+Status: accepted when this file is merged by Jann · version 11 · 1 Dec 2026 (version 1: 31 Oct 2026;
 version 2, 5 Nov 2026, adds the world atlas, quests and art from lore: G19, P20–P28, slices S8 and
 S9; version 3, 10 Nov 2026, moves the map generator to Rust in this repo, decision 0003: G1, G4,
 G11, G20, P08 rewritten, P09 (with `theos gen`), P22 and P23 adjusted, P29, P30 and slice S10;
@@ -18,7 +18,9 @@ minutes ran out, and rewords G2, CE-08.3 and CE-08R.6 for it; version 8, the sam
 P50's checks in three parallel jobs so CI reports as fast as before: CE-08C.1, CE-08C.2,
 CE-08C.5 and CE-08.3 reworded; version 9, 28 Nov 2026, adds P51 Window chrome (CE-84): the
 editor's own title bar and menu bar instead of the OS bar, and a page that never scrolls;
-version 10, 29 Nov 2026, adds CE-39.5, the theme switch, to P14)
+version 10, 29 Nov 2026, adds CE-39.5, the theme switch, to P14; version 11, 1 Dec 2026,
+adds P52 Fast slow tests (CE-08S): the slow tests split, spread over parallel jobs and skipped
+when their inputs already passed)
 Owner of architecture: Jann · Built by: Claude Code with superpowers
 
 This spec defines the whole build as phases. Each phase runs one superpowers cycle:
@@ -135,6 +137,7 @@ Slices say what Jann can do once their phases are merged; Jira tracks slices.
 | P49 | Releases and the check action | theos-editor | S2 | P05, P48 |
 | P50 | Leaner CI | theos-editor | S2 | P00 |
 | P51 | Window chrome | theos-editor | S5 | P11 |
+| P52 | Fast slow tests | theos-editor | S2 | P50 |
 
 Core track runs in order P00 → P02 → … → P07; the git phases P46 (after P05) and P47 (after P06
 and P46) and the MCP read phase P48 (after P05) belong to it and come before P07. P49 can run
@@ -143,10 +146,10 @@ own worktrees. UI phases start after P06. P20, P23, P29 and P34 can also run in 
 sessions once their dependencies are merged. P28 runs in a session linked to Jann's PC, where
 ComfyUI runs. The map phases of version 4 run P31 → P32 → P33 after P08 and P09 (decision
 0004). Phase numbers P35–P44 are held by proposals of the map generation research
-(`research/map-generation/09-proposed-phases.md`) that are not phases yet (§5). P50 changes only
-the gate and can run beside any phase.
+(`research/map-generation/09-proposed-phases.md`) that are not phases yet (§5). P50 and P52 change
+only the gate and can run beside any phase.
 
-Slices: **S1** write lore now (P01, P10) · **S2** canon checks (P00, P02–P05, P48–P50) · **S3**
+Slices: **S1** write lore now (P01, P10) · **S2** canon checks (P00, P02–P05, P48–P50, P52) · **S3**
 propose and review (P06, P07, P46, P47) · **S4** maps (P08, P09) · **S5** core UI (P11–P13,
 P19, P51) · **S6** complete UI (P14, P15) · **S7** pictures and places (P16–P18) · **S8** the
 world on the map (P20–P25, P29, P34) · **S9** art from lore (P26–P28) · **S10** indoor floors
@@ -1023,6 +1026,44 @@ own PR, then builds it. Depends on P11.
   made smaller than its minimum size.
 - CE-84.5 `design/theos-ui/` and `docs/ui/` describe the title bar, the menu bar, the window
   controls and the scrollbars in both themes, and the build uses only what they describe.
+
+### P52 · Fast slow tests
+
+The slow tests on a pull request in about ten minutes instead of half an hour, with the same
+tests and the same verdicts. Measured on 1 Dec 2026: the job `gate` took 32–43 minutes on a pull
+request that changes a map crate, 27 of them for four slow tests of `theos-maps` that each loop
+over many recipes, seeds or golden runs and compete for the four cores of one runner (the omega
+run alone takes 80 seconds on a desktop, and 24.5 minutes there). The repository is public, so
+standard runners cost nothing. Settled with Jann on 1 Dec 2026: every pull request that can
+change the slow tests still runs them all before it merges, split into tests of one recipe, pair
+or part each and spread over parallel jobs from one build; and a pull request whose slow-test
+inputs are the same as those of a run in which every slow test passed reuses that verdict. Only
+the slow tests are cached by their inputs. This phase changes protected paths, so its PR waits
+for Jann, who adds `slow-tests` to the required checks of the live ruleset when he approves it.
+
+**CE-08S Fast slow tests**
+- CE-08S.1 The slow tests of `theos-maps` that loop over cases (golden runs, parity, resolution)
+  are replaced by tests of one recipe (parity), one resolution pair (resolution) or one part of
+  the golden runs (golden) each; every case the replaced tests ran runs in exactly one of their
+  replacements, and every check the replaced tests made is still made.
+- CE-08S.2 On a pull request that needs the slow tests, CI builds the members with slow tests
+  once and runs their slow tests in parallel jobs from that build: each test of the heavy group
+  of `gate/nextest.toml` in a job of its own, the others partitioned over the remaining jobs; the
+  job `gate` no longer runs `slow-tests`.
+- CE-08S.3 One job `slow-tests` reports the verdict of the slow tests on every pull request and
+  push: not needed (with the reason), passed from cache (with the run that passed), or the result
+  of each slow test that ran; it is red when a slow test fails, a slow-test job fails or is
+  cancelled, or a test that the build listed did not report.
+- CE-08S.4 The input hash of the slow tests covers every input that the rule of `docs/gate.md`
+  for needed slow tests watches, plus the toolchain, the nextest pin, the CI files that build and
+  run them and a version of the hash itself. On a pull request whose hash equals the hash of an
+  earlier run in which every slow test passed, readable in that pull request's cache scope,
+  `slow-tests` passes from cache and builds nothing; only such a run stores its hash.
+- CE-08S.5 A push to `main`, a manual run, the `platforms` workflow and `cargo xtask gate` outside
+  CI never pass the slow tests from cache.
+- CE-08S.6 `docs/gate.md` describes the slow-test jobs, the input hash and the cache, and the
+  required status checks of `main` are `gate`, `test`, `coverage`, `pr`, `approval`, `ui` and
+  `slow-tests`.
 
 ---
 
