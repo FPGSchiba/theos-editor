@@ -8,7 +8,7 @@ renders = []
 
 [[stage]]
 id    = "grid"
-edges = ["south"]
+sides = { north = "wall", east = "wall", south = "open", west = "wall" }
 
 [[stage]]
 id                   = "tectonics"
@@ -85,7 +85,6 @@ id = "settlements"
 id                           = "pois"
 ruins                        = 1
 chimes                       = 2
-gates                        = 0
 min_chime_sep_km             = 1.5
 chime_min_km_from_settlement = 0.6
 

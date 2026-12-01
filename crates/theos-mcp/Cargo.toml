@@ -15,6 +15,7 @@ schemars.workspace = true
 serde.workspace = true
 theos-content = { path = "../theos-content" }
 theos-studio = { path = "../theos-studio" }
+theos-vcs = { path = "../theos-vcs" }
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

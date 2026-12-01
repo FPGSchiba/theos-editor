@@ -1,0 +1,153 @@
+{
+  "args": {
+    "path": "world/hearth/f04-choir-hall/reed-marsh.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: reed-marsh\nkind: location\ntitle: Reed marsh\nparent: f04-choir-hall\n---\nSynthetic text.\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Synthetic text.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 55
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "reed-marsh"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 56,
+          "to": 70
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "location"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 71,
+          "to": 88
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Reed marsh"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "floor",
+            "location"
+          ],
+          "type": "link"
+        },
+        "key": "parent",
+        "range": {
+          "from": 89,
+          "to": 111
+        },
+        "required": true,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "f04-choir-hall",
+            "shown": null,
+            "target": {
+              "id": "f04-choir-hall",
+              "kind": "floor",
+              "locked": [],
+              "never": false,
+              "path": "world/hearth/f04-choir-hall.md",
+              "status": "draft",
+              "title": "The Choir-Hall"
+            }
+          }
+        }
+      }
+    ],
+    "findings": [],
+    "front": {
+      "from": 0,
+      "to": 115
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "f04-choir-hall",
+        "range": {
+          "from": 97,
+          "to": 111
+        },
+        "shown": null,
+        "slot": "`parent`",
+        "target": {
+          "id": "f04-choir-hall",
+          "kind": "floor",
+          "locked": [],
+          "never": false,
+          "path": "world/hearth/f04-choir-hall.md",
+          "status": "draft",
+          "title": "The Choir-Hall"
+        }
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "type"
+      }
+    ]
+  }
+}

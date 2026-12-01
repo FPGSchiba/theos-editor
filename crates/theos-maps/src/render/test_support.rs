@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::io::Cursor;
 use std::ops::Range;
 
+use theos_map_format::{SideKind, Sides};
 use tiny_skia::Pixmap;
 
 use super::{RenderError, RenderInput, encode_png, render};
@@ -11,6 +12,7 @@ use crate::features::{Feature, FeatureSet, Geometry, Prop};
 use crate::grid::Grid;
 use crate::progress::CancelToken;
 use crate::stage::MapKind;
+use crate::stages::terrain::grid::{Edges, FrameValue};
 use crate::stages::terrain::hydrology::{RiverLine, WaterFeatures};
 use crate::stages::terrain::roads::{Road, RoadClass, RoadNetwork, RoadsParams};
 use crate::stages::terrain::rocks::Rock;
@@ -48,7 +50,7 @@ impl TestWorld {
                 Layer::U8(Grid::filled(rows, cols, Rock::Sandstone.code())),
             )
             .unwrap();
-        for name in ["lake", "big_river"] {
+        for name in ["lake", "big_river", "void"] {
             world
                 .insert(name, Layer::Mask(Grid::filled(rows, cols, false)))
                 .unwrap();
@@ -135,6 +137,43 @@ impl TestWorld {
                 .map(|(k, v)| ((*k).to_owned(), v.clone()))
                 .collect(),
         });
+    }
+
+    /// Makes the cells in `rows` x `cols` void.
+    pub(crate) fn void(&mut self, rows: Range<usize>, cols: Range<usize>) {
+        let mut mask = self.world.mask("void").unwrap().clone();
+        for r in rows {
+            for c in cols.clone() {
+                mask.set(r, c, true);
+            }
+        }
+        self.world.insert("void", Layer::Mask(mask)).unwrap();
+    }
+
+    /// Stores the world value `frame` with the given kinds of the north, east, south and west
+    /// sides.
+    pub(crate) fn sides(&mut self, kinds: [SideKind; 4]) {
+        let [north, east, south, west] = kinds;
+        let drains = |kind| kind != SideKind::Wall;
+        let value = FrameValue {
+            drained: Edges {
+                north: drains(north),
+                east: drains(east),
+                south: drains(south),
+                west: drains(west),
+            },
+            sides: Sides {
+                north,
+                east,
+                south,
+                west,
+            },
+            outline: None,
+            hole: None,
+        };
+        self.world
+            .insert("frame", Layer::Value(Box::new(value)))
+            .unwrap();
     }
 
     /// Makes the cells in `rows` x `cols` part of a big river.

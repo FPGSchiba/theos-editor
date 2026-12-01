@@ -19,6 +19,7 @@ use crate::world::{ValueType, World};
 pub(super) const TABLE: KindTable = KindTable {
     kind: MapKind::Interior,
     layers: INTERIOR_LAYERS,
+    capabilities: &[],
     optional_layers: &[],
     level_layers: INTERIOR_LEVEL_LAYERS,
     renders: crate::render::interior::RENDERS,

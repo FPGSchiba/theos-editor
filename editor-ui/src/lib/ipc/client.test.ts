@@ -11,7 +11,7 @@ test('call gives the data of an ok result', async () => {
 test('call throws an IpcFailure with the kind and message of an error result', async () => {
   const failed: Result<number, IpcError> = {
     status: 'error',
-    error: { kind: 'not_found', message: 'no record `x`' },
+    error: { kind: 'not_found', message: 'no record `x`', findings: null },
   };
   const thrown = await call(Promise.resolve(failed)).catch((e: unknown) => e);
   expect(thrown).toBeInstanceOf(IpcFailure);

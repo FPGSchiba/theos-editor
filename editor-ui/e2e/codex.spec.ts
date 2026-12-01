@@ -108,11 +108,16 @@ test('floor_shows_as_on_screen_01', async ({ page }) => {
   const keys = recordedPage('f04-choir-hall').front_matter.map((field) => field.key);
   await expect(page.locator('.tu-fm .tu-fm__key')).toHaveText(keys);
   await expect(page.locator('[data-window="codex-front-matter"]')).toContainText('schema · floor v1');
-  await expect(page.getByRole('button', { name: '+ field' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: '+ field' })).toHaveAttribute(
-    'title',
-    'Editing arrives with P12',
+  // The record opens in Read mode, and its front matter is editable there too (P12 §5.6).
+  await expect(page.locator('.tu-toolbar').getByRole('button', { name: /^Read$/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
   );
+  await expect(page.locator('.tu-fm[data-editable]')).toBeVisible();
+  await expect(page.locator('.tu-fm__row[data-key="title"]').getByRole('textbox', { name: 'title' })).toHaveValue(
+    'The Choir-Hall',
+  );
+  await expect(page.getByRole('button', { name: '+ field' })).toBeEnabled();
 
   // Every finding has a row, errors first, each with its severity, message and rule.
   const order = ['error', 'warning'];

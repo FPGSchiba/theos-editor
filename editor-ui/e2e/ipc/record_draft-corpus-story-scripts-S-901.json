@@ -1,0 +1,1019 @@
+{
+  "args": {
+    "path": "story/scripts/S-901.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: S-901\nkind: script\ntitle: Synthetic script, every beat shape\nstatus: draft\nwhere: [f04-choir-hall]\n---\nThe player's first night on F04. Mother Ilse welcomes them, the hall hums at dusk, and under the shrine one of the drifting lights says a word nobody alive can speak. Nothing is explained. The player should leave curious, not informed.\n\n## Beat 1 — Dusk at the stair\nat:: [[fates-shrine]]\nwith:: [[mother-ilse]]\nsays:: [[B-016]]\nreveals:: [[C-031]]\nwhen:: T1\n\nThe stair is crowded with candles. The hum rises as the light-strip dims, and the villagers stop talking until it settles.\n\n## Beat 2 — Ilse's welcome\nat::   [[fates-shrine]]\nwith::    [[mother-ilse]]\nwhen:: T1\n\nShe greets the player as stair-child and tells them the lights are messengers. This beat says what she believes; her exact words compile from her lens.\n\n## Beat 3 — The murmur\n\nA light drifts down the cellar steps and stops in front of the player. When the hum falls, it says one word in a dead tongue, and the hum answers it from somewhere below, deep in the [[song-cellar]].\n\n## Beat 4 — The vigil\nat:: [[fates-shrine]]\nwith:: [[mother-ilse]]\nsynthetic:: a synthetic unknown attribute\nwhen:: T2\n> [!voice] [[mother-ilse]] · [[B-016]] · T1\n> A synthetic voice line directly after the beat attributes.\n\n## Beat 5 - A synthetic heading without an em dash\nat:: [[fates-shrine]]\n\nIlse keeps the vigil and tells the player why the hall must never fall silent.\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [
+      {
+        "heading": {
+          "from": 385,
+          "to": 414
+        },
+        "lines": [
+          {
+            "key": "at",
+            "range": {
+              "from": 415,
+              "to": 436
+            },
+            "value": [
+              {
+                "fragment": null,
+                "id": "fates-shrine",
+                "shown": null,
+                "target": null,
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "with",
+            "range": {
+              "from": 437,
+              "to": 459
+            },
+            "value": [
+              {
+                "fragment": null,
+                "id": "mother-ilse",
+                "shown": null,
+                "target": {
+                  "id": "mother-ilse",
+                  "kind": "npc",
+                  "locked": [],
+                  "never": false,
+                  "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+                  "status": null,
+                  "title": "Mother Ilse"
+                },
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "says",
+            "range": {
+              "from": 460,
+              "to": 476
+            },
+            "value": [
+              {
+                "fragment": null,
+                "id": "B-016",
+                "shown": null,
+                "target": null,
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "reveals",
+            "range": {
+              "from": 477,
+              "to": 496
+            },
+            "value": [
+              {
+                "fragment": null,
+                "id": "C-031",
+                "shown": null,
+                "target": {
+                  "id": "C-031",
+                  "kind": "clue",
+                  "locked": [],
+                  "never": false,
+                  "path": "lore/clues/C-031.md",
+                  "status": "draft",
+                  "title": "A spirit murmurs a word in a dead tongue"
+                },
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "when",
+            "range": {
+              "from": 497,
+              "to": 506
+            },
+            "value": [
+              {
+                "text": "T1",
+                "type": "text"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "heading": {
+          "from": 632,
+          "to": 658
+        },
+        "lines": [
+          {
+            "key": "at",
+            "range": {
+              "from": 659,
+              "to": 682
+            },
+            "value": [
+              {
+                "fragment": null,
+                "id": "fates-shrine",
+                "shown": null,
+                "target": null,
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "with",
+            "range": {
+              "from": 683,
+              "to": 708
+            },
+            "value": [
+              {
+                "fragment": null,
+                "id": "mother-ilse",
+                "shown": null,
+                "target": {
+                  "id": "mother-ilse",
+                  "kind": "npc",
+                  "locked": [],
+                  "never": false,
+                  "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+                  "status": null,
+                  "title": "Mother Ilse"
+                },
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "when",
+            "range": {
+              "from": 709,
+              "to": 718
+            },
+            "value": [
+              {
+                "text": "T1",
+                "type": "text"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "heading": {
+          "from": 873,
+          "to": 895
+        },
+        "lines": []
+      },
+      {
+        "heading": {
+          "from": 1098,
+          "to": 1119
+        },
+        "lines": [
+          {
+            "key": "at",
+            "range": {
+              "from": 1120,
+              "to": 1141
+            },
+            "value": [
+              {
+                "fragment": null,
+                "id": "fates-shrine",
+                "shown": null,
+                "target": null,
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "with",
+            "range": {
+              "from": 1142,
+              "to": 1164
+            },
+            "value": [
+              {
+                "fragment": null,
+                "id": "mother-ilse",
+                "shown": null,
+                "target": {
+                  "id": "mother-ilse",
+                  "kind": "npc",
+                  "locked": [],
+                  "never": false,
+                  "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+                  "status": null,
+                  "title": "Mother Ilse"
+                },
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "synthetic",
+            "range": {
+              "from": 1165,
+              "to": 1206
+            },
+            "value": [
+              {
+                "text": "a synthetic unknown attribute",
+                "type": "text"
+              }
+            ]
+          },
+          {
+            "key": "when",
+            "range": {
+              "from": 1207,
+              "to": 1216
+            },
+            "value": [
+              {
+                "text": "T2",
+                "type": "text"
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "The player's first night on F04. Mother Ilse welcomes them, the hall hums at dusk, and under the shrine one of the drifting lights says a word nobody alive can speak. Nothing is explained. The player should leave curious, not informed.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "attributes": [
+          {
+            "key": "at",
+            "value": [
+              {
+                "fragment": null,
+                "id": "fates-shrine",
+                "shown": null,
+                "target": null,
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "with",
+            "value": [
+              {
+                "fragment": null,
+                "id": "mother-ilse",
+                "shown": null,
+                "target": {
+                  "id": "mother-ilse",
+                  "kind": "npc",
+                  "locked": [],
+                  "never": false,
+                  "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+                  "status": null,
+                  "title": "Mother Ilse"
+                },
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "says",
+            "value": [
+              {
+                "fragment": null,
+                "id": "B-016",
+                "shown": null,
+                "target": null,
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "reveals",
+            "value": [
+              {
+                "fragment": null,
+                "id": "C-031",
+                "shown": null,
+                "target": {
+                  "id": "C-031",
+                  "kind": "clue",
+                  "locked": [],
+                  "never": false,
+                  "path": "lore/clues/C-031.md",
+                  "status": "draft",
+                  "title": "A spirit murmurs a word in a dead tongue"
+                },
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "when",
+            "value": [
+              {
+                "text": "T1",
+                "type": "text"
+              }
+            ]
+          }
+        ],
+        "heading": [
+          {
+            "text": "Beat 1 — Dusk at the stair",
+            "type": "text"
+          }
+        ],
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "The stair is crowded with candles. The hum rises as the light-strip dims, and the villagers stop talking until it settles.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "beat"
+      },
+      {
+        "attributes": [
+          {
+            "key": "at",
+            "value": [
+              {
+                "fragment": null,
+                "id": "fates-shrine",
+                "shown": null,
+                "target": null,
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "with",
+            "value": [
+              {
+                "fragment": null,
+                "id": "mother-ilse",
+                "shown": null,
+                "target": {
+                  "id": "mother-ilse",
+                  "kind": "npc",
+                  "locked": [],
+                  "never": false,
+                  "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+                  "status": null,
+                  "title": "Mother Ilse"
+                },
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "when",
+            "value": [
+              {
+                "text": "T1",
+                "type": "text"
+              }
+            ]
+          }
+        ],
+        "heading": [
+          {
+            "text": "Beat 2 — Ilse's welcome",
+            "type": "text"
+          }
+        ],
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "She greets the player as stair-child and tells them the lights are messengers. This beat says what she believes; her exact words compile from her lens.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "beat"
+      },
+      {
+        "attributes": [],
+        "heading": [
+          {
+            "text": "Beat 3 — The murmur",
+            "type": "text"
+          }
+        ],
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "A light drifts down the cellar steps and stops in front of the player. When the hum falls, it says one word in a dead tongue, and the hum answers it from somewhere below, deep in the ",
+                "type": "text"
+              },
+              {
+                "fragment": null,
+                "id": "song-cellar",
+                "shown": null,
+                "target": null,
+                "type": "link"
+              },
+              {
+                "text": ".",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "beat"
+      },
+      {
+        "attributes": [
+          {
+            "key": "at",
+            "value": [
+              {
+                "fragment": null,
+                "id": "fates-shrine",
+                "shown": null,
+                "target": null,
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "with",
+            "value": [
+              {
+                "fragment": null,
+                "id": "mother-ilse",
+                "shown": null,
+                "target": {
+                  "id": "mother-ilse",
+                  "kind": "npc",
+                  "locked": [],
+                  "never": false,
+                  "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+                  "status": null,
+                  "title": "Mother Ilse"
+                },
+                "type": "link"
+              }
+            ]
+          },
+          {
+            "key": "synthetic",
+            "value": [
+              {
+                "text": "a synthetic unknown attribute",
+                "type": "text"
+              }
+            ]
+          },
+          {
+            "key": "when",
+            "value": [
+              {
+                "text": "T2",
+                "type": "text"
+              }
+            ]
+          }
+        ],
+        "heading": [
+          {
+            "text": "Beat 4 — The vigil",
+            "type": "text"
+          }
+        ],
+        "nodes": [
+          {
+            "beliefs": [
+              {
+                "fragment": null,
+                "id": "B-016",
+                "shown": null,
+                "target": null
+              }
+            ],
+            "caption": null,
+            "nodes": [
+              {
+                "inlines": [
+                  {
+                    "text": "A synthetic voice line directly after the beat attributes.",
+                    "type": "text"
+                  }
+                ],
+                "type": "paragraph"
+              }
+            ],
+            "speaker": {
+              "fragment": null,
+              "id": "mother-ilse",
+              "shown": null,
+              "target": {
+                "id": "mother-ilse",
+                "kind": "npc",
+                "locked": [],
+                "never": false,
+                "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+                "status": null,
+                "title": "Mother Ilse"
+              }
+            },
+            "tier": "T1",
+            "type": "voice"
+          }
+        ],
+        "type": "beat"
+      },
+      {
+        "text": "## Beat 5 - A synthetic heading without an em dash",
+        "type": "raw"
+      },
+      {
+        "inlines": [
+          {
+            "text": "at:: ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "fates-shrine",
+            "shown": null,
+            "target": null,
+            "type": "link"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Ilse keeps the vigil and tells the player why the hall must never fall silent.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [
+      {
+        "head": {
+          "from": 1217,
+          "to": 1260
+        },
+        "name": "voice",
+        "range": {
+          "from": 1217,
+          "to": 1321
+        },
+        "state": null,
+        "voice": {
+          "beliefs": [
+            {
+              "fragment": null,
+              "id": "B-016",
+              "shown": null,
+              "target": null
+            }
+          ],
+          "speaker": {
+            "fragment": null,
+            "id": "mother-ilse",
+            "shown": null,
+            "target": {
+              "id": "mother-ilse",
+              "kind": "npc",
+              "locked": [],
+              "never": false,
+              "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+              "status": null,
+              "title": "Mother Ilse"
+            }
+          },
+          "tier": "T1"
+        }
+      }
+    ],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 50
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "S-901"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 51,
+          "to": 63
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "script"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 64,
+          "to": 105
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic script, every beat shape"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status",
+        "range": {
+          "from": 106,
+          "to": 119
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "draft"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "band",
+            "floor",
+            "location"
+          ],
+          "type": "links"
+        },
+        "key": "where",
+        "range": {
+          "from": 120,
+          "to": 143
+        },
+        "required": false,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "f04-choir-hall",
+                "shown": null,
+                "target": {
+                  "id": "f04-choir-hall",
+                  "kind": "floor",
+                  "locked": [],
+                  "never": false,
+                  "path": "world/hearth/f04-choir-hall.md",
+                  "status": "draft",
+                  "title": "The Choir-Hall"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "`fates-shrine` names no record",
+        "range": {
+          "from": 420,
+          "to": 436
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`B-016` names no record",
+        "range": {
+          "from": 467,
+          "to": 476
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`fates-shrine` names no record",
+        "range": {
+          "from": 666,
+          "to": 682
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`song-cellar` names no record",
+        "range": {
+          "from": 1080,
+          "to": 1095
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`fates-shrine` names no record",
+        "range": {
+          "from": 1125,
+          "to": 1141
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`B-016` names no record",
+        "range": {
+          "from": 1246,
+          "to": 1255
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "a beat heading reads `Beat <n> — <name>`",
+        "range": {
+          "from": 1323,
+          "to": 1373
+        },
+        "rule": "body/beat-heading",
+        "severity": "error"
+      },
+      {
+        "message": "`fates-shrine` names no record",
+        "range": {
+          "from": 1379,
+          "to": 1395
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`synthetic` is not an attribute of a beat",
+        "range": {
+          "from": 1165,
+          "to": 1174
+        },
+        "rule": "body/attribute-unknown",
+        "severity": "warning"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 147
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "f04-choir-hall",
+        "range": {
+          "from": 128,
+          "to": 142
+        },
+        "shown": null,
+        "slot": "`where`",
+        "target": {
+          "id": "f04-choir-hall",
+          "kind": "floor",
+          "locked": [],
+          "never": false,
+          "path": "world/hearth/f04-choir-hall.md",
+          "status": "draft",
+          "title": "The Choir-Hall"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "fates-shrine",
+        "range": {
+          "from": 420,
+          "to": 436
+        },
+        "shown": null,
+        "slot": "the `at::` link",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "mother-ilse",
+        "range": {
+          "from": 444,
+          "to": 459
+        },
+        "shown": null,
+        "slot": "the `with::` link",
+        "target": {
+          "id": "mother-ilse",
+          "kind": "npc",
+          "locked": [],
+          "never": false,
+          "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+          "status": null,
+          "title": "Mother Ilse"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "B-016",
+        "range": {
+          "from": 467,
+          "to": 476
+        },
+        "shown": null,
+        "slot": "the `says::` link",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "C-031",
+        "range": {
+          "from": 487,
+          "to": 496
+        },
+        "shown": null,
+        "slot": "the `reveals::` link",
+        "target": {
+          "id": "C-031",
+          "kind": "clue",
+          "locked": [],
+          "never": false,
+          "path": "lore/clues/C-031.md",
+          "status": "draft",
+          "title": "A spirit murmurs a word in a dead tongue"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "fates-shrine",
+        "range": {
+          "from": 666,
+          "to": 682
+        },
+        "shown": null,
+        "slot": "the `at::` link",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "mother-ilse",
+        "range": {
+          "from": 693,
+          "to": 708
+        },
+        "shown": null,
+        "slot": "the `with::` link",
+        "target": {
+          "id": "mother-ilse",
+          "kind": "npc",
+          "locked": [],
+          "never": false,
+          "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+          "status": null,
+          "title": "Mother Ilse"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "song-cellar",
+        "range": {
+          "from": 1080,
+          "to": 1095
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "fates-shrine",
+        "range": {
+          "from": 1125,
+          "to": 1141
+        },
+        "shown": null,
+        "slot": "the `at::` link",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "mother-ilse",
+        "range": {
+          "from": 1149,
+          "to": 1164
+        },
+        "shown": null,
+        "slot": "the `with::` link",
+        "target": {
+          "id": "mother-ilse",
+          "kind": "npc",
+          "locked": [],
+          "never": false,
+          "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+          "status": null,
+          "title": "Mother Ilse"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "mother-ilse",
+        "range": {
+          "from": 1228,
+          "to": 1243
+        },
+        "shown": null,
+        "slot": "a voice speaker",
+        "target": {
+          "id": "mother-ilse",
+          "kind": "npc",
+          "locked": [],
+          "never": false,
+          "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+          "status": null,
+          "title": "Mother Ilse"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "B-016",
+        "range": {
+          "from": 1246,
+          "to": 1255
+        },
+        "shown": null,
+        "slot": "a voice belief",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "fates-shrine",
+        "range": {
+          "from": 1379,
+          "to": 1395
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": null
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      }
+    ]
+  }
+}

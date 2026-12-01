@@ -936,3 +936,62 @@ fn ruin_child_at_parent_corner_runs() -> TestResult {
     assert_eq!(package.manifest.frame.origin_m, Some([-30.0, -30.0]));
     Ok(())
 }
+
+/// A child run whose window lies over the parent's void fails before any stage runs or file is
+/// written (P31, spec 5.12).
+#[test]
+fn ruin_child_over_void_fails_before_it_starts() -> TestResult {
+    use theos_map_format::{LayerData, LayerKey, SideKind, Sides};
+    use theos_maps::child::ChildError;
+    let parent_dir = tempfile::tempdir()?;
+    let (from, ruin) = ruin_parent(parent_dir.path())?;
+    let mut parent = read_package(&from)?;
+    let [rows, cols] = parent.manifest.frame.grid;
+    let mut entry = parent
+        .manifest
+        .layers
+        .iter()
+        .find(|e| e.dtype == theos_map_format::DType::U8 && e.level.is_none())
+        .ok_or("the parent has no u8 layer to copy")?
+        .clone();
+    entry.name = "void".to_owned();
+    entry.legend = None;
+    entry.scale = None;
+    entry.offset = None;
+    entry.min = None;
+    entry.max = None;
+    entry.shape = [rows, cols];
+    parent.manifest.layers.push(entry);
+    parent.manifest.requires.push("void".to_owned());
+    parent.manifest.frame.edges = Some(Sides {
+        north: SideKind::Rim,
+        east: SideKind::Rim,
+        south: SideKind::Rim,
+        west: SideKind::Rim,
+    });
+    let key = LayerKey {
+        level: None,
+        name: "void".to_owned(),
+    };
+    parent
+        .layers
+        .insert(key, LayerData::U8(vec![1; usize::try_from(rows * cols)?]));
+    let voided = parent_dir.path().join("voided.theosmap");
+    theos_map_format::write(&parent, std::fs::File::create(&voided)?)?;
+
+    let out = tempfile::tempdir()?;
+    let (result, stages_run) = run_counting(&undercroft(Some(&voided), Some(&ruin)), out.path());
+    assert!(
+        matches!(&result, Err(RunError::Child(ChildError::WindowOverVoid { feature, .. }))
+            if *feature == ruin),
+        "{:?}",
+        result.map(|_| ())
+    );
+    assert_eq!(stages_run, 0, "no stage ran");
+    assert_eq!(
+        std::fs::read_dir(out.path())?.count(),
+        0,
+        "no file was written"
+    );
+    Ok(())
+}

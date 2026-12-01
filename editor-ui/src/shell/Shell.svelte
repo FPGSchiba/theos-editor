@@ -4,7 +4,7 @@
   import { pageOf } from '../parts/codex/pages.svelte';
   import { activeKey, codexTabs } from '../parts/codex/tabs.svelte';
   import { presetFor } from '../parts/presets';
-  import { runCommand } from '../lib/commands';
+  import { claimsKeys, runCommand } from '../lib/commands';
   import { createAltTracker, decide } from '../lib/menubar-keys';
   import { focusBar, openMenu } from '../lib/menubar-model';
   import { menus, resolve } from '../lib/menus';
@@ -16,16 +16,19 @@
   import { currentNativeModel } from '../lib/state/native-menu.svelte';
   import { palette } from '../lib/state/palette.svelte';
   import { notice } from '../lib/state/notice.svelte';
+  import { settings } from '../lib/state/settings.svelte';
+  import { start } from '../lib/state/start.svelte';
   import { activate, CODEX, dismissError, project } from '../lib/state/project.svelte';
   import About from './About.svelte';
+  import Dialog from './Dialog.svelte';
   import Dock from './Dock.svelte';
-  import EmptyWork from './EmptyWork.svelte';
   import ErrorBanner from './ErrorBanner.svelte';
   import Palette from './Palette.svelte';
   import Rail from './Rail.svelte';
   import StatusBar from './StatusBar.svelte';
   import TitleBar from './TitleBar.svelte';
   import Toolbar from './Toolbar.svelte';
+  import Start from '../start/Start.svelte';
 
   const entry = $derived(
     project.view === null ? null : activeEntry(project.view.rail, project.active),
@@ -36,6 +39,15 @@
     preset?.id === CODEX
       ? (pageOf(activeKey())?.header.record.path?.replace(/\.md$/, '') ?? null)
       : null,
+  );
+
+  /** Whether Settings is what the work area shows: its preset, or Start's Settings screen. */
+  const onSettings = $derived(
+    project.view === null ? start.screen === 'settings' : preset?.id === 'settings',
+  );
+  /** The status bar's words while Settings shows (P14 §5.10). */
+  const settingsStatus = $derived(
+    onSettings ? `${settings.view?.changed ?? 0} changed from default · saved on change` : null,
   );
 
   /** The menus the in-window menu bar draws (Windows and Linux), from the command table. */
@@ -63,6 +75,9 @@
     alt.down(event);
     const action = decide(event, app.os, accessKeys);
     if (action === null) {
+      return;
+    }
+    if (action.kind === 'command' && !claimsKeys(action.id)) {
       return;
     }
     // The native menu owns the keys it shows. The event is left alone, not defaultPrevented: the
@@ -107,18 +122,16 @@
 
 <svelte:window {onkeydown} {onkeyup} onpointerdown={() => alt.cancel()} onblur={() => alt.cancel()} />
 
-<div class="tu-shell" data-os={app.os}>
+<div class="tu-shell" class:start={project.view === null} data-os={app.os}>
   <TitleBar os={app.os} menus={resolved} view={project.view} preset={entry?.label ?? null} path={recordPath} />
-  <Toolbar os={app.os} />
-  {#if project.view === null}
-    <div class="no-rail"></div>
-  {:else}
+  {#if project.view !== null}
+    <Toolbar os={app.os} />
     <Rail entries={project.view.rail} active={entry?.id ?? project.active} onselect={activate} />
   {/if}
   <main class="tu-shell__work" class:stacked={project.view !== null && project.error !== null}>
     {#if project.view === null || preset === null}
       {#if !project.opening}
-        <EmptyWork os={app.os} error={project.error} onopen={() => runCommand('project.open')} />
+        <Start os={app.os} version={app.version} />
       {/if}
     {:else}
       {#if project.error !== null}
@@ -134,6 +147,7 @@
     view={project.view}
     preset={entry?.label ?? null}
     notice={notice.text}
+    extra={settingsStatus}
   />
 </div>
 {#if palette.open}
@@ -142,6 +156,7 @@
 {#if about.open}
   <About />
 {/if}
+<Dialog />
 
 <style>
   .tu-shell {
@@ -152,9 +167,9 @@
     flex-direction: column;
   }
 
-  .no-rail {
-    width: var(--w-rail);
-    background: var(--bg);
-    border-right: 1px solid var(--border);
+  /* Start has no toolbar and no rail: its work area fills the window under the title bar. */
+  .tu-shell.start {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--h-titlebar) minmax(0, 1fr) var(--h-statusbar);
   }
 </style>

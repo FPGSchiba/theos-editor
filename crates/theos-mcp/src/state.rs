@@ -3,7 +3,11 @@
 use std::path::{Path, PathBuf};
 
 use theos_content::Index;
+use theos_studio::session::Session;
 use theos_studio::{StudioError, Workspace, find_root, report};
+use theos_vcs::Git;
+
+use crate::agent::Agent;
 
 /// Where the project is, fixed at start.
 #[derive(Debug, Clone)]
@@ -21,6 +25,7 @@ pub enum Locator {
 pub struct State {
     locator: Locator,
     workspace: Option<Workspace>,
+    agent: Agent,
 }
 
 impl State {
@@ -30,7 +35,58 @@ impl State {
         State {
             locator,
             workspace: None,
+            agent: Agent::default(),
         }
+    }
+
+    /// The agent session of this process.
+    pub fn agent(&mut self) -> &mut Agent {
+        &mut self.agent
+    }
+
+    /// Runs `f` on the process's session, opening it for `client` (with an empty brief and no
+    /// scope) when none is open yet, and on the `git` it runs.
+    ///
+    /// # Errors
+    /// The text of the error that stopped the open, or the error of `f`.
+    pub fn with_session<T>(
+        &mut self,
+        client: &str,
+        f: impl FnOnce(&mut Session, &Git) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let root = self.root()?;
+        let (session, git) = self.agent.session(&root, client, "", &[])?;
+        f(session, git)
+    }
+
+    /// Runs `f` on the workspace of the open session, its index synced; it opens no session.
+    ///
+    /// # Errors
+    /// A text saying no session is open, or the `report` of the error of the workspace or `f`.
+    pub fn with_open_session<T>(
+        &mut self,
+        f: impl FnOnce(&mut Workspace) -> Result<T, StudioError>,
+    ) -> Result<T, String> {
+        let session = self.agent.open_session()?;
+        let workspace = session.workspace().map_err(|error| report(&error))?;
+        workspace
+            .write(Index::sync)
+            .map_err(|error| report(&error))?;
+        f(workspace).map_err(|error| report(&error))
+    }
+
+    /// Runs `f` on the human's workspace (synced), the `git` and the id of the open session.
+    ///
+    /// # Errors
+    /// The `report` of the error of the open or the sync, or the error of `f`.
+    pub fn with_review<T>(
+        &mut self,
+        f: impl FnOnce(&mut Workspace, &Git, Option<&str>) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let git = self.agent.git()?.clone();
+        let own = self.agent.id().map(str::to_owned);
+        let workspace = self.synced().map_err(|error| report(&error))?;
+        f(workspace, &git, own.as_deref())
     }
 
     /// Opens the workspace when none is open, syncs its index with the folder and runs `f`.
@@ -61,12 +117,17 @@ impl State {
         &mut self,
         f: impl FnOnce(&mut Workspace) -> Result<T, StudioError>,
     ) -> Result<T, StudioError> {
+        f(self.synced()?)
+    }
+
+    /// The workspace, opened when none is open, with its index synced.
+    fn synced(&mut self) -> Result<&mut Workspace, StudioError> {
         let workspace = match &mut self.workspace {
             Some(workspace) => workspace,
             slot @ None => slot.insert(open(&self.locator)?),
         };
         workspace.write(Index::sync)?;
-        f(workspace)
+        Ok(workspace)
     }
 }
 

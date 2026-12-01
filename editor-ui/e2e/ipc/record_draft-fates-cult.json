@@ -1,0 +1,152 @@
+{
+  "args": {
+    "path": "people/hearth-folk/fates-cult.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: fates-cult\nkind: faction\ntitle: Fates cult\nparent: hearth-folk\n---\nSynthetic text.\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Synthetic text.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 55
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "fates-cult"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 56,
+          "to": 69
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "faction"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 70,
+          "to": 87
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Fates cult"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "people"
+          ],
+          "type": "link"
+        },
+        "key": "parent",
+        "range": {
+          "from": 88,
+          "to": 107
+        },
+        "required": true,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "hearth-folk",
+            "shown": null,
+            "target": {
+              "id": "hearth-folk",
+              "kind": "people",
+              "locked": [],
+              "never": false,
+              "path": "people/hearth-folk.md",
+              "status": null,
+              "title": "Hearth folk"
+            }
+          }
+        }
+      }
+    ],
+    "findings": [],
+    "front": {
+      "from": 0,
+      "to": 111
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "hearth-folk",
+        "range": {
+          "from": 96,
+          "to": 107
+        },
+        "shown": null,
+        "slot": "`parent`",
+        "target": {
+          "id": "hearth-folk",
+          "kind": "people",
+          "locked": [],
+          "never": false,
+          "path": "people/hearth-folk.md",
+          "status": null,
+          "title": "Hearth folk"
+        }
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "type": "entries"
+        },
+        "key": "lens"
+      }
+    ]
+  }
+}

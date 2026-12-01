@@ -152,6 +152,11 @@ pub trait Stage: Send + Sync {
 
     /// The numbers the stage reports into the summary, under the names of `metric_names`.
     fn metrics(&self, world: &World, params: &dyn StageParams, report: &StageReport) -> Metrics;
+
+    /// Constraints the stage's parameters imply: summary path → [min, max].
+    fn implied_constraints(&self, _params: &dyn StageParams) -> Vec<(String, [f64; 2])> {
+        Vec::new()
+    }
 }
 
 #[cfg(test)]

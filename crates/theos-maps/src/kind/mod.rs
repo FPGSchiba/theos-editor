@@ -66,6 +66,17 @@ pub(crate) type RecipeTypesFn = fn(&[PlannedStage]) -> Vec<String>;
 /// The title line of the people renders, from the recipe id, the seed and the summary metrics.
 pub(crate) type TitleFn = fn(recipe: &str, seed: u64, summary: &Value) -> String;
 
+/// A capability a package names in `requires` when the world uses it (ruling L21): its layer
+/// is written with it.
+pub(crate) struct Capability {
+    /// The capability name in `requires`.
+    pub name: &'static str,
+    /// The layer written when the capability is used.
+    pub layer: PackageLayer,
+    /// Whether the world uses the capability.
+    pub used: fn(&World) -> bool,
+}
+
 /// Everything that differs between the kinds of map.
 pub(crate) struct KindTable {
     /// The kind this entry describes.
@@ -77,6 +88,8 @@ pub(crate) struct KindTable {
     /// Package layers written once per level, after [`KindTable::layers`], only on a map with
     /// levels.
     pub level_layers: &'static [PackageLayer],
+    /// The capabilities the kind may use.
+    pub capabilities: &'static [Capability],
     /// The standard and extra renders of the kind.
     pub renders: &'static [Render],
     /// The feature types as `(kind, type)`; the paths `features.<type>` of constraints.

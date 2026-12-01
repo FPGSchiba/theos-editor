@@ -13,6 +13,7 @@ use theos_map_format::LayerKey;
 use super::{Access, Finding, LayerSpec, Stage, StageError, StageParams, StageReport};
 use crate::grid::Grid;
 use crate::kernels::KernelError;
+use crate::kernels::walk::WalkModel;
 use crate::progress::{CancelToken, Progress};
 use crate::rng::StageRng;
 use crate::world::{Layer, LayerKind, MapFrame, World};
@@ -64,6 +65,7 @@ pub struct StageContext<'w> {
     cancel: CancelToken,
     progress: &'w mut dyn FnMut(&Progress),
     step: Option<StepInfo>,
+    walk_model: Option<WalkModel>,
 }
 
 impl<'w> StageContext<'w> {
@@ -93,7 +95,22 @@ impl<'w> StageContext<'w> {
             cancel: cancel.clone(),
             progress,
             step: None,
+            walk_model: None,
         }
+    }
+
+    /// The context with the plan's walk model, which [`StageContext::walk_model`] hands out.
+    #[must_use]
+    pub(crate) fn with_walk_model(mut self, model: Option<WalkModel>) -> Self {
+        self.walk_model = model;
+        self
+    }
+
+    /// The terms of every walk of this run: the parameters of the plan's `travel` stage, `None`
+    /// when the recipe has none.
+    #[must_use]
+    pub fn walk_model(&self) -> Option<&WalkModel> {
+        self.walk_model.as_ref()
     }
 
     /// The context of the per-step `process` with `params` inside this stage, keyed `key`
@@ -120,7 +137,8 @@ impl<'w> StageContext<'w> {
             self.run_seed,
             &self.cancel,
             &mut *self.progress,
-        );
+        )
+        .with_walk_model(self.walk_model);
         child.stage = format!("{}/{}", self.stage, process.id());
         child.ancestors = ancestors;
         child.level.clone_from(&self.level);

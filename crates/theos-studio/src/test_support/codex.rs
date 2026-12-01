@@ -29,7 +29,24 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 /// The `codex` fixture copied to a temporary folder, opened. The folder is dropped with the
 /// `TempDir`, so the cache never lands in the repository.
 pub(crate) fn codex_workspace() -> Result<(TempDir, Workspace), Box<dyn std::error::Error>> {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/projects/codex");
+    fixture_workspace("projects/codex")
+}
+
+/// The `editor-codex` fixture (P11's) copied to a temporary folder, opened.
+pub(crate) fn editor_codex_workspace() -> Result<(TempDir, Workspace), Box<dyn std::error::Error>> {
+    fixture_workspace("projects/editor-codex")
+}
+
+/// The `review` fixture (P07) copied to a temporary folder, opened.
+pub(crate) fn review_workspace() -> Result<(TempDir, Workspace), Box<dyn std::error::Error>> {
+    fixture_workspace("review")
+}
+
+/// The fixture under `tests/fixtures/<name>` copied to a temporary folder, opened.
+fn fixture_workspace(name: &str) -> Result<(TempDir, Workspace), Box<dyn std::error::Error>> {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
     let dir = tempfile::tempdir()?;
     copy_tree(&source, dir.path())?;
     let workspace = Workspace::open(dir.path())?;

@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "world/hearth/f04-choir-hall/reed-marsh.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "fb8e89551c0e17a4d44ea7f1b62527fd0054cd1d37e128114cdd50a883a30dd6",
+    "front": {
+      "from": 0,
+      "to": 115
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: reed-marsh\nkind: location\ntitle: Reed marsh\nparent: f04-choir-hall\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}

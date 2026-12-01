@@ -47,6 +47,11 @@ pub trait TypedStage: Send + Sync + 'static {
     /// The layers the stage writes with `params`.
     fn writes(&self, params: &Self::Params) -> Vec<LayerSpec>;
 
+    /// Constraints the stage's parameters imply: summary path → [min, max].
+    fn implied_constraints(&self, _params: &Self::Params) -> Vec<(String, [f64; 2])> {
+        Vec::new()
+    }
+
     /// The names of the metrics the stage reports with `params`, known before anything runs.
     fn metric_names(&self, _params: &Self::Params) -> Vec<&'static str> {
         Vec::new()
@@ -251,6 +256,12 @@ impl<T: TypedStage> Stage for T {
     fn metrics(&self, world: &World, params: &dyn StageParams, report: &StageReport) -> Metrics {
         own::<T>(params)
             .map(|p| TypedStage::metrics(self, world, p, report))
+            .unwrap_or_default()
+    }
+
+    fn implied_constraints(&self, params: &dyn StageParams) -> Vec<(String, [f64; 2])> {
+        own::<T>(params)
+            .map(|p| TypedStage::implied_constraints(self, p))
             .unwrap_or_default()
     }
 }

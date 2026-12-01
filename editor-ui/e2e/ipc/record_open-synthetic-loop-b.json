@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "world/hearth/f04-choir-hall/synthetic-loop-a/synthetic-loop-b.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "c71969bf57cf71204270973f7bb330cdbe6e0b47791729840f0393ef43e800b5",
+    "front": {
+      "from": 0,
+      "to": 167
+    },
+    "text": "---\n# synthetic fixture (P11), not canon: a parent cycle with synthetic-loop-a\nid: synthetic-loop-b\nkind: location\ntitle: Synthetic loop B\nparent: synthetic-loop-a\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}

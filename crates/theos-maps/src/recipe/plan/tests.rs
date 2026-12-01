@@ -2,6 +2,7 @@ use super::*;
 use crate::recipe::RecipeError;
 use crate::recipe::test_stages::{recipe, registry, text};
 use crate::recipe::{RecipeOrigin, parse};
+use std::fmt::Write as _;
 
 fn no_inputs() -> serde_json::Map<String, serde_json::Value> {
     serde_json::Map::new()
@@ -635,4 +636,182 @@ renders = [\"blueprint-ruin\", \"blueprint-ruin\"]
         assert!(known(&[], "stages.each.rooms"));
         assert!(!known(&[], "stages.each.upper.rooms"));
     }
+}
+
+/// Plans stages `ids` with `constraints` as the lines of a `[constraints]` table (none when empty).
+fn plan_with(ids: &[&str], constraints: &str) -> Result<Plan, RecipeError> {
+    let extra = if constraints.is_empty() {
+        String::new()
+    } else {
+        format!("[constraints]\n{constraints}\n")
+    };
+    plan(
+        &recipe(&extra, ids),
+        &registry(),
+        &no_inputs(),
+        Planning::Standalone,
+    )
+}
+
+// AC: CE-81.3
+#[test]
+fn implied_and_recipe_ranges_intersect() {
+    for (recipe, merged) in [
+        ([0.0, 9.0], [1.0, 3.0]),
+        ([2.0, 2.0], [2.0, 2.0]),
+        ([2.0, 5.0], [2.0, 3.0]),
+    ] {
+        let p = plan_with(
+            &["m", "i"],
+            &format!("\"stages.m.hits\" = [{}, {}]", recipe[0], recipe[1]),
+        )
+        .unwrap();
+        assert_eq!(p.constraints["stages.m.hits"], merged);
+        assert_eq!(p.recipe.constraints["stages.m.hits"], recipe);
+    }
+    let p = plan_with(&["m", "i"], "").unwrap();
+    assert_eq!(p.constraints["stages.m.hits"], [1.0, 3.0]);
+}
+
+// AC: CE-81.3
+#[test]
+fn disjoint_ranges_are_a_validation_error() {
+    let err = plan_with(&["m", "i"], "\"stages.m.hits\" = [4, 5]").unwrap_err();
+    let (stage, _, parameter, message) = fields(&err);
+    assert_eq!((stage, parameter), (Some("i"), Some("stages.m.hits")));
+    assert!(
+        message.contains("[1, 3]") && message.contains("[4, 5]"),
+        "{message}"
+    );
+    assert_eq!(
+        message,
+        "stage `i` implies `stages.m.hits` = [1, 3], which does not meet [4, 5]"
+    );
+}
+
+// AC: CE-81.3
+#[test]
+fn two_stages_implying_one_path_intersect() {
+    let two = |second_lo: u32| {
+        let text = format!(
+            "{}[[stage]]\nid = \"i\"\nlo = {second_lo}\n",
+            text("", &["m", "i"])
+        );
+        let loaded = parse(&text, RecipeOrigin::Builtin).unwrap();
+        plan(&loaded, &registry(), &no_inputs(), Planning::Standalone)
+    };
+    assert_eq!(two(2).unwrap().constraints["stages.m.hits"], [2.0, 3.0]);
+    let err = two(4).unwrap_err();
+    let (stage, _, parameter, _) = fields(&err);
+    assert_eq!((stage, parameter), (Some("i"), Some("stages.m.hits")));
+}
+
+// AC: CE-81.3
+#[test]
+fn an_implied_path_must_be_known() {
+    let err = plan_with(&["i"], "").unwrap_err();
+    let (stage, _, parameter, message) = fields(&err);
+    assert_eq!((stage, parameter), (Some("i"), Some("stages.m.hits")));
+    assert_eq!(
+        message,
+        "constraint path `stages.m.hits` is not a known summary path of this recipe"
+    );
+}
+
+// AC: CE-81.3
+#[test]
+fn typed_stages_forward_implied_constraints() {
+    use crate::recipe::test_stages::I;
+    use crate::stage::Stage;
+    let p = plan_with(&["m", "i"], "").unwrap();
+    let own = <I as Stage>::implied_constraints(&I, p.stages[1].params.as_ref());
+    assert_eq!(own, vec![("stages.m.hits".to_owned(), [1.0, 3.0])]);
+    assert_eq!(p.stages[1].implied, own);
+    let foreign = <I as Stage>::implied_constraints(&I, p.stages[0].params.as_ref());
+    assert_eq!(foreign.len(), 0, "{foreign:?}");
+}
+
+#[test]
+fn an_implied_pair_must_be_finite_and_ordered() {
+    let text = text("", &["m"]) + "[[stage]]\nid = \"i\"\nlo = 5\nhi = 1\n";
+    let loaded = parse(&text, RecipeOrigin::Builtin).unwrap();
+    let err = plan(&loaded, &registry(), &no_inputs(), Planning::Standalone).unwrap_err();
+    let (stage, _, parameter, message) = fields(&err);
+    assert_eq!((stage, parameter), (Some("i"), Some("stages.m.hits")));
+    assert_eq!(
+        message,
+        "constraint `stages.m.hits` needs finite bounds with min <= max, got [5, 1]"
+    );
+}
+
+/// A registry of the real `travel` and a stage that writes the layers it reads.
+fn walk_registry() -> Registry {
+    use crate::recipe::test_stages::Knob;
+    use crate::stage::{LayerSpec, MapKind, StageContext, StageError, StageReport, TypedStage};
+    struct Feed;
+    impl TypedStage for Feed {
+        type Params = Knob;
+        const ID: &'static str = "feed";
+        const SUMMARY: &'static str = "A test stage.";
+        const KINDS: &'static [MapKind] = &[MapKind::Terrain];
+        fn reads(&self, _: &Knob) -> Vec<LayerSpec> {
+            Vec::new()
+        }
+        fn writes(&self, _: &Knob) -> Vec<LayerSpec> {
+            vec![
+                LayerSpec::f64("height"),
+                LayerSpec::mask("river"),
+                LayerSpec::mask("big_river"),
+                LayerSpec::mask("lake"),
+                LayerSpec::mask("void"),
+            ]
+        }
+        fn run(&self, _: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
+            Ok(StageReport::default())
+        }
+    }
+    let mut registry = Registry::empty();
+    registry.add(Box::new(Feed));
+    registry.add(Box::new(crate::stages::terrain::travel::Travel));
+    registry
+}
+
+fn plan_travels(travels: &[&str]) -> Result<Plan, RecipeError> {
+    let mut text = text("", &["feed"]);
+    for params in travels {
+        let _ = write!(text, "[[stage]]\nid = \"travel\"\n{params}\n");
+    }
+    let loaded = parse(&text, RecipeOrigin::Builtin).unwrap();
+    plan(
+        &loaded,
+        &walk_registry(),
+        &no_inputs(),
+        Planning::Standalone,
+    )
+}
+
+#[test]
+fn the_plan_takes_the_walk_model_of_travel() {
+    let p = plan_travels(&["off_path_factor = 0.9"]).unwrap();
+    assert_eq!(p.walk_model.map(|m| m.off_path_factor), Some(0.9));
+    assert_eq!(plan_travels(&[]).unwrap().walk_model, None);
+    // The same model twice is one model.
+    let same = plan_travels(&["off_path_factor = 0.9", "off_path_factor = 0.9"]).unwrap();
+    assert_eq!(same.walk_model.map(|m| m.off_path_factor), Some(0.9));
+}
+
+#[test]
+fn two_travel_stages_with_other_models_are_refused() {
+    let err = plan_travels(&["off_path_factor = 0.9", "off_path_factor = 0.5"]).unwrap_err();
+    let (stage, _, parameter, message) = fields(&err);
+    assert_eq!(
+        (stage, parameter),
+        (Some("travel"), Some("off_path_factor"))
+    );
+    assert!(message.contains("travel#1"), "{message}");
+    assert!(message.contains("off_path_factor"), "{message}");
+    let err = plan_travels(&["road_speedup = 1.3", "road_speedup = 1.5"]).unwrap_err();
+    let (stage, _, parameter, message) = fields(&err);
+    assert_eq!((stage, parameter), (Some("travel"), Some("road_speedup")));
+    assert!(message.contains("`road_speedup`"), "{message}");
 }

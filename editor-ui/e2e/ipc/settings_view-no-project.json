@@ -1,0 +1,1081 @@
+{
+  "args": {},
+  "cmd": "settings_view",
+  "result": "ok",
+  "value": {
+    "changed": 1,
+    "pages": [
+      {
+        "changed": 1,
+        "group": "Editor",
+        "id": "appearance",
+        "problems": [],
+        "rows": [
+          {
+            "changed": true,
+            "folder": null,
+            "help": "System follows the operating system and changes with it.",
+            "key": "appearance.theme",
+            "kind": "setting",
+            "label": "Theme",
+            "layer": "user",
+            "layers": "user_only",
+            "per_layer": [
+              [
+                "default",
+                "system"
+              ],
+              [
+                "user",
+                "grid-light"
+              ]
+            ],
+            "problems": [],
+            "secret_set": null,
+            "value": "grid-light",
+            "value_type": {
+              "choice": [
+                {
+                  "label": "Grid Noir",
+                  "value": "grid-noir"
+                },
+                {
+                  "label": "Grid Light",
+                  "value": "grid-light"
+                },
+                {
+                  "label": "System",
+                  "value": "system"
+                }
+              ]
+            }
+          }
+        ],
+        "title": "Appearance"
+      },
+      {
+        "changed": 0,
+        "group": "Content",
+        "id": "validation",
+        "problems": [
+          "the file is not valid UTF-8 text."
+        ],
+        "rows": [
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "binary",
+            "id": "binary/hash",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "warning"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "binary",
+            "id": "binary/missing",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "warning"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/attribute-count",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/attribute-duplicate",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/attribute-unknown",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "warning"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/beat-attribute",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/beat-heading",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/beat-number",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/callout-title",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/embed",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/link-target",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/link-unclosed",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/misplaced-attributes",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/note-id",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/note-state",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/tier",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "body",
+            "id": "body/when",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "formalism",
+            "id": "formalism/edited",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "formalism",
+            "id": "formalism/missing",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "formalism",
+            "id": "formalism/source",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "formalism",
+            "id": "formalism/stray",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "index",
+            "id": "index/duplicate-id",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "index",
+            "id": "index/file-name",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "index",
+            "id": "index/placement",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "warning"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "link",
+            "id": "link/dangling",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "link",
+            "id": "link/kind",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "link",
+            "id": "link/parent-cycle",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "guardrail",
+            "group": "lore",
+            "id": "lore/inworld-vocab",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "guardrail",
+            "group": "lore",
+            "id": "lore/never-confirm",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "guardrail",
+            "group": "lore",
+            "id": "lore/no-overshoot",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [
+              "error",
+              "warning"
+            ],
+            "class": "configurable",
+            "group": "lore",
+            "id": "lore/requires",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [
+              "error",
+              "warning"
+            ],
+            "class": "configurable",
+            "group": "lore",
+            "id": "lore/reveal-order",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [
+              "error",
+              "warning"
+            ],
+            "class": "configurable",
+            "group": "lore",
+            "id": "lore/three-clue",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "warning"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "record",
+            "id": "record/bom",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "record",
+            "id": "record/closing-line",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "record",
+            "id": "record/opening-line",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "record",
+            "id": "record/path",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "record",
+            "id": "record/read",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "record",
+            "id": "record/utf8",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "schema",
+            "id": "schema/id",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "schema",
+            "id": "schema/kind",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "schema",
+            "id": "schema/required",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "schema",
+            "id": "schema/unknown-entry",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "warning"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "schema",
+            "id": "schema/unknown-field",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "warning"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "schema",
+            "id": "schema/value",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "settings",
+            "id": "settings/allow-reason",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "settings",
+            "id": "settings/fixed",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "settings",
+            "id": "settings/guardrail",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "settings",
+            "id": "settings/severity",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "settings",
+            "id": "settings/toml",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "settings",
+            "id": "settings/unknown-key",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "settings",
+            "id": "settings/unknown-rule",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "warning"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "settings",
+            "id": "settings/word",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "story",
+            "id": "story/beat-at",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "story",
+            "id": "story/reveal-gate",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "story",
+            "id": "story/reveal-where",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "story",
+            "id": "story/says-rejected",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "version",
+            "id": "version/addresses",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "version",
+            "id": "version/from",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "version",
+            "id": "version/picked",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "world",
+            "id": "world/floor-number",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/alias",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/anchor",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/block-scalar",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/complex-key",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/control-character",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/document-marker",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/duplicate-key",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/empty-value",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/escape",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/flow-map",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/key",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/layout",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/list-in-list",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/list-of-maps",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/nested-map",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/one-line-list",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/one-line-scalar",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/syntax",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/tab-indent",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/tag",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "yaml",
+            "id": "yaml/top-level-map",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          }
+        ],
+        "title": "Validation rules"
+      },
+      {
+        "changed": 0,
+        "group": "Versioning",
+        "id": "storage",
+        "problems": [],
+        "rows": [
+          {
+            "changed": false,
+            "folder": "not_set",
+            "help": "Where large binary files live, outside git.",
+            "key": "binaries_root",
+            "kind": "setting",
+            "label": "Binaries folder",
+            "layer": "default",
+            "layers": "user_only",
+            "per_layer": [],
+            "problems": [],
+            "secret_set": null,
+            "value": null,
+            "value_type": "folder"
+          }
+        ],
+        "title": "Storage"
+      },
+      {
+        "changed": 0,
+        "group": "Integrations",
+        "id": "generators",
+        "problems": [],
+        "rows": [],
+        "title": "Generators"
+      },
+      {
+        "changed": 0,
+        "group": "AI Authoring",
+        "id": "llm",
+        "problems": [],
+        "rows": [
+          {
+            "changed": false,
+            "folder": null,
+            "help": "The URL of the LLM service.",
+            "key": "llm.endpoint",
+            "kind": "setting",
+            "label": "Endpoint URL",
+            "layer": "default",
+            "layers": "user_only",
+            "per_layer": [],
+            "problems": [],
+            "secret_set": null,
+            "value": null,
+            "value_type": "text"
+          },
+          {
+            "changed": false,
+            "folder": null,
+            "help": "API keys live in the OS credential store, never in a file.",
+            "key": "llm.api_key",
+            "kind": "setting",
+            "label": "API key",
+            "layer": "default",
+            "layers": "user_only",
+            "per_layer": [],
+            "problems": [],
+            "secret_set": false,
+            "value": null,
+            "value_type": "secret"
+          }
+        ],
+        "title": "LLM endpoint"
+      },
+      {
+        "changed": 0,
+        "group": "About",
+        "id": "about",
+        "problems": [],
+        "rows": [
+          {
+            "kind": "about",
+            "label": "Version",
+            "value": "0.0.0"
+          },
+          {
+            "kind": "about",
+            "label": "User settings file",
+            "value": "<config>/settings.toml"
+          },
+          {
+            "kind": "about",
+            "label": "Project settings file",
+            "value": "none"
+          }
+        ],
+        "title": "About"
+      }
+    ],
+    "project_path": null,
+    "project_problem": null,
+    "raw_project": null,
+    "raw_user": "[appearance]\ntheme = \"grid-light\"\n",
+    "user_path": "<config>/settings.toml",
+    "user_problem": null
+  }
+}

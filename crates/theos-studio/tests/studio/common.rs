@@ -291,6 +291,12 @@ impl HelperProcess {
     /// Waits up to 30 s for the file `path` to exist; fails at once, naming the exit status, when
     /// the helper has exited before.
     pub fn wait_for(&mut self, path: &Path) -> Result<(), Error> {
+        self.wait_for_within(path, Duration::from_secs(30))
+    }
+
+    /// As [`HelperProcess::wait_for`], waiting up to `limit`: for a helper whose job is long
+    /// (many proposals in a loaded test run), not for one that signals it has started.
+    pub fn wait_for_within(&mut self, path: &Path, limit: Duration) -> Result<(), Error> {
         let start = Instant::now();
         while !path.exists() {
             if let Some(status) = self.child.try_wait()? {
@@ -300,7 +306,7 @@ impl HelperProcess {
                 )
                 .into());
             }
-            if start.elapsed() > Duration::from_secs(30) {
+            if start.elapsed() > limit {
                 return Err(format!("timed out waiting for {}", path.display()).into());
             }
             std::thread::sleep(Duration::from_millis(10));

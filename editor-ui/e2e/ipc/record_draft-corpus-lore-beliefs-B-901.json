@@ -1,0 +1,534 @@
+{
+  "args": {
+    "path": "lore/beliefs/B-901.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: B-901\nkind: belief\ntitle: \"Synthetic belief: a double-quoted title\"\nstatus: draft   # a comment after a value\nheld_by:\n  - throat-kin\n  - hearth-folk\ndistorts: T-012\naccuracy: 'partial'\n\ntopic: synthetic-voices-in-world\n---\nThe binders treat every Listener as an ancestor: when one answers a song, they hear a\ngrandmother recognising her own name. The belief distorts\n[[T-012|Listeners are the unwoven Tuners]], and it survives because it predicts the right\nbehaviour.\n\n# Synthetic heading level one\n\nA paragraph under the first heading.\n\n## Synthetic heading level two\n\n### Synthetic heading level three\n\nSynthetic setext heading\n========================\n\nA paragraph under the setext heading.\n\nAnother setext heading\n----------------------\n\nEmphasis with *stars* and _underscores_, strong text with **stars** and __underscores__,\nand inline code like `a synthetic span`.\n\n```text\na synthetic fenced code block\n    with an indented line\n```\n\nBackslash escapes keep \\*literal stars\\* and a literal \\[bracket\\] as text.\n\n<!-- a synthetic HTML comment -->\n\nAn autolink <https://example.com/p10> and a [Markdown link](https://example.com/p10/link).\n\nA line ended by two spaces  \ncontinues on the next line, and a line ended by a backslash\\\ncontinues on the one after it.\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "The binders treat every Listener as an ancestor: when one answers a song, they hear a grandmother recognising her own name. The belief distorts ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "T-012",
+            "shown": "Listeners are the unwoven Tuners",
+            "target": null,
+            "type": "link"
+          },
+          {
+            "text": ", and it survives because it predicts the right behaviour.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Synthetic heading level one",
+            "type": "text"
+          }
+        ],
+        "level": 1,
+        "type": "heading"
+      },
+      {
+        "inlines": [
+          {
+            "text": "A paragraph under the first heading.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Synthetic heading level two",
+            "type": "text"
+          }
+        ],
+        "level": 2,
+        "type": "heading"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Synthetic heading level three",
+            "type": "text"
+          }
+        ],
+        "level": 3,
+        "type": "heading"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Synthetic setext heading",
+            "type": "text"
+          }
+        ],
+        "level": 1,
+        "type": "heading"
+      },
+      {
+        "inlines": [
+          {
+            "text": "A paragraph under the setext heading.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Another setext heading",
+            "type": "text"
+          }
+        ],
+        "level": 2,
+        "type": "heading"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Emphasis with ",
+            "type": "text"
+          },
+          {
+            "inlines": [
+              {
+                "text": "stars",
+                "type": "text"
+              }
+            ],
+            "type": "emphasis"
+          },
+          {
+            "text": " and ",
+            "type": "text"
+          },
+          {
+            "inlines": [
+              {
+                "text": "underscores",
+                "type": "text"
+              }
+            ],
+            "type": "emphasis"
+          },
+          {
+            "text": ", strong text with ",
+            "type": "text"
+          },
+          {
+            "inlines": [
+              {
+                "text": "stars",
+                "type": "text"
+              }
+            ],
+            "type": "strong"
+          },
+          {
+            "text": " and ",
+            "type": "text"
+          },
+          {
+            "inlines": [
+              {
+                "text": "underscores",
+                "type": "text"
+              }
+            ],
+            "type": "strong"
+          },
+          {
+            "text": ", and inline code like ",
+            "type": "text"
+          },
+          {
+            "text": "a synthetic span",
+            "type": "code"
+          },
+          {
+            "text": ".",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "text": "a synthetic fenced code block\n    with an indented line\n",
+        "type": "code"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Backslash escapes keep *literal stars* and a literal [bracket] as text.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "text": "<!-- a synthetic HTML comment -->",
+        "type": "raw"
+      },
+      {
+        "inlines": [
+          {
+            "text": "An autolink ",
+            "type": "text"
+          },
+          {
+            "text": "https://example.com/p10",
+            "type": "external",
+            "url": "https://example.com/p10"
+          },
+          {
+            "text": " and a ",
+            "type": "text"
+          },
+          {
+            "text": "Markdown link",
+            "type": "external",
+            "url": "https://example.com/p10/link"
+          },
+          {
+            "text": ".",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "A line ended by two spaces",
+            "type": "text"
+          },
+          {
+            "type": "break"
+          },
+          {
+            "text": "continues on the next line, and a line ended by a backslash",
+            "type": "text"
+          },
+          {
+            "type": "break"
+          },
+          {
+            "text": "continues on the one after it.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 50
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "B-901"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 51,
+          "to": 63
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "belief"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 64,
+          "to": 112
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic belief: a double-quoted title"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status",
+        "range": {
+          "from": 113,
+          "to": 154
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "draft"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "people",
+            "faction",
+            "npc"
+          ],
+          "type": "links"
+        },
+        "key": "held_by",
+        "range": {
+          "from": 155,
+          "to": 194
+        },
+        "required": true,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "throat-kin",
+                "shown": null,
+                "target": null
+              }
+            },
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "hearth-folk",
+                "shown": null,
+                "target": null
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "truth"
+          ],
+          "type": "link"
+        },
+        "key": "distorts",
+        "range": {
+          "from": 195,
+          "to": 210
+        },
+        "required": false,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "T-012",
+            "shown": null,
+            "target": null
+          }
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "false",
+            "partial",
+            "close"
+          ]
+        },
+        "key": "accuracy",
+        "range": {
+          "from": 211,
+          "to": 230
+        },
+        "required": false,
+        "value": {
+          "type": "text",
+          "value": "partial"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "topic"
+          ],
+          "type": "link"
+        },
+        "key": "topic",
+        "range": {
+          "from": 232,
+          "to": 264
+        },
+        "required": false,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "synthetic-voices-in-world",
+            "shown": null,
+            "target": {
+              "id": "synthetic-voices-in-world",
+              "kind": "topic",
+              "locked": [],
+              "never": false,
+              "path": "lore/topics/synthetic-voices-in-world.md",
+              "status": "draft",
+              "title": "Synthetic voices, in-world"
+            }
+          }
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "`throat-kin` names no record",
+        "range": {
+          "from": 168,
+          "to": 178
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`hearth-folk` names no record",
+        "range": {
+          "from": 183,
+          "to": 194
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`T-012` names no record",
+        "range": {
+          "from": 205,
+          "to": 210
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`T-012` names no record",
+        "range": {
+          "from": 413,
+          "to": 455
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 268
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "throat-kin",
+        "range": {
+          "from": 168,
+          "to": 178
+        },
+        "shown": null,
+        "slot": "`held_by`",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "hearth-folk",
+        "range": {
+          "from": 183,
+          "to": 194
+        },
+        "shown": null,
+        "slot": "`held_by`",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "T-012",
+        "range": {
+          "from": 205,
+          "to": 210
+        },
+        "shown": null,
+        "slot": "`distorts`",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "synthetic-voices-in-world",
+        "range": {
+          "from": 239,
+          "to": 264
+        },
+        "shown": null,
+        "slot": "`topic`",
+        "target": {
+          "id": "synthetic-voices-in-world",
+          "kind": "topic",
+          "locked": [],
+          "never": false,
+          "path": "lore/topics/synthetic-voices-in-world.md",
+          "status": "draft",
+          "title": "Synthetic voices, in-world"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "T-012",
+        "range": {
+          "from": 413,
+          "to": 455
+        },
+        "shown": "Listeners are the unwoven Tuners",
+        "slot": "a mention",
+        "target": null
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      }
+    ]
+  }
+}

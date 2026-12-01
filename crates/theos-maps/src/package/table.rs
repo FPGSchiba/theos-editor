@@ -253,6 +253,17 @@ pub(crate) const INTERIOR_LEVEL_LAYERS: &[PackageLayer] = &[classes(
     Source::Raster,
 )];
 
+/// The layer `void`, written (and named in `requires`) exactly when a cell is void.
+pub(crate) const VOID_LAYER: PackageLayer = PackageLayer {
+    name: "void",
+    dtype: DType::U8,
+    units: None,
+    scale: None,
+    legend: Some(&[("0", "floor"), ("1", "void")]),
+    description: "Mask of the cells that are not part of the floor",
+    source: Source::Mask,
+};
+
 /// The interior layers in package order (spec P34 §5.10, `docs/map-package.md` §4.4).
 pub(crate) const INTERIOR_LAYERS: &[PackageLayer] = &[
     mask("walkable", "Mask of walkable floor"),

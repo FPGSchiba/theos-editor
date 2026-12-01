@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "concepts/fates-shrine-art/fates-shrine-art-v5.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "b0363dade8aa4692820cd0c7e3e329ad2b8e7d8d3d0b1d675e5c93e3dfe051fc",
+    "front": {
+      "from": 0,
+      "to": 408
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: fates-shrine-art-v5\nkind: concept-version\ntitle: Fates' shrine, synthetic version 5\nconcept: fates-shrine-art\ngenerator: comfyui@0.4\nrecipe: finish-i2i\nseed: 1101\ninputs:\n  model: z-image-turbo\n  steps: 8\n  strength: 0.4\noutputs:\n  image: concepts/fates-shrine-art/v5.png@sha256:0000000000000000000000000000000000000000000000000000000000000000\nrating: unrated\n---\n",
+    "was_crlf": false
+  }
+}

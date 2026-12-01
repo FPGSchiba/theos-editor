@@ -14,12 +14,13 @@ use theos_map_format::{
 use self::encode::{encode, encode_at};
 pub(crate) use self::table::{
     INTERIOR_LAYERS, INTERIOR_LEVEL_LAYERS, OMEGA_LAYER, PackageLayer, SETTLEMENT_LAYERS,
-    TERRAIN_LAYERS,
+    TERRAIN_LAYERS, VOID_LAYER,
 };
 use crate::api::{GENERATOR, VERSION};
 use crate::kind;
 use crate::recipe::Plan;
 use crate::stage::{LayerSpec, MapKind};
+use crate::stages::terrain::grid::FrameValue;
 use crate::world::World;
 
 /// Why a package could not be built.
@@ -113,11 +114,12 @@ pub(crate) fn needs(kind: MapKind) -> Vec<LayerSpec> {
         .collect()
 }
 
-/// The package of a finished run: the standard layers in order (`omega` last, when the
-/// world holds it), the manifest with the recipe as it ran, and the features.
+/// The package of a finished run: the standard layers in order (`omega` after them when the
+/// world holds it, then `void` when a cell is void), the manifest with the recipe as it ran,
+/// and the features.
 ///
-/// `generator` is `theos-maps@` plus the generator's version, and `requires` is always empty
-/// (spec ruling 47).
+/// `generator` is `theos-maps@` plus the generator's version, and `requires` names the capabilities
+/// the world uses (`void`, when a cell is void).
 ///
 /// # Errors
 /// [`PackageError`] when the world lacks a required layer, the grid is too large for the
@@ -143,27 +145,39 @@ pub(crate) fn build(
         .filter(|layer| world.f64(layer.name).is_some());
     let mut entries = Vec::new();
     let mut layers = BTreeMap::new();
+    let used: Vec<_> = table
+        .capabilities
+        .iter()
+        .filter(|capability| (capability.used)(world))
+        .collect();
+    let capability_layers = used.iter().map(|capability| &capability.layer);
     if plan.levels.is_empty() {
-        for layer in table.layers.iter().chain(optional) {
+        for layer in table.layers.iter().chain(optional).chain(capability_layers) {
             layers.insert(key(None, layer), encode(world, layer)?);
             entries.push(entry(layer, shape, None));
         }
     } else {
         // On a map with levels every layer is written once per level, bottom to top, followed
-        // by the kind's layers that exist only on maps with levels.
+        // by the kind's layers that exist only on maps with levels and the layers of the
+        // capabilities the world uses.
         for level in &plan.levels {
-            for layer in table.layers.iter().chain(table.level_layers) {
+            let level_layers = table.layers.iter().chain(table.level_layers);
+            for layer in level_layers.chain(capability_layers.clone()) {
                 let id = Some(level.id.as_str());
                 layers.insert(key(id, layer), encode_at(world, id, layer)?);
                 entries.push(entry(layer, shape, id));
             }
         }
     }
+    // Only terrain worlds hold the floor frame (ruling F9).
+    let floor = (plan.kind == MapKind::Terrain)
+        .then(|| world.value::<FrameValue>("frame"))
+        .flatten();
     let manifest = Manifest {
         format: FORMAT.to_owned(),
         format_version: FORMAT_VERSION.to_owned(),
         generator: format!("{GENERATOR}@{VERSION}"),
-        requires: Vec::new(),
+        requires: used.iter().map(|c| c.name.to_owned()).collect(),
         kind: plan.kind.to_string(),
         recipe_id: plan.recipe_id.clone(),
         recipe: theos_map_format::json::to_checked_value(run.raw_recipe)?,
@@ -179,6 +193,9 @@ pub(crate) fn build(
                 feature: parent.feature.clone(),
             }),
             levels: (!plan.levels.is_empty()).then(|| plan.levels.clone()),
+            edges: floor.map(|f| f.sides),
+            outline: floor.and_then(|f| f.outline),
+            hole: floor.and_then(|f| f.hole),
         },
         layers: entries,
         features: String::new(),

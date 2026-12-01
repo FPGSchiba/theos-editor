@@ -110,6 +110,7 @@ pub(crate) fn execute(
         seed,
         cancel,
         total: to_u32(plan.stages.len()),
+        walk_model: plan.walk_model,
     };
     for (index, planned) in plan.stages.iter().enumerate() {
         levels::run_planned(&mut world, &pipeline, index, planned, progress, &mut out)?;
@@ -140,15 +141,15 @@ fn check_budget(plan: &Plan, options: &RunOptions) -> Result<(), RunError> {
     Ok(())
 }
 
-/// Runs one `run` of the stage in its context, bound to the run's level, with panics caught and
-/// the declared writes checked. Errors name the run (`<id>@<L>` on level L).
+/// Runs one `run` of the stage in its context, bound to the run's level and given the run seed,
+/// cancel token and the plan's walk model (the same for every stage and level) of `pipeline`,
+/// with panics caught and the declared writes checked. Errors name the run (`<id>@<L>` on level L).
 fn run_stage(
     world: &mut World,
     stage: &dyn Stage,
     planned: &PlannedStage,
     run: &Run,
-    seed: u64,
-    cancel: &CancelToken,
+    pipeline: &levels::Pipeline<'_>,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<StageReport, RunError> {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
@@ -157,11 +158,12 @@ fn run_stage(
             stage,
             planned.params.as_ref(),
             &run.key,
-            seed,
-            cancel,
+            pipeline.seed,
+            pipeline.cancel,
             progress,
         )
-        .bound_to(run.level.as_deref());
+        .bound_to(run.level.as_deref())
+        .with_walk_model(pipeline.walk_model);
         let mut report = stage.run(&mut ctx, planned.params.as_ref())?;
         ctx.finish()?;
         // Checks and metrics read the run's layers through `world.at(report.level())`.

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use theos_vcs::housekeeping::housekeeping;
 use theos_vcs::merge::{
-    Merged, abort_merge, changed_since, conclude, merge, merge_base, merge_state,
+    Merged, abort_merge, changed_since, conclude, merge, merge_base, merge_ours, merge_state,
 };
 use theos_vcs::{Cancel, repo};
 
@@ -150,6 +150,23 @@ fn the_same_line_changed_on_both_sides_conflicts() -> Result {
 }
 
 // AC: CE-22.3
+#[test]
+fn merge_ours_joins_the_history_and_keeps_the_tree() -> Result {
+    let sandbox = Sandbox::new()?;
+    let a = diverged_conflicting(&sandbox)?;
+    let ours = sandbox.run(&a, &["rev-parse", "HEAD^{tree}"])?;
+
+    let merged = merge_ours(&sandbox.git()?, &a, "origin/main")?;
+
+    assert_eq!(merged, Merged::Staged);
+    conclude(&sandbox.git()?, &a)?;
+    assert_eq!(sandbox.run(&a, &["rev-parse", "HEAD^{tree}"])?, ours);
+    let upstream = sandbox.run(&a, &["rev-parse", "origin/main"])?;
+    let base = merge_base(&sandbox.git()?, &a, upstream.trim(), "HEAD")?.ok_or("no base")?;
+    assert_eq!(base.0, upstream.trim());
+    Ok(())
+}
+
 #[test]
 fn abort_restores_head_after_staged_and_after_conflicts() -> Result {
     for conflicting in [false, true] {

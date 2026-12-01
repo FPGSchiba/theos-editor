@@ -17,6 +17,7 @@ use serde_json::Value;
 pub(super) const TABLE: KindTable = KindTable {
     kind: MapKind::Settlement,
     layers: SETTLEMENT_LAYERS,
+    capabilities: &[],
     optional_layers: &[],
     level_layers: &[],
     renders: SETTLEMENT_RENDERS,

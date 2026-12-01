@@ -21,7 +21,7 @@ impl StepCost<'_> {
     /// [module docs](super) for the cost.
     #[must_use]
     pub fn bridges(&self, from: usize) -> Vec<(usize, f64)> {
-        if self.is_water(from) {
+        if self.is_water(from) || self.is_void(from) {
             return Vec::new();
         }
         D16.iter()
@@ -64,7 +64,8 @@ impl StepCost<'_> {
     }
 
     /// The span from `from` along the direction `d`, when its line crosses water before it
-    /// reaches land within the longest span.
+    /// reaches land within the longest span; `None` when the line meets a void cell, where a
+    /// bridge ends without an edge.
     fn span(&self, from: usize, d: (isize, isize)) -> Option<Span> {
         let unit = self.length(d);
         let mut at = from;
@@ -79,6 +80,9 @@ impl StepCost<'_> {
             let next = self.grid().neighbour(at, d)?;
             let crossed = self.between(at, d).into_iter().flatten().chain([next]);
             for cell in crossed {
+                if self.is_void(cell) {
+                    return None;
+                }
                 if first_water.is_none() && self.is_water(cell) {
                     first_water = Some(cell);
                 }
@@ -227,5 +231,43 @@ mod tests {
         let east = found.iter().find(|(c, _)| *c == at(5, 7)).unwrap().1;
         // The deck rises 13 m above the lower bank.
         assert!(close(east, 200.0 * 25.0 + 12.5 * 13.0), "{east}");
+    }
+
+    #[test]
+    fn a_bridge_ends_at_void() {
+        let params = RoadsParams::default();
+        let layers = river("big_river", 6..=8);
+        let frame = layers.frame();
+        let cost = StepCost::new(layers.terrain(), &params, &frame);
+        assert_eq!(
+            cost.bridges(at(5, 5)).len(),
+            1,
+            "the span works without void"
+        );
+        // The far bank is void: the line ends without an edge, and no bridge starts there.
+        let mut far = river("big_river", 6..=8);
+        far.void.as_mut_slice()[at(5, 9)] = true;
+        let cost = StepCost::new(far.terrain(), &params, &frame);
+        assert_eq!(cost.bridges(at(5, 5)).len(), 0);
+        assert_eq!(cost.bridges(at(5, 9)).len(), 0, "none from void");
+        // A void cell in the middle of the water band stops it too.
+        let mut mid = river("big_river", 6..=8);
+        mid.void.as_mut_slice()[at(5, 7)] = true;
+        let cost = StepCost::new(mid.terrain(), &params, &frame);
+        assert_eq!(cost.bridges(at(5, 5)).len(), 0);
+        // No bridge edge anywhere starts, ends or passes through void.
+        let mut band = river("lake", 6..=6);
+        band.void.as_mut_slice()[at(7, 7)] = true;
+        let cost = StepCost::new(band.terrain(), &params, &frame);
+        let void = band.void.as_slice();
+        for from in (0..N * N).filter(|&c| !void[c]) {
+            for (to, _) in cost.bridges(from) {
+                let passed = cost.under(from, to);
+                assert!(
+                    !void[to] && passed.iter().all(|&c| !void[c]),
+                    "{from}->{to}"
+                );
+            }
+        }
     }
 }

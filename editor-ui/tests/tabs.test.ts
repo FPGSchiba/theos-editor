@@ -5,7 +5,6 @@ import { beforeEach, expect, test } from 'vitest';
 
 import {
   closeRecordTab,
-  closeTab,
   codexTabs,
   nextTab,
   openRecordTab,
@@ -13,6 +12,7 @@ import {
   recordTabTitles,
   setTreeTab,
 } from '../src/parts/codex/tabs.svelte';
+import { closeActiveAsking } from '../src/parts/codex/editor/closing';
 import { tabKey } from '../src/parts/layout';
 
 beforeEach(() => {
@@ -22,17 +22,17 @@ beforeEach(() => {
 });
 
 // AC: CE-32.2
-test('close tab closes the active record tab and activates its neighbour', () => {
+test('close tab closes the active record tab and activates its neighbour', async () => {
   openRecordTab('hearth', 'Hearth');
   openRecordTab('tower', 'The Tower');
   openRecordTab('reed-marsh', 'Reed Marsh');
   codexTabs.active = 1;
-  closeTab();
+  await closeActiveAsking();
   expect(codexTabs.records.map((tab) => tab.id)).toEqual(['hearth', 'reed-marsh']);
   expect(codexTabs.active).toBe(1);
-  closeTab();
+  await closeActiveAsking();
   expect(codexTabs.active).toBe(0);
-  closeTab();
+  await closeActiveAsking();
   expect(codexTabs.records).toEqual([]);
   expect(codexTabs.active).toBe(-1);
 });
@@ -49,8 +49,8 @@ test('next and previous tab wrap around', () => {
 });
 
 // AC: CE-32.2
-test('with one tab or none the tab commands do nothing', () => {
-  expect(() => closeTab()).not.toThrow();
+test('with one tab or none the tab commands do nothing', async () => {
+  await expect(closeActiveAsking()).resolves.toBeUndefined();
   expect(() => nextTab()).not.toThrow();
   expect(codexTabs.active).toBe(-1);
   openRecordTab('hearth', 'Hearth');

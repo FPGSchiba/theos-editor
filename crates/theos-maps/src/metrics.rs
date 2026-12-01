@@ -13,11 +13,14 @@ pub const RIVERS_PCT: &str = "rivers_pct";
 pub const VEGETATION_COVER_PCT: &str = "vegetation_cover_pct";
 /// The median precipitation, mm/yr.
 pub const PRECIP_MEDIAN: &str = "precip_mm_yr.median";
+/// The share of void cells (outside the outline or inside the hole), percent, two decimals.
+pub const VOID_PCT: &str = "void_pct";
 /// The walk from the first Chime to the second, minutes: the `travel` stage's metric.
 pub const CHIME_WALK: &str = "travel.chime_to_chime_min";
 
 /// The summary paths a constraint may name besides `features.<type>` and `stages.<id>.<metric>`.
-/// [`CHIME_WALK`] counts only when a `travel` stage is planned.
+/// [`CHIME_WALK`] counts only when a `travel` stage is planned; [`VOID_PCT`] when the world holds
+/// `void` (every terrain run, since `grid` writes it).
 pub const PATHS: &[&str] = &[
     RELIEF,
     LAKE_PCT,
@@ -25,6 +28,7 @@ pub const PATHS: &[&str] = &[
     VEGETATION_COVER_PCT,
     PRECIP_MEDIAN,
     CHIME_WALK,
+    VOID_PCT,
 ];
 
 use std::collections::BTreeMap;
@@ -33,6 +37,7 @@ use serde_json::Value;
 use theos_map_format::FormatError;
 use theos_map_format::json::to_checked_value;
 
+use crate::features::floor::floor_cells;
 use crate::grid::Grid;
 use crate::kernels::num::{canonical, round_to, to_f64};
 use crate::kernels::stats::median;
@@ -46,9 +51,9 @@ fn share_pct(cells: impl Iterator<Item = bool>, total: usize) -> f64 {
     to_f64(cells.filter(|&c| c).count()) / to_f64(total) * 100.0
 }
 
-/// The lowest and highest value of a grid; `None` when it is empty.
-fn extent(grid: &Grid<f64>) -> Option<(f64, f64)> {
-    let mut it = grid.as_slice().iter().copied();
+/// The lowest and highest floor value of a grid; `None` when no cell is floor.
+fn extent(grid: &Grid<f64>, void: Option<&[bool]>) -> Option<(f64, f64)> {
+    let mut it = floor_cells(grid.as_slice(), void).map(|(_, v)| v);
     let first = it.next()?;
     Some(it.fold((first, first), |(lo, hi), v| {
         (
@@ -77,8 +82,10 @@ pub(crate) fn precipitation(world: &World) -> Option<Grid<f64>> {
 /// outside lakes over all cells, two decimals (lines 282 and 284); `vegetation_cover_pct` is the
 /// share of `vegetation > 0.5`, one decimal (line 299); `precip_mm_yr.median` is
 /// `int(median(precipitation))` (line 280); `travel.chime_to_chime_min` is the `travel` stage's
-/// metric, one decimal. A metric whose input is absent is left out, never 0. The object is built
-/// by the checked conversion, as every number bound for JSON is.
+/// metric, one decimal. Void cells are left out of every measure and `void_pct` is their share
+/// of all cells, two decimals (present when a `void` mask exists). A metric whose input is
+/// absent is left out, never 0. The object is built by the checked conversion, as every number
+/// bound for JSON is.
 ///
 /// # Errors
 /// [`FormatError::JsonNotFinite`] when a metric is NaN or an infinity (spec §5.13), as a relief
@@ -88,31 +95,47 @@ pub(crate) fn compute(world: &World, travel: Option<&Metrics>) -> Result<Value, 
     let mut put = |path: &'static str, value: f64| {
         out.insert(path, value);
     };
-    if let Some((lo, hi)) = world.f64("height").and_then(extent) {
+    // Void cells are left out of every measure (spec §5.7); without a void mask all cells count.
+    let void = world.mask("void").map(Grid::as_slice);
+    let floor_total = void.map_or(world.frame().rows * world.frame().cols, |v| {
+        floor_cells(v, Some(v)).count()
+    });
+    if let Some(void) = void {
+        let n = void.iter().filter(|&&v| v).count();
+        put(
+            VOID_PCT,
+            round_to(to_f64(n) / to_f64(void.len()) * 100.0, 100.0),
+        );
+    }
+    if let Some((lo, hi)) = world.f64("height").and_then(|h| extent(h, void)) {
         put(RELIEF, canonical((hi - lo).trunc()));
     }
     let lake = world.mask("lake");
-    if let Some(lake) = lake {
-        let pct = share_pct(lake.as_slice().iter().copied(), lake.len());
-        put(LAKE_PCT, round_to(pct, 100.0));
+    if floor_total > 0 {
+        if let Some(lake) = lake {
+            let cells = floor_cells(lake.as_slice(), void).map(|(_, l)| l);
+            put(LAKE_PCT, round_to(share_pct(cells, floor_total), 100.0));
+        }
+        if let Some(river) = world.mask("river") {
+            let lakes = lake.map(Grid::as_slice);
+            let wet =
+                floor_cells(river.as_slice(), void).map(|(i, r)| r && !lakes.is_some_and(|l| l[i]));
+            put(RIVERS_PCT, round_to(share_pct(wet, floor_total), 100.0));
+        }
+        if let Some(vegetation) = world.f64("vegetation") {
+            let covered = floor_cells(vegetation.as_slice(), void).map(|(_, v)| v > 0.5);
+            put(
+                VEGETATION_COVER_PCT,
+                round_to(share_pct(covered, floor_total), 10.0),
+            );
+        }
     }
-    if let Some(river) = world.mask("river") {
-        let lakes = lake.map(Grid::as_slice);
-        let wet = river
-            .as_slice()
-            .iter()
-            .enumerate()
-            .map(|(i, &r)| r && !lakes.is_some_and(|l| l[i]));
-        put(RIVERS_PCT, round_to(share_pct(wet, river.len()), 100.0));
-    }
-    if let Some(vegetation) = world.f64("vegetation") {
-        let covered = vegetation.as_slice().iter().map(|&v| v > 0.5);
-        put(
-            VEGETATION_COVER_PCT,
-            round_to(share_pct(covered, vegetation.len()), 10.0),
-        );
-    }
-    if let Some(m) = precipitation(world).and_then(|p| median(p.as_slice()).ok()) {
+    let floor_precipitation = precipitation(world).map(|p| {
+        floor_cells(p.as_slice(), void)
+            .map(|(_, v)| v)
+            .collect::<Vec<f64>>()
+    });
+    if let Some(m) = floor_precipitation.and_then(|p| median(&p).ok()) {
         put(PRECIP_MEDIAN, canonical(m.trunc()));
     }
     if let Some(&minutes) = travel.and_then(|t| t.0.get(CHIME_TO_CHIME_MIN)) {
@@ -233,8 +256,11 @@ mod tests {
             .map(|o| o.keys().map(String::as_str).collect())
             .unwrap_or_default();
         let mut paths = PATHS.to_vec();
+        paths.retain(|p| *p != VOID_PCT);
         paths.sort_unstable();
         assert_eq!(written, paths);
+        let with_void = compute(&with_void(world(true, true), &[0]), Some(&travel)).unwrap();
+        assert!(with_void.get(VOID_PCT).is_some());
         assert!(
             compute(&w, None)
                 .unwrap()
@@ -247,6 +273,106 @@ mod tests {
                 .get("travel.chime_to_chime_min")
                 .is_none()
         );
+    }
+
+    fn with_void(mut w: World, cells: &[usize]) -> World {
+        w.insert("void", mask(cells)).unwrap();
+        w
+    }
+
+    #[test]
+    fn metrics_without_void_are_unchanged() {
+        let plain = compute(&world(true, true), None).unwrap();
+        let empty = compute(&with_void(world(true, true), &[]), None).unwrap();
+        assert!((num(&empty, "void_pct")).abs() < 1e-12);
+        assert!(plain.get("void_pct").is_none());
+        for key in [
+            "elevation_m.relief",
+            "lake_pct",
+            "rivers_pct",
+            "vegetation_cover_pct",
+            "precip_mm_yr.median",
+        ] {
+            assert_eq!(
+                num(&plain, key).to_bits(),
+                num(&empty, key).to_bits(),
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn metrics_leave_out_void() {
+        // Void: cells 0..8 hold extreme heights, lakes, rivers and vegetation.
+        let void: Vec<usize> = (0..8).collect();
+        let build = |extreme: bool| {
+            let mut w = World::new(MapFrame {
+                rows: N,
+                cols: N,
+                cell_m: 100.0,
+            });
+            let h = |i: usize| {
+                if i < 8 && extreme {
+                    9000.0 * crate::kernels::num::to_f64(i + 1)
+                } else {
+                    10.0 + crate::kernels::num::to_f64(i)
+                }
+            };
+            w.insert("height", Layer::F64(grid(h))).unwrap();
+            let lake: Vec<usize> = if extreme {
+                vec![0, 1, 2, 3, 8]
+            } else {
+                vec![8]
+            };
+            w.insert("lake", mask(&lake)).unwrap();
+            let river: Vec<usize> = if extreme {
+                vec![0, 1, 2, 3, 9, 10]
+            } else {
+                vec![9, 10]
+            };
+            w.insert("river", mask(&river)).unwrap();
+            let veg = grid(|i| {
+                if i >= 12 || (i < 8 && extreme) {
+                    0.9
+                } else {
+                    0.1
+                }
+            });
+            w.insert("vegetation", Layer::F64(veg)).unwrap();
+            let precip = grid(|i| {
+                if i < 8 && extreme {
+                    1.0e6
+                } else {
+                    100.0 * crate::kernels::num::to_f64(i)
+                }
+            });
+            let zero = grid(|_| 0.0);
+            let climate = Climate {
+                params: ClimateParams::default(),
+                fields: Some(ClimateFields {
+                    precipitation: precip,
+                    pet: zero.clone(),
+                    aet: zero.clone(),
+                    runoff: zero,
+                }),
+            };
+            w.insert("climate", Layer::Value(Box::new(climate)))
+                .unwrap();
+            w
+        };
+        let with = compute(&with_void(build(true), &void), None).unwrap();
+        // The same world with ordinary values in the 8 void cells and no void mask: it measures
+        // all 16 cells, so the void cells' lakes and rivers change the shares.
+        let all = compute(&build(false), None).unwrap();
+        // Floor-only reference over 8 cells: lake 1/8, river 2/8, vegetation 4/8 -> 0.5 not > 0.5.
+        assert!((num(&with, "lake_pct") - 12.5).abs() < 1e-12);
+        assert!((num(&with, "rivers_pct") - 25.0).abs() < 1e-12);
+        assert!((num(&with, "vegetation_cover_pct") - 50.0).abs() < 1e-12);
+        assert!((num(&with, "elevation_m.relief") - 7.0).abs() < 1e-12);
+        assert!((num(&with, "precip_mm_yr.median") - 1150.0).abs() < 1e-12);
+        assert!((num(&with, "void_pct") - 50.0).abs() < 1e-12);
+        assert!((num(&all, "lake_pct") - 6.25).abs() < 1e-12);
+        assert!(all.get("void_pct").is_none());
     }
 
     #[test]

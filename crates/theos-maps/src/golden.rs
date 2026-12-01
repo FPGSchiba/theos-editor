@@ -58,6 +58,12 @@ pub const GOLDEN_RUNS: &[GoldenSpec] = &[
         from: None,
     },
     GoldenSpec {
+        recipe: "ring-floor",
+        seed: 1,
+        inputs: &[],
+        from: None,
+    },
+    GoldenSpec {
         recipe: "choir-hall-ruin",
         seed: 1,
         inputs: &[],

@@ -10,6 +10,7 @@ use super::{Execution, hash_writes, label, record, run_stage};
 use crate::error::RunError;
 use crate::golden::GoldenStage;
 use crate::kernels::num::to_u32;
+use crate::kernels::walk::WalkModel;
 use crate::progress::{CancelToken, Progress};
 use crate::recipe::PlannedStage;
 use crate::stage::{LevelRuns, Registry, Scope, StageError};
@@ -25,6 +26,9 @@ pub(super) struct Pipeline<'a> {
     pub cancel: &'a CancelToken,
     /// The number of planned stages, for progress events.
     pub total: u32,
+    /// The plan's walk model, given to every run of every stage: it is map-scoped (P31 spec
+    /// §6.1), so it is the same on every level.
+    pub walk_model: Option<WalkModel>,
 }
 
 /// Runs the planned stage at `index` once per [`Run`] (each with progress, a cancel check, its
@@ -57,15 +61,7 @@ pub(super) fn run_planned(
             .registry
             .get(planned.id)
             .ok_or_else(|| unregistered(planned))?;
-        let report = run_stage(
-            world,
-            stage,
-            planned,
-            &run,
-            pipeline.seed,
-            pipeline.cancel,
-            progress,
-        )?;
+        let report = run_stage(world, stage, planned, &run, pipeline, progress)?;
         record(world, stage, planned, &run, report, out)?;
     }
     out.golden.stages.push(GoldenStage {
