@@ -60,6 +60,11 @@ umbrella version 9.
 
 - P07 (merged in #90, 1 Dec 2026): its spec errata wait for Jann in
   `docs(spec): agent sessions, review, mcp propose as built (docs)`.
+  - #90's `platforms` runs (1 Dec 2026): Windows passed; macOS failed on three checks that fail
+    on `main` too (weekly run, 30 Nov) and are not P07's code: `clippy` (`menu_model` in
+    `theos-editor`'s `app` test is never used on macOS, P51), `ui` (Playwright
+    `chrome-windows-sends-no-native-menu-model` and `shell-a-failing-app-info-keeps-the-defaults-and-says-so`,
+    P51/P11), and `test` (`theos-mcp` `project_info_over_stdio`, the P48 follow-up below).
 - P31 spec (`docs/specs/phases/P31-floor-frame-and-places.md`): a settlement or ruin near the rim
   or the Bore can have its child map refused, because P31 has no void inside settlement and
   interior maps (§5.12, ruling 8). The Hem's ring town needs that later work. Ruling 11 reads
