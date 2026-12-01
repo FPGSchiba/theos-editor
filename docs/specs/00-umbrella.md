@@ -24,7 +24,8 @@ when their inputs already passed; version 12, 1 Dec 2026,
 adds P53 PR watch (CE-08W), a watcher of a pull request's checks and mergeability with the
 working rules of a public repository, and P54 Platforms on every pull request (CE-08P);
 version 13, 1 Dec 2026, adds P55 Coverage without a cold baseline (CE-08V) and rewords CE-08C.2
-for it; version 15, 1 Dec 2026, adds P56 Fifteen-minute gate (CE-08T); version 14 is P54's G2)
+for it; version 14, 1 Dec 2026, rewords G2 for P54 (CE-08P.2); version 15, 1 Dec 2026, adds P56
+Fifteen-minute gate (CE-08T))
 Owner of architecture: Jann · Built by: Claude Code with superpowers
 
 This spec defines the whole build as phases. Each phase runs one superpowers cycle:
@@ -56,8 +57,9 @@ assets generated from the lore through prepared pipelines that agents can run.
   feature `engine`, which no phase here builds; the engine may depend on the map crates.
 - **G2** Platforms: Windows 11 x64 (primary), Linux x64, and macOS 13 or later on Apple silicon
   and Intel (universal builds). Every PR is checked on Linux; Windows and macOS on Apple silicon
-  are tested weekly, on demand (a label on the PR) and before every release, and macOS on Intel
-  on demand and before every release (`docs/gate.md` §1).
+  are checked on every PR that touches code, weekly, on demand (a label on the PR) and before
+  every release, and macOS on Intel on demand and before every release; only the Linux checks
+  are required (`docs/gate.md` §1).
 - **G3** Rust: stable toolchain pinned in `rust-toolchain.toml`, edition 2024, `unsafe_code`
   forbidden, `Cargo.lock` committed, all builds `--locked`.
 - **G4** Crates: `theos-content`, `theos-vcs`, `theos-studio`, `theos-map-format`, `theos-maps`

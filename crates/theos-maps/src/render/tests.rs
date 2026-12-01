@@ -396,7 +396,7 @@ fn every_render_gives_the_same_bytes_twice() -> TestResult {
 #[test]
 fn truth_matches_its_recorded_hash() -> TestResult {
     // Recorded on Windows x64 (Task 40, rustc 1.99.1, dev profile); Linux CI on every PR and
-    // the weekly `platforms` workflow (Windows, macOS) confirm it elsewhere.
+    // the `platforms` workflow (every pull request that touches code, and weekly; Windows, macOS) confirm it elsewhere.
     let png = canvas::encode_png(&world().draw_with("truth", None, "Recipe · seed 7")?)?;
     assert_eq!(
         sha256_hex(&png),

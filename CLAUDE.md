@@ -52,8 +52,13 @@ repo column in the umbrella's phase table names it, and for reading fixtures.
   waits for Jann is updated by Jann's "Update branch" when he approves.
 - Do not add `needs-jann` to a pull request: `approval` adds it to one that touches a protected
   path, and a review loop that hits its cap is no reason to add it.
-- Never start `platforms` by hand unless Jann asks. OS checks on a pull request go through the
-  labels `windows` and `macos`, and only for the OS whose code the change touches (until P54).
+- A `FAIL` that names only OS checks (`platforms / windows`, `platforms / macos`,
+  `platforms result / <os>`) while `main`'s latest `platforms` run fails the same OS the same way
+  (`gh run list --workflow platforms.yml --branch main`) is not caused by the pull request: list
+  it once in `docs/status.md` under "Needs Jann", report the pull request as finished with that
+  note and keep the watch armed. An OS failure the change caused is fixed like any `FAIL`.
+- OS checks run on every pull request that touches code. Never add the labels `windows` or `macos`
+  and never start `platforms` by hand unless Jann asks.
 
 Which command for what:
 
@@ -63,9 +68,11 @@ Which command for what:
 | After opening or pushing to a pull request | Monitor: `cargo xtask pr-watch <n>` |
 | `FAIL` | read the digest, `gh run view --job <id> --log-failed` if more is needed, fix, push |
 | `BEHIND` / `CONFLICT` | `git fetch origin && git merge origin/main`, resolve, push |
+| `FAIL` naming only OS checks that `main` also fails the same way | not the pull request's: list it once in `docs/status.md` under "Needs Jann", report finished with that note, keep the watch armed |
 | `PENDING` for a long time | nothing; a stuck run shows as `FAIL` (cancelled or timed out) |
 | `WAITING FOR JANN` | report it; keep the watch armed; act only on a later `CONFLICT` or `FAIL` |
 | `GREEN` / `MERGED` | finish: status, memory, clean-up |
+| `MERGED · still running` | Monitor: `cargo xtask pr-watch <n> --after-merge`; a red OS check is fixed in a pull request of its own and listed under "Needs Jann" until then |
 
 ## Hard rules — the gate
 
@@ -162,10 +169,9 @@ every subagent; put them in subagent briefs.
   lore canon in fixtures beyond what the examples show; mark synthetic fixtures as such.
 - Windows matters most, and macOS ships too: paths through `std::path`, no shell assumptions, LF
   in files we write, Ctrl in the UI (Cmd on macOS), processes stopped as whole trees. Code paths
-  that differ per OS get a test on each OS. Per PR, CI runs on Linux only; Windows and macOS are
-  tested by the weekly `platforms` workflow. A PR with OS-specific code gets the label `windows`
-  or `macos` for the OS whose code it touches and links its run (see "CI and pull requests"), and
-  `cargo xtask gate` runs on Windows before any phase is claimed done.
+  that differ per OS get a test on each OS. Per PR, CI runs on Linux; Windows and macOS run on
+  every pull request that touches code (not required) and weekly. `cargo xtask gate` runs on
+  Windows before any phase is claimed done.
 - Branches, commits, PR titles, versions and tags follow `CONTRIBUTING.md`: Conventional
   Commits with the `Refs:` and `Phase:` footers and the Claude trailers; PR titles like
   `feat(content): records and grammars (P02)` and `docs(spec): records and grammars (P02)`.
