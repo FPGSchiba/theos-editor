@@ -5,6 +5,7 @@
 //! same package bytes (plan ruling L28).
 
 use std::collections::BTreeMap;
+use std::io::Write as _;
 
 use theos_maps::golden::{
     GOLDEN_RUNS, GoldenFile, GoldenMismatch, GoldenRun, GoldenSpec, GoldenStage, compare,
@@ -92,7 +93,7 @@ fn every_golden_run_is_in_exactly_one_part() {
 // record can be compared with the file.
 fn check_golden_part(part: usize) -> TestResult {
     let path = golden_path(VERSION);
-    let file = load(&path).unwrap_or_else(|error| panic!("{error}"));
+    let file = load(&path).map_err(|error| error.to_string())?;
     let mut mismatches = Vec::new();
     for (index, spec) in GOLDEN_RUNS.iter().enumerate() {
         if golden_part(index) != part {
@@ -117,12 +118,13 @@ fn check_golden_part(part: usize) -> TestResult {
         }
         let fresh = golden_run(spec)?;
         if let Err(mismatch) = compare(expected, &fresh) {
-            eprintln!(
-                "fresh hashes of {} seed {}:\n{}",
+            let hashes = format!(
+                "fresh hashes of {} seed {}:\n{}\n",
                 fresh.recipe,
                 fresh.seed,
                 toml::to_string(&fresh)?
             );
+            std::io::stderr().lock().write_all(hashes.as_bytes())?;
             mismatches.push(format!("{} seed {}: {mismatch}", fresh.recipe, fresh.seed));
         }
     }
