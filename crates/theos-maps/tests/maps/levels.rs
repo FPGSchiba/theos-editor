@@ -46,9 +46,16 @@ fn text<'a>(f: &'a geojson::Feature, key: &str) -> Option<&'a str> {
     prop(f, key).and_then(serde_json::Value::as_str)
 }
 
-/// Every constraint passes. The `playability` stage fails the run on an unreached room, an
-/// unsafe drop or an unsolvable lock, so a finished run has every room reached and every drop
-/// safe; the room count shows the analysis ran.
+/// The index of level `id` in the frame's list.
+fn level_index(levels: &[theos_map_format::Level], id: Option<&str>) -> Option<usize> {
+    levels.iter().position(|l| Some(l.id.as_str()) == id)
+}
+
+/// Every constraint passes. The package carries the analysis metrics and the features, not the
+/// room graph, so the CE-79.2 checks read those back: the `rooms` metric equals the room
+/// features, every drop falls from a higher level to a lower one, and the run (the `playability`
+/// stage fails it on an unreached room, an unsafe drop, an `upward_drop` or an unsolvable lock)
+/// finished. The graph itself is checked in `render::interior::stacked_tests`.
 fn check_playable(d: &Done, at: &str) {
     assert_eq!(
         d.manifest.results.get("pass"),
@@ -59,6 +66,27 @@ fn check_playable(d: &Done, at: &str) {
     let analysis = &d.package.manifest.summary["stages"]["playability"];
     let rooms = analysis["rooms"].as_f64().unwrap_or(-1.0);
     assert!(rooms > 0.0, "{at}: {analysis}");
+    let features = &d.package.features.features;
+    let room_features = features
+        .iter()
+        .filter(|f| text(f, "kind") == Some("room"))
+        .count();
+    assert!(
+        (rooms - f64::from(u32::try_from(room_features).unwrap_or(u32::MAX))).abs() < 0.5,
+        "{at}: {rooms} rooms, {room_features} room features"
+    );
+    let levels = d.package.manifest.frame.levels.as_deref().unwrap_or(&[]);
+    for f in features
+        .iter()
+        .filter(|f| text(f, "kind") == Some("link") && text(f, "type") == Some("drop"))
+    {
+        let from = level_index(levels, text(f, "from_level"));
+        let to = level_index(levels, text(f, "to_level"));
+        assert!(
+            matches!((from, to), (Some(a), Some(b)) if a > b),
+            "{at}: a drop from {from:?} to {to:?} does not fall"
+        );
+    }
 }
 
 // AC: CE-79.1

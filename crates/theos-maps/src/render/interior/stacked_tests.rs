@@ -58,7 +58,7 @@ fn input<'a>(
 
 // AC: CE-79.1
 #[test]
-fn the_upper_floor_leaves_out_the_links_below_ground() {
+fn a_floor_shows_exactly_the_links_that_touch_it() {
     let (none, cancel) = (FeatureSet::default(), CancelToken::new());
     for seed in 1..=3 {
         let done = stacked(seed);
@@ -76,7 +76,10 @@ fn the_upper_floor_leaves_out_the_links_below_ground() {
         assert_eq!(links.len(), between(1, 2) + between(0, 2), "seed {seed}");
         for x in &links {
             assert!(x.room_on(2).is_some(), "seed {seed}");
-            assert_ne!(x.lower.0, 0, "seed {seed}: a link of the lowest level");
+            assert!(
+                x.lower.0 != 0 || x.upper.0 != 1,
+                "seed {seed}: lower-ground link on upper"
+            );
             assert!(x.room_on(2).is_some_and(|r| level_of(g, r) == Some(2)));
         }
         let lower = input(&done, "lower", &none, &cancel);
@@ -108,5 +111,28 @@ fn a_symbol_on_each_level_names_the_other_level() {
             on_upper.ends_with(ids[usize::from(x.lower.0)]),
             "{on_upper}"
         );
+    }
+}
+
+// AC: CE-79.2
+#[test]
+fn stacked_works_graph_is_playable_on_seeds_1_to_8() {
+    use crate::rooms::solve::{fixed_point, unsafe_drops};
+    use crate::stages::interior::playability_core::{Analysis, Code};
+    for seed in 1..=8 {
+        let done = stacked(seed);
+        let g = done.world.value::<RoomGraph>("room_graph").unwrap();
+        assert!(
+            fixed_point(g, true).rooms.iter().all(|&r| r),
+            "seed {seed}: unreached room"
+        );
+        assert_eq!(
+            unsafe_drops(g),
+            Vec::<usize>::new(),
+            "seed {seed}: unsafe drop"
+        );
+        let a = done.world.value::<Analysis>("analysis").unwrap();
+        assert_eq!(a.findings, [], "seed {seed}");
+        assert!(a.findings.iter().all(|(c, _)| *c != Code::UpwardDrop));
     }
 }

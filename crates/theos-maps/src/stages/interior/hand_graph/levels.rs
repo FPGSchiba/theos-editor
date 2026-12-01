@@ -97,13 +97,13 @@ fn main_graph(v: Variant) -> (Vec<Room>, Vec<Connection>) {
     let mut rooms = vec![
         room("entrance", Role::Start, (0, 4, 2)),
         room("gallery", Role::Path, (0, 4, 1)),
-        room("lift", Role::Path, (0, 4, 3)),
+        room("lift-car", Role::Path, (0, 4, 3)),
         room("gallery", Role::Path, (0, 3, 1)),
         room("gallery", Role::Path, (0, 3, 2)),
         room("store", Role::Path, (0, 3, 3)),
         room("hall", Role::Goal, (0, 2, 2)),
         room("gallery", Role::Path, (1, 4, 1)),
-        room("lift", Role::Path, (1, 4, 3)),
+        room("lift-car", Role::Path, (1, 4, 3)),
         room("store", Role::Path, (1, 3, 1)),
         room("gallery", Role::Path, (1, 3, 3)),
     ];
