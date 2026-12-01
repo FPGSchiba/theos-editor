@@ -1450,6 +1450,7 @@ fn gate_md_check_rows() -> TestResult<Vec<(String, String)>> {
 }
 
 // AC: CE-08.3
+// AC: CE-08S.6
 #[test]
 fn gate_md_names_the_job_that_runs_each_check() -> TestResult {
     let rows = gate_md_check_rows()?;

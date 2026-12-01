@@ -55,6 +55,7 @@ fn rule_types(ruleset: &Value) -> TestResult<BTreeSet<String>> {
 }
 
 // AC: CE-08.3
+// AC: CE-08S.6
 #[test]
 fn ruleset_contexts_equal_gate_md_checks() -> TestResult {
     let root = root()?;
