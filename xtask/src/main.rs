@@ -215,6 +215,10 @@ enum SlowJob {
     /// Decide whether the run needs the slow tests, compute their input hash and say whether to
     /// look up a cached pass. Appends `needed`, `reason`, `hash` and `lookup` to the step outputs.
     Plan,
+    /// Build the members with slow tests into `target/slow-tests/slow.tar.zst`, list their slow
+    /// tests into `target/slow-tests/expected.json` and append the shard `matrix` to the step
+    /// outputs.
+    Build,
 }
 
 #[derive(Subcommand)]
@@ -383,6 +387,7 @@ fn run_slow(
             let runner = slow::jobs::runner_from_env()?;
             slow::jobs::plan::run(root, event, &runner, &output, out)?;
         }
+        SlowJob::Build => slow::jobs::build::run(root, &output, out)?,
     }
     Ok(true)
 }

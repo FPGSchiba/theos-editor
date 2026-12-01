@@ -4,12 +4,16 @@
 //!
 //! - [`plan`]: decides whether the run needs the slow tests, computes their input hash and says
 //!   whether to look up a cached pass. Outputs `needed`, `reason`, `hash`, `lookup`.
+//! - [`build`]: builds the slow tests once into a nextest archive, writes the expected tests and
+//!   outputs the shard `matrix` ([`matrix`]).
 //!
 //! The runner is described by `RUNNER_OS` and `RUNNER_ARCH`, which GitHub Actions sets.
 
 use crate::checks::slow::hash::Runner;
 use crate::{Error, Result};
 
+pub mod build;
+pub mod matrix;
 pub mod plan;
 
 /// The runner of this job, from `RUNNER_OS` and `RUNNER_ARCH`.
