@@ -150,11 +150,8 @@ pub(crate) trait Llvm {
     fn run(&self, dir: &Path, output: &Path, target_dir: Option<&Path>) -> Result<bool>;
 
     /// The directory `cargo llvm-cov` builds the head of the workspace in `root` in, where the
-    /// baseline is built too, so that the dependencies are compiled once. The default is a folder
-    /// of `root`, for a fake that never runs cargo.
-    fn build_dir(&self, root: &Path) -> Result<PathBuf> {
-        Ok(root.join("target").join("llvm-cov-target"))
-    }
+    /// baseline is built too, so that the dependencies are compiled once.
+    fn build_dir(&self, root: &Path) -> Result<PathBuf>;
 
     /// The root of the workspace in `dir` as cargo names it, the spelling the paths of the
     /// export are compared against ([`crate::process::workspace_root`]). The default is `dir`
@@ -196,6 +193,7 @@ impl Llvm for CargoLlvm {
         let env = std::env::var_os("CARGO_LLVM_COV_TARGET_DIR");
         Ok(head_build_dir(
             env.as_deref(),
+            root,
             metadata.target_directory.as_std_path(),
         ))
     }
@@ -206,10 +204,10 @@ impl Llvm for CargoLlvm {
 }
 
 /// Where `cargo llvm-cov` builds without a folder of its own: `CARGO_LLVM_COV_TARGET_DIR` when it
-/// is set and not empty (`env`), else `llvm-cov-target` in cargo's `target_directory`.
-fn head_build_dir(env: Option<&OsStr>, target_directory: &Path) -> PathBuf {
+/// is set and not empty (`env`, a relative one is taken from `root`, where the head runs), else `llvm-cov-target` in cargo's `target_directory`.
+fn head_build_dir(env: Option<&OsStr>, root: &Path, target_directory: &Path) -> PathBuf {
     match env {
-        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+        Some(dir) if !dir.is_empty() => root.join(dir),
         _ => target_directory.join("llvm-cov-target"),
     }
 }
@@ -965,13 +963,18 @@ mod tests {
     // AC: CE-08V.2
     #[test]
     fn the_head_builds_where_cargo_does_unless_the_environment_says_otherwise() {
+        let root = Path::new("/repo");
         let target = Path::new("/repo/target");
         let default = target.join("llvm-cov-target");
-        assert_eq!(head_build_dir(None, target), default);
-        assert_eq!(head_build_dir(Some(OsStr::new("")), target), default);
+        assert_eq!(head_build_dir(None, root, target), default);
+        assert_eq!(head_build_dir(Some(OsStr::new("")), root, target), default);
         assert_eq!(
-            head_build_dir(Some(OsStr::new("/elsewhere")), target),
+            head_build_dir(Some(OsStr::new("/elsewhere")), root, target),
             Path::new("/elsewhere")
+        );
+        assert_eq!(
+            head_build_dir(Some(OsStr::new("build")), root, target),
+            root.join("build")
         );
     }
 
@@ -1169,6 +1172,10 @@ mod tests {
             fn toolchain(&self, _root: &Path) -> Result<String> {
                 Ok("release: 1.99.1".to_owned())
             }
+            fn build_dir(&self, root: &Path) -> Result<PathBuf> {
+                Ok(root.join("build"))
+            }
+
             fn run(&self, _dir: &Path, output: &Path, _target: Option<&Path>) -> Result<bool> {
                 fs::write(output, "not json").map_err(io_error(output))?;
                 Ok(true)
@@ -1190,6 +1197,10 @@ mod tests {
             fn toolchain(&self, _root: &Path) -> Result<String> {
                 Ok("release: 1.99.1".to_owned())
             }
+            fn build_dir(&self, root: &Path) -> Result<PathBuf> {
+                Ok(root.join("build"))
+            }
+
             fn run(&self, _dir: &Path, _output: &Path, _target: Option<&Path>) -> Result<bool> {
                 Ok(true)
             }

@@ -45,9 +45,9 @@ type Coverage = BTreeMap<String, CrateCoverage>;
 const XTASK_MANIFEST: &str = "xtask/Cargo.toml";
 
 /// The coverage of the commit `sha` per crate, from the cache in `cache_dir` or measured with
-/// `llvm` in a temporary work tree that builds in `build_dir`, and `None` when the commit has no `xtask/Cargo.toml`. A
-/// relative `root` is taken from the current directory, because the paths in the export are
-/// absolute.
+/// `llvm` in a temporary work tree that builds in `build_dir`, and `None` when the commit has no
+/// `xtask/Cargo.toml`. A relative `root` is taken from the current directory, because the paths in
+/// the export are absolute.
 ///
 /// # Errors
 ///
@@ -208,6 +208,10 @@ mod tests {
 
         fn toolchain(&self, _root: &Path) -> Result<String> {
             Ok(self.toolchain.to_owned())
+        }
+
+        fn build_dir(&self, root: &Path) -> Result<PathBuf> {
+            Ok(root.join("build"))
         }
 
         fn run(&self, dir: &Path, output: &Path, target_dir: Option<&Path>) -> Result<bool> {
@@ -393,6 +397,10 @@ mod tests {
                     what: "the toolchain".to_owned(),
                 })
             }
+            fn build_dir(&self, root: &Path) -> Result<PathBuf> {
+                Ok(root.join("build"))
+            }
+
             fn run(&self, _dir: &Path, _out: &Path, _target: Option<&Path>) -> Result<bool> {
                 panic!("nothing runs without a cache name");
             }
@@ -548,6 +556,10 @@ mod tests {
             fn toolchain(&self, _root: &Path) -> Result<String> {
                 Ok("release: 1.99.1".to_owned())
             }
+            fn build_dir(&self, root: &Path) -> Result<PathBuf> {
+                Ok(root.join("build"))
+            }
+
             fn run(&self, _dir: &Path, _out: &Path, _target: Option<&Path>) -> Result<bool> {
                 Ok(true)
             }
