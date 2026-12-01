@@ -306,6 +306,9 @@ fn utf16_ranges_after_non_ascii() -> TestResult {
     Ok(())
 }
 
+/// Checks per run: few enough for a debug build, so the test is an ordinary one (Ruling R52).
+const SAMPLES: usize = 5;
+
 /// The 95th percentile of `times`, nearest rank.
 fn p95(mut times: Vec<Duration>) -> Duration {
     times.sort();
@@ -314,7 +317,7 @@ fn p95(mut times: Vec<Duration>) -> Duration {
 }
 
 #[test]
-fn slow_check_on_a_250_kb_record() -> TestResult {
+fn check_on_a_250_kb_record_is_fast() -> TestResult {
     let (dir, mut ws) = workspace()?;
     let script = text(&dir, SCRIPT)?;
     let at = script.find("## Beat 1").ok_or("no beats")?;
@@ -331,8 +334,8 @@ fn slow_check_on_a_250_kb_record() -> TestResult {
         }
         number += 2;
     }
-    let mut times = Vec::with_capacity(20);
-    for _ in 0..20 {
+    let mut times = Vec::with_capacity(SAMPLES);
+    for _ in 0..SAMPLES {
         let start = Instant::now();
         let draft = check(&mut ws, SCRIPT, &big)?;
         times.push(start.elapsed());
@@ -341,8 +344,9 @@ fn slow_check_on_a_250_kb_record() -> TestResult {
     let p95 = p95(times);
     println!("check of {} bytes: p95 {p95:?}", big.len());
     // Two budgets. 300 ms (spec §7) is the shipped app's, an optimised build (173 ms measured).
-    // CI's `slow` profile runs the dev build, where the same check takes 1.1 to 1.4 s; there
-    // 5 s is a regression guard with room for slower runners, not the product budget (Ruling R6).
+    // CI's `test` and `coverage` jobs run this in the default profile (dev build, instrumented for
+    // coverage), where the same check takes 1.1 to 1.4 s; there 5 s is a regression guard with
+    // room for slower runners, not the product budget (Rulings R6, R52).
     let budget = if cfg!(debug_assertions) {
         Duration::from_secs(5)
     } else {
