@@ -165,6 +165,62 @@ impl Git {
         Ok(())
     }
 
+    /// Fetches branch `name` from `origin` (`git fetch --no-tags origin <name>`).
+    ///
+    /// # Errors
+    ///
+    /// Fails when `name` starts with `-`, there is no `origin` or it has no such branch.
+    pub fn fetch_branch(&self, name: &str) -> Result<()> {
+        refuse_option(name)?;
+        self.run(&["fetch", "--no-tags", "origin", name])?;
+        Ok(())
+    }
+
+    /// The files a merge of `head` into `base` would conflict in, in the order git reports them
+    /// and without repeats (`git merge-tree --write-tree --name-only --no-messages -z`). Empty
+    /// when the merge is clean.
+    ///
+    /// # Errors
+    ///
+    /// Fails when either revision is unknown, or git fails for another reason than a conflict.
+    pub fn conflicting_files(&self, base: &str, head: &str) -> Result<Vec<String>> {
+        refuse_option(base)?;
+        refuse_option(head)?;
+        let args = [
+            "merge-tree",
+            "--write-tree",
+            "--name-only",
+            "--no-messages",
+            "-z",
+            base,
+            head,
+        ];
+        let output = self.output(&args)?;
+        match output.status.code() {
+            Some(0) => Ok(Vec::new()),
+            // Git also exits 1 for a revision it cannot merge, then with nothing on stdout; a
+            // real conflict always starts with the merged tree's id.
+            Some(1) if !output.stdout.is_empty() => {
+                let text = String::from_utf8_lossy(&output.stdout);
+                // The first entry is the id of the merged tree; the conflicted names follow, once
+                // per conflict stage.
+                let mut names: Vec<String> = Vec::new();
+                for name in split_nul(&text).into_iter().skip(1) {
+                    if !names.contains(&name) {
+                        names.push(name);
+                    }
+                }
+                Ok(names)
+            }
+            _ => Err(Error::Command {
+                program: "git".to_owned(),
+                args: arg_strings(&args),
+                status: output.status.code(),
+                stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            }),
+        }
+    }
+
     /// The branch `HEAD` is on, or `None` when `HEAD` is detached.
     ///
     /// # Errors
@@ -693,6 +749,101 @@ mod tests {
             Err(Error::Parse { .. })
         ));
         assert!(!output.exists());
+        Ok(())
+    }
+
+    // AC: CE-08W.2
+    #[test]
+    fn merge_tree_lists_the_files_both_sides_changed() -> TestResult {
+        let dir = init_repo()?;
+        let path = dir.path();
+        fs::write(
+            path.join("a.txt"),
+            "base
+",
+        )?;
+        fs::write(
+            path.join("b.txt"),
+            "base
+",
+        )?;
+        commit(path, "feat: base")?;
+        git(path, &["switch", "-q", "-c", "topic"])?;
+        fs::write(
+            path.join("a.txt"),
+            "topic
+",
+        )?;
+        fs::write(
+            path.join("b.txt"),
+            "topic only
+",
+        )?;
+        commit(path, "feat: topic")?;
+        git(path, &["switch", "-q", "main"])?;
+        fs::write(
+            path.join("a.txt"),
+            "main
+",
+        )?;
+        commit(path, "feat: main")?;
+
+        let repo = Git::new(path);
+        assert_eq!(repo.conflicting_files("main", "topic")?, ["a.txt"]);
+        Ok(())
+    }
+
+    #[test]
+    fn merge_tree_of_clean_branches_is_empty() -> TestResult {
+        let dir = init_repo()?;
+        let path = dir.path();
+        fs::write(
+            path.join("a.txt"),
+            "base
+",
+        )?;
+        commit(path, "feat: base")?;
+        git(path, &["switch", "-q", "-c", "topic"])?;
+        fs::write(
+            path.join("b.txt"),
+            "topic
+",
+        )?;
+        commit(path, "feat: topic")?;
+        git(path, &["switch", "-q", "main"])?;
+        fs::write(
+            path.join("c.txt"),
+            "main
+",
+        )?;
+        commit(path, "feat: main")?;
+
+        let repo = Git::new(path);
+        assert_eq!(
+            repo.conflicting_files("main", "topic")?,
+            Vec::<String>::new()
+        );
+        let unknown = repo.conflicting_files("main", "no-such-branch");
+        assert!(matches!(unknown, Err(Error::Command { .. })), "{unknown:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_fetch_of_an_option_is_refused() -> TestResult {
+        let dir = init_repo()?;
+        let repo = Git::new(dir.path());
+        assert!(matches!(
+            repo.fetch_branch("--upload-pack=x"),
+            Err(Error::Parse { .. })
+        ));
+        assert!(matches!(
+            repo.conflicting_files("--x", "HEAD"),
+            Err(Error::Parse { .. })
+        ));
+        assert!(matches!(
+            repo.conflicting_files("HEAD", "--x"),
+            Err(Error::Parse { .. })
+        ));
         Ok(())
     }
 }
