@@ -1,9 +1,9 @@
-//! Linux: WebKitGTK's spell checker belongs to the webview's web context.
+//! Linux: `WebKitGTK`'s spell checker belongs to the webview's web context.
 
 use tauri::{Runtime, Webview};
 use webkit2gtk::{WebContextExt, WebViewExt};
 
-/// The spell-check languages. WebKitGTK has no default list, so without one nothing is checked.
+/// The spell-check languages. `WebKitGTK` has no default list, so without one nothing is checked.
 const LANGUAGES: [&str; 1] = ["en_US"];
 
 /// Turns the spell checker on for the webview's context.

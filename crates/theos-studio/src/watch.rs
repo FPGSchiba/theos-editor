@@ -17,7 +17,7 @@ pub struct Watcher {
 
 impl Watcher {
     /// Starts watching `root`, calling `on_change` after each debounced batch that touched a
-    /// path that matters ([`kept`]).
+    /// path that matters (`kept`).
     ///
     /// # Errors
     ///

@@ -2,10 +2,10 @@
 //! spelling correction and no substitution of quotes, dashes or text, so what an author types is
 //! what is saved (G5).
 //!
-//! - Windows (WebView2): spell check is on by default; nothing to do.
-//! - macOS (WKWebView): the settings are process defaults, set by [`prepare`] before any webview
+//! - Windows (`WebView2`): spell check is on by default; nothing to do.
+//! - macOS (`WKWebView`): the settings are process defaults, set by [`prepare`] before any webview
 //!   exists (`macos`).
-//! - Linux (WebKitGTK): the spell checker belongs to the webview's context, set by [`configure`]
+//! - Linux (`WebKitGTK`): the spell checker belongs to the webview's context, set by [`configure`]
 //!   (`linux`).
 
 use tauri::plugin::{Builder, TauriPlugin};
