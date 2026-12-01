@@ -55,6 +55,7 @@ use graph::Entry;
 pub mod graph;
 pub mod hash;
 mod includes;
+pub mod jobs;
 pub mod manifest;
 mod members;
 
