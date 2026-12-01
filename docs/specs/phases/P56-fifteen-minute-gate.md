@@ -52,15 +52,15 @@ checks required.
 | Coverage baseline not cached | Newest cached baseline of a `main` ancestor of the merge base |
 | Debug information in CI | `line-tables-only`, set in the workflows only |
 
-### 4.2 Measured on #111 (1 Dec 2026, run 46724492685 and 46717919873)
+### 4.2 Measured on #111 (1 Dec 2026, `ci` run 46724492685, `platforms` run 46724492522)
 
 | Job | Time | Where it goes |
 |---|---|---|
 | `coverage` | 14.6 min | head build 4.3, tests 2.1, then 6.0 for the baseline of a base commit whose `main` run had not finished |
 | `test` | 8.1 min | build 5.0 (workspace crates are never in the cache), tests 1.5 |
 | slow-test chain | ≈ 15 min | `slow-plan` 0.8, `slow-build` 4.6, longest shard 8.5 (`slow_parity_hearth_valley_omega`), `slow-tests` 0.8 |
-| `windows` | > 30 min | no cache: `clippy` 7, test build 20, then tests and slow tests (cancelled by a newer push) |
-| `macos` | ≈ 30 min | test build 5, slow tests 16 one after another, `ui` 2 |
+| `windows` | 75 min | no cache: set-up 4, `clippy` 6, test build 15.4, tests 7.3, slow-test build 7, slow tests 30.5 one after another, `ui` 3 |
+| `macos` | 61 min | no cache: set-up 2, `clippy` 5, test build 13.7, tests 2.5, slow-test build 6.7, slow tests 26 one after another, `ui` 4 |
 
 Cache: 9.3 of 10 GB, all Linux; several entries under `refs/pull/<n>/merge` (no other run can
 restore those) and two versions of most `main` keys. No Windows or macOS cache was left.

@@ -1158,8 +1158,8 @@ other. This phase changes protected paths, so its PR waits for Jann.
 
 Every check of a pull request in at most fifteen minutes, the Windows and macOS jobs included.
 Measured on #111, 1 Dec 2026: `coverage` 14.6 minutes, 6 of them measuring a baseline that was not
-cached yet; the slow-test chain about 15; Windows over 30 and macOS about 30, because both run
-every check one after another in one job and build cold: the 10 GB Actions cache held 9.3 GB of
+cached yet; the slow-test chain about 15; Windows 75 and macOS 61, because both run every check
+one after another in one job, the slow tests 30 and 26 minutes of it, and build cold: the 10 GB Actions cache held 9.3 GB of
 Linux caches, many of them saved by pull request runs that no other run can restore, so the
 Windows and macOS caches were evicted. Settled with Jann on 1 Dec 2026: only `main` and the
 `platforms` schedule save build caches; CI builds carry line tables instead of full debug
