@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::grid::Grid;
 use crate::rooms::measure::cross_level_cycles;
 use crate::rooms::{LinkKind, Passage, RoomGraph, RoomId};
+use crate::stages::interior::crossings::read_crossings;
 use crate::stages::interior::links::{self, level_of};
 use crate::stages::interior::playability_core::{Code, Floor, door_name, finding, room_name};
 
@@ -43,48 +44,10 @@ impl Crossing {
 /// cells that hold it on both levels. A link whose level has no floor has no cells.
 #[must_use]
 pub fn read_back(g: &RoomGraph, floors: &[Floor<'_>]) -> Vec<Crossing> {
-    let mut out = Vec::new();
-    for (i, c) in g.connections.iter().enumerate() {
-        let (Some(la), Some(lb)) = (level_of(g, c.a), level_of(g, c.b)) else {
-            continue;
-        };
-        if la == lb {
-            continue;
-        }
-        let (lower, upper) = if la < lb {
-            ((la, c.a), (lb, c.b))
-        } else {
-            ((lb, c.b), (la, c.a))
-        };
-        let (low, high) = links::classes(c.kind);
-        let cells = match (
-            floors.get(usize::from(lower.0)),
-            floors.get(usize::from(upper.0)),
-        ) {
-            (Some(fl), Some(fu)) => shared_cells(fl, (lower.1, low), fu, (upper.1, high)),
-            _ => Vec::new(),
-        };
-        out.push(Crossing {
-            connection: i,
-            lower,
-            upper,
-            cells,
-        });
-    }
-    out
-}
-
-/// The cells that carry `class` in `room` on `a` and its pair's class and room on `b`.
-fn shared_cells(
-    a: &Floor<'_>,
-    (room_a, class_a): (RoomId, u8),
-    b: &Floor<'_>,
-    (room_b, class_b): (RoomId, u8),
-) -> Vec<(u32, u32)> {
-    cells_on_both(
-        (&a.space.links, &a.space.rooms, room_a, class_a),
-        (&b.space.links, &b.space.rooms, room_b, class_b),
-    )
+    read_crossings(g, |level| {
+        let floor = floors.get(usize::from(level))?;
+        Some((&floor.space.links, &floor.space.rooms))
+    })
 }
 
 /// The `(row, col)` cells, row-major, that carry the class of `a` in the room of `a` on one level
