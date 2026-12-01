@@ -41,6 +41,9 @@ repo column in the umbrella's phase table names it, and for reading fixtures.
 - After opening or pushing to a pull request, watch it with `cargo xtask pr-watch <n>` under the
   Monitor tool (`timeout_ms` at its maximum, 1800000). Re-arm the Monitor when it expires, until
   the watch ends.
+- On Windows a running watch locks the xtask binary of its worktree: stop the Monitor before a
+  local `cargo xtask` command that rebuilds xtask (after changing xtask or merging `origin/main`)
+  and re-arm it afterwards.
 - Report a pull request as finished only when the watch says `GREEN`, `WAITING FOR JANN` or
   `MERGED`. Keep the watch armed until the pull request is merged or closed, also while it waits
   for Jann.
