@@ -674,9 +674,9 @@ impl TypedStage for PerLevel {
     }
 }
 
+// AC: CE-79.1
 #[test]
 fn memory_estimate_counts_level_layers_per_level() {
-    // AC: CE-79.1
     let reg = registry(vec![Box::new(PerLevel)]);
     let planned = |levels: &str| {
         let text = format!(
@@ -823,9 +823,9 @@ fn first_draw(key: &str) -> u64 {
     crate::rng::StageRng::for_key(5, key).next_u64()
 }
 
+// AC: CE-79.1
 #[test]
 fn each_level_stage_runs_once_per_level_bottom_to_top() {
-    // AC: CE-79.1
     let (stage, seen) = probe(None);
     let reg = registry(vec![Box::new(stage)]);
     let plan = interior_plan(&reg, TWO, &["probe"]);
@@ -852,9 +852,9 @@ fn each_level_stage_runs_once_per_level_bottom_to_top() {
     );
 }
 
+// AC: CE-79.1
 #[test]
 fn each_level_stage_without_levels_runs_once_with_plain_key() {
-    // AC: CE-79.1
     let (stage, seen) = probe(None);
     let reg = registry(vec![Box::new(stage)]);
     let plan = interior_plan(&reg, &[], &["probe"]);
@@ -871,9 +871,9 @@ fn each_level_stage_without_levels_runs_once_with_plain_key() {
     );
 }
 
+// AC: CE-79.4
 #[test]
 fn golden_keys_carry_the_level() {
-    // AC: CE-79.4
     let (stage, _) = probe(None);
     let reg = registry(vec![Box::new(Mapper), Box::new(stage)]);
     let plan = interior_plan(&reg, TWO, &["mapper", "probe"]);
@@ -893,9 +893,9 @@ fn golden_keys_carry_the_level() {
     assert_eq!(per_level["ground/walkable"].len(), 64);
 }
 
+// AC: CE-79.1
 #[test]
 fn per_level_metrics_land_under_the_level() {
-    // AC: CE-79.1
     let (stage, _) = probe(None);
     let reg = registry(vec![Box::new(stage)]);
     let plan = interior_plan(&reg, TWO, &["probe"]);
@@ -919,9 +919,9 @@ fn per_level_metrics_land_under_the_level() {
     assert_eq!(crate::constraints::evaluate(&c, &summary)["pass"], true);
 }
 
+// AC: CE-79.1
 #[test]
 fn a_failing_level_names_it() {
-    // AC: CE-79.1
     let (stage, seen) = probe(Some("upper"));
     let reg = registry(vec![Box::new(stage)]);
     let plan = interior_plan(&reg, TWO, &["probe"]);
@@ -938,9 +938,9 @@ fn a_failing_level_names_it() {
     assert_eq!(seen.lock().unwrap().len(), 2);
 }
 
+// AC: CE-79.4
 #[test]
 fn adding_a_level_keeps_other_levels_streams() {
-    // AC: CE-79.4
     let draws = |levels: &[(&str, i32)]| {
         let (stage, seen) = probe(None);
         let reg = registry(vec![Box::new(stage)]);
@@ -1015,9 +1015,9 @@ impl TypedStage for Floor {
     }
 }
 
+// AC: CE-79.1
 #[test]
 fn checks_and_metrics_read_the_runs_level() {
-    // AC: CE-79.1
     let reg = registry(vec![Box::new(Floor)]);
     let plan = interior_plan(&reg, TWO, &["floor"]);
     let (result, _) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
@@ -1044,9 +1044,9 @@ fn checks_and_metrics_read_the_runs_level() {
     assert_eq!(run.reports["floor.upper"].level(), Some("upper"));
 }
 
+// AC: CE-79.1
 #[test]
 fn a_report_without_levels_has_no_level() {
-    // AC: CE-79.1
     let reg = registry(vec![Box::new(Floor)]);
     let plan = interior_plan(&reg, &[], &["floor"]);
     let (result, _) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
@@ -1084,9 +1084,9 @@ impl TypedStage for AllFloors {
     }
 }
 
+// AC: CE-79.4
 #[test]
 fn a_once_stage_hashes_its_level_writes_on_every_level() {
-    // AC: CE-79.4
     let reg = registry(vec![Box::new(AllFloors)]);
     let plan = interior_plan(&reg, TWO, &["all_floors"]);
     let (result, events) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
@@ -1099,9 +1099,9 @@ fn a_once_stage_hashes_its_level_writes_on_every_level() {
     );
 }
 
+// AC: CE-79.1
 #[test]
 fn a_failing_lower_level_stops_before_the_next() {
-    // AC: CE-79.1
     let (stage, seen) = probe(Some("ground"));
     let reg = registry(vec![Box::new(stage)]);
     let plan = interior_plan(&reg, TWO, &["probe"]);

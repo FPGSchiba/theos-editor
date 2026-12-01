@@ -158,9 +158,9 @@ pub(super) fn golden_name(key: &LayerKey) -> String {
 mod tests {
     use super::*;
 
+    // AC: CE-79.4
     #[test]
     fn golden_names_carry_the_level_only_on_level_layers() {
-        // AC: CE-79.4
         let key = |level: Option<&str>| LayerKey {
             level: level.map(str::to_owned),
             name: "walkable".to_owned(),

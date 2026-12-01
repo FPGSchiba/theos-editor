@@ -513,9 +513,30 @@ mod levels {
         fields(&err).3.to_owned()
     }
 
+    // AC: CE-79.1
+    #[test]
+    fn colliding_picture_names_are_refused_at_plan_time() {
+        let text = interior_text(
+            &levels_text(&[("upper", "0.0"), ("ruin-upper", "6.0")]),
+            &[],
+        )
+        .replacen(
+            "kind = \"interior\"
+",
+            "kind = \"interior\"
+renders = [\"blueprint-ruin\"]
+",
+            1,
+        );
+        let err = plan_text(&text).unwrap_err();
+        let (_, _, parameter, message) = fields(&err);
+        assert_eq!(parameter, Some("levels"), "{message}");
+        assert!(message.contains("blueprint-ruin-upper"), "{message}");
+    }
+
+    // AC: CE-79.1
     #[test]
     fn levels_parse_into_the_plan() {
-        // AC: CE-79.1
         let planned = interior(&THREE, &[]).unwrap();
         let ids: Vec<&str> = planned.levels.iter().map(|l| l.id.as_str()).collect();
         assert_eq!(ids, ["lower", "ground", "upper"]);

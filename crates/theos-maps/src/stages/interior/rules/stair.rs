@@ -201,7 +201,8 @@ mod tests {
         assert_eq!(Stair.matches(&s, parsed("").as_ref()).len(), 0);
     }
 
-    // AC: CE-79.1 (the occupancy check alone keeps the taken cell out; the host has a free cell).
+    // The occupancy check alone keeps the taken cell out; the host has a free cell.
+    // AC: CE-79.1
     #[test]
     fn stair_skips_a_taken_cell_above_a_host_with_other_free_cells() {
         let mut s = ground_pair(2);
