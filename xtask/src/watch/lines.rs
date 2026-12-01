@@ -18,10 +18,13 @@ pub fn render(pr: u64, event: &Event, digest: &dyn Fn(&CheckState) -> Vec<String
         Event::State(state) => state_lines(pr, state, digest),
         Event::NewFailures(checks) => fail_lines(pr, checks, digest),
         Event::NewHead { short, state } => {
-            if let Kind::Pending { done, all } = &state.kind {
+            if let Kind::Pending { done, all, draft } = &state.kind {
                 vec![line(
                     pr,
-                    &format!("PENDING · new head {short} · {done}/{all} checks"),
+                    &format!(
+                        "PENDING · new head {short} · {done}/{all} checks{}",
+                        draft_hint(*draft)
+                    ),
                 )]
             } else {
                 let mut lines = vec![line(pr, &format!("new head {short}"))];
@@ -81,11 +84,23 @@ fn state_lines(pr: u64, state: &State, digest: &dyn Fn(&CheckState) -> Vec<Strin
             lines
         }
         Kind::Behind => vec![line(pr, &format!("BEHIND main · {MERGE_MAIN}"))],
-        Kind::Pending { done, all } => vec![line(pr, &format!("PENDING · {done}/{all} checks"))],
+        Kind::Pending { done, all, draft } => vec![line(
+            pr,
+            &format!("PENDING · {done}/{all} checks{}", draft_hint(*draft)),
+        )],
         Kind::Green { checks } => vec![line(
             pr,
             &format!("GREEN · all {checks} checks passed · waiting for merge"),
         )],
+    }
+}
+
+/// What a draft needs, which no check will ever do for it.
+fn draft_hint(draft: bool) -> &'static str {
+    if draft {
+        " · draft: mark it ready for review"
+    } else {
+        ""
     }
 }
 
@@ -255,12 +270,41 @@ mod tests {
             ["pr #7 · BEHIND main · git merge origin/main, push"]
         );
         assert_eq!(
-            lines(Kind::Pending { done: 2, all: 5 }),
+            lines(Kind::Pending {
+                done: 2,
+                all: 5,
+                draft: false
+            }),
             ["pr #7 · PENDING · 2/5 checks"]
         );
         assert_eq!(
             lines(Kind::Green { checks: 4 }),
             ["pr #7 · GREEN · all 4 checks passed · waiting for merge"]
+        );
+    }
+
+    // AC: CE-08W.2
+    #[test]
+    fn a_draft_pending_line_says_what_to_do() {
+        let kind = Kind::Pending {
+            done: 3,
+            all: 3,
+            draft: true,
+        };
+        assert_eq!(
+            lines(kind.clone()),
+            ["pr #7 · PENDING · 3/3 checks · draft: mark it ready for review"]
+        );
+        let event = Event::NewHead {
+            short: "abcdef0".to_string(),
+            state: State {
+                head: "abcdef0123".to_string(),
+                kind,
+            },
+        };
+        assert_eq!(
+            render(7, &event, &no_digest),
+            ["pr #7 · PENDING · new head abcdef0 · 3/3 checks · draft: mark it ready for review"]
         );
     }
 
@@ -285,7 +329,11 @@ mod tests {
             short: "abcdef0".to_string(),
             state: State {
                 head: "abcdef0123".to_string(),
-                kind: Kind::Pending { done: 0, all: 3 },
+                kind: Kind::Pending {
+                    done: 0,
+                    all: 3,
+                    draft: false,
+                },
             },
         };
         assert_eq!(
@@ -336,7 +384,11 @@ mod tests {
             fail(Behind::Note),
             Kind::WaitingForJann { behind: true },
             Kind::Behind,
-            Kind::Pending { done: 1, all: 2 },
+            Kind::Pending {
+                done: 1,
+                all: 2,
+                draft: false,
+            },
             Kind::Green { checks: 2 },
         ];
         for kind in kinds {

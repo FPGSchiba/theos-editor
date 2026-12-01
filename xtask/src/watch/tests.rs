@@ -449,7 +449,7 @@ failed\u{1b}[31m red"
         ended(PrLifecycle::Merged),
     ])?;
     assert_eq!(got.lines.len(), 3, "{:?}", got.lines);
-    assert_eq!(got.lines[1], "    windowsfailed red");
+    assert_eq!(got.lines[1], "    windows failed red");
     Ok(())
 }
 
@@ -570,5 +570,70 @@ fn a_blip_of_up_to_four_errors_prints_nothing_new() -> TestResult {
         let got = run(polls)?;
         assert_eq!(got.lines.len(), 2, "{blips}: {:?}", got.lines);
     }
+    Ok(())
+}
+
+// AC: CE-08W.2
+#[test]
+fn every_written_line_is_one_clean_line() -> TestResult {
+    let mut bad = check("work\nflow\u{1b}[31m", "na\nme\u{1b}[1m", Bucket::Fail);
+    bad.link = "https://x.test/a\nb\u{1b}[0m".to_string();
+    let polls = vec![
+        Poll::Ok(open(MergeState::Blocked, "a"), vec![bad]),
+        conflicting(),
+        ended(PrLifecycle::Merged),
+    ];
+    let got = run_with(
+        FakeGitHub::new().with_polls(polls),
+        conflicts(&["we\nird\u{1b}[1m.rs"]),
+    )?;
+    assert!(got.lines.len() >= 3, "{:?}", got.lines);
+    for line in &got.lines {
+        assert!(!line.contains('\u{1b}') && !line.contains('\r'), "{line:?}");
+        assert!(
+            line.starts_with("pr #7 · ") || line.starts_with("    "),
+            "{line:?}"
+        );
+    }
+    assert!(
+        got.lines[0].starts_with("pr #7 · FAIL work flow / na me · https://x.test/a b"),
+        "{:?}",
+        got.lines
+    );
+    assert!(
+        got.lines.iter().any(|l| l.contains("in we ird.rs")),
+        "{:?}",
+        got.lines
+    );
+    Ok(())
+}
+
+// AC: CE-08W.2
+#[test]
+fn cannot_watch_names_our_own_error() {
+    let missing = Error::Missing {
+        what: "the `gh` login".to_string(),
+    };
+    assert_eq!(
+        cannot_watch(&missing),
+        "cannot watch: missing the `gh` login"
+    );
+    assert_eq!(
+        cannot_watch(&gh_error()),
+        "cannot watch: GitHub: gh pr view failed: status 502"
+    );
+}
+
+// AC: CE-08W.2
+#[test]
+fn a_draft_with_finished_checks_says_to_mark_it_ready() -> TestResult {
+    let got = run(vec![
+        Poll::Ok(open(MergeState::Draft, "a"), passed3()),
+        ended(PrLifecycle::Closed),
+    ])?;
+    assert_eq!(
+        got.lines[0],
+        "pr #7 · PENDING · 3/3 checks · draft: mark it ready for review"
+    );
     Ok(())
 }

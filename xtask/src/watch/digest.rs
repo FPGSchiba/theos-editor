@@ -61,19 +61,32 @@ pub fn digest(log: &str) -> Vec<String> {
     found
 }
 
-/// A line of text from GitHub as one clean line: colours and control characters removed, at most
-/// [`MAX_CHARS`] characters.
+/// A line of text from GitHub as one clean line (see [`single_line`]), at most [`MAX_CHARS`]
+/// characters.
 #[must_use]
 pub fn clean_line(line: &str) -> String {
-    cut(plain(line).trim())
+    cut(&single_line(line))
+}
+
+/// Text from outside as one line: ANSI colours removed, every control character (newline, tab,
+/// a stray ESC) turned into a space, runs of spaces collapsed, the ends trimmed.
+#[must_use]
+pub fn single_line(text: &str) -> String {
+    let plain = plain(text);
+    plain
+        .split(|c: char| c == ' ' || c.is_control())
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// A log line as plain text: ANSI escape sequences are removed, then every other control
-/// character (a bare carriage return, a stray ESC) is dropped, except the tabs of the prefix.
+/// character (a bare carriage return, a stray ESC) becomes a space, except the tabs of the prefix.
 fn plain(line: &str) -> String {
-    let mut text = anstream::adapter::strip_str(line.trim_start_matches(BOM)).to_string();
-    text.retain(|c| c == TAB || !c.is_control());
-    text
+    let text = anstream::adapter::strip_str(line.trim_start_matches(BOM)).to_string();
+    text.chars()
+        .map(|c| if c != TAB && c.is_control() { ' ' } else { c })
+        .collect()
 }
 
 /// The text of a log line without its `<job>\t<step>\t` prefix and its timestamp.
@@ -228,7 +241,7 @@ mod tests {
             )),
             line(&format!("##[error]x{esc}]0;title{bell}y")),
         );
-        assert_eq!(digest(&log), ["error: bad redtext", "##[error]xy"]);
+        assert_eq!(digest(&log), ["error: bad red text", "##[error]xy"]);
     }
 
     // AC: CE-08W.2

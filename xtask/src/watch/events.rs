@@ -63,9 +63,18 @@ fn changed(before: &Kind, now: &Kind) -> bool {
         | (Kind::Green { .. }, Kind::Green { .. }) => false,
         (Kind::Fail { behind: a, .. }, Kind::Fail { behind: b, .. }) => a != b,
         (Kind::WaitingForJann { behind: a }, Kind::WaitingForJann { behind: b }) => a != b,
-        (Kind::Pending { done: d1, all: a1 }, Kind::Pending { done: d2, all: a2 }) => {
-            d1 != d2 || a1 != a2
-        }
+        (
+            Kind::Pending {
+                done: d1,
+                all: a1,
+                draft: r1,
+            },
+            Kind::Pending {
+                done: d2,
+                all: a2,
+                draft: r2,
+            },
+        ) => d1 != d2 || a1 != a2 || r1 != r2,
         _ => true,
     }
 }
@@ -105,7 +114,11 @@ mod tests {
     }
 
     fn pending(done: usize, all: usize) -> Kind {
-        Kind::Pending { done, all }
+        Kind::Pending {
+            done,
+            all,
+            draft: false,
+        }
     }
 
     // AC: CE-08W.1
@@ -148,6 +161,26 @@ mod tests {
         assert_eq!(events(Some(&a), &b), vec![Event::State(b.clone())]);
         assert_eq!(events(Some(&b), &c), vec![Event::State(c)]);
         assert_eq!(events(Some(&a), &a), vec![]);
+    }
+
+    // AC: CE-08W.2
+    #[test]
+    fn pending_prints_when_the_draft_flag_changes() {
+        let draft = |draft| {
+            st(
+                "abc",
+                Kind::Pending {
+                    done: 1,
+                    all: 1,
+                    draft,
+                },
+            )
+        };
+        assert_eq!(
+            events(Some(&draft(true)), &draft(false)),
+            vec![Event::State(draft(false))]
+        );
+        assert_eq!(events(Some(&draft(true)), &draft(true)), vec![]);
     }
 
     // AC: CE-08W.2

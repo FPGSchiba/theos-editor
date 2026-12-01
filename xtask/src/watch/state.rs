@@ -46,6 +46,8 @@ pub enum Kind {
         done: usize,
         /// All checks.
         all: usize,
+        /// Whether the pull request is a draft, which stays pending until it is marked ready.
+        draft: bool,
     },
     /// Everything passed; waiting for the merge.
     Green {
@@ -174,6 +176,7 @@ fn kind_of(current: &Snapshot, previous: Option<&Snapshot>) -> Kind {
             .filter(|c| c.bucket != Bucket::Pending)
             .count(),
         all: current.checks.len(),
+        draft: pr.merge_state == MergeState::Draft,
     }
 }
 
@@ -361,7 +364,14 @@ mod tests {
     #[test]
     fn waiting_but_unstable_is_pending_not_behind() {
         let s = open(MergeState::Unstable, &["needs-jann"], waiting_checks());
-        assert_eq!(kind(&s), Kind::Pending { done: 2, all: 2 });
+        assert_eq!(
+            kind(&s),
+            Kind::Pending {
+                done: 2,
+                all: 2,
+                draft: false
+            }
+        );
     }
 
     // AC: CE-08W.2
@@ -381,14 +391,28 @@ mod tests {
             &[],
             vec![check("test", Bucket::Pass)],
         );
-        assert_eq!(kind(&s), Kind::Pending { done: 1, all: 1 });
+        assert_eq!(
+            kind(&s),
+            Kind::Pending {
+                done: 1,
+                all: 1,
+                draft: false
+            }
+        );
     }
 
     // AC: CE-08W.2
     #[test]
     fn no_checks_is_pending_zero_of_zero() {
         let s = open(MergeState::Clean, &[], vec![]);
-        assert_eq!(kind(&s), Kind::Pending { done: 0, all: 0 });
+        assert_eq!(
+            kind(&s),
+            Kind::Pending {
+                done: 0,
+                all: 0,
+                draft: false
+            }
+        );
     }
 
     // AC: CE-08W.2
@@ -403,21 +427,42 @@ mod tests {
                 check("c", Bucket::Pending),
             ],
         );
-        assert_eq!(kind(&s), Kind::Pending { done: 2, all: 3 });
+        assert_eq!(
+            kind(&s),
+            Kind::Pending {
+                done: 2,
+                all: 3,
+                draft: false
+            }
+        );
     }
 
     // AC: CE-08W.2
     #[test]
     fn mergeable_but_blocked_is_pending() {
         let s = open(MergeState::Blocked, &[], vec![check("a", Bucket::Pass)]);
-        assert_eq!(kind(&s), Kind::Pending { done: 1, all: 1 });
+        assert_eq!(
+            kind(&s),
+            Kind::Pending {
+                done: 1,
+                all: 1,
+                draft: false
+            }
+        );
     }
 
     // AC: CE-08W.2
     #[test]
     fn green_needs_one_stable_poll() {
         let s = open(MergeState::Clean, &[], vec![check("a", Bucket::Pass)]);
-        assert_eq!(classify(&s, None).kind, Kind::Pending { done: 1, all: 1 });
+        assert_eq!(
+            classify(&s, None).kind,
+            Kind::Pending {
+                done: 1,
+                all: 1,
+                draft: false
+            }
+        );
         assert_eq!(classify(&s, Some(&s)).kind, Kind::Green { checks: 1 });
     }
 
@@ -432,7 +477,11 @@ mod tests {
         );
         assert_eq!(
             classify(&now, Some(&before)).kind,
-            Kind::Pending { done: 2, all: 2 }
+            Kind::Pending {
+                done: 2,
+                all: 2,
+                draft: false
+            }
         );
     }
 
@@ -444,7 +493,11 @@ mod tests {
         now.pr.head = "def".to_string();
         assert_eq!(
             classify(&now, Some(&before)).kind,
-            Kind::Pending { done: 1, all: 1 }
+            Kind::Pending {
+                done: 1,
+                all: 1,
+                draft: false
+            }
         );
         assert_eq!(classify(&now, Some(&before)).head, "def");
     }
@@ -453,14 +506,28 @@ mod tests {
     #[test]
     fn a_draft_is_pending() {
         let s = open(MergeState::Draft, &[], vec![check("a", Bucket::Pass)]);
-        assert_eq!(kind(&s), Kind::Pending { done: 1, all: 1 });
+        assert_eq!(
+            kind(&s),
+            Kind::Pending {
+                done: 1,
+                all: 1,
+                draft: true
+            }
+        );
     }
 
     // AC: CE-08W.2
     #[test]
     fn waiting_conditions_on_the_first_poll_are_pending() {
         let s = open(MergeState::Blocked, &["needs-jann"], waiting_checks());
-        assert_eq!(classify(&s, None).kind, Kind::Pending { done: 2, all: 2 });
+        assert_eq!(
+            classify(&s, None).kind,
+            Kind::Pending {
+                done: 2,
+                all: 2,
+                draft: false
+            }
+        );
     }
 
     // AC: CE-08W.2
@@ -473,7 +540,14 @@ mod tests {
             &["needs-jann"],
             waiting_checks(),
         );
-        assert_eq!(kind(&s), Kind::Pending { done: 2, all: 2 });
+        assert_eq!(
+            kind(&s),
+            Kind::Pending {
+                done: 2,
+                all: 2,
+                draft: false
+            }
+        );
     }
 
     // AC: CE-08W.2
@@ -502,7 +576,14 @@ mod tests {
                 check("approval", Bucket::Cancel),
             ],
         );
-        assert_eq!(kind(&s), Kind::Pending { done: 2, all: 2 });
+        assert_eq!(
+            kind(&s),
+            Kind::Pending {
+                done: 2,
+                all: 2,
+                draft: false
+            }
+        );
     }
 
     // AC: CE-08W.2
@@ -516,7 +597,14 @@ mod tests {
                 check("approval", Bucket::Pending),
             ],
         );
-        assert_eq!(kind(&s), Kind::Pending { done: 1, all: 2 });
+        assert_eq!(
+            kind(&s),
+            Kind::Pending {
+                done: 1,
+                all: 2,
+                draft: false
+            }
+        );
     }
 
     // AC: CE-08W.2
@@ -529,7 +617,14 @@ mod tests {
             &[],
             vec![check("a", Bucket::Pass)],
         );
-        assert_eq!(kind(&s), Kind::Pending { done: 1, all: 1 });
+        assert_eq!(
+            kind(&s),
+            Kind::Pending {
+                done: 1,
+                all: 1,
+                draft: false
+            }
+        );
     }
 
     #[test]
@@ -544,7 +639,11 @@ mod tests {
             },
             Kind::WaitingForJann { behind: false },
             Kind::Behind,
-            Kind::Pending { done: 0, all: 0 },
+            Kind::Pending {
+                done: 0,
+                all: 0,
+                draft: false,
+            },
             Kind::Green { checks: 0 },
         ];
         let words: Vec<&str> = kinds.iter().map(Kind::word).collect();

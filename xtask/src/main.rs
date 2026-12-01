@@ -368,15 +368,18 @@ fn run_pr_watch(
     interval: u64,
     out: &mut dyn Write,
 ) -> anyhow::Result<bool> {
-    let github = GhCli::for_checkout(root, None)?;
+    let github = match GhCli::for_checkout(root, None) {
+        Ok(github) => github,
+        Err(error) => return cannot_watch(out, &error),
+    };
     let git = Git::new(root);
-    let pr = match watch::resolve_pr(&github, &git, pr)? {
-        Ok(pr) => pr,
-        Err(reason) => {
-            writeln!(out, "{reason}")?;
-            out.flush()?;
+    let pr = match watch::resolve_pr(&github, &git, pr) {
+        Ok(Ok(pr)) => pr,
+        Ok(Err(reason)) => {
+            watch::write_line(out, &reason)?;
             return Ok(false);
         }
+        Err(error) => return cannot_watch(out, &error),
     };
     let options = watch::Options {
         pr,
@@ -392,11 +395,16 @@ fn run_pr_watch(
     )? {
         watch::Outcome::Ended => Ok(true),
         watch::Outcome::NotFound(reason) => {
-            writeln!(out, "{reason}")?;
-            out.flush()?;
+            watch::write_line(out, &reason)?;
             Ok(false)
         }
     }
+}
+
+/// The one line that says the watch could not start, on stdout where Monitor reads it.
+fn cannot_watch(out: &mut dyn Write, error: &Error) -> anyhow::Result<bool> {
+    watch::write_line(out, &watch::cannot_watch(error))?;
+    Ok(false)
 }
 
 /// `platforms` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`.

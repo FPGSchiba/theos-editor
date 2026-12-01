@@ -24,7 +24,7 @@ use std::time::Duration;
 use crate::git::Git;
 use crate::github::{CheckState, PullRequests};
 use crate::{Error, Result};
-use digest::{clean_line, digest};
+use digest::{clean_line, digest, single_line};
 use events::events;
 use lines::{github_error, render};
 use snapshot::Snapshot;
@@ -145,6 +145,12 @@ pub fn watch(
     }
 }
 
+/// The line that says why the watch cannot start: our own error text, never GitHub's or git's.
+#[must_use]
+pub fn cannot_watch(error: &Error) -> String {
+    format!("cannot watch: {error}")
+}
+
 /// The line that stands for the conflicting files when git could not find them: the step and its
 /// status only (git's own words can span lines), the full error goes to the debug log.
 fn files_unavailable(error: &Error) -> String {
@@ -176,7 +182,17 @@ fn poll(github: &dyn PullRequests, pr: u64) -> Result<Snapshot> {
 }
 
 /// Writes one line and flushes, because Monitor turns every line into a notification.
-fn write_line(out: &mut dyn Write, line: &str) -> Result<()> {
+///
+/// The one choke point for everything printed: the text passes [`single_line`] here, so a check
+/// name, a link, a file name or a log line from outside can never add a line or an escape. The
+/// indent of a digest line is kept.
+///
+/// # Errors
+///
+/// Fails when `out` cannot be written to.
+pub fn write_line(out: &mut dyn Write, line: &str) -> Result<()> {
+    let indent = line.len() - line.trim_start_matches(' ').len();
+    let line = format!("{}{}", &line[..indent], single_line(line));
     let io = |source| Error::Io {
         path: PathBuf::from("stdout"),
         source,
