@@ -74,6 +74,8 @@ Each check is also a subcommand of its own name, such as `cargo xtask clippy`.
 
 - `cargo xtask ac-trace --phase PNN` lists the acceptance criteria of phase `PNN` and the tests
   that prove them, instead of the phase of the current branch.
+- `cargo xtask pr-watch <n>` watches pull request `n` until it is merged or closed and prints one
+  line per change of state with the next action. Run it under Claude Code's Monitor tool.
 - `cargo xtask github check` compares the rulesets, merge settings and labels of the repository on
   GitHub with `gate/` and reports every difference. It only reads and needs the `gh` command line.
   Changing them (`cargo xtask github apply`) is for Jann to agree to first.

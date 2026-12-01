@@ -48,9 +48,11 @@ Start only when the spec PR is merged.
 superpowers:subagent-driven-development over the plan, with superpowers:test-driven-development
 in every implementer. Tests carry `// AC: <id>`. Never change protected paths on this branch,
 not in the fixes of the final review loop either (`CLAUDE.md` hard rule 3).
-Commit as often as the work needs, but push when a task or a review round is finished, not after
-every commit: every push starts CI runs that cost money. Likewise merge `main` into the branch
-only when the PR is ready to merge and next in line, not after every merge to `main`.
+Commit as often as the work needs. Runner minutes are free: push when CI feedback helps, and
+after every push watch the PR with `cargo xtask pr-watch <n>` under Monitor (`timeout_ms` at its
+maximum; re-arm it when it expires until the watch ends). Report the PR as finished only on
+`GREEN`, `WAITING FOR JANN` or `MERGED`; on `BEHIND` or `CONFLICT`, merge `origin/main` into the
+branch, resolve and push (`CLAUDE.md`, "CI and pull requests").
 
 ## 4. Final review loop
 

@@ -114,10 +114,9 @@ the change touches no code (the rule below). Inside a CI job, `cargo xtask gate`
 `slow-tests` the event, so on a pull request, a `platforms` run started by a label included, the
 rule above decides.
 
-**Windows and macOS** are not in the per-PR checks, because their runner minutes cost about 1.7
-and about 10 times as much as Linux on a private repository (GitHub's prices of November 2026:
-$0.010 and $0.062 against $0.006 a minute). Instead the workflow `platforms` has one job per OS,
-so each runner is set up and built once. The jobs `windows` (`windows-latest`) and `macos`
+**Windows and macOS** are not in the per-PR checks, because their runs take longer and need a
+build of their own per OS (until P54 changes the trigger). Instead the workflow `platforms` has
+one job per OS, so each runner is set up and built once. The jobs `windows` (`windows-latest`) and `macos`
 (`macos-latest`, Apple silicon) run `clippy`, `test`, `slow-tests`, `lints`, `ac-trace` and (from
 P11) `ui`. The job `macos-intel` (`macos-15-intel`) runs `test` and `slow-tests` only, and only on
 demand. The triggers: Monday 04:00 UTC for `windows` and `macos`; the label `windows` or `macos`
