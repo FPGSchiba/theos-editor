@@ -261,6 +261,99 @@ fn record_commands_need_a_project() -> TestResult {
     Ok(())
 }
 
+/// Every record command refuses arguments of the wrong shape before it touches the project.
+#[test]
+fn record_commands_refuse_malformed_arguments() -> TestResult {
+    let (_temp, _app, window) = opened()?;
+    for cmd in [
+        "record_open",
+        "record_draft",
+        "record_suggest",
+        "record_patch",
+        "record_save",
+        "record_undo",
+        "record_redo",
+        "record_merge",
+    ] {
+        let refused = call(&window, cmd, json!({ "path": 7 }))
+            .err()
+            .ok_or_else(|| format!("{cmd} accepted malformed arguments"))?;
+        assert!(refused.is_string(), "{cmd}: {refused}");
+    }
+    Ok(())
+}
+
+// AC: CE-34.1
+#[test]
+fn record_patch_applies_ops_and_refuses_a_bad_key() -> TestResult {
+    let (_temp, _app, window) = opened()?;
+    let (text, _) = open_record(&window, FLOOR)?;
+    let patched = ok(
+        &window,
+        "record_patch",
+        json!({ "path": FLOOR, "text": text,
+                "ops": [{ "op": "set", "key": "status",
+                          "value": { "type": "text", "value": "canon" } }] }),
+    )?;
+    let patched = patched.as_str().ok_or("the patched text is not a string")?;
+    assert!(patched.contains("status: canon"), "{patched}");
+    let tail = &text[text.len() - 100..];
+    assert!(patched.ends_with(tail), "the body is untouched");
+
+    let refused = call(
+        &window,
+        "record_patch",
+        json!({ "path": FLOOR, "text": text, "ops": [{ "op": "remove", "key": "Bad Key" }] }),
+    )
+    .err()
+    .ok_or("a bad key was patched")?;
+    assert_eq!(refused["kind"], "patch", "{refused}");
+    Ok(())
+}
+
+// AC: CE-34.3
+#[test]
+fn record_commands_without_a_project_refuse_each_with_no_project() -> TestResult {
+    let (_app, window) = default_app()?;
+    for (cmd, args) in [
+        ("record_draft", json!({ "path": FLOOR, "text": "" })),
+        (
+            "record_suggest",
+            json!({ "path": FLOOR, "text": "", "offset": 0, "query": "" }),
+        ),
+        (
+            "record_patch",
+            json!({ "path": FLOOR, "text": "", "ops": [] }),
+        ),
+        (
+            "record_save",
+            json!({ "path": FLOOR, "base": "0", "text": "" }),
+        ),
+        ("record_undo", json!({ "path": FLOOR })),
+        ("record_redo", json!({ "path": FLOOR })),
+    ] {
+        let refused = call(&window, cmd, args)
+            .err()
+            .ok_or_else(|| format!("{cmd} worked without a project"))?;
+        assert_eq!(refused["kind"], "no_project", "{cmd}: {refused}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_draft_check_survives_a_poisoned_workspace_lock() {
+    let workspace = std::sync::Arc::new(Mutex::new(None::<Workspace>));
+    let held = std::sync::Arc::clone(&workspace);
+    let _ = std::thread::spawn(move || {
+        let _guard = held.lock();
+        panic!("synthetic panic that poisons the lock");
+    })
+    .join();
+    assert!(workspace.is_poisoned());
+    let refused = draft_unless_busy(&workspace, FLOOR, "");
+    assert_eq!(refused, Err(theos_editor::IpcError::NoProject));
+}
+
 // AC: CE-34.3
 /// What the page cache can rely on after a save (P12 final review R1-1): P06's `Write` indexes the
 /// file it wrote, so a sync after the save finds the file's hash already indexed and does not list

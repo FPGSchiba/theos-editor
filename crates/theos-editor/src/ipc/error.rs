@@ -532,4 +532,49 @@ mod tests {
             wire::IpcErrorKind::Index
         );
     }
+
+    // AC: CE-34.1
+    #[test]
+    fn a_refused_patch_is_a_patch_error_naming_the_record() {
+        let error = IpcError::from(StudioError::Patch {
+            path: "synthetic.md".to_owned(),
+            source: theos_content::PatchError::Key {
+                key: "Bad Key".to_owned(),
+            },
+        });
+        assert!(
+            matches!(&error, IpcError::Patch { message }
+                if message.contains("synthetic.md") && message.contains("Bad Key")),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn command_errors_wrapping_other_errors_map_like_the_wrapped_error() {
+        let read = IpcError::from(CommandError::Read {
+            path: "synthetic.md".to_owned(),
+            source: ReadError::Io {
+                path: PathBuf::from("synthetic.md"),
+                source: std::io::Error::other("synthetic failure"),
+            },
+        });
+        assert_eq!(
+            read,
+            IpcError::Io {
+                path: "synthetic.md".to_owned(),
+                message: "synthetic failure".to_owned(),
+            }
+        );
+        let index = IpcError::from(CommandError::Index(IndexError::Busy {
+            path: PathBuf::from("synthetic.sqlite"),
+        }));
+        assert!(
+            matches!(&index, IpcError::Index { message } if message.contains("synthetic.sqlite")),
+            "{index:?}"
+        );
+        let studio = IpcError::from(CommandError::Studio(StudioError::NotAProject {
+            start: PathBuf::from("synthetic"),
+        }));
+        assert_eq!(studio.kind(), wire::IpcErrorKind::NotAProject);
+    }
 }
