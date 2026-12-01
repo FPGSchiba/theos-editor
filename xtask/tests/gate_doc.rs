@@ -1,6 +1,7 @@
-//! `docs/gate.md` says what `gate/code-paths.toml` does: the subsection on pull requests that
-//! change no code lists the same globs, in the same order, and explains every check the rule
-//! skips. Read through `xtask::markdown`, so a change of layout does not matter, only of content.
+//! `docs/gate.md` says what `gate/code-paths.toml` does: the subsections on pull requests that
+//! change no code and on those that change only gate documents list the same globs and paths, in
+//! the same order, and explain every check their rule skips. Read through `xtask::markdown`, so a
+//! change of layout does not matter, only of content.
 
 use std::error::Error;
 use std::fs;
@@ -9,12 +10,16 @@ use std::path::Path;
 use xtask::code_paths::CodePaths;
 use xtask::gate_doc_readers;
 use xtask::markdown;
+use xtask::scope::{self, Scope};
 use xtask::verdict::{Check, GATE_ORDER};
 
 type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
-/// The heading of the subsection of §1 that holds the lists and the table.
+/// The heading of the subsection of §1 on non-code paths, with its lists and its table.
 const HEADING: &str = "Pull requests that change no code";
+
+/// The heading of the subsection of §1 on gate documents, with its list and its table.
+const GATE_DOCS_HEADING: &str = "Pull requests that change only gate documents";
 
 fn root() -> TestResult<&'static Path> {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -22,13 +27,34 @@ fn root() -> TestResult<&'static Path> {
         .ok_or_else(|| "xtask has no parent folder".into())
 }
 
-/// The body of the subsection, as written in `docs/gate.md`.
-fn subsection(gate_md: &str) -> TestResult<&str> {
+/// The body of the subsection of §1 called `heading`, as written in `docs/gate.md`.
+fn subsection<'a>(gate_md: &'a str, heading: &str) -> TestResult<&'a str> {
     markdown::sections(gate_md, 3)
         .into_iter()
-        .find(|section| section.heading.text == HEADING)
+        .find(|section| section.heading.text == heading)
         .map(|section| section.body)
-        .ok_or_else(|| format!("docs/gate.md has no subsection \"{HEADING}\"").into())
+        .ok_or_else(|| format!("docs/gate.md has no subsection \"{heading}\"").into())
+}
+
+/// The check names of the first column of the one table of `body`, split at commas.
+fn explained_checks(body: &str) -> TestResult<Vec<String>> {
+    let tables = markdown::tables(body);
+    let [table] = tables.as_slice() else {
+        return Err(format!("expected one table, found {}", tables.len()).into());
+    };
+    for row in &table.rows {
+        assert!(
+            row.iter().all(|cell| !cell.is_empty()),
+            "a row has an empty cell: {row:?}"
+        );
+    }
+    Ok(table
+        .rows
+        .iter()
+        .filter_map(|row| row.first())
+        .flat_map(|cell| cell.split(','))
+        .map(|name| name.trim().to_owned())
+        .collect())
 }
 
 // AC: CE-08C.4
@@ -36,7 +62,7 @@ fn subsection(gate_md: &str) -> TestResult<&str> {
 fn gate_md_lists_the_code_paths_of_gate_toml() -> TestResult {
     let root = root()?;
     let gate_md = fs::read_to_string(root.join("docs/gate.md"))?;
-    let listed: Vec<String> = markdown::list_items(subsection(&gate_md)?)
+    let listed: Vec<String> = markdown::list_items(subsection(&gate_md, HEADING)?)
         .into_iter()
         .map(|item| item.text)
         .collect();
@@ -58,28 +84,48 @@ fn gate_md_lists_the_code_paths_of_gate_toml() -> TestResult {
 #[test]
 fn gate_md_explains_every_check_a_docs_change_skips() -> TestResult {
     let gate_md = fs::read_to_string(root()?.join("docs/gate.md"))?;
-    let tables = markdown::tables(subsection(&gate_md)?);
-    let [table] = tables.as_slice() else {
-        return Err(format!("expected one table, found {}", tables.len()).into());
-    };
-    let explained: Vec<&str> = table
-        .rows
-        .iter()
-        .filter_map(|row| row.first())
-        .flat_map(|cell| cell.split(','))
-        .map(str::trim)
-        .collect();
+    let explained = explained_checks(subsection(&gate_md, HEADING)?)?;
     for check in GATE_ORDER.into_iter().filter(|c| *c != Check::CommitMsg) {
         assert!(
-            explained.contains(&check.name()),
+            explained.iter().any(|name| name == check.name()),
             "the table has no row for `{}`; it has {explained:?}",
             check.name()
         );
     }
-    for row in &table.rows {
+    Ok(())
+}
+
+// AC: CE-08V.1
+#[test]
+fn gate_md_lists_the_gate_documents_of_gate_toml() -> TestResult {
+    let root = root()?;
+    let gate_md = fs::read_to_string(root.join("docs/gate.md"))?;
+    let listed: Vec<String> = markdown::list_items(subsection(&gate_md, GATE_DOCS_HEADING)?)
+        .into_iter()
+        .map(|item| item.text)
+        .collect();
+    let paths = CodePaths::load(root)?;
+    assert_eq!(
+        listed,
+        paths.gate_docs(),
+        "the list items of the subsection must be gate_docs, as in the file"
+    );
+    Ok(())
+}
+
+// AC: CE-08V.1
+#[test]
+fn gate_md_explains_every_check_a_gate_document_change_skips() -> TestResult {
+    let gate_md = fs::read_to_string(root()?.join("docs/gate.md"))?;
+    let explained = explained_checks(subsection(&gate_md, GATE_DOCS_HEADING)?)?;
+    for check in GATE_ORDER
+        .into_iter()
+        .filter(|check| !scope::runs(&Scope::GateDocs, *check))
+    {
         assert!(
-            row.iter().all(|cell| !cell.is_empty()),
-            "a row has an empty cell: {row:?}"
+            explained.iter().any(|name| name == check.name()),
+            "the table has no row for `{}`; it has {explained:?}",
+            check.name()
         );
     }
     Ok(())
