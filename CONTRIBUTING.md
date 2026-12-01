@@ -97,8 +97,8 @@ branch history. On `main`, the squashed pull request is the unit.
 
 - Test first (superpowers:test-driven-development). A test that proves an acceptance criterion
   carries `// AC: <id>` (`docs/gate.md` §4).
-- Tests run on Linux for every pull request, and on Windows and macOS weekly, on demand (the
-  labels `windows` and `macos`) and before every release; they need no network. Tests that need
+- Tests run on Linux for every pull request, on Windows and macOS for every pull request that
+  touches code, weekly, on demand (the labels `windows` and `macos`) and before every release; they need no network. Tests that need
   ComfyUI, an LLM endpoint or another external service are marked
   `#[ignore = "needs <service>"]` and run on request.
 - Fixtures live in `crates/<crate>/tests/fixtures/`; synthetic fixtures say so in their file.
