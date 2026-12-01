@@ -4,6 +4,8 @@
 // the query. Arrow keys move, Enter and Tab pick, Escape closes; these keys act only while the
 // popover shows. Which kinds fit a place is Rust's answer; the UI only draws it. The popover
 // stays out of code (Lezer's tree at the caret, display context only) and out of IME composition.
+// The popover is placed in CodeMirror's measure phase (`requestMeasure`): reading the layout inside
+// a plugin's `update` throws, and CodeMirror then turns the plugin off for good.
 
 import { ensureSyntaxTree } from '@codemirror/language';
 import {
@@ -19,7 +21,7 @@ import { EditorView, ViewPlugin, keymap, type PluginValue, type ViewUpdate } fro
 
 import { commands, type SuggestView } from '../../../lib/ipc/bindings';
 import { call } from '../../../lib/ipc/client';
-import { showPopover, type PopoverHandle } from '../popover.svelte';
+import { showPopover, type PopoverHandle, type PopoverProps } from '../popover.svelte';
 
 /** How long typing pauses before the suggestions are asked for. */
 export const SUGGEST_DELAY_MS = 80;
@@ -159,8 +161,11 @@ export class Latest {
   }
 }
 
-/** The plugin that asks for and draws the suggestions of the open query. */
-class SuggestPlugin implements PluginValue {
+/** Where the popover goes, in viewport coordinates. */
+type Place = PopoverProps['at'];
+
+/** The plugin that asks for and draws the suggestions of the open query (exported for its tests). */
+export class SuggestPlugin implements PluginValue {
   /** The answer on screen, or `null` while the popover is hidden. */
   shown: Shown | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -262,24 +267,44 @@ class SuggestPlugin implements PluginValue {
     this.render();
   }
 
-  /** Draws `shown` under the query; takes the popover down when it cannot be placed. */
+  /**
+   * Draws `shown` under the query at the next measure, never at once: `render` runs inside
+   * `update`, where CodeMirror forbids reading the layout. Takes the popover down when it cannot
+   * be placed.
+   */
   private render(): void {
+    this.view.requestMeasure<Place | null>({
+      key: this,
+      read: () => this.place(),
+      write: (at) => this.draw(at),
+    });
+  }
+
+  /** Where the popover goes under the query, or `null` when it cannot be placed (measure phase). */
+  private place(): Place | null {
     const open = suggestOf(this.view.state);
+    if (open === null || this.shown === null || !this.view.dom.isConnected || !this.view.hasFocus) {
+      return null;
+    }
+    const coords = this.view.coordsAtPos(open.from);
+    if (coords === null) {
+      return null;
+    }
+    return {
+      left: Math.max(0, Math.min(coords.left, window.innerWidth - POPOVER_WIDTH - GAP)),
+      top: coords.bottom + GAP,
+    };
+  }
+
+  /** Shows `shown` at `at`, or takes the popover down (write phase). */
+  private draw(at: Place | null): void {
     const shown = this.shown;
-    const coords =
-      open === null || shown === null || !this.view.dom.isConnected || !this.view.hasFocus
-        ? null
-        : this.view.coordsAtPos(open.from);
-    if (shown === null || coords === null) {
+    if (shown === null || at === null) {
       this.drawn?.unmount();
       this.drawn = null;
       return;
     }
-    const at = {
-      left: Math.max(0, Math.min(coords.left, window.innerWidth - POPOVER_WIDTH - GAP)),
-      top: coords.bottom + GAP,
-    };
-    const props = {
+    const props: PopoverProps = {
       slot: shown.slot,
       kinds: shown.kinds,
       hits: shown.hits,
