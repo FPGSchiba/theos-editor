@@ -151,8 +151,8 @@ runs each selected check whatever the change touches, so the rule for pull reque
 code (below) never applies there. `ac-trace` on a tag ref (`refs/tags/v*`) checks the tags
 against the umbrella without a phase, because a tag has no `phase/` branch. The release PR's body
 is written by release-plz (`pr_body` in `release-plz.toml`) with the six sections of the PR
-template, so `pr-body` passes. Only the release App creates a `v*` tag (`gate/ruleset-tags.json`,
-`docs/release.md` §4).
+template, so `pr-body` passes. Only the release App creates a `v*` tag
+(`gate/ruleset-tag-creation.json`, `docs/release.md` §4).
 
 These runs are not required checks. A red run is fixed before the next release; it is listed in
 `docs/status.md` under "Needs Jann" until then. `lints` and `ac-trace` run there too because
@@ -304,9 +304,10 @@ Crate-level READMEs and rustdoc are not protected; they are reviewed in the phas
 - Claude enables auto-merge on its PRs that do not touch protected paths; the PR merges when all
   checks pass.
 - Release PRs are merged by Jann only. Tags are created only by the release pipeline
-  (`docs/release.md`); nobody creates, moves or deletes a tag by hand. The tag ruleset
-  (`gate/ruleset-tags.json`) has the rules `creation`, `update` and `deletion`, and the release App
-  is its only bypass actor.
+  (`docs/release.md`); nobody creates, moves or deletes a tag by hand. Two rulesets hold this for
+  `v*` tags. `gate/ruleset-tags.json` has the rules `update` and `deletion` and no bypass actor.
+  `gate/ruleset-tag-creation.json` has the rule `creation`, and the release App is its only bypass
+  actor. They are two rulesets because a bypass actor bypasses every rule of its ruleset.
 
 ## 7. Process requirements outside CI
 

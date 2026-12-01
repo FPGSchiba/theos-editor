@@ -144,6 +144,31 @@ fn tag_ruleset_blocks_update_and_deletion() -> TestResult {
     Ok(())
 }
 
+// AC: CE-08R.2
+/// Only the release App creates a `v*` tag. Creation has a ruleset of its own: a bypass actor
+/// bypasses every rule of its ruleset, so the App on `tags` could move or delete tags too.
+#[test]
+fn only_the_release_app_creates_release_tags() -> TestResult {
+    let desired = Desired::load(&root()?)?;
+    let creation = ruleset(&desired, "tag-creation")?;
+    assert_eq!(creation["target"], "tag");
+    assert_eq!(creation["enforcement"], "active");
+    assert_eq!(
+        creation["conditions"]["ref_name"],
+        json!({"include": ["refs/tags/v*"], "exclude": []})
+    );
+    let expected: BTreeSet<String> = ["creation"].into_iter().map(String::from).collect();
+    assert_eq!(rule_types(creation)?, expected);
+    assert_eq!(
+        creation["bypass_actors"],
+        json!([{"actor_id": 6_006_371, "actor_type": "Integration", "bypass_mode": "always"}])
+    );
+    let tags = ruleset(&desired, "tags")?;
+    assert_eq!(tags["bypass_actors"], json!([]));
+    assert!(!rule_types(tags)?.contains("creation"));
+    Ok(())
+}
+
 // AC: CE-08.3
 #[test]
 fn repo_settings_encode_section_6() -> TestResult {
@@ -306,6 +331,28 @@ fn differences_ignore_extra_live_keys_and_order() -> TestResult {
     Ok(())
 }
 
+// AC: CE-08R.2
+#[test]
+fn another_or_a_second_tag_creator_is_a_difference() -> TestResult {
+    let (desired, live) = load()?;
+    let mut other = live.clone();
+    live_ruleset(&mut other, "tag-creation")?["bypass_actors"][0]["actor_id"] = json!(42);
+    assert_eq!(differences(&desired, &other).len(), 1);
+    let mut second = live.clone();
+    let actors = &mut live_ruleset(&mut second, "tag-creation")?["bypass_actors"];
+    let extra = json!({"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "always"});
+    actors
+        .as_array_mut()
+        .ok_or("bypass_actors is not a list")?
+        .push(extra);
+    assert_eq!(differences(&desired, &second).len(), 1);
+    let mut moved = live;
+    live_ruleset(&mut moved, "tags")?["bypass_actors"] =
+        json!([{"actor_id": 6_006_371, "actor_type": "Integration", "bypass_mode": "always"}]);
+    assert_eq!(differences(&desired, &moved).len(), 1);
+    Ok(())
+}
+
 #[test]
 fn missing_ruleset_is_a_difference() -> TestResult {
     let (desired, mut live) = load()?;
@@ -317,7 +364,11 @@ fn missing_ruleset_is_a_difference() -> TestResult {
     live.rulesets.clear();
     assert_eq!(
         differences(&desired, &live),
-        ["ruleset main: not on GitHub", "ruleset tags: not on GitHub"]
+        [
+            "ruleset main: not on GitHub",
+            "ruleset tags: not on GitHub",
+            "ruleset tag-creation: not on GitHub"
+        ]
     );
     Ok(())
 }
