@@ -176,7 +176,7 @@ fn run_scoped(
             if scope::runs(scope, check) {
                 run_one(check, out)
             } else {
-                Ok(Verdict::not_needed(check, scope::NOT_NEEDED_REASON))
+                Ok(Verdict::not_needed(check, scope::not_needed_reason(scope)))
             }
         },
         out,
@@ -619,6 +619,7 @@ mod tests {
             }
             for scope in [
                 Scope::DocsOnly,
+                Scope::GateDocs,
                 Scope::Every { note: None },
                 Scope::Every {
                     note: Some("why".to_owned()),
@@ -666,6 +667,29 @@ mod tests {
             );
         }
         assert!(String::from_utf8(out)?.contains("not needed"));
+        Ok(())
+    }
+
+    // AC: CE-08V.1
+    #[test]
+    fn gate_docs_runs_its_checks_and_marks_clippy_not_needed_with_its_reason() -> TestResult {
+        let mut ran = Vec::new();
+        let outcome = run_scoped(
+            &[Check::Clippy, Check::Test, Check::Lints],
+            &Scope::GateDocs,
+            |check, _| {
+                ran.push(check);
+                Ok(Verdict::pass(check))
+            },
+            &mut Vec::new(),
+        )?;
+        assert_eq!(ran, [Check::Test, Check::Lints]);
+        let clippy = &outcome.verdicts[0];
+        assert_eq!(clippy.check, Check::Clippy);
+        assert!(clippy.is_not_needed());
+        assert!(format!("{clippy:?}").contains(scope::GATE_DOCS_REASON));
+        assert!(!outcome.verdicts[1].is_not_needed());
+        assert!(!outcome.verdicts[2].is_not_needed());
         Ok(())
     }
 
