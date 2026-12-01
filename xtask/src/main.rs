@@ -19,8 +19,9 @@ use tracing_subscriber::EnvFilter;
 use tracing_subscriber::filter::LevelFilter;
 use xtask::branch::Phase;
 use xtask::checks::{
-    ac_trace, approval, cargo_cmds, commit_msg, coverage, engine_free, lints, pr_body, pr_title,
-    slow, ui,
+    ac_trace, approval,
+    cargo_cmds::{self, Packages},
+    commit_msg, coverage, engine_free, lints, pr_body, pr_title, slow, ui,
 };
 use xtask::gate;
 use xtask::git::Git;
@@ -241,6 +242,16 @@ fn main() -> ExitCode {
 }
 
 /// Runs the subcommand and says whether it passed.
+/// Runs a cargo check over the whole workspace, as the subcommands of one check do.
+fn cargo_workspace(
+    check: Check,
+    root: &Path,
+    ci: Option<&ci::CiEvent>,
+    out: &mut dyn Write,
+) -> xtask::Result<Verdict> {
+    cargo_cmds::run(check, root, ci, Packages::Workspace, out)
+}
+
 fn run(cli: &Cli) -> anyhow::Result<bool> {
     let root = cli.root.clone().unwrap_or_else(default_root);
     tracing::debug!(root = %root.display(), "repository root");
@@ -268,12 +279,12 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             }
             tools::run(&root, ci.as_ref(), &mut out)?
         }
-        Command::Fmt => cargo_cmds::run(Check::Fmt, &root, ci.as_ref(), &mut out)?,
-        Command::Clippy => cargo_cmds::run(Check::Clippy, &root, ci.as_ref(), &mut out)?,
-        Command::Test => cargo_cmds::run(Check::Test, &root, ci.as_ref(), &mut out)?,
+        Command::Fmt => cargo_workspace(Check::Fmt, &root, ci.as_ref(), &mut out)?,
+        Command::Clippy => cargo_workspace(Check::Clippy, &root, ci.as_ref(), &mut out)?,
+        Command::Test => cargo_workspace(Check::Test, &root, ci.as_ref(), &mut out)?,
         Command::SlowTests => slow::run(&root, ci.as_ref(), &mut out)?,
-        Command::Docs => cargo_cmds::run(Check::Docs, &root, ci.as_ref(), &mut out)?,
-        Command::Deny => cargo_cmds::run(Check::Deny, &root, ci.as_ref(), &mut out)?,
+        Command::Docs => cargo_workspace(Check::Docs, &root, ci.as_ref(), &mut out)?,
+        Command::Deny => cargo_workspace(Check::Deny, &root, ci.as_ref(), &mut out)?,
         Command::EngineFree => engine_free::run(&root, ci.as_ref(), &mut out)?,
         Command::Coverage { base } => {
             coverage::run_with_base(&root, ci.as_ref(), base.as_deref(), &mut out)?

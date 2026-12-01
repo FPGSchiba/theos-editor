@@ -14,6 +14,19 @@ use crate::process::{CargoCommand, run_cargo};
 use crate::verdict::{Check, Finding, Verdict};
 use crate::{Error, Result};
 
+/// The package of the gate itself, the crate this file belongs to. `slow` leaves it out of the
+/// members with slow tests, and [`Packages::Gate`] tests only it.
+pub const GATE_PACKAGE: &str = "xtask";
+
+/// Which packages the `test` check tests.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Packages {
+    /// The whole workspace, with the engine feature.
+    Workspace,
+    /// The gate package ([`GATE_PACKAGE`]) only, for a change to gate documents.
+    Gate,
+}
+
 fn cargo(args: &[&str]) -> CargoCommand {
     CargoCommand {
         args: args.iter().map(|arg| (*arg).to_owned()).collect(),
@@ -66,9 +79,31 @@ pub fn clippy() -> Vec<CargoCommand> {
 /// one left in `target/nextest/<profile>/junit.xml`, which `ac-trace` reads; the filtered run
 /// writes to the same file. The profile is `ci` when `ci` is true. Both profiles leave out the
 /// slow tests, which [`slow_tests`] runs.
+///
+/// For [`Packages::Gate`] it is `cargo nextest run -p xtask --locked --profile <same>`, then
+/// `cargo test --doc -p xtask --locked`.
 #[must_use]
-pub fn test(ci: bool) -> Vec<CargoCommand> {
+pub fn test(ci: bool, packages: Packages) -> Vec<CargoCommand> {
     let profile = if ci { "ci" } else { "default" };
+    match packages {
+        Packages::Workspace => test_workspace(profile),
+        Packages::Gate => vec![
+            cargo(&[
+                "nextest",
+                "run",
+                "-p",
+                GATE_PACKAGE,
+                "--locked",
+                "--profile",
+                profile,
+            ]),
+            cargo(&["test", "--doc", "-p", GATE_PACKAGE, "--locked"]),
+        ],
+    }
+}
+
+/// The commands of the whole-workspace `test` check; see [`test`](fn@test).
+fn test_workspace(profile: &str) -> Vec<CargoCommand> {
     vec![
         cargo(&[
             "nextest",
@@ -127,12 +162,17 @@ pub fn deny() -> Vec<CargoCommand> {
 }
 
 /// The commands of a check, or `None` for a check that is not a cargo command. `Test` takes its
-/// profile from the run: `ci` under GitHub Actions, `default` otherwise.
-fn commands_for(check: Check, ci: Option<&CiEvent>) -> Option<Vec<CargoCommand>> {
+/// profile from the run (`ci` under GitHub Actions, `default` otherwise) and its packages from
+/// `packages`.
+fn commands_for(
+    check: Check,
+    ci: Option<&CiEvent>,
+    packages: Packages,
+) -> Option<Vec<CargoCommand>> {
     match check {
         Check::Fmt => Some(fmt()),
         Check::Clippy => Some(clippy()),
-        Check::Test => Some(test(ci.is_some())),
+        Check::Test => Some(test(ci.is_some(), packages)),
         Check::Docs => Some(docs()),
         Check::Deny => Some(deny()),
         _ => None,
@@ -152,9 +192,10 @@ pub fn run(
     check: Check,
     root: &Path,
     ci: Option<&CiEvent>,
+    packages: Packages,
     _out: &mut dyn Write,
 ) -> Result<Verdict> {
-    let cmds = commands_for(check, ci).ok_or_else(|| Error::Missing {
+    let cmds = commands_for(check, ci, packages).ok_or_else(|| Error::Missing {
         what: format!("cargo commands for the `{}` check", check.name()),
     })?;
     run_cargo_check(root, check, &cmds)
@@ -257,7 +298,7 @@ mod tests {
     #[test]
     fn test_and_other_commands_match_gate_md() {
         assert_eq!(
-            test(true),
+            test(true, Packages::Workspace),
             [
                 cmd(
                     &[
@@ -289,7 +330,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            test(false),
+            test(false, Packages::Workspace),
             [
                 cmd(
                     &[
@@ -370,7 +411,7 @@ mod tests {
     fn test_also_runs_the_engine_feature() {
         for (ci, profile) in [(true, "ci"), (false, "default")] {
             assert_eq!(
-                test(ci).first(),
+                test(ci, Packages::Workspace).first(),
                 Some(&cmd(
                     &[
                         "nextest",
@@ -397,7 +438,7 @@ mod tests {
         // result column: the filtered run goes first, or every test outside `theos-editor`
         // would show no result.
         for ci in [true, false] {
-            let nextest: Vec<CargoCommand> = test(ci)
+            let nextest: Vec<CargoCommand> = test(ci, Packages::Workspace)
                 .into_iter()
                 .filter(|command| command.args.first().is_some_and(|arg| arg == "nextest"))
                 .collect();
@@ -412,22 +453,78 @@ mod tests {
 
     #[test]
     fn cargo_checks_have_commands_and_other_checks_have_none() {
-        assert_eq!(commands_for(Check::Fmt, None), Some(fmt()));
-        assert_eq!(commands_for(Check::Clippy, None), Some(clippy()));
-        assert_eq!(commands_for(Check::Docs, None), Some(docs()));
-        assert_eq!(commands_for(Check::Deny, None), Some(deny()));
-        assert_eq!(commands_for(Check::Lints, None), None);
+        assert_eq!(
+            commands_for(Check::Fmt, None, Packages::Workspace),
+            Some(fmt())
+        );
+        assert_eq!(
+            commands_for(Check::Clippy, None, Packages::Workspace),
+            Some(clippy())
+        );
+        assert_eq!(
+            commands_for(Check::Docs, None, Packages::Workspace),
+            Some(docs())
+        );
+        assert_eq!(
+            commands_for(Check::Deny, None, Packages::Workspace),
+            Some(deny())
+        );
+        assert_eq!(commands_for(Check::Lints, None, Packages::Workspace), None);
         // `slow-tests` first decides whether to run its command (`checks::slow`).
-        assert_eq!(commands_for(Check::SlowTests, None), None);
-        assert_eq!(commands_for(Check::Tools, None), None);
+        assert_eq!(
+            commands_for(Check::SlowTests, None, Packages::Workspace),
+            None
+        );
+        assert_eq!(commands_for(Check::Tools, None, Packages::Workspace), None);
     }
 
     #[test]
     fn test_uses_the_ci_profile_under_ci_and_the_default_profile_otherwise() {
-        assert_eq!(commands_for(Check::Test, None), Some(test(false)));
         assert_eq!(
-            commands_for(Check::Test, Some(&CiEvent::Other)),
-            Some(test(true))
+            commands_for(Check::Test, None, Packages::Workspace),
+            Some(test(false, Packages::Workspace))
+        );
+        assert_eq!(
+            commands_for(Check::Test, Some(&CiEvent::Other), Packages::Workspace),
+            Some(test(true, Packages::Workspace))
+        );
+    }
+
+    // AC: CE-08V.1
+    #[test]
+    fn test_for_the_gate_package_runs_xtask_only() {
+        for (ci, profile) in [(true, "ci"), (false, "default")] {
+            let commands = test(ci, Packages::Gate);
+            assert_eq!(
+                commands,
+                [
+                    cmd(
+                        &[
+                            "nextest",
+                            "run",
+                            "-p",
+                            "xtask",
+                            "--locked",
+                            "--profile",
+                            profile
+                        ],
+                        &[]
+                    ),
+                    cmd(&["test", "--doc", "-p", "xtask", "--locked"], &[]),
+                ]
+            );
+            for command in &commands {
+                assert!(!command.args.iter().any(|arg| arg == "--workspace"));
+                assert!(!command.args.iter().any(|arg| arg == "--features"));
+            }
+        }
+    }
+
+    #[test]
+    fn the_package_selection_reaches_the_test_commands() {
+        assert_eq!(
+            commands_for(Check::Test, None, Packages::Gate),
+            Some(test(false, Packages::Gate))
         );
     }
 
@@ -445,7 +542,7 @@ mod tests {
 
     #[test]
     fn every_command_runs_and_each_failure_is_a_finding() -> TestResult {
-        let cmds = test(true);
+        let cmds = test(true, Packages::Workspace);
         let mut seen = Vec::new();
         let verdict = run_commands(Check::Test, &cmds, |command| {
             seen.push(command.args[0].clone());
@@ -487,7 +584,13 @@ mod tests {
     #[test]
     fn a_check_without_cargo_commands_cannot_be_run_here() {
         let mut out = Vec::new();
-        let result = run(Check::Lints, std::path::Path::new("."), None, &mut out);
+        let result = run(
+            Check::Lints,
+            std::path::Path::new("."),
+            None,
+            Packages::Workspace,
+            &mut out,
+        );
         assert!(
             matches!(&result, Err(crate::Error::Missing { .. })),
             "{result:?}"

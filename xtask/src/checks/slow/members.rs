@@ -23,7 +23,7 @@ pub const MARKER: &str = "slow_";
 /// The package of the gate itself. It never counts as a member with slow tests: its sources hold
 /// [`MARKER`] as text (this module, its tests) and it has no map-scale tests, so counting it
 /// would run the slow tests on every change to the gate.
-pub const GATE_PACKAGE: &str = "xtask";
+pub use crate::checks::cargo_cmds::GATE_PACKAGE;
 
 /// A member of the workspace, as far as the slow tests are concerned.
 #[derive(Clone, PartialEq, Eq, Debug)]

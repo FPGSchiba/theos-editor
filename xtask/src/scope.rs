@@ -10,6 +10,7 @@ use std::path::Path;
 
 use crate::Result;
 use crate::changes::{self, Changes};
+use crate::checks::cargo_cmds::Packages;
 use crate::ci::CiEvent;
 use crate::code_paths::CodePaths;
 use crate::git::Git;
@@ -75,6 +76,16 @@ pub fn runs(scope: &Scope, check: Check) -> bool {
         Scope::Every { .. } => true,
         Scope::DocsOnly => check == Check::CommitMsg,
         Scope::GateDocs => GATE_DOCS_CHECKS.contains(&check),
+    }
+}
+
+/// The packages the `test` check tests under `scope`: the gate package only for
+/// [`Scope::GateDocs`], the workspace otherwise.
+#[must_use]
+pub fn test_packages(scope: &Scope) -> Packages {
+    match scope {
+        Scope::GateDocs => Packages::Gate,
+        Scope::DocsOnly | Scope::Every { .. } => Packages::Workspace,
     }
 }
 
@@ -261,6 +272,15 @@ mod tests {
             );
             assert_eq!(runs(&Scope::GateDocs, *check), expected, "{}", check.name());
         }
+    }
+
+    // AC: CE-08V.1
+    #[test]
+    fn test_packages_are_the_gate_package_for_gate_documents_only() {
+        assert_eq!(test_packages(&Scope::GateDocs), Packages::Gate);
+        assert_eq!(test_packages(&Scope::DocsOnly), Packages::Workspace);
+        assert_eq!(test_packages(&every()), Packages::Workspace);
+        assert_eq!(test_packages(&every_because("x")), Packages::Workspace);
     }
 
     // AC: CE-08V.1
