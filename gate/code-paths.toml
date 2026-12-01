@@ -34,3 +34,11 @@ always_code = [
     "**/.gitattributes",
     "design/theos-ui/**",
 ]
+
+# The documents only the gate's own checks and tests read. A change that touches only these and
+# non-code paths runs the gate's checks only (`docs/gate.md` §1). Each entry stays in `always_code`,
+# so every other rule still treats it as code. These match exactly as written, including case.
+gate_docs = [
+    "docs/specs/00-umbrella.md",
+    "docs/gate.md",
+]

@@ -24,7 +24,7 @@ none, lists that cannot be read, a detached head), the summary says why above th
 |---|---|---|---|
 | `fmt` | `gate` | `cargo fmt --all --check` | Linux |
 | `clippy` | `gate` | `cargo clippy --workspace --all-targets --locked -- -D warnings`, and the same with `--features theos-editor/engine` | Linux |
-| `test` | `test` | `cargo nextest run --workspace --features theos-editor/engine --locked -E 'package(theos-editor)'`, then `cargo nextest run --workspace --locked` (profile `ci` in CI, `default` locally; both leave out the slow tests; the full run comes last, so its report is the one `ac-trace` reads), and `cargo test --doc --workspace --locked` | Linux |
+| `test` | `test` | `cargo nextest run --workspace --features theos-editor/engine --locked -E 'package(theos-editor)'`, then `cargo nextest run --workspace --locked` (profile `ci` in CI, `default` locally; both leave out the slow tests; the full run comes last, so its report is the one `ac-trace` reads), and `cargo test --doc --workspace --locked`; for a pull request that changes only gate documents (below), `cargo nextest run -p xtask --locked` with the same profile, then `cargo test --doc -p xtask --locked` | Linux |
 | `slow-tests` | `slow-tests` | `cargo xtask slow-tests`: `cargo nextest run --locked -p <each member with slow tests> --profile slow --no-tests=warn`, only the slow tests; on a pull request only when it can change their outcome (below); in CI the jobs `slow-plan`, `slow-build` and `slow-shard` run them and `slow-tests` gives the verdict | Linux |
 | `docs` | `gate` | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` | Linux |
 | `deny` | `gate` | `cargo deny --locked check` (licences, advisories, bans, sources) | Linux |
@@ -43,9 +43,30 @@ lists them, one per line. The jobs `gate`, `test` and `coverage` install them wi
 `apt-get install --no-install-recommends`, through the input `gui-packages` of the setup action.
 The downloaded `.deb` files are cached, keyed by the runner image and the list, so a run installs
 them without downloading. The setup action asks `cargo xtask needs` first, which decides as the
-gate does: a pull request that changes no code installs nothing, and nothing is installed until
+gate does: a pull request that changes no code installs nothing, the job `test` of one that
+changes only gate documents installs nothing either (below), and nothing is installed until
 `Cargo.lock` names `webkit2gtk`, the package that links the libraries. Only a job that saves its
 build cache, on `main`, saves the cached files.
+
+**Coverage baseline.** `coverage` compares each crate with the merge base of the pull request and
+`main`. The baseline is cached by commit, toolchain and cargo-llvm-cov version
+(`xtask/src/checks/coverage/baseline.rs`), and only a push to `main` stores its head result
+(`stores_head`, `xtask/src/checks/coverage/mod.rs:380`). When the baseline of the merge base is
+not cached, `coverage` measures it in a temporary work tree of the merge base. It does so after the
+head's export has been read (`xtask/src/checks/coverage/mod.rs:334`, `:344`), so the head's numbers
+are already in memory. It builds in the head's build directory: `CARGO_LLVM_COV_TARGET_DIR` when it
+is set, else `llvm-cov-target` in cargo's target directory (`:208`). Cargo reuses the dependencies
+the head built, so only the workspace crates are compiled again. The head's verdict and the stored
+baseline are the same as with a build directory of its own. A run that measures a missing
+baseline stores it too, so the next run finds it.
+
+**Runs of `ci`.** Each push to `main` has a concurrency group of its own, named by its commit, so
+it starts at once and never waits for or cancels a run of `main` on another commit. A manual run
+also has one group per commit and cancels nothing: it never waits for a run on another commit,
+and it shares its group with the push of the same commit, so the later of the two waits for the
+earlier. A pull request has one group per number, and a new push cancels its older run
+(`.github/workflows/ci.yml:34`). Two runs of `main` may save the same build cache at the same
+time; one save wins and the other is skipped, which is harmless.
 
 **Slow tests** are tests that take minutes, such as the map generator's parity and golden runs
 (P08 spec §5.14). A test is slow when a segment of its name, the path nextest shows, starts with
@@ -227,23 +248,25 @@ Every other path is code: `CONTRIBUTING.md`, `.github/**`, `gate/**`, `xtask/**`
 folder or root file, until someone lists it in a protected PR. The rule, in this order: a branch
 called `phase/…` runs every check, because `ac-trace` reads the phase from the branch. Changed
 paths that cannot be listed (a missing commit, git failing) run every check, with a note, and so
-does no changed path at all. Only non-code paths run `commit-msg` and nothing else. Anything else
-runs every check. The changed paths are those of the whole pull request since its merge base with
-`main`, never those of the last push or of its base, and a rename counts as a deletion and an
-addition. The base is not used because a base change starts no `ci` run, so a verdict made against
-an old base could stay green. A push to `main`, a manual run, a `platforms` run started by a label
-and a detached head have no rule: every check runs. Every doubt adds checks; none removes one.
+does no changed path at all. Only non-code paths run `commit-msg` and nothing else. Only non-code
+paths and gate documents, at least one of them a gate document, run the checks of the next
+subsection. Anything else runs every check. The changed paths are those of the whole pull
+request since its merge base with `main`, never those of the last push or of its base, and a
+rename counts as a deletion and an addition. The base is not used because a base change starts no
+`ci` run, so a verdict made against an old base could stay green. A push to `main`, a manual run,
+a `platforms` run started by a label and a detached head have no rule: every check runs. Every
+doubt adds checks; none removes one.
 
 A non-code change cannot alter a skipped check, because no check reads such a path. This is what
 each check reads, with the place in the code:
 
 | Check | What it reads | Why a non-code path cannot change its verdict |
 |---|---|---|
-| `fmt` | the workspace `.rs` files (`xtask/src/checks/cargo_cmds.rs:28`) | no non-code path is Rust code |
+| `fmt` | the workspace `.rs` files (`xtask/src/checks/cargo_cmds.rs:40`) | no non-code path is Rust code |
 | `clippy` | the workspace, and by `include_str!` the umbrella (`xtask/src/umbrella.rs:287`) and the PR template (`xtask/src/checks/pr_body.rs:129`, `xtask/tests/pr_body.rs:10`) | the umbrella is always code, and `.github/**` is code |
-| `test`, `coverage` | `docs/gate.md` (`xtask/tests/settings.rs:78`, `xtask/tests/workflows.rs:1389`, `xtask/tests/approval.rs:579`), `CONTRIBUTING.md` (`xtask/tests/commit_msg.rs:436`), the workflows, and the files `clippy` includes; no crate takes a doc file into its docs (no `doc = include_str!`), so no doc test reads one | `docs/gate.md` is always code, and the others are code |
-| `docs` | the workspace sources, through rustdoc (`xtask/src/checks/cargo_cmds.rs:117`) | no non-code path is Rust code |
-| `deny` | the Cargo files, `deny.toml` and the advisory database (`xtask/src/checks/cargo_cmds.rs:125`) | Cargo files and `deny.toml` are code; a new advisory is not caused by the pull request and shows at the next code PR and the next push to `main` |
+| `test`, `coverage` | `docs/gate.md` (`xtask/tests/settings.rs:79`, `xtask/tests/workflows.rs:1392`, `xtask/tests/approval.rs:579`), `CONTRIBUTING.md` (`xtask/tests/commit_msg.rs:436`), the workflows, and the files `clippy` includes; no crate takes a doc file into its docs (no `doc = include_str!`), so no doc test reads one | `docs/gate.md` is always code, and the others are code |
+| `docs` | the workspace sources, through rustdoc (`xtask/src/checks/cargo_cmds.rs:150`) | no non-code path is Rust code |
+| `deny` | the Cargo files, `deny.toml` and the advisory database (`xtask/src/checks/cargo_cmds.rs:159`) | Cargo files and `deny.toml` are code; a new advisory is not caused by the pull request and shows at the next code PR and the next push to `main` |
 | `engine-free` | `cargo metadata` and `gate/engine-crates.toml` (`xtask/src/checks/engine_free.rs:42`) | both are code |
 | `lints` | every file name, for `Cargo.toml` and the tool configs in any folder (`xtask/src/checks/lints/config_files.rs:168`, `:243`), and the mirrored files of `gate/` (`:39`) | those names are always code, whatever the folder and the case |
 | `ac-trace` | the umbrella (`xtask/src/umbrella.rs:20`), every `.ts` file (`xtask/src/checks/ac_trace/mod.rs:311`, `:328`) and the branch (`:259`) | the umbrella and `.ts` files are always code, and a `phase/` branch runs every check |
@@ -258,6 +281,57 @@ own that the rule does not touch. They read the pull request, and the files they
 `gate_md_lists_the_code_paths_of_gate_toml` and
 `gate_md_explains_every_check_a_docs_change_skips` keep the lists and the table in step with
 `gate/code-paths.toml` and with the checks.
+
+### Pull requests that change only gate documents
+
+Two documents are code, but only the gate's own checks and tests read them. `gate/code-paths.toml`
+lists them as `gate_docs`, which match exactly as written, letter case included
+(`xtask/src/code_paths.rs:90`):
+
+- `docs/specs/00-umbrella.md`
+- `docs/gate.md`
+
+They stay in the second list of the subsection above, so every other rule treats them as code.
+The rule is decided after the one above (`decide`, `xtask/src/scope.rs:107`), so a pull request
+without a gate document stays a pull request that changes no code. A pull request or a local
+branch that is not a `phase/` branch, whose changed paths are all non-code or gate documents, at
+least one of them a gate document, runs `commit-msg`, `lints`, `ac-trace` and `test`. It also runs
+`tools`, which installs what they need (`xtask/src/scope.rs:28`). `test` tests the gate package
+only: `cargo nextest run -p xtask --locked` with the profile `ci` in CI and `default` locally,
+then `cargo test --doc -p xtask --locked` (`xtask/src/checks/cargo_cmds.rs:86`). The summary
+says so with the note "test: the gate package only (gate documents changed)". Every other check is
+reported as not needed, with the reason "the change touches only non-code paths and gate
+documents, which only the gate's own checks and tests read (docs/gate.md §1)"
+(`xtask/src/scope.rs:24`).
+
+The jobs: `test` builds only xtask and installs no GUI packages, because `cargo xtask needs` knows
+that `test` under this rule builds no Tauri crate (`xtask/src/needs.rs:34`). `gate` still installs
+them and checks the whole workspace, because `lints` and `ac-trace` read the shared view of the
+workspace (`xtask/src/view/`), and `ac-trace` collects tags from every crate. `coverage` and `ui`
+report not needed, as on a pull request that changes no code. Every job still runs and reports, so
+no required check is missing.
+
+Only xtask reads a gate document. The test `no_member_but_xtask_reads_a_gate_document`
+(`xtask/tests/gate_doc.rs`) keeps that true: it fails when a `.rs` file of another workspace member
+includes a gate document or has a string literal that ends with its path or is its file name
+(`xtask/src/gate_doc_readers.rs:102`). This is what each skipped check reads, and why a change to a
+gate document cannot change its verdict:
+
+| Check | What it reads | Why a gate document cannot change its verdict |
+|---|---|---|
+| `fmt` | the workspace `.rs` files (`xtask/src/checks/cargo_cmds.rs:40`) | a gate document is not Rust code |
+| `clippy` | the workspace, and by `include_str!` the umbrella (`xtask/src/umbrella.rs:287`) | the include is in xtask's tests (`#[cfg(test)]`, `xtask/src/umbrella.rs:281`) and holds the umbrella as a string; a change of its text cannot break compilation or a lint, and `test` runs those tests |
+| `docs` | the workspace sources, through rustdoc (`xtask/src/checks/cargo_cmds.rs:150`) | a gate document is not Rust code, and no crate takes one into its docs (no `doc = include_str!`) |
+| `deny` | the Cargo files, `deny.toml` and the advisory database (`xtask/src/checks/cargo_cmds.rs:159`) | none of them is a gate document; a new advisory is not caused by the pull request and shows at the next code PR and the next push to `main` |
+| `engine-free` | `cargo metadata` and `gate/engine-crates.toml` (`xtask/src/checks/engine_free.rs:42`) | neither is a gate document |
+| `coverage` | the line coverage of the workspace's tests, and the baseline of the merge base (above) | no member but xtask reads a gate document, so the tests of the others run the same lines; xtask's tests that read one run in `test`, and the push to `main` measures the merged commit again |
+| `ui` | `editor-ui/**` and the design system `design/theos-ui/**` (`xtask/src/checks/ui.rs`) | neither gate document is in those folders |
+| `slow-tests` | its own changed-paths rule (`xtask/src/checks/slow/mod.rs`: `needed_by`, `ALWAYS`) | xtask never counts, no member with slow tests reads a gate document, and neither document is one of the paths it watches |
+
+`pr-title`, `pr-body` and `approval` run as on every pull request, in jobs the rule does not touch.
+The tests `gate_md_lists_the_gate_documents_of_gate_toml` and
+`gate_md_explains_every_check_a_gate_document_change_skips` keep the list and the table in step
+with `gate/code-paths.toml` and with the checks.
 
 ## 2. Lints (`gate/lints.toml`, mirrored into `Cargo.toml`)
 
