@@ -7,6 +7,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 use support::{TestResult, app, app_with, call, copy_fixture, default_app};
 use theos_editor::AppState;
+#[cfg(not(target_os = "macos"))]
 use theos_editor::menu::{MenuItemView, MenuModel, MenuView};
 
 /// The rail of the fixture, whose `enabled` is tower-of-theos's.

@@ -20,7 +20,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
 | P12 | Manuscript editor | theos-editor | pr-open | #81 | build PR on `phase/P12-manuscript-editor` |
 | P13 | Changes and Review screens | theos-editor | todo | | |
-| P14 | Start and Settings | theos-editor | pr-open | #82 | build PR on `phase/P14-start-and-settings` |
+| P14 | Start and Settings | theos-editor | done | #82 | #89 |
 | P15 | Lenses, Scripts, Graph | theos-editor | todo | | |
 | P16 | Generative screens | theos-editor | todo | | |
 | P17 | AI drafts and semantic search | theos-editor | todo | | |
@@ -321,6 +321,11 @@ umbrella version 9.
     only on the `macos`-labelled CI run of the PR.
   - If Jann prefers silencing the zbus advisories in `deny.toml` instead, the zbus store and
     `tauri-plugin-opener` can come back in a small follow-up.
+
+- macOS CI (1 Dec 2026, seen on main's weekly run 46443030319 and on #89): two Playwright tests
+  fail on macOS only, `chrome.spec.ts` `windows_sends_no_native_menu_model` and `shell.spec.ts`
+  `a_failing_app_info_keeps_the_defaults_and_says_so`. They need a look on a Mac; the macOS
+  clippy and `theos-mcp` path failures of the same runs are fixed in `fix/macos-ci-paths`.
 
 ## Needs a private session (Confluence, Jira, plugin)
 
