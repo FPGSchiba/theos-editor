@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use theos_maps::recipe::RecipeError;
-use theos_maps::{CancelToken, Progress, RunError, RunManifest, run};
+use theos_maps::{CancelToken, Progress, RunError, RunManifest, VERSION, run};
 
 use crate::support::{TestResult, files, recipes, request};
 
@@ -111,7 +111,7 @@ fn run_reports_progress_and_returns_outputs_and_results() -> TestResult {
         manifest.frame.size_m.map(f64::to_bits),
         [6400.0_f64.to_bits(); 2]
     );
-    assert_eq!(manifest.generator, "theos-maps@1.4.0");
+    assert_eq!(manifest.generator, format!("theos-maps@{VERSION}"));
     assert_eq!((manifest.recipe.as_str(), manifest.seed), ("api-small", 1));
     for step in [
         "landscape_evolution",

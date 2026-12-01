@@ -268,13 +268,29 @@ fn the_golden_runs_cover_an_indoor_floor_with_levels() -> TestResult {
         .iter()
         .find(|r| run_key(r) == spec_key(spec))
         .ok_or("stacked-works seed 1 is not recorded")?;
-    assert!(
-        run.stages
-            .iter()
-            .flat_map(|s| s.layers.keys())
-            .any(|key| key.contains('/')),
-        "no level layer key `<level>/<name>` in the golden entry"
-    );
+    let recipe: toml::Table = include_str!("../../recipes/stacked-works.toml").parse()?;
+    let levels: Vec<&str> = recipe["levels"]
+        .as_array()
+        .ok_or("the recipe lists no levels")?
+        .iter()
+        .filter_map(|l| l["id"].as_str())
+        .collect();
+    assert!(levels.len() >= 2, "{levels:?}");
+    let keys: Vec<&str> = run
+        .stages
+        .iter()
+        .flat_map(|s| s.layers.keys().map(String::as_str))
+        .collect();
+    for wanted in ["ground/walkable", "upper/envelope"] {
+        assert!(keys.contains(&wanted), "no layer key `{wanted}`");
+    }
+    for key in keys.iter().filter(|k| k.contains('/')) {
+        let (level, name) = key.split_once('/').ok_or("no slash")?;
+        assert!(
+            levels.contains(&level) && !name.is_empty(),
+            "`{key}` is not `<listed level id>/<name>`"
+        );
+    }
     Ok(())
 }
 
@@ -292,9 +308,11 @@ fn file_version(name: &str) -> Option<(u64, u64, u64)> {
 /// The stages of `run` without the two layers that carry the parent package's hash.
 fn hashes_without_parent_package(run: &GoldenRun) -> Vec<GoldenStage> {
     let mut stages = run.stages.clone();
-    for stage in &mut stages {
-        stage.layers.remove("parent.feature");
-        stage.layers.remove("parent.features");
+    if run.from.is_some() {
+        for stage in &mut stages {
+            stage.layers.remove("parent.feature");
+            stage.layers.remove("parent.features");
+        }
     }
     stages
 }
