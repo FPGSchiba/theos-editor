@@ -8,10 +8,13 @@
 pub mod app_state;
 pub mod ipc;
 pub mod menu;
+pub mod os_store;
 pub mod presets;
+pub mod settings_host;
 #[cfg(windows)]
 pub mod snap;
 pub mod state;
+pub mod theme;
 pub mod window_show;
 pub mod window_state;
 
@@ -44,6 +47,24 @@ pub fn specta_builder<R: Runtime>() -> tauri_specta::Builder<R> {
             ipc::codex::record_view,
             ipc::codex::codex_search,
             ipc::menu::menu_set,
+            ipc::start::start_view,
+            ipc::start::project_pin,
+            ipc::start::project_unpin,
+            ipc::start::recent_remove,
+            ipc::start::recent_clear,
+            ipc::start::project_close,
+            ipc::new_project::project_manifest,
+            ipc::new_project::project_create,
+            ipc::new_project::project_adopt,
+            ipc::settings::settings_view,
+            ipc::settings::settings_theme,
+            ipc::settings::settings_set,
+            ipc::settings::settings_reset,
+            ipc::settings::settings_rule,
+            ipc::settings::settings_rule_reset,
+            ipc::settings::secret_set,
+            ipc::settings::secret_clear,
+            ipc::settings::settings_open_file,
         ])
 }
 
@@ -74,6 +95,8 @@ pub fn run<R: Runtime>(
 ) -> tauri::Result<()> {
     let started = start_logging();
     tracing::debug!(started, "logging");
+    let store = os_store::install();
+    tracing::debug!(store, "credential store");
     self::builder(builder, argument(args)).run(context)
 }
 
@@ -99,7 +122,9 @@ pub fn argument(args: impl IntoIterator<Item = OsString>) -> Option<PathBuf> {
 /// on Windows (`snap`, built on Windows only), the native menu ([`menu`]) and the commands.
 #[must_use]
 pub fn builder_with<R: Runtime>(builder: tauri::Builder<R>, state: AppState) -> tauri::Builder<R> {
+    let theme = theme::current_in(state.config_folder.as_deref());
     let builder = builder
+        .plugin(theme::plugin(&theme))
         .plugin(tauri_plugin_dialog::init())
         .plugin(window_state::plugin())
         // After the state plugin: its hooks run in registration order (see `window_show`).
@@ -108,6 +133,7 @@ pub fn builder_with<R: Runtime>(builder: tauri::Builder<R>, state: AppState) -> 
     let builder = builder.plugin(snap::plugin());
     builder
         .plugin(menu::plugin())
+        .plugin(settings_host::plugin())
         .manage(state)
         .invoke_handler(specta_builder::<R>().invoke_handler())
 }

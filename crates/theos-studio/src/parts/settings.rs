@@ -10,7 +10,7 @@ pub const PART: Part = Part {
         label: "Settings",
         glyph: "⚙",
         order: 100,
-        phase: Some("P14"),
+        phase: None,
     }),
     always: true,
 };

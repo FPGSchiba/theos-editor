@@ -91,8 +91,9 @@ test('digits match by their key and, under Shift, by their code', () => {
 test('a letter matches by the key it produced, not by its physical key', () => {
   // Dvorak: the physical P key gives `r`, so Ctrl on it is Reload, not Find record.
   expect(match(press('r', 'KeyP', { ctrlKey: true }), 'windows')).toBe('project.reload');
-  // Dvorak: the physical W key gives `,`, which is no command.
-  expect(match(press(',', 'KeyW', { ctrlKey: true }), 'windows')).toBeNull();
+  // Dvorak: the physical W key gives `;`, which is no command (`,` is Settings).
+  expect(match(press(';', 'KeyW', { ctrlKey: true }), 'windows')).toBeNull();
+  expect(match(press(',', 'KeyW', { ctrlKey: true }), 'windows')).toBe('settings.open');
   // A non-Latin layout produces no Latin letter, so the physical key counts.
   expect(match(press('л', 'KeyK', { ctrlKey: true }), 'windows')).toBe('palette.open');
   // AZERTY: the digit row writes `&` for 1; digits count by their place on the row.

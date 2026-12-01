@@ -1,6 +1,6 @@
 //! Opening a project, the last project, and syncing the open one with its folder.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -10,10 +10,11 @@ use theos_studio::Workspace;
 use theos_studio::parts;
 
 use super::error::IpcError;
+use super::start::{self, ENGINE_KINDS};
 use super::sync_files::{self, FileMove, Files, RecordFile};
 use super::{logged, saturate, timed};
 use crate::app_state::{AppState, lock};
-use crate::state::EditorState;
+use crate::state::Recent;
 
 /// One button of the rail.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, specta::Type)]
@@ -129,7 +130,7 @@ pub async fn project_open(
     logged("project_open", started, open(&state, Path::new(&path)))
 }
 
-fn open(state: &AppState, path: &Path) -> Result<ProjectView, IpcError> {
+pub(super) fn open(state: &AppState, path: &Path) -> Result<ProjectView, IpcError> {
     let root = std::path::absolute(path).map_err(|error| IpcError::Io {
         path: path.display().to_string(),
         message: error.to_string(),
@@ -143,6 +144,7 @@ fn open(state: &AppState, path: &Path) -> Result<ProjectView, IpcError> {
             message: format!("{} is not a folder, so it is not a project", root.display()),
         });
     }
+    needs_engine(state, &root)?;
     let workspace = Workspace::open(&root).map_err(|error| IpcError::opening(&root, error))?;
     let view = ProjectView::of(&workspace)?;
     for part in parts::unknown(workspace.project().enabled_parts()) {
@@ -160,22 +162,59 @@ fn open(state: &AppState, path: &Path) -> Result<ProjectView, IpcError> {
     // Opening synced the index; the first sync after it still reads the folder, so a focus event
     // right after a folder dialog never hides a change.
     *lock(&state.last_sync) = None;
-    remember(state, root);
+    remember(state, &root, &view);
     Ok(view)
 }
 
-/// Writes `root` as the last project. A failure only costs the user a step next time, so it is
-/// logged and the command goes on.
-fn remember(state: &AppState, root: PathBuf) {
-    let mut saved = state.state_file.load();
-    saved.last_project = Some(root);
-    if let Err(error) = state.state_file.save(&saved) {
-        tracing::warn!(
-            file = ?state.state_file.path(),
-            %error,
-            "cannot write the state file"
-        );
+/// Refuses a `game` or `tool` project, which needs the engine extension (CE-38.4). A folder
+/// whose `theos.toml` does not read passes: opening it reports why.
+/// The refused project is listed, as needing the engine, but is not made the last project.
+fn needs_engine(state: &AppState, root: &Path) -> Result<(), IpcError> {
+    let Ok(project) = theos_content::Project::open(root) else {
+        return Ok(());
+    };
+    match project.kind() {
+        Some(kind) if ENGINE_KINDS.contains(&kind) => {
+            let entry = Recent {
+                path: root.to_path_buf(),
+                name: project
+                    .name()
+                    .map_or_else(|| folder_name(root), str::to_owned),
+                kind: Some(kind.to_owned()),
+                records: 0,
+                opened_at: now(),
+            };
+            start::save(state, |saved| saved.seen(entry));
+            Err(IpcError::NeedsEngine {
+                kind: kind.to_owned(),
+                message: format!(
+                    "{} is a {kind} project, which needs the engine extension to open",
+                    root.display()
+                ),
+            })
+        }
+        _ => Ok(()),
     }
+}
+
+/// Seconds since the Unix epoch.
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
+}
+
+/// Records the project in `root` as the latest recent one, and so as the last project. A failure
+/// only costs the user a step next time, so it is logged and the command goes on.
+fn remember(state: &AppState, root: &Path, view: &ProjectView) {
+    let entry = Recent {
+        path: root.to_path_buf(),
+        name: view.name.clone(),
+        kind: view.kind.clone(),
+        records: view.records,
+        opened_at: now(),
+    };
+    start::save(state, |saved| saved.opened(entry));
 }
 
 /// The folder of the project opened last, or `null`.
@@ -188,7 +227,7 @@ fn remember(state: &AppState, root: PathBuf) {
 #[must_use]
 pub fn project_last(state: State<'_, AppState>) -> Option<String> {
     timed("project_last", || {
-        let EditorState { last_project } = state.state_file.load();
+        let last_project = state.state_file.load().last_project;
         last_project.map(|path| path.display().to_string())
     })
 }
@@ -302,7 +341,8 @@ fn files(workspace: &Workspace) -> Result<Files, IpcError> {
         .collect())
 }
 
-fn folder_name(root: &Path) -> String {
+/// The name of a project folder, or its path when it has no name of its own.
+pub(crate) fn folder_name(root: &Path) -> String {
     root.file_name().map_or_else(
         || root.display().to_string(),
         |name| name.to_string_lossy().into_owned(),

@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 dirs.workspace = true
+keyring-core.workspace = true
 pulldown-cmark.workspace = true
 schemars.workspace = true
 serde.workspace = true
@@ -22,7 +23,10 @@ theos-content = { path = "../theos-content" }
 theos-vcs = { path = "../theos-vcs" }
 thiserror.workspace = true
 toml.workspace = true
+toml_edit.workspace = true
 tracing.workspace = true
+url.workspace = true
+which.workspace = true
 
 [dev-dependencies]
 ignore.workspace = true

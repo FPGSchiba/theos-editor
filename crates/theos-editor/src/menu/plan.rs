@@ -8,6 +8,8 @@ use super::model::{MenuItemView, MenuModel, MenuView};
 const ABOUT: &str = "help.about";
 /// The command the app menu's Quit runs.
 const QUIT: &str = "app.quit";
+/// The command the app menu's Settings… runs (macOS apps keep it there, not in File).
+const SETTINGS: &str = "settings.open";
 /// The id of the Edit menu, which Tauri's built-in items replace.
 const EDIT: &str = "edit";
 /// The title of the app menu; macOS shows the app's name for it whatever it says.
@@ -112,24 +114,28 @@ pub fn plan(model: &MenuModel) -> MenuPlan {
     MenuPlan { menus }
 }
 
-/// The app menu: About, Services, Hide, Hide Others, Show All and Quit.
+/// The app menu: About, Settings… (when the model has it), Services, Hide, Hide Others, Show All
+/// and Quit.
 fn app_menu(model: &MenuModel) -> PlanMenu {
     let about =
         find_command(&model.menus, ABOUT).unwrap_or(PlanItem::Predefined(Predefined::About));
     let quit = find_command(&model.menus, QUIT).unwrap_or(PlanItem::Predefined(Predefined::Quit));
+    let mut items = vec![about, PlanItem::Separator];
+    if let Some(settings) = find_command(&model.menus, SETTINGS) {
+        items.extend([settings, PlanItem::Separator]);
+    }
+    items.extend([
+        PlanItem::Predefined(Predefined::Services),
+        PlanItem::Predefined(Predefined::Hide),
+        PlanItem::Predefined(Predefined::HideOthers),
+        PlanItem::Predefined(Predefined::ShowAll),
+        PlanItem::Separator,
+        quit,
+    ]);
     PlanMenu {
         id: "app".to_owned(),
         label: APP_TITLE.to_owned(),
-        items: vec![
-            about,
-            PlanItem::Separator,
-            PlanItem::Predefined(Predefined::Services),
-            PlanItem::Predefined(Predefined::Hide),
-            PlanItem::Predefined(Predefined::HideOthers),
-            PlanItem::Predefined(Predefined::ShowAll),
-            PlanItem::Separator,
-            quit,
-        ],
+        items,
     }
 }
 
@@ -164,7 +170,7 @@ fn model_menu(view: &MenuView) -> Option<PlanMenu> {
 
 /// Whether the native menu carries the command `id` elsewhere or builds none of it.
 fn left_out(id: &str) -> bool {
-    id == ABOUT || id == QUIT || id.starts_with("edit.")
+    id == ABOUT || id == QUIT || id == SETTINGS || id.starts_with("edit.")
 }
 
 /// `items` as planned, without the commands [`left_out`] and without a separator that would
@@ -229,4 +235,34 @@ fn find_command(menus: &[MenuView], id: &str) -> Option<PlanItem> {
         })
     }
     menus.iter().find_map(|menu| search(&menu.items, id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: &str) -> MenuItemView {
+        MenuItemView::Command {
+            id: id.to_owned(),
+            label: id.to_owned(),
+            accelerator: None,
+            enabled: true,
+        }
+    }
+
+    // AC: CE-39.1
+    #[test]
+    fn a_separator_never_starts_doubles_or_ends_a_run() {
+        let items = [
+            MenuItemView::Separator,
+            item("file.open"),
+            MenuItemView::Separator,
+            MenuItemView::Separator,
+            item("file.close"),
+            MenuItemView::Separator,
+        ];
+        let planned = convert(&items);
+        assert_eq!(planned.len(), 3, "{planned:?}");
+        assert_eq!(planned[1], PlanItem::Separator);
+    }
 }

@@ -174,9 +174,12 @@ for (const os of ['windows', 'linux'] as const) {
     const file = page.getByRole('menu', { name: 'File' });
     await expect(file.getByRole('menuitem')).toHaveText([
       'Open project…Ctrl+O',
+      'New project…Ctrl+Shift+N',
       'Reload projectCtrl+R',
+      'Close project',
       'Savearrives with P12Ctrl+S',
       'Close tabCtrl+W',
+      'Settings…Ctrl+,',
       'QuitCtrl+Q',
     ]);
     const save = file.getByRole('menuitem', { name: /^Save/ });
@@ -406,7 +409,7 @@ for (const os of ['windows', 'linux'] as const) {
     await open(page, os);
     await page.keyboard.press('Control+k');
     const rows = page.getByRole('option');
-    await expect(rows).toHaveCount(28);
+    await expect(rows).toHaveCount(31);
     for (const name of ['Quit', 'About Theos Editor', 'Undo', 'Redo', 'Cut', 'Copy', 'Paste']) {
       await expect(rows.filter({ hasText: new RegExp(`^${name}`) })).toHaveCount(1);
     }

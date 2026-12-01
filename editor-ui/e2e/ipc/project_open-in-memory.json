@@ -72,7 +72,7 @@
         "id": "settings",
         "label": "Settings",
         "order": 100,
-        "phase": "P14"
+        "phase": null
       }
     ],
     "records": 22,

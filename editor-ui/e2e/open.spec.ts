@@ -20,14 +20,14 @@ function fromDialog(ipc: Replay): Replay['calls'] {
 async function start(page: Page, last: boolean, chosen: string | null): Promise<Replay> {
   const ipc = await replay(page, {
     os: 'windows',
-    use: [last ? 'project_last' : 'project_last-none', 'codex_tree-who'],
+    use: [last ? 'project_last' : 'project_last-none', 'codex_tree-who', 'start_view'],
     answer: { [DIALOG]: chosen },
   });
   await page.goto('/');
   if (last) {
     await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');
   } else {
-    await expect(page.locator('.tu-shell__work')).toContainText('Open a content project: Ctrl+O');
+    await expect(page.getByRole('button', { name: /^Open folder…/ })).toContainText('Ctrl+O');
   }
   return ipc;
 }
@@ -44,9 +44,9 @@ test('ctrl_o_opens_the_folder_dialog_and_the_folder_chosen', async ({ page }) =>
 });
 
 // AC: CE-32.1
-test('the_empty_work_area_has_an_open_project_button', async ({ page }) => {
+test('start_has_an_open_folder_button', async ({ page }) => {
   const ipc = await start(page, false, '<project>');
-  await page.locator('.tu-shell__work').getByRole('button', { name: 'Open project…' }).click();
+  await page.locator('.tu-shell__work').getByRole('button', { name: /^Open folder…/ }).click();
   await expect(page.locator('.tu-titlebar')).toContainText('synthetic-codex');
   expect(fromDialog(ipc).map((c) => c.cmd).slice(0, 2)).toEqual([DIALOG, 'project_open']);
 });

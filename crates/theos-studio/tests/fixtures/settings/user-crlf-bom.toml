@@ -1,0 +1,5 @@
+﻿# Synthetic fixture: user settings with BOM and CRLF.
+binaries_root = "C:\theos\bin"
+
+[appearance]
+theme = "dark" # keep

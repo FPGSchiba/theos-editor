@@ -123,7 +123,7 @@ mod tests {
                 Some("P13"),
                 Some("P13"),
                 Some("P18"),
-                Some("P14")
+                None
             ]
         );
     }

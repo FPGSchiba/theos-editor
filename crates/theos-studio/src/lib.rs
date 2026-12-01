@@ -44,6 +44,7 @@ pub mod hook;
 pub mod introduced;
 pub mod lock;
 pub mod marks;
+pub mod new_project;
 pub mod parts;
 pub mod project;
 pub mod propose;
@@ -52,6 +53,7 @@ pub mod report;
 pub mod review;
 pub mod schema;
 pub mod session;
+pub mod settings;
 pub mod staged;
 #[cfg(test)]
 mod test_support;

@@ -14,10 +14,15 @@ pub struct AppState {
     pub(crate) workspace: Mutex<Option<Workspace>>,
     /// When the index of the open project was last synced.
     pub(crate) last_sync: Mutex<Option<Instant>>,
+    /// Held while the state file is loaded, edited and saved, so two commands never lose each
+    /// other's change.
+    pub(crate) state_cycle: Mutex<()>,
     /// Where the app remembers the last project.
     pub(crate) state_file: StateFile,
     /// The folder named on the command line (`theos-editor <path>`), if any.
     pub(crate) argument: Option<PathBuf>,
+    /// The folder of the user settings file; none when the platform has no config folder.
+    pub(crate) config_folder: Option<PathBuf>,
 }
 
 impl AppState {
@@ -27,8 +32,19 @@ impl AppState {
         AppState {
             workspace: Mutex::new(None),
             last_sync: Mutex::new(None),
+            state_cycle: Mutex::new(()),
             state_file: StateFile::in_folder(data_folder),
             argument: None,
+            config_folder: theos_studio::user_settings::folder(),
+        }
+    }
+
+    /// The same state, with the user settings in `config_folder` (none: no user file).
+    #[must_use]
+    pub fn with_config_folder(self, config_folder: Option<PathBuf>) -> AppState {
+        AppState {
+            config_folder,
+            ..self
         }
     }
 
