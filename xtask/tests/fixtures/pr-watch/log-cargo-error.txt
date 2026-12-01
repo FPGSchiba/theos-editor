@@ -1,0 +1,27 @@
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:01.7086740Z     Checking theos-studio v0.0.0 (/Users/runner/work/theos-editor/theos-editor/crates/theos-studio)
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:06.1349730Z     Checking theos-mcp v0.0.0 (/Users/runner/work/theos-editor/theos-editor/crates/theos-mcp)
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:06.2017740Z     Checking theos v0.0.0 (/Users/runner/work/theos-editor/theos-editor/crates/theos)
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:09.9898660Z error: function `menu_model` is never used
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:09.9998310Z    --> crates/theos-editor/tests/app.rs:333:4
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:10.0105450Z     |
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:10.0209500Z 333 | fn menu_model() -> MenuModel {
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:10.0312090Z     |    ^^^^^^^^^^
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:10.0414520Z     |
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:10.0522070Z     = note: `-D dead-code` implied by `-D warnings`
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:10.0623910Z     = help: to override `-D warnings` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:10.0747730Z 
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:10.0865830Z error: could not compile `theos-editor` (test "app") due to 1 previous error
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:10.0971060Z warning: build failed, waiting for other jobs to finish...
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:13.5144450Z    Compiling theos-editor v0.0.0 (/Users/runner/work/theos-editor/theos-editor/crates/theos-editor)
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:13.5249600Z     Checking theos-mcp v0.0.0 (/Users/runner/work/theos-editor/theos-editor/crates/theos-mcp)
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:13.5253440Z     Checking theos-maps v0.0.0 (/Users/runner/work/theos-editor/theos-editor/crates/theos-maps)
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:16.9755330Z error: function `menu_model` is never used
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:16.9860120Z    --> crates/theos-editor/tests/app.rs:333:4
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:16.9962270Z     |
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:17.0003080Z 333 | fn menu_model() -> MenuModel {
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:17.0011540Z     |    ^^^^^^^^^^
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:17.0037630Z     |
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:17.0038210Z     = note: `-D dead-code` implied by `-D warnings`
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:17.0038800Z     = help: to override `-D warnings` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:17.0039500Z 
+macos	Run cargo xtask gate --only "$CHECKS"	2026-12-01T11:07:17.0040190Z error: could not compile `theos-editor` (test "app") due to 1 previous error
