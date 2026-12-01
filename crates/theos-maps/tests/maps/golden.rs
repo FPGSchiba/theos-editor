@@ -254,3 +254,90 @@ fn bless_refuses_to_overwrite_an_existing_version() -> TestResult {
     assert_eq!(load(&path)?, first);
     Ok(())
 }
+
+// AC: CE-79.4
+#[test]
+fn the_golden_runs_cover_an_indoor_floor_with_levels() -> TestResult {
+    let spec = GOLDEN_RUNS
+        .iter()
+        .find(|s| s.recipe == "stacked-works" && s.seed == 1)
+        .ok_or("GOLDEN_RUNS has no stacked-works seed 1")?;
+    let file = load(&golden_path(VERSION)).unwrap_or_else(|error| panic!("{error}"));
+    let run = file
+        .run
+        .iter()
+        .find(|r| run_key(r) == spec_key(spec))
+        .ok_or("stacked-works seed 1 is not recorded")?;
+    assert!(
+        run.stages
+            .iter()
+            .flat_map(|s| s.layers.keys())
+            .any(|key| key.contains('/')),
+        "no level layer key `<level>/<name>` in the golden entry"
+    );
+    Ok(())
+}
+
+/// The version of a golden file name `<major>.<minor>.<patch>.toml`.
+fn file_version(name: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = name.strip_suffix(".toml")?.split('.');
+    let version = (
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    );
+    parts.next().is_none().then_some(version)
+}
+
+/// The stages of `run` without the two layers that carry the parent package's hash.
+fn hashes_without_parent_package(run: &GoldenRun) -> Vec<GoldenStage> {
+    let mut stages = run.stages.clone();
+    for stage in &mut stages {
+        stage.layers.remove("parent.feature");
+        stage.layers.remove("parent.features");
+    }
+    stages
+}
+
+// Across versions the package bytes differ (they hold the version), so only the per-stage layer
+// hashes and the `features` hash of runs in both files are compared (spec §5.3, §5.15).
+// AC: CE-79.4
+#[test]
+fn earlier_runs_keep_their_layer_and_feature_hashes() -> TestResult {
+    let current = file_version(&format!("{VERSION}.toml")).ok_or("VERSION is not x.y.z")?;
+    let folder = golden_path(VERSION);
+    let folder = folder.parent().ok_or("golden path has no folder")?;
+    let mut previous = None;
+    for entry in std::fs::read_dir(folder)? {
+        let name = entry?.file_name().to_string_lossy().into_owned();
+        if let Some(version) = file_version(&name).filter(|v| *v < current) {
+            previous = previous.max(Some((version, name)));
+        }
+    }
+    let (_, name) = previous.ok_or("no earlier golden file")?;
+    let earlier = load(&folder.join(&name)).unwrap_or_else(|error| panic!("{error}"));
+    let now = load(&golden_path(VERSION)).unwrap_or_else(|error| panic!("{error}"));
+    let mut shared = 0;
+    for old in &earlier.run {
+        let Some(new) = now.run.iter().find(|r| run_key(r) == run_key(old)) else {
+            continue;
+        };
+        shared += 1;
+        assert_eq!(
+            old.features, new.features,
+            "{} seed {}: features",
+            old.recipe, old.seed
+        );
+        // `parent.feature(s)` of a child run embed the SHA-256 of the parent package, which holds
+        // the generator version, so they differ across versions by construction.
+        assert_eq!(
+            hashes_without_parent_package(old),
+            hashes_without_parent_package(new),
+            "{} seed {}: stage layer hashes differ from {name}",
+            old.recipe,
+            old.seed
+        );
+    }
+    assert!(shared > 0, "no run is in both {name} and this version");
+    Ok(())
+}

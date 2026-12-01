@@ -89,6 +89,13 @@ pub const GOLDEN_RUNS: &[GoldenSpec] = &[
         inputs: &[("feature", "town-1")],
         from: Some(("fixture-small", 1)),
     },
+    // An indoor floor with three stacked levels (CE-79.4).
+    GoldenSpec {
+        recipe: "stacked-works",
+        seed: 1,
+        inputs: &[],
+        from: None,
+    },
 ];
 
 /// The golden hashes of one generator version (plan ruling L23): a `[[run]]` table per golden
