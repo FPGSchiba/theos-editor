@@ -310,7 +310,7 @@ impl TypedStage for Pois {
                         inputs.height,
                         [inputs.river, ctx.mask("big_river")?],
                         inputs.lake,
-                        Some(inputs.void),
+                        inputs.void,
                         None,
                         model,
                         frame,

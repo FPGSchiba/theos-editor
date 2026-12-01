@@ -29,6 +29,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::features::floor::floor_max;
 use crate::features::{Feature, FeatureSet, Prop, generated_name, pick, placeable};
 use crate::grid::Grid;
 use crate::kernels::KernelError;
@@ -245,13 +246,7 @@ fn base_quality(
 ) -> Result<Grid<f64>, KernelError> {
     let flat = gaussian(inputs.slope, SLOPE_SIGMA_M, frame.cell_m);
     let log_q = inputs.discharge.map(libm::log1p);
-    let top = max(
-        log_q
-            .as_slice()
-            .iter()
-            .fold(f64::NEG_INFINITY, |m, &v| max(m, v)),
-        1e-6,
-    );
+    let top = max(floor_max(&log_q, inputs.void), 1e-6);
     let mut on_river = log_q.clone();
     for (v, &r) in on_river
         .as_mut_slice()
@@ -322,10 +317,7 @@ fn site(
     }
     let window = frame.cells_of_m(HINTERLAND_M);
     let catchment = uniform(&quality, window).map(|v| max(v, 0.0));
-    let catch_max = max(
-        catchment.as_slice().iter().fold(0.0, |m, &v| max(m, v)),
-        1e-9,
-    );
+    let catch_max = max(max(floor_max(&catchment, inputs.void), 0.0), 1e-9);
     let names = params.names.as_deref();
     let mut used = BTreeSet::new();
     let mut taken: Vec<[f64; 2]> = Vec::new();

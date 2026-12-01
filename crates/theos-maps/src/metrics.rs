@@ -37,6 +37,7 @@ use serde_json::Value;
 use theos_map_format::FormatError;
 use theos_map_format::json::to_checked_value;
 
+use crate::features::floor::floor_cells;
 use crate::grid::Grid;
 use crate::kernels::num::{canonical, round_to, to_f64};
 use crate::kernels::stats::median;
@@ -48,19 +49,6 @@ use crate::world::World;
 /// The share of `true` cells in percent: `count / cells * 100`, as numpy's `mean() * 100`.
 fn share_pct(cells: impl Iterator<Item = bool>, total: usize) -> f64 {
     to_f64(cells.filter(|&c| c).count()) / to_f64(total) * 100.0
-}
-
-/// The floor cells of a layer as `(index, value)`, in index order: every cell whose `void` flag
-/// is not set; all cells when there is no `void` mask.
-fn floor_cells<'a, T: Copy>(
-    cells: &'a [T],
-    void: Option<&'a [bool]>,
-) -> impl Iterator<Item = (usize, T)> + 'a {
-    cells
-        .iter()
-        .copied()
-        .enumerate()
-        .filter(move |&(i, _)| !void.is_some_and(|v| v[i]))
 }
 
 /// The lowest and highest floor value of a grid; `None` when no cell is floor.
@@ -110,7 +98,7 @@ pub(crate) fn compute(world: &World, travel: Option<&Metrics>) -> Result<Value, 
     // Void cells are left out of every measure (spec §5.7); without a void mask all cells count.
     let void = world.mask("void").map(Grid::as_slice);
     let floor_total = void.map_or(world.frame().rows * world.frame().cols, |v| {
-        v.iter().filter(|&&x| !x).count()
+        floor_cells(v, Some(v)).count()
     });
     if let Some(void) = void {
         let n = void.iter().filter(|&&v| v).count();

@@ -1,17 +1,17 @@
 //! The rasters `pois` reads and the scores its picks share.
 
 use super::{PROMINENCE_SIGMA_M, PoisParams, RUIN_HEIGHT_PERCENTILE, SLOPE_SIGMA_M};
+use crate::features::floor::floor_percentile;
 use crate::features::placeable;
 use crate::grid::Grid;
 use crate::kernels::KernelError;
 use crate::kernels::filters::gaussian;
 use crate::kernels::num::max;
-use crate::kernels::stats::percentile;
 use crate::rng::StageRng;
 use crate::stages::terrain::rocks::Rock;
 use crate::world::MapFrame;
 
-/// Chimes and the arrival lie below this percentile of the heights.
+/// Chimes and the arrival lie below this percentile of the floor heights.
 const LOW_HEIGHT_PERCENTILE: f64 = 75.0;
 
 /// The rasters the placing reads.
@@ -60,8 +60,8 @@ pub(super) fn scores(
         *p -= s;
     }
     let flat = gaussian(inputs.slope, SLOPE_SIGMA_M, frame.cell_m).map(|s| libm::exp(-s / 0.06));
-    let high = percentile(inputs.height.as_slice(), RUIN_HEIGHT_PERCENTILE)?;
-    let low = percentile(inputs.height.as_slice(), LOW_HEIGHT_PERCENTILE)?;
+    let high = floor_percentile(inputs.height, inputs.void, RUIN_HEIGHT_PERCENTILE)?;
+    let low = floor_percentile(inputs.height, inputs.void, LOW_HEIGHT_PERCENTILE)?;
     let mut base = Grid::filled(frame.rows, frame.cols, 0.0);
     let mut ruin = Grid::filled(frame.rows, frame.cols, 0.0);
     for i in 0..base.len() {

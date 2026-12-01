@@ -161,6 +161,7 @@ impl TypedStage for Resources {
             rock: ctx.u8("rock")?,
             river: ctx.mask("river")?,
             lake: ctx.mask("lake")?,
+            void: ctx.mask("void")?,
             terminal: &terminal,
             vegetation: ctx.f64("vegetation")?,
             temperature: ctx.f64("temperature")?,
