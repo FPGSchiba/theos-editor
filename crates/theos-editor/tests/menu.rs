@@ -124,6 +124,39 @@ fn the_app_menu_carries_about_and_quit_from_the_model() {
 
 // AC: CE-84.2
 #[test]
+fn settings_sits_in_the_app_menu_after_about_and_not_in_file() {
+    let mut with = model();
+    with.menus[0].items.insert(
+        3,
+        command("settings.open", "Settings…", Some("CmdOrCtrl+,"), true),
+    );
+    let plan = menu::plan(&with);
+    let app = find(&plan, "app")
+        .map(|m| m.items.as_slice())
+        .unwrap_or_default();
+    assert_eq!(app.get(1), Some(&PlanItem::Separator));
+    assert_eq!(
+        app.get(2),
+        Some(&PlanItem::Command {
+            id: "settings.open".into(),
+            label: "Settings…".into(),
+            accelerator: Some("CmdOrCtrl+,".into()),
+            enabled: true,
+        })
+    );
+    assert_eq!(app.get(3), Some(&PlanItem::Separator));
+    assert_eq!(
+        app.get(4),
+        Some(&PlanItem::Predefined(Predefined::Services))
+    );
+    assert!(
+        find(&plan, "file").is_some_and(|m| !ids(m).contains(&"settings.open")),
+        "File does not carry Settings on macOS"
+    );
+}
+
+// AC: CE-84.2
+#[test]
 fn without_the_model_the_app_menu_falls_back_to_the_predefined_about_and_quit() {
     let plan = menu::plan(&MenuModel::default());
     let order: Vec<&str> = plan.menus.iter().map(|m| m.id.as_str()).collect();

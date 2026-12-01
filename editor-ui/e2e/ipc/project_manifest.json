@@ -1,0 +1,18 @@
+{
+  "args": {
+    "spec": {
+      "git": false,
+      "kind": "content",
+      "name": "Fresh",
+      "parts": [
+        "maps"
+      ],
+      "remote": null,
+      "start": "skeleton"
+    }
+  },
+  "cmd": "project_manifest",
+  "fixture": "empty",
+  "result": "ok",
+  "value": "[project]\nname = \"Fresh\"\nkind = \"content\"\nschema_version = 1\n\n[parts]\nenabled = [\"maps\"]\n"
+}

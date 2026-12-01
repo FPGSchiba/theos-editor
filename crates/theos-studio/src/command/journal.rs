@@ -69,6 +69,15 @@ impl Journal {
     }
 }
 
+/// Which bytes of a change [`Journal::bytes_of`] returns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Side {
+    /// The file as it was before the command.
+    Before,
+    /// The file as the command left it.
+    After,
+}
+
 /// Which entry undo or redo takes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Scope {
@@ -109,6 +118,26 @@ impl Journal {
     pub(crate) fn find_undone(&self, scope: Scope) -> Option<(EntryId, &Applied)> {
         let entry = scope.newest(self.undone.iter())?;
         Some((entry.id, &entry.applied))
+    }
+
+    /// The bytes of `path` on `side` of the entry `id`, in done or undone. The outer `None`: no
+    /// such entry or the entry did not change `path`; the inner `None`: the file is absent on
+    /// that side.
+    pub(crate) fn bytes_of(&self, id: EntryId, path: &str, side: Side) -> Option<&Option<Vec<u8>>> {
+        let entry = self
+            .done
+            .iter()
+            .chain(self.undone.iter())
+            .find(|entry| entry.id == id)?;
+        let change = entry
+            .applied
+            .changes
+            .iter()
+            .find(|change| change.path == path)?;
+        Some(match side {
+            Side::Before => &change.before,
+            Side::After => &change.after,
+        })
     }
 
     /// Moves the done entry `id` to undone, as the most recently undone.

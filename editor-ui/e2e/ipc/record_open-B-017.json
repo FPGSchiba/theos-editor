@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "lore/beliefs/B-017.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "cb03a0f85e39fecdb75f181b10b5df2ea50bd1bf556d153d8d0dcc052a36671f",
+    "front": {
+      "from": 0,
+      "to": 183
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: B-017\nkind: belief\ntitle: A synthetic belief about the never truth\nstatus: draft\nheld_by: [fates-cult]\ndistorts: T-013\naccuracy: false\n---\nSynthetic text, told in [[f04-choir-hall]].\n",
+    "was_crlf": false
+  }
+}

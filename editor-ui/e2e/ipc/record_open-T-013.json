@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "lore/truths/T-013.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "8d676c3dd39698e90de25534fea39baebc20c9b43ecabb9a806152842bb4ba40",
+    "front": {
+      "from": 0,
+      "to": 139
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: T-013\nkind: truth\ntitle: Synthetic truth T-013, never revealed\nstatus: draft\ntarget: never\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}

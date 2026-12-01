@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "concepts/fates-shrine-art.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "1310941d505f1838f346ccc9ced99fdc1e874a9b381a866acd8d4289087c6d87",
+    "front": {
+      "from": 0,
+      "to": 150
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: fates-shrine-art\nkind: concept\ntitle: Fates' shrine\nfor: [fates-shrine]\npicked: [fates-shrine-art-v5]\n---\nSynthetic brief of the concept.\n",
+    "was_crlf": false
+  }
+}

@@ -13,7 +13,7 @@ use super::{logged, timed};
 use crate::app_state::{AppState, lock};
 
 /// Runs `read` on the open project.
-fn with_workspace<T>(
+pub(super) fn with_workspace<T>(
     state: &AppState,
     read: impl FnOnce(&Workspace) -> Result<T, IpcError>,
 ) -> Result<T, IpcError> {

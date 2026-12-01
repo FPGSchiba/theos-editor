@@ -12,7 +12,7 @@ import { graph } from './placeholder/graph';
 import { maps } from './placeholder/maps';
 import { review } from './placeholder/review';
 import { scripts } from './placeholder/scripts';
-import { settings } from './placeholder/settings';
+import { settings } from './settings/preset';
 
 export type { Preset, Split, WindowSpec } from './layout';
 

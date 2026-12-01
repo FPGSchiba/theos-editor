@@ -23,6 +23,7 @@ pub(crate) mod resolve;
 pub(crate) mod rows;
 mod search;
 pub mod slots;
+pub mod slotted;
 mod store;
 mod sync;
 mod write;
@@ -35,6 +36,7 @@ pub use lens::{
 pub use query::{FieldText, LinkRef, RecordSummary};
 pub use search::{Column, Hit, Match};
 pub use slots::Slot;
+pub use slotted::{SlottedLink, links_with_slots};
 pub use sync::{Change, Preview, Update};
 
 use identity::Identity;

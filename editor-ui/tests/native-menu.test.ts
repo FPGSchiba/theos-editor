@@ -134,8 +134,29 @@ test('the model keeps the command table: labels, keys, group headings out, Close
   expect(byId.get('app.quit')).toMatchObject({ accelerator: 'CmdOrCtrl+Q', enabled: true });
   expect(byId.get('tab.close')).toMatchObject({ accelerator: null, enabled: true });
   expect(byId.get('rail.2')).toMatchObject({ label: 'Graph', enabled: true });
-  expect(byId.get('file.save')?.enabled, 'a phase not built is disabled').toBe(false);
-  expect(byId.get('edit.undo')?.enabled).toBe(false);
+  expect(byId.get('file.save')?.enabled, 'a built command checks its state as it runs').toBe(true);
+  expect(byId.get('edit.undo')).toMatchObject({ accelerator: 'CmdOrCtrl+Z', enabled: true });
+  // A command whose phase is not built is disabled natively.
+  const phased = toMenuModel([
+    {
+      id: 'help',
+      label: 'Help',
+      accessKey: 'H',
+      items: [
+        {
+          kind: 'command',
+          id: 'help.about',
+          label: 'About',
+          glyph: '',
+          keys: '',
+          accelerator: null,
+          enabled: false,
+          phase: 'P99',
+        },
+      ],
+    },
+  ]);
+  expect(allRows(phased)[0]?.enabled, 'a phase not built is disabled').toBe(false);
   expect(byId.get('tab.next')?.enabled, 'what changes while running is not mirrored').toBe(true);
   const view = model.menus.find((menu) => menu.id === 'view');
   expect(JSON.stringify(view)).not.toContain('Codex tree');

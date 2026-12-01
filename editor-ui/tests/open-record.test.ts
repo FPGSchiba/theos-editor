@@ -69,7 +69,7 @@ vi.mock('../src/lib/ipc/bindings', () => ({
   },
 }));
 
-const { activeKey, closeTab, codexTabs, openRecord } = await import('../src/parts/codex/tabs.svelte');
+const { activeKey, closeRecordTab, codexTabs, openRecord } = await import('../src/parts/codex/tabs.svelte');
 const { tree } = await import('../src/parts/codex/tree.svelte');
 const { isIdFirst, treeTabOf } = await import('../src/parts/codex/kinds.svelte');
 
@@ -132,6 +132,6 @@ test('two files with one id open as two tabs', async () => {
   await openRecord(target('lamp-1', 'a/lamp-1.md'));
   expect(codexTabs.records).toHaveLength(2);
   expect(activeKey()).toBe('a/lamp-1.md');
-  closeTab();
+  closeRecordTab('a/lamp-1.md');
   expect(codexTabs.records.map((tab) => tab.key)).toEqual(['b/lamp-1.md']);
 });

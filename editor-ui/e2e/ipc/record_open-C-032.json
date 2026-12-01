@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "lore/clues/C-032.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "ffd7522fded35d47806133b2f35d416ef464a9e0d9654fb7f89e169da423e9f2",
+    "front": {
+      "from": 0,
+      "to": 210
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: C-032\nkind: clue\ntitle: Synthetic clue C-032\nstatus: draft\nreveals: T-012\nmoves_to: hinted\nwhere: [fates-shrine]\ngate: T1\nafter: [C-031]\nvector: synthetic vector\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}

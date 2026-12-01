@@ -17,6 +17,10 @@ the floor's body; two locations whose parents form a cycle (`synthetic-loop-a` a
 the floor's voice block; a voice callout at the end of the floor's body whose title does not
 parse; and a thing, `synthetic-html`, whose title and body hold HTML that the Codex must show as text.
 
+For the manuscript editor (P12) its `.theos/settings.toml` lists one developer word,
+`playtest`, under `[validate.inworld-vocab]`. The word list is synthetic, and no record holds the
+word, so it changes no finding of the records as they are.
+
 The concept is `fates-shrine-art`, not `fates-shrine` as in §14, whose location has that id too:
 ids are unique across a project.
 

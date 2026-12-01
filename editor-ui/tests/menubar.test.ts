@@ -121,12 +121,15 @@ test('Down, Enter and Space open the focused menu on its first row', () => {
 test('Up and Down move inside a menu, over separators, and wrap', () => {
   const open = run(focusBar(), 'ArrowDown').state;
   expect(open.row).toBe(0);
-  // File: Open project…, Reload project, Save, ─, Close tab, ─, Quit
+  // File: Open project…, New project…, Reload project, Close project, Save, ─, Close tab,
+  // Settings…, ─, Quit
   expect(run(open, 'ArrowDown').state.row).toBe(1);
-  expect(run(open, 'ArrowDown', 'ArrowDown', 'ArrowDown').state.row).toBe(4);
-  expect(run(open, 'ArrowUp').state.row).toBe(6);
-  expect(run(open, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown').state.row).toBe(6);
-  expect(run(open, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown').state.row).toBe(0);
+  expect(run(open, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown').state.row).toBe(4);
+  expect(run(open, 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown').state.row).toBe(6);
+  expect(run(open, 'ArrowUp').state.row).toBe(9);
+  const toQuit = Array<string>(7).fill('ArrowDown');
+  expect(run(open, ...toQuit).state.row).toBe(9);
+  expect(run(open, ...toQuit, 'ArrowDown').state.row).toBe(0);
 });
 
 // AC: CE-84.2
@@ -156,10 +159,10 @@ test('Right opens a submenu and Left closes it', () => {
 // AC: CE-84.2
 test('a letter in an open menu jumps to the row whose label starts with it', () => {
   const open = run(focusBar(), 'ArrowDown').state;
-  expect(run(open, 'q').state.row).toBe(6);
-  expect(run(open, 'Q').state.row).toBe(6);
-  expect(run(open, 'c').state.row).toBe(4);
-  expect(run(open, 'r').state.row).toBe(1);
+  expect(run(open, 'q').state.row).toBe(9);
+  expect(run(open, 'Q').state.row).toBe(9);
+  expect(run(open, 'c').state.row).toBe(3);
+  expect(run(open, 'r').state.row).toBe(2);
   expect(run(open, 'x').state.row).toBe(0);
 });
 
@@ -204,15 +207,15 @@ test('Alt with a key the keymap owns runs that command and does not focus the me
 
 // AC: CE-84.2
 test('a disabled item stays focusable and does nothing', () => {
-  const open = run(focusBar(), 'ArrowDown', 'ArrowDown', 'ArrowDown').state;
-  expect(open.row).toBe(2); // Save: disabled until P12
+  const open = run(focusBar(), 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown').state;
+  expect(open.row).toBe(4); // Save: disabled while no record has unsaved changes
   for (const key of ['Enter', ' ']) {
     const outcome = press(resolved, open, key);
     expect(outcome.run, key).toBeUndefined();
     expect(outcome.state, key).toEqual(open);
   }
   // A letter reaches it, too.
-  expect(run(run(focusBar(), 'ArrowDown').state, 's').state.row).toBe(2);
+  expect(run(run(focusBar(), 'ArrowDown').state, 's').state.row).toBe(4);
 });
 
 // AC: CE-84.2
@@ -237,7 +240,7 @@ test('a click opens a menu and a second click closes it; hovering another label 
 test('a click on a row runs an enabled command and does nothing on a disabled one', () => {
   const open = openMenu(resolved, focusBar(), FILE);
   expect(clickRow(resolved, open, 0)).toMatchObject({ run: 'project.open', state: IDLE, restore: true });
-  const save = clickRow(resolved, open, 2);
+  const save = clickRow(resolved, open, 4);
   expect(save.run).toBeUndefined();
   expect(save.state.open).toBe(true);
   // A click on a submenu row opens the submenu; a click in it runs its row.

@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "people/hearth-folk/fates-cult.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "ed535fe0371e1972c3e606acf23021c3cae1e5389bcc15641b79310cfe8f7ef9",
+    "front": {
+      "from": 0,
+      "to": 111
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: fates-cult\nkind: faction\ntitle: Fates cult\nparent: hearth-folk\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}
