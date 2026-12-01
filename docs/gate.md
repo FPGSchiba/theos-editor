@@ -50,14 +50,15 @@ build cache, on `main`, saves the cached files.
 
 **Coverage baseline.** `coverage` compares each crate with the merge base of the pull request and
 `main`. The baseline is cached by commit, toolchain and cargo-llvm-cov version
-(`xtask/src/checks/coverage/baseline.rs`), and only a push to `main` stores a result
+(`xtask/src/checks/coverage/baseline.rs`), and only a push to `main` stores its head result
 (`stores_head`, `xtask/src/checks/coverage/mod.rs:380`). When the baseline of the merge base is
 not cached, `coverage` measures it in a temporary work tree of the merge base. It does so after the
 head's export has been read (`xtask/src/checks/coverage/mod.rs:334`, `:344`), so the head's numbers
 are already in memory. It builds in the head's build directory: `CARGO_LLVM_COV_TARGET_DIR` when it
 is set, else `llvm-cov-target` in cargo's target directory (`:208`). Cargo reuses the dependencies
 the head built, so only the workspace crates are compiled again. The head's verdict and the stored
-baseline are the same as with a build directory of its own.
+baseline are the same as with a build directory of its own. A run that measures a missing
+baseline stores it too, so the next run finds it.
 
 **Runs of `ci`.** Each push to `main` has a concurrency group of its own, named by its commit, so
 it starts at once and never waits for or cancels a run of `main` on another commit. A manual run
@@ -272,8 +273,8 @@ no required check is missing.
 
 Only xtask reads a gate document. The test `no_member_but_xtask_reads_a_gate_document`
 (`xtask/tests/gate_doc.rs`) keeps that true: it fails when a `.rs` file of another workspace member
-includes a gate document or names its path in a string literal
-(`xtask/src/gate_doc_readers.rs:98`). This is what each skipped check reads, and why a change to a
+includes a gate document or has a string literal that ends with its path or is its file name
+(`xtask/src/gate_doc_readers.rs:102`). This is what each skipped check reads, and why a change to a
 gate document cannot change its verdict:
 
 | Check | What it reads | Why a gate document cannot change its verdict |

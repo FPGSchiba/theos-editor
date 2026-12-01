@@ -4,9 +4,9 @@
 //! starts to.
 //!
 //! A `.rs` file reads a gate document when an include macro resolves to it ([`includes_of`]) or
-//! when a string literal ends with its path (`root.join("docs/gate.md")`), read with `syn`.
-//! Comments are not literals and never count; the value of a doc attribute is one, which only
-//! fails safe.
+//! when a string literal ends with its path (`root.join("docs/gate.md")`) or is its file name,
+//! alone or after a `/` (`root.join("docs").join("gate.md")`), read with `syn`. Comments are not
+//! literals and never count; the value of a doc attribute is one, which only fails safe.
 
 use std::fs;
 use std::path::Path;
@@ -41,7 +41,7 @@ pub fn readers_in(path: &str, text: &str, gate_docs: &CodePaths) -> Vec<String> 
     let included = includes_of(path, text);
     let mut docs: Vec<String> = Vec::new();
     for doc in gate_docs.gate_docs() {
-        let by_literal = finder.found.iter().any(|value| ends_with_path(value, doc));
+        let by_literal = finder.found.iter().any(|value| names_doc(value, doc));
         if (by_literal || included.contains(doc)) && !docs.contains(doc) {
             docs.push(doc.clone());
         }
@@ -49,13 +49,17 @@ pub fn readers_in(path: &str, text: &str, gate_docs: &CodePaths) -> Vec<String> 
     docs
 }
 
-/// Whether `value`, with `\` read as `/`, is `doc` or ends with it after a `/`.
-fn ends_with_path(value: &str, doc: &str) -> bool {
+/// Whether `value`, with `\` read as `/`, is `doc` or its file name, or ends with either after a
+/// `/`.
+fn names_doc(value: &str, doc: &str) -> bool {
     let value = value.replace('\\', "/");
-    value == doc
-        || value
-            .strip_suffix(doc)
-            .is_some_and(|rest| rest.ends_with('/'))
+    let name = doc.rsplit('/').next().unwrap_or(doc);
+    [doc, name].into_iter().any(|tail| {
+        value == tail
+            || value
+                .strip_suffix(tail)
+                .is_some_and(|rest| rest.ends_with('/'))
+    })
 }
 
 /// Collects the values of the string literals of a file.
@@ -152,6 +156,28 @@ mod tests {
     }
 
     #[test]
+    fn a_literal_that_is_a_gate_document_file_name_is_a_read() -> Result<()> {
+        for (text, doc) in [
+            ("const P: &str = \"gate.md\";\n", "docs/gate.md"),
+            (
+                "fn f(r: &Path) { let _ = r.join(\"docs\").join(\"gate.md\"); }\n",
+                "docs/gate.md",
+            ),
+            (
+                "fn f(r: &Path) { let _ = r.join(\"docs/specs\").join(\"00-umbrella.md\"); }\n",
+                "docs/specs/00-umbrella.md",
+            ),
+            (
+                "const P: &str = \"specs\\\\00-umbrella.md\";\n",
+                "docs/specs/00-umbrella.md",
+            ),
+        ] {
+            assert_eq!(readers_in("a.rs", text, &paths()?), [doc], "{text}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn a_literal_inside_macro_tokens_is_a_read() -> Result<()> {
         for text in [
             "const G: &str = concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../docs/gate.md\");
@@ -173,8 +199,10 @@ mod tests {
         let text = "const G: &str = include_str!(\"gate.md\");
 ";
         assert_eq!(readers_in("docs/x.rs", text, &paths()?), ["docs/gate.md"]);
-        let other = readers_in("other/x.rs", text, &paths()?);
-        assert!(other.is_empty(), "{other:?}");
+        // The literal alone is a read now, so the resolution is checked on its own.
+        assert!(includes_of("docs/x.rs", text).contains(&"docs/gate.md".to_string()));
+        let other = includes_of("other/x.rs", text);
+        assert!(!other.contains(&"docs/gate.md".to_string()), "{other:?}");
         Ok(())
     }
 
@@ -183,8 +211,8 @@ mod tests {
         let paths = paths()?;
         for text in [
             "const P: &str = \"docs/status.md\";\n",
-            "const P: &str = \"gate.md\";\n",
-            "const P: &str = \"mydocs/gate.md\";\n",
+            "const P: &str = \"agate.md\";\n",
+            "const P: &str = \"gate.mdx\";\n",
             "// docs/gate.md\nfn f() {}\n",
             "fn (\"docs/gate.md\"\n",
         ] {
