@@ -8,6 +8,7 @@ repository.workspace = true
 license.workspace = true
 
 [dependencies]
+anstream.workspace = true
 anyhow.workspace = true
 cargo_metadata.workspace = true
 clap.workspace = true
