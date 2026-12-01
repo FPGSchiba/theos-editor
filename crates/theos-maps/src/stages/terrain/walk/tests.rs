@@ -22,7 +22,7 @@ fn the_walk_to_a_target_is_the_reversed_walk() {
     let ramp = Grid::from_vec(1, 9, (0..9).map(|c| 50.0 * f64::from(c)).collect()).unwrap();
     let dry = Grid::filled(1, 9, false);
     let model = WalkModel::default();
-    let walk = Walk::new(&ramp, [&dry, &dry], &dry, None, None, &model, frame(1, 9));
+    let walk = Walk::new(&ramp, [&dry, &dry], &dry, &dry, None, &model, frame(1, 9));
     let up = walk.tree(&[0], Direction::FromSources, &no_cancel).unwrap();
     let to = walk.tree(&[8], Direction::ToTargets, &no_cancel).unwrap();
     let down = walk.tree(&[8], Direction::FromSources, &no_cancel).unwrap();
@@ -46,7 +46,7 @@ fn the_walk_never_enters_void() {
         &height,
         [&dry, &dry],
         &dry,
-        Some(&barrier),
+        &barrier,
         None,
         &model,
         frame(5, 5),
@@ -73,12 +73,12 @@ fn a_diagonal_between_two_void_cells_is_refused() {
     let dry = Grid::filled(3, 3, false);
     let corner = Grid::from_vec(3, 3, (0..9).map(|i| i == 1 || i == 3).collect()).unwrap();
     let model = WalkModel::default();
-    let open = Walk::new(&height, [&dry, &dry], &dry, None, None, &model, frame(3, 3));
+    let open = Walk::new(&height, [&dry, &dry], &dry, &dry, None, &model, frame(3, 3));
     let closed = Walk::new(
         &height,
         [&dry, &dry],
         &dry,
-        Some(&corner),
+        &corner,
         None,
         &model,
         frame(3, 3),

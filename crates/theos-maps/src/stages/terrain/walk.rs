@@ -17,7 +17,7 @@ pub(crate) struct Walk<'a> {
     wet: Vec<bool>,
     lake: &'a Grid<bool>,
     /// The cells no step enters or passes, when the map has a hole or an outline.
-    void: Option<&'a Grid<bool>>,
+    void: &'a Grid<bool>,
     /// The cells some road passes (bridge banks included).
     on_road: Vec<bool>,
     /// The bridges as extra edges `(to, seconds)` out of each bank, both ways.
@@ -32,7 +32,7 @@ impl<'a> Walk<'a> {
         height: &'a Grid<f64>,
         water: [&Grid<bool>; 2],
         lake: &'a Grid<bool>,
-        void: Option<&'a Grid<bool>>,
+        void: &'a Grid<bool>,
         network: Option<&RoadNetwork>,
         model: &'a WalkModel,
         frame: MapFrame,
@@ -86,7 +86,7 @@ impl<'a> Walk<'a> {
 
     /// Whether `cell` is void: no step enters or passes it.
     fn is_void(&self, cell: usize) -> bool {
-        self.void.is_some_and(|v| v.as_slice()[cell])
+        self.void.as_slice()[cell]
     }
 
     /// The seconds of the step from `a` to `b`: its length over the speed, plus a ford for each
