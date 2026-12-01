@@ -150,13 +150,24 @@ fn written_bytes_follow_the_container_rules() -> TestResult {
 
 // AC: CE-76.1
 #[test]
+fn packages_are_written_as_format_1_3() -> TestResult {
+    let package = fixture()?;
+    let bytes = write(&package, Cursor::new(Vec::new()))?.into_inner();
+    let zip = zip_bytes::parse(&bytes)?;
+    let manifest: Manifest = serde_json::from_slice(&zip.entry("manifest.json")?)?;
+    assert_eq!(manifest.format_version, "1.3");
+    Ok(())
+}
+
+// AC: CE-76.1
+#[test]
 fn entries_are_filled_in_by_the_writer() -> TestResult {
     let package = fixture()?;
     let bytes = write(&package, Cursor::new(Vec::new()))?.into_inner();
     let zip = zip_bytes::parse(&bytes)?;
     let manifest: Manifest = serde_json::from_slice(&zip.entry("manifest.json")?)?;
     assert_eq!(manifest.format, "theos-map");
-    assert_eq!(manifest.format_version, "1.1");
+    assert_eq!(manifest.format_version, "1.3");
     assert_eq!(manifest.features, "features.geojson");
     let height = &manifest.layers[0];
     assert_eq!(height.file, "layers/height.f32");
