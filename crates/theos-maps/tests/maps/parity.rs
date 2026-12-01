@@ -14,8 +14,9 @@
 //!   its count is 0: the recipe's own constraints (`features.ruin`, `features.chime`) are
 //!   reported, and parity needs none of its seeds to pass them.
 //!
-//! The runs go in parallel threads, one world each. The test writes a table of every value, median
-//! and range to stderr, and its failure message holds the same table.
+//! One test per recipe (`slow_parity_<recipe>`), so that CI can run them in parallel jobs. The
+//! eight runs of a recipe go in parallel threads, one world each. A test writes a table of every
+//! value, median and range of its recipe to stderr, and its failure message holds the same table.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -220,29 +221,20 @@ fn outcome(recipe: &str, seed: u64) -> Result<Outcome, Error> {
     })
 }
 
-/// Runs every recipe and seed, each run in its own thread. Returns the outcomes per recipe, in
-/// the order of [`RECIPES`] and [`SEEDS`].
-fn outcomes() -> Result<Vec<Vec<Outcome>>, Error> {
+/// Runs the eight seeds of `recipe`, each run in its own thread. Returns the outcomes in the
+/// order of [`SEEDS`].
+fn outcomes_of(recipe: &str) -> Result<Vec<Outcome>, Error> {
     thread::scope(|scope| {
-        let handles: Vec<Vec<_>> = RECIPES
+        let handles: Vec<_> = SEEDS
             .iter()
-            .map(|&recipe| {
-                SEEDS
-                    .iter()
-                    .map(|&seed| (seed, scope.spawn(move || outcome(recipe, seed))))
-                    .collect()
-            })
+            .map(|&seed| (seed, scope.spawn(move || outcome(recipe, seed))))
             .collect();
-        let mut out = Vec::new();
-        for (recipe, runs) in RECIPES.iter().zip(handles) {
-            let mut outcomes = Vec::new();
-            for (seed, handle) in runs {
-                let panicked = |_| format!("the run of {recipe} seed {seed} panicked");
-                outcomes.push(handle.join().map_err(panicked)??);
-            }
-            out.push(outcomes);
+        let mut outcomes = Vec::new();
+        for (seed, handle) in handles {
+            let panicked = |_| format!("the run of {recipe} seed {seed} panicked");
+            outcomes.push(handle.join().map_err(panicked)??);
         }
-        Ok(out)
+        Ok(outcomes)
     })
 }
 
@@ -324,24 +316,53 @@ fn compare(
     Ok(())
 }
 
-// AC: CE-28.5
-#[test]
-fn slow_built_in_recipes_stay_within_the_0_3_0_range() -> Result<(), Error> {
+/// Runs `recipe` over the seeds and checks it against the reference and its own constraints.
+fn check_recipe(recipe: &str) -> Result<(), Error> {
     let reference = Reference::load()?;
     let catalog = recipe::catalog(&[])?;
     let mut table = String::new();
     let mut failures = Vec::new();
-    for (recipe, runs) in RECIPES.iter().zip(outcomes()?) {
-        let loaded = catalog
-            .recipes
-            .get(*recipe)
-            .ok_or_else(|| format!("{recipe} is not a built-in recipe"))?;
-        let constraints = (*recipe, &loaded.recipe.constraints);
-        compare(&reference, constraints, &runs, &mut table, &mut failures)?;
-    }
+    let loaded = catalog
+        .recipes
+        .get(recipe)
+        .ok_or_else(|| format!("{recipe} is not a built-in recipe"))?;
+    let constraints = (recipe, &loaded.recipe.constraints);
+    compare(
+        &reference,
+        constraints,
+        &outcomes_of(recipe)?,
+        &mut table,
+        &mut failures,
+    )?;
     std::io::stderr().lock().write_all(table.as_bytes())?;
     assert!(failures.is_empty(), "failed: {failures:#?}\n{table}");
     Ok(())
+}
+
+/// The number of `slow_parity_*` tests below: one per entry of `RECIPES`.
+const PARITY_TESTS: usize = 3;
+const _: () = assert!(
+    RECIPES.len() == PARITY_TESTS,
+    "one slow_parity_ test per recipe"
+);
+
+// AC: CE-28.5
+// AC: CE-08S.1
+#[test]
+fn slow_parity_hearth_valley() -> Result<(), Error> {
+    check_recipe(RECIPES[0])
+}
+
+// AC: CE-28.5
+#[test]
+fn slow_parity_hearth_valley_omega() -> Result<(), Error> {
+    check_recipe(RECIPES[1])
+}
+
+// AC: CE-28.5
+#[test]
+fn slow_parity_fixture_small() -> Result<(), Error> {
+    check_recipe(RECIPES[2])
 }
 
 /// Whether `row` meets every constraint in `constraints` under today's recipe (spec §5.14,
