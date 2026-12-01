@@ -26,6 +26,7 @@
 //! `cargo llvm-cov` through a trait, so that its tests do not run it.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -50,7 +51,8 @@ use crate::{Error, Result};
 const DEFAULT_BASE: &str = "origin/main";
 
 /// The folder of the check below `target/`, with `head.json` and `base.json` (the exports),
-/// `wt` (the work tree of the baseline), `target` (its build directory) and `cache`.
+/// `wt` (the work tree of the baseline) and `cache`. The baseline builds in the head's build
+/// directory, not here.
 const WORK_DIR: [&str; 3] = ["target", "xtask", "coverage"];
 
 /// Percentages are ratios of line counts and carry rounding noise, so a comparison with a limit
@@ -147,6 +149,13 @@ pub(crate) trait Llvm {
     /// passed, which they must for there to be an export.
     fn run(&self, dir: &Path, output: &Path, target_dir: Option<&Path>) -> Result<bool>;
 
+    /// The directory `cargo llvm-cov` builds the head of the workspace in `root` in, where the
+    /// baseline is built too, so that the dependencies are compiled once. The default is a folder
+    /// of `root`, for a fake that never runs cargo.
+    fn build_dir(&self, root: &Path) -> Result<PathBuf> {
+        Ok(root.join("target").join("llvm-cov-target"))
+    }
+
     /// The root of the workspace in `dir` as cargo names it, the spelling the paths of the
     /// export are compared against ([`crate::process::workspace_root`]). The default is `dir`
     /// made absolute, for a fake that never runs cargo.
@@ -182,8 +191,26 @@ impl Llvm for CargoLlvm {
         run_cargo(dir, &llvm_cov_command(output, target_dir))
     }
 
+    fn build_dir(&self, root: &Path) -> Result<PathBuf> {
+        let metadata = cargo_metadata(root, true, true, false)?;
+        let env = std::env::var_os("CARGO_LLVM_COV_TARGET_DIR");
+        Ok(head_build_dir(
+            env.as_deref(),
+            metadata.target_directory.as_std_path(),
+        ))
+    }
+
     fn cargo_root(&self, dir: &Path) -> Result<PathBuf> {
         Ok(workspace_root(&cargo_metadata(dir, true, true, false)?))
+    }
+}
+
+/// Where `cargo llvm-cov` builds without a folder of its own: `CARGO_LLVM_COV_TARGET_DIR` when it
+/// is set and not empty (`env`), else `llvm-cov-target` in cargo's `target_directory`.
+fn head_build_dir(env: Option<&OsStr>, target_directory: &Path) -> PathBuf {
+    match env {
+        Some(dir) if !dir.is_empty() => PathBuf::from(dir),
+        _ => target_directory.join("llvm-cov-target"),
     }
 }
 
@@ -316,7 +343,8 @@ pub(crate) fn evaluate(
     let baseline = if same_commit {
         Some(head.clone())
     } else {
-        baseline::measure_with(llvm, &root, &base_sha, &cache_dir)?
+        let build_dir = llvm.build_dir(&root)?;
+        baseline::measure_with(llvm, &root, &base_sha, &cache_dir, &build_dir)?
     };
     let mut result = verdict(&head, baseline.as_ref(), &thresholds, members);
     if same_commit {
@@ -755,6 +783,16 @@ mod tests {
         /// Spells every root as cargo does, which is not how it was given (a symlinked clone, or
         /// macOS's `/private/var` for `/var`): the export has its paths, `cargo_root` names it.
         cargo_spelling: Option<&'static str>,
+        /// What the baseline run writes over the export of the head, as cargo would if both
+        /// wrote to one place.
+        clobber_head: Option<&'static str>,
+        /// The target directory of every run.
+        targets: RefCell<Vec<Option<PathBuf>>>,
+    }
+
+    /// What `FakeLlvm::build_dir` says for the work directory `work`.
+    fn head_build(work: &Path) -> PathBuf {
+        work.join("head-build")
     }
 
     fn is_worktree(dir: &Path) -> bool {
@@ -773,8 +811,16 @@ mod tests {
         fn run(&self, dir: &Path, output: &Path, target_dir: Option<&Path>) -> Result<bool> {
             self.runs.borrow_mut().push(dir.to_path_buf());
             let baseline = is_worktree(dir);
-            // The baseline is built apart from the head, so that they do not share a directory.
-            assert_eq!(target_dir.is_some(), baseline, "{dir:?} {target_dir:?}");
+            self.targets
+                .borrow_mut()
+                .push(target_dir.map(Path::to_path_buf));
+            // The head builds where cargo does, the baseline in the head's build directory.
+            let expected = baseline.then(|| head_build(dir.parent().unwrap_or(dir)));
+            assert_eq!(target_dir.map(Path::to_path_buf), expected, "{dir:?}");
+            if let (true, Some(text)) = (baseline, self.clobber_head) {
+                let head = output.with_file_name("head.json");
+                fs::write(&head, text).map_err(io_error(&head))?;
+            }
             if (baseline && self.baseline_fails) || (!baseline && self.head_fails) {
                 return Ok(false);
             }
@@ -800,6 +846,10 @@ mod tests {
             });
             fs::write(output, export.to_string()).map_err(io_error(output))?;
             Ok(true)
+        }
+
+        fn build_dir(&self, root: &Path) -> Result<PathBuf> {
+            Ok(head_build(&work_dir(root)))
         }
 
         fn cargo_root(&self, dir: &Path) -> Result<PathBuf> {
@@ -888,6 +938,41 @@ mod tests {
         );
         assert!(has_note(&result, &["no baseline"]), "{result:?}");
         Ok(())
+    }
+
+    // AC: CE-08V.2
+    #[test]
+    fn the_baseline_builds_in_the_heads_build_directory_after_the_head_is_read() -> TestResult {
+        let dir = repo("90 100", true)?;
+        git(dir.path(), &["switch", "-q", "-c", "phase/P00-x"])?;
+        set_cov(dir.path(), "80 100")?;
+        let llvm = FakeLlvm {
+            clobber_head: Some("garbage"),
+            ..FakeLlvm::default()
+        };
+        let result = evaluate(&llvm, dir.path(), "main", false, &the_member())?;
+        assert_eq!(llvm.ran_in(), ["head", "baseline"]);
+        let build = head_build(&work_dir(dir.path()));
+        assert_eq!(*llvm.targets.borrow(), [None, Some(build)]);
+        // The verdict has the head's 80 % and the baseline's 90 %, whatever the baseline run
+        // did to the head's export.
+        let messages = messages(&result);
+        assert_eq!(messages.len(), 1, "{messages:?}");
+        assert!(messages[0].contains("90.0") && messages[0].contains("80.0"));
+        Ok(())
+    }
+
+    // AC: CE-08V.2
+    #[test]
+    fn the_head_builds_where_cargo_does_unless_the_environment_says_otherwise() {
+        let target = Path::new("/repo/target");
+        let default = target.join("llvm-cov-target");
+        assert_eq!(head_build_dir(None, target), default);
+        assert_eq!(head_build_dir(Some(OsStr::new("")), target), default);
+        assert_eq!(
+            head_build_dir(Some(OsStr::new("/elsewhere")), target),
+            Path::new("/elsewhere")
+        );
     }
 
     // AC: CE-08.8
