@@ -398,7 +398,7 @@ fn run_to_steady_state(w: &mut World, recipe: &str, dt: f64, limit: u32) -> u32 
 /// balances its uplift, `K·Q^m·Σ_r w_r·S_r = U`, so the flow-weighted slope over the weights of
 /// the last step is `(U/K)·Q^(−m)`. With p̂ = 1, Q is the drainage area.
 #[test]
-fn steady_state_slopes_follow_the_stream_power_law() {
+fn slow_steady_state_slopes_follow_the_stream_power_law() {
     for exponent in BOTH {
         let mut w = landscape(ALL_EDGES, 1);
         let steps = run_to_steady_state(&mut w, &recipe(exponent, "g = 0.0\nm = 0.5"), 2.5e5, 2000);

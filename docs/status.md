@@ -13,7 +13,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P04 | Validation, lore rules, ledger, formalism mirror | theos-editor | done | #21 | #28 |
 | P05 | CLI and hook | theos-editor | done | #35, #41 | #42 |
 | P06 | Command layer and repo lock | theos-editor | done | #36 | #39 |
-| P07 | Agent sessions, review, MCP propose | theos-editor | todo | | |
+| P07 | Agent sessions, review, MCP propose | theos-editor | spec-pr | #84 | |
 | P08 | Map format and terrain generator | theos-editor | done | #27 | #44 |
 | P09 | Generator layer and generator tools | theos-editor | todo | | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
@@ -35,17 +35,17 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P26 | Style bible and briefs | theos-editor | todo | | |
 | P27 | Asset pipelines | theos-editor | todo | | |
 | P28 | Workflow catalogue and asset guide | tower-of-theos | todo | | |
-| P29 | Settlements and child maps | theos-editor | in-progress | #54 | |
-| P30 | Levels in the generator | theos-editor | todo | | |
-| P31 | Floor frame and places | theos-editor | todo | | |
+| P29 | Settlements and child maps | theos-editor | done | #54 | #79 |
+| P30 | Levels in the generator | theos-editor | spec-approved | #80 | |
+| P31 | Floor frame and places | theos-editor | spec-pr | #83 | |
 | P32 | Recipe families | theos-editor | todo | | |
 | P33 | Map metrics and batch tool | theos-editor | todo | | |
 | P34 | Interiors | theos-editor | done | #55 | #69 |
 | P45 | Atlas level switcher | theos-editor | todo | | |
 | P46 | Git read | theos-editor | done | #52, #58 | #62 |
-| P47 | Git write | theos-editor | pr-open | #70 | build PR on `phase/P47-git-write` |
+| P47 | Git write | theos-editor | done | #70 | #76 |
 | P48 | MCP read | theos-editor | done | #53 | #61 |
-| P49 | Releases and the check action | theos-editor | todo | | |
+| P49 | Releases and the check action | theos-editor | spec-pr | | |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
 | P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
 
@@ -58,6 +58,17 @@ umbrella version 9.
 
 ## Needs Jann
 
+- P31 spec (`docs/specs/phases/P31-floor-frame-and-places.md`): a settlement or ruin near the rim
+  or the Bore can have its child map refused, because P31 has no void inside settlement and
+  interior maps (§5.12, ruling 8). The Hem's ring town needs that later work. Ruling 11 reads
+  the umbrella's "`void` and the frame's edges come as a format capability" as one capability,
+  `void`, listed only by packages with void cells.
+- P29 (settlements) build PR: the CI `slow-tests` job runs in debug, so the 10 s budget of a
+  1,600 m town (spec §7; measured 1.6 s in release) is asserted only by a manual release run
+  (`slow_town_400_stays_within_the_speed_budget`). A release slow job would be a gate PR.
+- P29 known limit: the `village` recipe fails on 1 of 8 seeds of `fixture-small` `village-1`
+  (seed 6: a track entry cannot reach the square within its road class's grade). No AC run
+  uses it; a later tuning or a grade fallback in `main_streets` would close it.
 - P12 (spec PR, 29 Nov 2026):
   - New record (P06 `Create`) has no phase. Jann left it out of P12 (P12 spec §4.1), and P11's
     toolbar button still names P12. Proposed: a small phase of its own, or P14 beside the Start
@@ -123,12 +134,15 @@ umbrella version 9.
   restored visible by a Windows rollback, and new folders that differ only in case. The commit
   check stops any error those cases leave.
 - For P49 (umbrella version 6):
-  - before its gate PR: Jann creates a GitHub App for release-plz (contents and pull requests
-    write), installs it on this repository and stores its id and key as secrets; the tag ruleset
-    names it as the only actor that creates `v*` tags;
+  - before its gate PR merges: Jann creates a GitHub App for release-plz (contents and pull
+    requests write), installs it on this repository only and stores its id and private key as the
+    secrets `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`; he gives Claude the App's id for the
+    bypass actor of `gate/ruleset-tags.json`, whose new `creation` rule lets only the App create
+    `v*` tags, and runs `cargo xtask github apply` after the merge (P49 spec §5.8, §8);
   - after the first release: Jann allows access to this repository's actions from his private
     repositories, adds a read-only token for this repository's releases as a tower-of-theos
-    secret, and adds the check job to tower-of-theos;
+    secret (for example `THEOS_EDITOR_TOKEN`), and adds the check job to tower-of-theos
+    (`actions/theos-check@v0.1.0-rc.1`, P49 spec §8);
   - Jann's first release, `v0.1.0-rc.1`, is the end-to-end proof of CE-08R.2–08R.4.
 - Deferred by Jann on 12 Nov 2026 (decision 0004):
   - the shape of regions with a recommended power (D11): areas inside the floor's map (the

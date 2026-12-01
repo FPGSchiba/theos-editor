@@ -50,6 +50,9 @@ flate2 = { version = "1.1", default-features = false, features = ["rust_backend"
 geojson = { version = "1.0", default-features = false }
 git-conventional = "0.12"
 globset = "0.4"
+# Integer polygon booleans, offsets and slices for map geometry (P29 spec 4.3). No default
+# features: `allow_multithreading` (rayon) stays off, the solver runs single-threaded.
+i_overlay = { version = "=9.2.0", default-features = false }
 ignore = "0.4"
 keyring-core = "1.1"
 libm = "0.2.16"
