@@ -8,6 +8,9 @@
 //!   outputs the shard `matrix` ([`matrix`]).
 //! - [`shard`]: runs one matrix entry (a heavy test or a slice of the rest) from the archive and
 //!   writes its `JUnit` to `target/nextest/slow/junit.xml`.
+//! - [`verdict`]: the required check `slow-tests`: one verdict from the plan, the job results, the
+//!   expected tests and every shard's `JUnit` (read by [`inputs`]), and whether to store the
+//!   pass [`marker`].
 //!
 //! The runner is described by `RUNNER_OS` and `RUNNER_ARCH`, which GitHub Actions sets.
 
@@ -15,9 +18,12 @@ use crate::checks::slow::hash::Runner;
 use crate::{Error, Result};
 
 pub mod build;
+pub mod inputs;
+pub mod marker;
 pub mod matrix;
 pub mod plan;
 pub mod shard;
+pub mod verdict;
 
 /// The runner of this job, from `RUNNER_OS` and `RUNNER_ARCH`.
 ///

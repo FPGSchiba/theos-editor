@@ -222,6 +222,11 @@ enum SlowJob {
     /// Run one entry of the shard matrix from the archive: the tests of `SLOW_FILTER`, in the
     /// partition `SLOW_PARTITION` when that is not empty. Fails when a test fails.
     Shard,
+    /// The required check `slow-tests`: one verdict from the job results (`SLOW_*_RESULT`), the
+    /// plan (`SLOW_NEEDED`, `SLOW_REASON`, `SLOW_HIT`, `SLOW_HASH`), the expected tests and every
+    /// report under `target/slow-tests/reports/`. Appends the table of the slow tests to the job
+    /// summary, writes the pass marker on a full pass and appends `store` to the step outputs.
+    Verdict,
 }
 
 #[derive(Subcommand)]
@@ -392,6 +397,7 @@ fn run_slow(
         }
         SlowJob::Build => slow::jobs::build::run(root, &output, out)?,
         SlowJob::Shard => return Ok(slow::jobs::shard::run(root)?),
+        SlowJob::Verdict => return Ok(slow::jobs::verdict::run(root, &output, out)?),
     }
     Ok(true)
 }
