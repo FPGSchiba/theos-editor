@@ -5,6 +5,7 @@
   "cmd": "project_open",
   "result": "error",
   "value": {
+    "findings": null,
     "kind": "not_a_project",
     "message": "`<project>/world` is not a content project: it has no theos.toml"
   }

@@ -1,0 +1,172 @@
+{
+  "args": {
+    "path": "world/hearth/f04-choir-hall/synthetic-loop-a.md",
+    "text": "---\n# synthetic fixture (P11), not canon: a parent cycle with synthetic-loop-b\nid: synthetic-loop-a\nkind: location\ntitle: Synthetic loop A\nparent: synthetic-loop-b\n---\nSynthetic text.\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Synthetic text.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 79,
+          "to": 99
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "synthetic-loop-a"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 100,
+          "to": 114
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "location"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 115,
+          "to": 138
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic loop A"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "floor",
+            "location"
+          ],
+          "type": "link"
+        },
+        "key": "parent",
+        "range": {
+          "from": 139,
+          "to": 163
+        },
+        "required": true,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "synthetic-loop-b",
+            "shown": null,
+            "target": {
+              "id": "synthetic-loop-b",
+              "kind": "location",
+              "locked": [],
+              "never": false,
+              "path": "world/hearth/f04-choir-hall/synthetic-loop-a/synthetic-loop-b.md",
+              "status": null,
+              "title": "Synthetic loop B"
+            }
+          }
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "the parent chain of `synthetic-loop-a` leads back to it",
+        "range": {
+          "from": 147,
+          "to": 163
+        },
+        "rule": "link/parent-cycle",
+        "severity": "error"
+      },
+      {
+        "message": "a location belongs in `world/hearth/f04-choir-hall/synthetic-loop-a/synthetic-loop-b/`, under its parent `synthetic-loop-b`; this file is in `world/hearth/f04-choir-hall/`",
+        "range": {
+          "from": 147,
+          "to": 163
+        },
+        "rule": "index/placement",
+        "severity": "warning"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 167
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "synthetic-loop-b",
+        "range": {
+          "from": 147,
+          "to": 163
+        },
+        "shown": null,
+        "slot": "`parent`",
+        "target": {
+          "id": "synthetic-loop-b",
+          "kind": "location",
+          "locked": [],
+          "never": false,
+          "path": "world/hearth/f04-choir-hall/synthetic-loop-a/synthetic-loop-b.md",
+          "status": null,
+          "title": "Synthetic loop B"
+        }
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "type"
+      }
+    ]
+  }
+}

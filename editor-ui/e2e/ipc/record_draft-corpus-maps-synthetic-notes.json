@@ -1,0 +1,455 @@
+{
+  "args": {
+    "path": "maps/synthetic-notes.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: synthetic-notes\nkind: map\ntitle: Synthetic notes\nfor: [f04-choir-hall]\ntype: terrain\n---\nA synthetic map record that holds note callouts in all three states.\n\n## Notes\n\n> [!note] n1 · open\n> A note that is still open.\n> — Jann\n\n> [!note] n2 · [[f04-terrain-v1]] · open\n> A note about one version that is still open.\n\n> [!note] n3 · resolved by [[f04-terrain-v1]]\n> A note that a version resolved.\n\n> [!note] n4 · dropped\n> A note that was dropped.\n\n> [!note] n5 · [[f04-terrain-v1]] · dropped\n> A note about one version that was dropped.\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "A synthetic map record that holds note callouts in all three states.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Notes",
+            "type": "text"
+          }
+        ],
+        "level": 2,
+        "type": "heading"
+      },
+      {
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "A note that is still open.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          },
+          {
+            "inlines": [
+              {
+                "text": "— Jann",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "state": "open",
+        "title": [
+          {
+            "text": "n1",
+            "type": "text"
+          }
+        ],
+        "type": "note"
+      },
+      {
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "A note about one version that is still open.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "state": "open",
+        "title": [
+          {
+            "text": "n2 · ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "f04-terrain-v1",
+            "shown": null,
+            "target": {
+              "id": "f04-terrain-v1",
+              "kind": "map-version",
+              "locked": [],
+              "never": false,
+              "path": "maps/f04-terrain/f04-terrain-v1.md",
+              "status": null,
+              "title": "Choir-Hall terrain, seed 1"
+            },
+            "type": "link"
+          }
+        ],
+        "type": "note"
+      },
+      {
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "A note that a version resolved.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "state": "resolved by [[f04-terrain-v1]]",
+        "title": [
+          {
+            "text": "n3",
+            "type": "text"
+          }
+        ],
+        "type": "note"
+      },
+      {
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "A note that was dropped.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "state": "dropped",
+        "title": [
+          {
+            "text": "n4",
+            "type": "text"
+          }
+        ],
+        "type": "note"
+      },
+      {
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "A note about one version that was dropped.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "state": "dropped",
+        "title": [
+          {
+            "text": "n5 · ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "f04-terrain-v1",
+            "shown": null,
+            "target": {
+              "id": "f04-terrain-v1",
+              "kind": "map-version",
+              "locked": [],
+              "never": false,
+              "path": "maps/f04-terrain/f04-terrain-v1.md",
+              "status": null,
+              "title": "Choir-Hall terrain, seed 1"
+            },
+            "type": "link"
+          }
+        ],
+        "type": "note"
+      }
+    ],
+    "callouts": [
+      {
+        "head": {
+          "from": 214,
+          "to": 233
+        },
+        "name": "note",
+        "range": {
+          "from": 214,
+          "to": 271
+        },
+        "state": "open",
+        "voice": null
+      },
+      {
+        "head": {
+          "from": 273,
+          "to": 313
+        },
+        "name": "note",
+        "range": {
+          "from": 273,
+          "to": 360
+        },
+        "state": "open",
+        "voice": null
+      },
+      {
+        "head": {
+          "from": 362,
+          "to": 407
+        },
+        "name": "note",
+        "range": {
+          "from": 362,
+          "to": 441
+        },
+        "state": "resolved by [[f04-terrain-v1]]",
+        "voice": null
+      },
+      {
+        "head": {
+          "from": 443,
+          "to": 465
+        },
+        "name": "note",
+        "range": {
+          "from": 443,
+          "to": 492
+        },
+        "state": "dropped",
+        "voice": null
+      },
+      {
+        "head": {
+          "from": 494,
+          "to": 537
+        },
+        "name": "note",
+        "range": {
+          "from": 494,
+          "to": 582
+        },
+        "state": "dropped",
+        "voice": null
+      }
+    ],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 60
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "synthetic-notes"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 61,
+          "to": 70
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "map"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 71,
+          "to": 93
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic notes"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "band",
+            "floor",
+            "location"
+          ],
+          "type": "links"
+        },
+        "key": "for",
+        "range": {
+          "from": 94,
+          "to": 115
+        },
+        "required": true,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "f04-choir-hall",
+                "shown": null,
+                "target": {
+                  "id": "f04-choir-hall",
+                  "kind": "floor",
+                  "locked": [],
+                  "never": false,
+                  "path": "world/hearth/f04-choir-hall.md",
+                  "status": "draft",
+                  "title": "The Choir-Hall"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "type",
+        "range": {
+          "from": 116,
+          "to": 129
+        },
+        "required": false,
+        "value": {
+          "type": "text",
+          "value": "terrain"
+        }
+      }
+    ],
+    "findings": [],
+    "front": {
+      "from": 0,
+      "to": 133
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "f04-choir-hall",
+        "range": {
+          "from": 100,
+          "to": 114
+        },
+        "shown": null,
+        "slot": "`for`",
+        "target": {
+          "id": "f04-choir-hall",
+          "kind": "floor",
+          "locked": [],
+          "never": false,
+          "path": "world/hearth/f04-choir-hall.md",
+          "status": "draft",
+          "title": "The Choir-Hall"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "f04-terrain-v1",
+        "range": {
+          "from": 288,
+          "to": 306
+        },
+        "shown": null,
+        "slot": "a note version",
+        "target": {
+          "id": "f04-terrain-v1",
+          "kind": "map-version",
+          "locked": [],
+          "never": false,
+          "path": "maps/f04-terrain/f04-terrain-v1.md",
+          "status": null,
+          "title": "Choir-Hall terrain, seed 1"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "f04-terrain-v1",
+        "range": {
+          "from": 389,
+          "to": 407
+        },
+        "shown": null,
+        "slot": "a note's resolved-by link",
+        "target": {
+          "id": "f04-terrain-v1",
+          "kind": "map-version",
+          "locked": [],
+          "never": false,
+          "path": "maps/f04-terrain/f04-terrain-v1.md",
+          "status": null,
+          "title": "Choir-Hall terrain, seed 1"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "f04-terrain-v1",
+        "range": {
+          "from": 509,
+          "to": 527
+        },
+        "shown": null,
+        "slot": "a note version",
+        "target": {
+          "id": "f04-terrain-v1",
+          "kind": "map-version",
+          "locked": [],
+          "never": false,
+          "path": "maps/f04-terrain/f04-terrain-v1.md",
+          "status": null,
+          "title": "Choir-Hall terrain, seed 1"
+        }
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "map-version"
+          ],
+          "type": "links"
+        },
+        "key": "picked"
+      }
+    ]
+  }
+}

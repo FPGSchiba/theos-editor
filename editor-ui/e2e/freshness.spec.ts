@@ -83,9 +83,9 @@ test('a_record_changed_outside_reloads_its_view_on_focus', async ({ page }) => {
 });
 
 test('focus_without_a_project_syncs_nothing', async ({ page }) => {
-  const ipc = await replay(page, { os: 'windows', use: ['project_last-none'] });
+  const ipc = await replay(page, { os: 'windows', use: ['project_last-none', 'start_view'] });
   await page.goto('/');
-  await expect(page.locator('.tu-shell__work')).toContainText('Open a content project');
+  await expect(page.getByRole('button', { name: /^Open folder…/ })).toBeVisible();
   await ipc.emit(FOCUS);
   await ipc.emit(FOCUS);
   await expect(page.locator('.tu-shell__work').getByRole('alert')).toHaveCount(0);

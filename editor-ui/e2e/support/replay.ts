@@ -14,7 +14,10 @@
 // `emit(name, payload?)` sends one to the app's listeners, as the window's focus does. The window plugin's
 // commands (`plugin:window|minimize`, `toggle_maximize`, `close`, `is_maximized`) are answered
 // without a recording (`is_maximized` with `false`) and show in `calls`; `answer(cmd, value)` of
-// the replay changes an answer from then on, so a test can maximize the window.
+// the replay changes an answer from then on, so a test can maximize the window. A command named
+// in `tolerate` (`record_draft`, which runs after every pause in typing) may be called with args no
+// recording holds: such a call rejects with `{ kind: 'index', message: 'not recorded' }`, as a
+// failing command would, instead of failing the test.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -51,6 +54,8 @@ export interface ReplayOptions {
   fail?: Readonly<Record<string, unknown>>;
   /** Commands that answer with the value given, instead of a recording (plugin commands). */
   answer?: Readonly<Record<string, unknown>>;
+  /** Commands whose calls no recording answers reject with `NOT_RECORDED` instead of failing the test. */
+  tolerate?: readonly string[];
   /** The folder of the recordings; e2e/ipc/ unless a test of this helper names another. */
   dir?: string;
 }
@@ -85,6 +90,20 @@ const WINDOW_ANSWERS: Readonly<Record<string, unknown>> = {
 const APP_ANSWERS: Readonly<Record<string, unknown>> = {
   menu_set: null,
 };
+
+/** What a tolerated call that no recording answers rejects with. */
+export const NOT_RECORDED = { kind: 'index', message: 'not recorded' } as const;
+
+/**
+ * The app reads the saved theme with `settings_theme` once at start (P14 §5.7). When a test names no
+ * `settings_theme` recording and gives no answer for it, that first call gets the theme the init
+ * script left in the page (`grid-noir` without one), so the theme stays. Every later call needs a
+ * recording.
+ */
+async function themeReadAnswer(page: Page): Promise<string> {
+  const left = await page.evaluate(() => (window as unknown as { __THEOS_THEME__?: string }).__THEOS_THEME__);
+  return left ?? 'grid-noir';
+}
 
 const SUPPORT = fileURLToPath(new URL('.', import.meta.url));
 const RECORDINGS_DIR = join(SUPPORT, '..', 'ipc');
@@ -172,11 +191,13 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
   };
   use(...(options.use ?? []));
   const answers: Record<string, unknown> = { ...WINDOW_ANSWERS, ...APP_ANSWERS, ...options.answer };
+  /** Whether the theme read at start is still to come. */
+  let themeReadPending = true;
   const answer = (cmd: string, value: unknown): void => {
     answers[cmd] = value;
   };
 
-  await page.exposeFunction('theosReplayAnswer', (cmd: string, args: unknown): Answer => {
+  await page.exposeFunction('theosReplayAnswer', async (cmd: string, args: unknown): Promise<Answer> => {
     const call = { cmd, args };
     calls.push(call);
     if (options.fail !== undefined && Object.hasOwn(options.fail, cmd)) {
@@ -185,7 +206,16 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
     if (Object.hasOwn(answers, cmd)) {
       return { result: 'ok', value: answers[cmd] };
     }
+    if (cmd === 'settings_theme' && themeReadPending) {
+      themeReadPending = false;
+      if (!preferred.some((name) => name.startsWith('settings_theme'))) {
+        return { result: 'ok', value: await themeReadAnswer(page) };
+      }
+    }
     const chosen = choose(recordings, preferred, call);
+    if (typeof chosen === 'string' && options.tolerate?.includes(cmd) === true) {
+      return { result: 'error', value: NOT_RECORDED };
+    }
     if (typeof chosen === 'string') {
       expect.soft(chosen, 'every IPC call has a recording').toBe('');
       return { result: 'error', value: { kind: 'replay', message: chosen } };

@@ -18,7 +18,10 @@ export type CommandId =
   | 'palette.open'
   | 'record.find'
   | 'project.open'
+  | 'project.new'
   | 'project.reload'
+  | 'project.close'
+  | 'settings.open'
   | `rail.${RailSlot}`
   | 'tab.next'
   | 'tab.previous'
@@ -34,12 +37,20 @@ export type CommandId =
   | 'edit.redo'
   | 'edit.cut'
   | 'edit.copy'
-  | 'edit.paste';
+  | 'edit.paste'
+  | 'mode.write'
+  | 'mode.source'
+  | 'link.open';
 
 /** A command and its key combinations, such as `Mod+Shift+P`. */
 export interface Binding {
   command: CommandId;
   keys: string[];
+  /**
+   * The OSes the keys are on; every OS without it. A command whose keys differ per OS has a row
+   * for every OS and one more for the keys of some OSes only (Mod+Y redoes on Windows and Linux).
+   */
+  os?: readonly Os[];
 }
 
 const RAIL_SLOTS: readonly RailSlot[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -49,7 +60,9 @@ export const keymap: ReadonlyArray<Binding> = [
   { command: 'palette.open', keys: ['Mod+K', 'Mod+Shift+P'] },
   { command: 'record.find', keys: ['Mod+P'] },
   { command: 'project.open', keys: ['Mod+O'] },
+  { command: 'project.new', keys: ['Mod+Shift+N'] },
   { command: 'project.reload', keys: ['Mod+R'] },
+  { command: 'settings.open', keys: ['Mod+,'] },
   ...RAIL_SLOTS.map((slot): Binding => ({ command: `rail.${slot}`, keys: [`Mod+${slot}`] })),
   { command: 'tab.next', keys: ['Ctrl+Tab'] },
   { command: 'tab.previous', keys: ['Ctrl+Shift+Tab'] },
@@ -60,9 +73,23 @@ export const keymap: ReadonlyArray<Binding> = [
   { command: 'tree.things', keys: ['Mod+Shift+4'] },
   { command: 'file.save', keys: ['Mod+S'] },
   { command: 'app.quit', keys: ['Mod+Q'] },
-  // `help.about` and `edit.*` have no keys: P12 gives the edit commands theirs, together with
-  // their work (a key here would stop Ctrl+C and Ctrl+V in text fields).
+  { command: 'mode.write', keys: ['Mod+E'] },
+  { command: 'mode.source', keys: ['Mod+Shift+E'] },
+  { command: 'link.open', keys: ['Mod+Enter'] },
+  // The edit commands' keys are the editor's only: in a text field they stay the field's own
+  // (P12 §5.7, `editorKeys` in commands.ts). `project.close` and `help.about` have no keys.
+  { command: 'edit.undo', keys: ['Mod+Z'] },
+  { command: 'edit.redo', keys: ['Mod+Shift+Z'] },
+  { command: 'edit.redo', keys: ['Mod+Y'], os: ['windows', 'linux'] },
+  { command: 'edit.cut', keys: ['Mod+X'] },
+  { command: 'edit.copy', keys: ['Mod+C'] },
+  { command: 'edit.paste', keys: ['Mod+V'] },
 ];
+
+/** The rows of the keymap whose keys are on `os`. */
+export function keymapFor(os: Os): ReadonlyArray<Binding> {
+  return keymap.filter((binding) => binding.os === undefined || binding.os.includes(os));
+}
 
 /** A modifier as `KeyboardEvent` names its flag. */
 type Modifier = 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey';
@@ -116,9 +143,10 @@ export function label(keys: string, os: Os): string {
     : [...held.map((m) => WORD[m]), key].join('+');
 }
 
-/** The keys of `command`; none for a command without keys. */
+/** The keys of `command` on every OS (its first row); none for a command without keys. */
 export function keysOf(command: CommandId): readonly string[] {
-  return keymap.find((binding) => binding.command === command)?.keys ?? [];
+  const row = keymap.find((binding) => binding.command === command && binding.os === undefined);
+  return row?.keys ?? [];
 }
 
 /** The first keys of `command` as `os` writes them (`Ctrl+O`, `⌘O`), or `''` without keys. */
@@ -172,9 +200,17 @@ export function pressesAccelerator(press: KeyPress, accelerator: string, os: Os)
   return pressed(press, parse(accelerator.replaceAll('CmdOrCtrl', 'Mod'), os));
 }
 
+/** Whether a mouse press is a Mod+click on `os`: Mod (Ctrl, or Cmd on macOS) and no other modifier. */
+export function modClick(press: Pick<MouseEvent, Modifier>, os: Os): boolean {
+  const mod = modifierOf('Mod', os);
+  return MODIFIERS.every((m) => press[m] === (m === mod));
+}
+
 /** The command whose keys `press` is on `os`, or `null`. */
 export function match(press: KeyPress, os: Os): CommandId | null {
-  const found = keymap.find((binding) => binding.keys.some((keys) => pressed(press, parse(keys, os))));
+  const found = keymapFor(os).find((binding) =>
+    binding.keys.some((keys) => pressed(press, parse(keys, os))),
+  );
   return found?.command ?? null;
 }
 

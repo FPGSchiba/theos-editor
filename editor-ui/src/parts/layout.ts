@@ -30,6 +30,8 @@ export interface RecordTabTitle {
   key?: string;
   /** A count beside the title. */
   badge?: TabBadge;
+  /** Whether the tab has unsaved changes (a record tab, P12 §5.7): it shows a dot. */
+  dirty?: boolean;
 }
 
 /** A tab's title: plain text, or a title with parts. */

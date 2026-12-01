@@ -1,0 +1,8 @@
+{
+  "args": {
+    "rule": "lore/requires"
+  },
+  "cmd": "settings_rule_reset",
+  "result": "ok",
+  "value": null
+}

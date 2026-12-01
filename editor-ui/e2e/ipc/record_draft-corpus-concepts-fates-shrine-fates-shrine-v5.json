@@ -1,0 +1,347 @@
+{
+  "args": {
+    "path": "concepts/fates-shrine/fates-shrine-v5.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: fates-shrine-v5\nkind: concept-version\ntitle: Fates' shrine, finished from v1\nconcept: fates-shrine\ngenerator: comfyui@0.4\nrecipe: finish-i2i\nseed: 1101\nfrom: fates-shrine-v1\ninputs:\n  model: z-image-turbo\n  steps: 8\n  strength: 0.4\noutputs:\n  image: concepts/fates-shrine/v5.png@sha256:…\naddresses: [n4]\nrating: unrated\n---\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 60
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "fates-shrine-v5"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 61,
+          "to": 82
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "concept-version"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 83,
+          "to": 121
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Fates' shrine, finished from v1"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "concept"
+          ],
+          "type": "link"
+        },
+        "key": "concept",
+        "range": {
+          "from": 122,
+          "to": 143
+        },
+        "required": true,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "fates-shrine",
+            "shown": null,
+            "target": null
+          }
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "generator",
+        "range": {
+          "from": 144,
+          "to": 166
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "comfyui@0.4"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "recipe",
+        "range": {
+          "from": 167,
+          "to": 185
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "finish-i2i"
+        }
+      },
+      {
+        "editor": {
+          "max": 2147483647,
+          "min": -2147483648,
+          "type": "integer"
+        },
+        "key": "seed",
+        "range": {
+          "from": 186,
+          "to": 196
+        },
+        "required": false,
+        "value": {
+          "type": "text",
+          "value": "1101"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "concept-version"
+          ],
+          "type": "link"
+        },
+        "key": "from",
+        "range": {
+          "from": 197,
+          "to": 218
+        },
+        "required": false,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "fates-shrine-v1",
+            "shown": null,
+            "target": null
+          }
+        }
+      },
+      {
+        "editor": {
+          "type": "entries"
+        },
+        "key": "inputs",
+        "range": {
+          "from": 219,
+          "to": 276
+        },
+        "required": false,
+        "value": {
+          "type": "map",
+          "value": [
+            {
+              "key": "model",
+              "value": {
+                "type": "text",
+                "value": "z-image-turbo"
+              }
+            },
+            {
+              "key": "steps",
+              "value": {
+                "type": "text",
+                "value": "8"
+              }
+            },
+            {
+              "key": "strength",
+              "value": {
+                "type": "text",
+                "value": "0.4"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "outputs",
+        "range": {
+          "from": 277,
+          "to": 332
+        },
+        "required": true,
+        "value": {
+          "type": "map",
+          "value": [
+            {
+              "key": "image",
+              "value": {
+                "type": "text",
+                "value": "concepts/fates-shrine/v5.png@sha256:…"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "addresses",
+        "range": {
+          "from": 333,
+          "to": 348
+        },
+        "required": false,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "text",
+              "value": "n4"
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "unrated",
+            "keep",
+            "kill",
+            "mix"
+          ]
+        },
+        "key": "rating",
+        "range": {
+          "from": 349,
+          "to": 364
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "unrated"
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "`fates-shrine` names no record",
+        "range": {
+          "from": 131,
+          "to": 143
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`fates-shrine-v1` names no record",
+        "range": {
+          "from": 203,
+          "to": 218
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`outputs` must be a path and `sha256:` with 64 lower-case hex digits, joined by @, not `concepts/fates-shrine/v5.png@sha256:…`",
+        "range": {
+          "from": 295,
+          "to": 332
+        },
+        "rule": "schema/value",
+        "severity": "error"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 368
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "fates-shrine",
+        "range": {
+          "from": 131,
+          "to": 143
+        },
+        "shown": null,
+        "slot": "`concept`",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "fates-shrine-v1",
+        "range": {
+          "from": 203,
+          "to": 218
+        },
+        "shown": null,
+        "slot": "`from`",
+        "target": null
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "type": "entries"
+        },
+        "key": "results"
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "T1",
+            "T3"
+          ]
+        },
+        "key": "state"
+      }
+    ]
+  }
+}

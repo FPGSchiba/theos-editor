@@ -1,0 +1,28 @@
+{
+  "args": {
+    "offset": 209,
+    "path": "story/scripts/S-004.md",
+    "query": "f0",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: S-004\nkind: script\ntitle: The shrine hums\nstatus: draft\nwhere: [f04-choir-hall]\n---\nThe player's first night under the Fates' shrine.\n\n## Beat 1 — Arrival\nat:: [[f0\nwith:: [[mother-ilse]]\nsays:: [[B-016]]\nwhen:: T1\n\n> [!voice] [[mother-ilse]] · [[B-016]] · T1\n> The Fates spin for those who climb. Hum with me, stair-child, and they will hear you.\n\n## Beat 2 — The murmur\nat:: [[f04-choir-hall]]\nreveals:: [[C-031]]\nwhen:: T1\n"
+  },
+  "cmd": "record_suggest",
+  "result": "ok",
+  "value": {
+    "hits": [
+      {
+        "id": "f04-choir-hall",
+        "kind": "floor",
+        "locked": [],
+        "never": false,
+        "path": "world/hearth/f04-choir-hall.md",
+        "status": "draft",
+        "title": "The Choir-Hall"
+      }
+    ],
+    "kinds": [
+      "location",
+      "floor"
+    ],
+    "slot": "the `at::` link"
+  }
+}

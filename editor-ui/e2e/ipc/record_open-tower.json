@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "world/tower.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "82ee9848a8dd5310111e6a95b703dbfdbe4d74bdefd66473559bc81dd4d12e5a",
+    "front": {
+      "from": 0,
+      "to": 89
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: tower\nkind: tower\ntitle: Synthetic tower\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}

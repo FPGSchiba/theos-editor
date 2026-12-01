@@ -1,0 +1,276 @@
+{
+  "args": {
+    "path": "lore/clues/C-031.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: C-031\nkind: clue\ntitle: A spirit murmurs a word in a dead tongue\nstatus: draft\nreveals: T-012\nmoves_to: hinted\nwhere: [f04-choir-hall]\ngate: T1\nvector: spirit murmur under the shrine, in the Tuners' language\n---\nSynthetic text.\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Synthetic text.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 50
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "C-031"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 51,
+          "to": 61
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "clue"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 62,
+          "to": 109
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "A spirit murmurs a word in a dead tongue"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status",
+        "range": {
+          "from": 110,
+          "to": 123
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "draft"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "truth"
+          ],
+          "type": "link"
+        },
+        "key": "reveals",
+        "range": {
+          "from": 124,
+          "to": 138
+        },
+        "required": true,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "T-012",
+            "shown": null,
+            "target": {
+              "id": "T-012",
+              "kind": "truth",
+              "locked": [],
+              "never": false,
+              "path": "lore/truths/T-012.md",
+              "status": "draft",
+              "title": "Synthetic truth T-012"
+            }
+          }
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "hinted",
+            "suspected",
+            "confirmed"
+          ]
+        },
+        "key": "moves_to",
+        "range": {
+          "from": 139,
+          "to": 155
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "hinted"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "band",
+            "floor",
+            "location"
+          ],
+          "type": "links"
+        },
+        "key": "where",
+        "range": {
+          "from": 156,
+          "to": 179
+        },
+        "required": true,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "f04-choir-hall",
+                "shown": null,
+                "target": {
+                  "id": "f04-choir-hall",
+                  "kind": "floor",
+                  "locked": [],
+                  "never": false,
+                  "path": "world/hearth/f04-choir-hall.md",
+                  "status": "draft",
+                  "title": "The Choir-Hall"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "T1",
+            "T2",
+            "T3"
+          ]
+        },
+        "key": "gate",
+        "range": {
+          "from": 180,
+          "to": 188
+        },
+        "required": true,
+        "value": {
+          "type": "tier",
+          "value": "T1"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "vector",
+        "range": {
+          "from": 189,
+          "to": 252
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "spirit murmur under the shrine, in the Tuners' language"
+        }
+      }
+    ],
+    "findings": [],
+    "front": {
+      "from": 0,
+      "to": 256
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "T-012",
+        "range": {
+          "from": 133,
+          "to": 138
+        },
+        "shown": null,
+        "slot": "`reveals`",
+        "target": {
+          "id": "T-012",
+          "kind": "truth",
+          "locked": [],
+          "never": false,
+          "path": "lore/truths/T-012.md",
+          "status": "draft",
+          "title": "Synthetic truth T-012"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "f04-choir-hall",
+        "range": {
+          "from": 164,
+          "to": 178
+        },
+        "shown": null,
+        "slot": "`where`",
+        "target": {
+          "id": "f04-choir-hall",
+          "kind": "floor",
+          "locked": [],
+          "never": false,
+          "path": "world/hearth/f04-choir-hall.md",
+          "status": "draft",
+          "title": "The Choir-Hall"
+        }
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "clue"
+          ],
+          "type": "links"
+        },
+        "key": "after"
+      }
+    ]
+  }
+}
