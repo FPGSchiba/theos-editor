@@ -52,6 +52,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P53 | PR watch | theos-editor | done | #96 | #106 |
 | P54 | Platforms on every pull request | theos-editor | spec-pr | #109 | |
 | P55 | Coverage without a cold baseline | theos-editor | done | #100 | #105 |
+| P56 | Fifteen-minute gate | theos-editor | spec-pr | | |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
 (decision 0003, #24). Rows P31–P34 and P45, and the new P29 and P30, come from umbrella version 4
@@ -59,7 +60,7 @@ Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and 
 P06, #33). Rows P48 and P49 and the new P05 come from umbrella version 6 (the split of P05,
 #34). Row P50 comes from umbrella version 7 (#45), amended by version 8. Row P51 comes from
 umbrella version 9. Row P52 comes from umbrella version 11. Rows P53 and P54 come from umbrella
-version 12. Row P55 comes from umbrella version 13.
+version 12. Row P55 comes from umbrella version 13. Row P56 comes from umbrella version 15.
 
 ## Needs Jann
 
