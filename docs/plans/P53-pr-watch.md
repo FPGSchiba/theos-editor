@@ -160,7 +160,7 @@ Phase ACs, verbatim (umbrella §3 P53):
 | `xtask/src/github/gh_pr.rs` (new) | arguments and JSON parsing of the four `gh` reads, with their tests; `gh_cli.rs` delegates to it |
 | `xtask/src/github/gh_cli.rs` | `run_program` split so callers can see the exit code and classify stderr; `impl PullRequests` gains the four methods |
 | `xtask/src/github/fake.rs` | a scripted sequence of polls |
-| `xtask/src/github/fixtures/` (new) | JSON fixtures copied from the probes of #96 and #100 |
+| `xtask/tests/fixtures/pr-watch/` (new) | JSON fixtures copied from the probes of #96 and #100 |
 | `xtask/src/git.rs` | `fetch_branch`, `conflicting_files` |
 | `xtask/src/watch/mod.rs` (new) | the loop: `watch()`, `Sleeper`, `ConflictFinder`, `Options` |
 | `xtask/src/watch/snapshot.rs` (new) | `Snapshot` |
@@ -168,7 +168,7 @@ Phase ACs, verbatim (umbrella §3 P53):
 | `xtask/src/watch/events.rs` (new) | `Event`, `events()` |
 | `xtask/src/watch/lines.rs` (new) | `render()` |
 | `xtask/src/watch/digest.rs` (new) | `digest()` |
-| `xtask/src/watch/fixtures/` (new) | log fixtures for the digest |
+| `xtask/tests/fixtures/pr-watch/` (new) | log fixtures for the digest |
 | `xtask/src/main.rs`, `xtask/src/lib.rs` | `Command::PrWatch`, `pub mod watch` |
 | `xtask/tests/working_rules.rs` (new) | CE-08W.4 document test |
 | `CLAUDE.md`, `CONTRIBUTING.md`, `.claude/skills/theos-phase/SKILL.md`, `docs/gate.md`, `xtask/README.md`, `README.md` | rules and docs |
@@ -181,8 +181,8 @@ Phase ACs, verbatim (umbrella §3 P53):
 
 **Files:**
 - Modify: `xtask/src/github/mod.rs`, `xtask/src/github/gh_cli.rs`, `xtask/src/github/fake.rs`
-- Create: `xtask/src/github/gh_pr.rs`, `xtask/src/github/fixtures/pr-view-96.json`,
-  `xtask/src/github/fixtures/pr-checks-96.json`, `xtask/src/github/fixtures/pr-checks-100.json`
+- Create: `xtask/src/github/gh_pr.rs`, `xtask/tests/fixtures/pr-watch/pr-view-96.json`,
+  `xtask/tests/fixtures/pr-watch/pr-checks-96.json`, `xtask/tests/fixtures/pr-watch/pr-checks-100.json`
   (capture them with `gh pr view 96 --json state,mergeable,mergeStateStatus,headRefOid,labels`
   and `gh pr checks <n> --json name,bucket,workflow,link,description`)
 
@@ -417,7 +417,7 @@ prints nothing even if files differ.
 **ACs:** CE-08W.2 (failing gate verdicts or tests and their first message lines).
 
 **Files:** Create `xtask/src/watch/digest.rs` and fixtures
-`xtask/src/watch/fixtures/log-gate-fail.txt`, `log-nextest-fail.txt`, `log-cargo-error.txt`.
+`xtask/tests/fixtures/pr-watch/log-gate-fail.txt`, `log-nextest-fail.txt`, `log-cargo-error.txt`.
 Fixtures are real `--log-failed` output: fetch one of each from a failed run of this repository
 with `gh run view --job <id> --log-failed` (find runs with
 `gh run list --status failure --limit 30`); if no run of a kind exists, write a synthetic log in
