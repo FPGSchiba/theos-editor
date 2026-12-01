@@ -6,6 +6,8 @@
 //!   whether to look up a cached pass. Outputs `needed`, `reason`, `hash`, `lookup`.
 //! - [`build`]: builds the slow tests once into a nextest archive, writes the expected tests and
 //!   outputs the shard `matrix` ([`matrix`]).
+//! - [`shard`]: runs one matrix entry (a heavy test or a slice of the rest) from the archive and
+//!   writes its `JUnit` to `target/nextest/slow/junit.xml`.
 //!
 //! The runner is described by `RUNNER_OS` and `RUNNER_ARCH`, which GitHub Actions sets.
 
@@ -15,6 +17,7 @@ use crate::{Error, Result};
 pub mod build;
 pub mod matrix;
 pub mod plan;
+pub mod shard;
 
 /// The runner of this job, from `RUNNER_OS` and `RUNNER_ARCH`.
 ///

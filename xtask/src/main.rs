@@ -219,6 +219,9 @@ enum SlowJob {
     /// tests into `target/slow-tests/expected.json` and append the shard `matrix` to the step
     /// outputs.
     Build,
+    /// Run one entry of the shard matrix from the archive: the tests of `SLOW_FILTER`, in the
+    /// partition `SLOW_PARTITION` when that is not empty. Fails when a test fails.
+    Shard,
 }
 
 #[derive(Subcommand)]
@@ -388,6 +391,7 @@ fn run_slow(
             slow::jobs::plan::run(root, event, &runner, &output, out)?;
         }
         SlowJob::Build => slow::jobs::build::run(root, &output, out)?,
+        SlowJob::Shard => return Ok(slow::jobs::shard::run(root)?),
     }
     Ok(true)
 }
