@@ -67,7 +67,11 @@ enum Command {
     /// with slow tests changes. Otherwise the check is reported as not needed, with the reason. Run
     /// as this subcommand anywhere else they always run; `cargo xtask gate` can still report them
     /// as not needed for a change that touches no code (`docs/gate.md` §1).
-    SlowTests,
+    SlowTests {
+        /// A job of the slow-test workflow (CI only); without one the slow tests run here.
+        #[command(subcommand)]
+        job: Option<SlowJob>,
+    },
     /// Build the documentation of every crate with warnings denied.
     Docs,
     /// Check licences, advisories, bans and sources.
@@ -205,6 +209,26 @@ enum Command {
     },
 }
 
+/// The jobs of the slow-test workflow; each runs only under GitHub Actions.
+#[derive(Subcommand, Clone, Copy)]
+enum SlowJob {
+    /// Decide whether the run needs the slow tests, compute their input hash and say whether to
+    /// look up a cached pass. Appends `needed`, `reason`, `hash` and `lookup` to the step outputs.
+    Plan,
+    /// Build the members with slow tests into `target/slow-tests/slow.tar.zst`, list their slow
+    /// tests into `target/slow-tests/expected.json` and append the shard `matrix` to the step
+    /// outputs.
+    Build,
+    /// Run one entry of the shard matrix from the archive: the tests of `SLOW_FILTER`, in the
+    /// partition `SLOW_PARTITION` when that is not empty. Fails when a test fails.
+    Shard,
+    /// The required check `slow-tests`: one verdict from the job results (`SLOW_*_RESULT`), the
+    /// plan (`SLOW_NEEDED`, `SLOW_REASON`, `SLOW_HIT`, `SLOW_HASH`), the expected tests and every
+    /// report under `target/slow-tests/reports/`. Appends the table of the slow tests to the job
+    /// summary, writes the pass marker on a full pass and appends `store` to the step outputs.
+    Verdict,
+}
+
 #[derive(Subcommand)]
 enum GithubAction {
     /// Compare the repository on GitHub with `gate/ruleset-*.json` and `gate/repo-settings.toml`
@@ -271,7 +295,7 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
         Command::Fmt => cargo_cmds::run(Check::Fmt, &root, ci.as_ref(), &mut out)?,
         Command::Clippy => cargo_cmds::run(Check::Clippy, &root, ci.as_ref(), &mut out)?,
         Command::Test => cargo_cmds::run(Check::Test, &root, ci.as_ref(), &mut out)?,
-        Command::SlowTests => slow::run(&root, ci.as_ref(), &mut out)?,
+        Command::SlowTests { job } => return run_slow(&root, *job, ci.as_ref(), &mut out),
         Command::Docs => cargo_cmds::run(Check::Docs, &root, ci.as_ref(), &mut out)?,
         Command::Deny => cargo_cmds::run(Check::Deny, &root, ci.as_ref(), &mut out)?,
         Command::EngineFree => engine_free::run(&root, ci.as_ref(), &mut out)?,
@@ -345,6 +369,37 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
     };
     report::emit(&verdict, ci.is_some(), &mut out)?;
     Ok(verdict.passed())
+}
+
+/// `slow-tests`: the check without a job; with one, a CI job (only under GitHub Actions, with the
+/// step output file).
+fn run_slow(
+    root: &Path,
+    job: Option<SlowJob>,
+    ci: Option<&ci::CiEvent>,
+    out: &mut dyn Write,
+) -> anyhow::Result<bool> {
+    let Some(job) = job else {
+        let verdict = slow::run(root, ci, out)?;
+        report::emit(&verdict, ci.is_some(), out)?;
+        return Ok(verdict.passed());
+    };
+    let Some(event) = ci else {
+        anyhow::bail!("the `slow-tests` jobs run only under GitHub Actions");
+    };
+    let output = std::env::var_os(xtask::github_output::OUTPUT_FILE)
+        .map(PathBuf::from)
+        .ok_or_else(xtask::github_output::not_set)?;
+    match job {
+        SlowJob::Plan => {
+            let runner = slow::jobs::runner_from_env()?;
+            slow::jobs::plan::run(root, event, &runner, &output, out)?;
+        }
+        SlowJob::Build => slow::jobs::build::run(root, &output, out)?,
+        SlowJob::Shard => return Ok(slow::jobs::shard::run(root)?),
+        SlowJob::Verdict => return Ok(slow::jobs::verdict::run(root, &output, out)?),
+    }
+    Ok(true)
 }
 
 /// `platforms` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`.

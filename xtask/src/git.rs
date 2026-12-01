@@ -152,6 +152,40 @@ impl Git {
         Ok(Some(self.run(&["cat-file", "blob", id.trim()])?))
     }
 
+    /// Every file tracked at `rev` under `paths`, as `(path, blob id)` pairs in git's order
+    /// (`git ls-tree -r -z <rev> -- <paths…>`). The paths are relative to the root, with `/`; a
+    /// folder ends with `/` and `.` is the root. A path that names nothing lists nothing, and so
+    /// do no paths at all (without paths git would list everything).
+    ///
+    /// # Errors
+    ///
+    /// Fails when `rev` is unknown or git cannot run.
+    pub fn ls_tree(&self, rev: &str, paths: &[String]) -> Result<Vec<(String, String)>> {
+        refuse_option(rev)?;
+        if paths.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut args = vec!["ls-tree", "-r", "-z", rev, "--"];
+        args.extend(paths.iter().map(String::as_str));
+        let listing = self.run(&args)?;
+        split_nul(&listing)
+            .iter()
+            .map(|entry| {
+                // `<mode> SP <type> SP <id> TAB <path>`
+                entry
+                    .split_once('\t')
+                    .and_then(|(meta, path)| {
+                        let id = meta.rsplit(' ').next()?;
+                        Some((path.to_owned(), id.to_owned()))
+                    })
+                    .ok_or_else(|| Error::Parse {
+                        what: "git ls-tree output".to_owned(),
+                        message: format!("unexpected entry `{entry}`"),
+                    })
+            })
+            .collect()
+    }
+
     /// Fetches the head of pull request `number` from `origin`, which makes its commits available
     /// here (`git fetch --no-tags origin refs/pull/<number>/head`). No ref is created. The
     /// refspec is made from a number, so it cannot be read as an option.
@@ -693,6 +727,36 @@ mod tests {
             Err(Error::Parse { .. })
         ));
         assert!(!output.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn git_ls_tree_lists_the_blobs_under_paths() -> TestResult {
+        let dir = init_repo()?;
+        let path = dir.path();
+        fs::create_dir_all(path.join("a/b"))?;
+        fs::create_dir_all(path.join("ab"))?;
+        fs::write(path.join("a/b/one.txt"), "1\n")?;
+        fs::write(path.join("a/two.txt"), "2\n")?;
+        fs::write(path.join("ab/three.txt"), "3\n")?;
+        fs::write(path.join("top.txt"), "t\n")?;
+        commit(path, "feat: files")?;
+        let id = |file: &str| git(path, &["rev-parse", &format!("HEAD:{file}")]);
+
+        let repo = Git::new(path);
+        let listed = repo.ls_tree("HEAD", &["a/".to_owned(), "top.txt".to_owned()])?;
+        assert_eq!(
+            listed,
+            [
+                ("a/b/one.txt".to_owned(), id("a/b/one.txt")?),
+                ("a/two.txt".to_owned(), id("a/two.txt")?),
+                ("top.txt".to_owned(), id("top.txt")?),
+            ]
+        );
+        assert_eq!(repo.ls_tree("HEAD", &["missing".to_owned()])?, []);
+        assert_eq!(repo.ls_tree("HEAD", &[])?, []);
+        assert_eq!(repo.ls_tree("HEAD", &[".".to_owned()])?.len(), 4);
+        assert!(repo.ls_tree("-p", &["a/".to_owned()]).is_err());
         Ok(())
     }
 }
