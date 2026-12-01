@@ -7,6 +7,7 @@
   "fixture": "empty",
   "result": "error",
   "value": {
+    "findings": null,
     "kind": "needs_engine",
     "message": "<project> is a game project, which needs the engine extension to open"
   }

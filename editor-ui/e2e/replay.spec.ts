@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { loadRecordings, replay, type Os } from './support/replay';
+import { loadRecordings, NOT_RECORDED, replay, type Os } from './support/replay';
 
 /** The part of Tauri's page internals that `invoke` of `@tauri-apps/api/core` calls. */
 interface TauriInternals {
@@ -135,6 +135,23 @@ test('an ambiguous call fails the test', async ({ page }) => {
   await page.goto('/');
   await started(page);
   await invoke(page, 'project_sync', { reason: 'focus' });
+});
+
+test('a tolerated command without a recording rejects as not recorded', async ({ page }) => {
+  const r = await replay(page, { os: 'linux', use: START, tolerate: ['record_draft'] });
+  await page.goto('/');
+  await started(page);
+  const args = { path: 'nowhere.md', text: 'typed' };
+  expect(await invoke(page, 'record_draft', args)).toEqual({ rejected: NOT_RECORDED });
+  expect(r.calls.at(-1)).toEqual({ cmd: 'record_draft', args });
+});
+
+test('tolerate leaves other commands strict', async ({ page }) => {
+  test.fail(true, 'only the commands named in `tolerate` may go unrecorded');
+  await replay(page, { os: 'linux', use: START, tolerate: ['record_draft'] });
+  await page.goto('/');
+  await started(page);
+  await invoke(page, 'codex_tree', { tab: 'nowhere' });
 });
 
 test('the first settings_theme call is answered by the default, not the recording', async ({ page }) => {

@@ -3,7 +3,7 @@
 
 import { expect, test } from 'vitest';
 
-import { commands } from '../src/lib/commands';
+import { claimsKeys, commands } from '../src/lib/commands';
 import {
   accelerator,
   acceleratorOf,
@@ -11,6 +11,7 @@ import {
   keyLabel,
   keysOf,
   keymap,
+  keymapFor,
   label,
   match,
   platformOs,
@@ -50,7 +51,7 @@ test('Ctrl+Tab is Control on all three', () => {
 test('no two commands share keys on any OS', () => {
   for (const os of OSES) {
     const seen = new Map<string, string>();
-    for (const { command, keys } of keymap) {
+    for (const { command, keys } of keymapFor(os)) {
       for (const combo of keys) {
         const written = label(combo, os).toLowerCase();
         expect(seen.get(written), `${written} on ${os}`).toBeUndefined();
@@ -118,12 +119,31 @@ test('an unknown OS is read as windows', () => {
 });
 
 // AC: CE-84.2
-test('app.quit is Mod+Q and the edit and help commands have no keys', () => {
+test('app.quit is Mod+Q and help.about has no keys', () => {
   expect(keyLabel('app.quit', 'windows')).toBe('Ctrl+Q');
   expect(keyLabel('app.quit', 'macos')).toBe('⌘Q');
-  for (const id of ['help.about', 'edit.undo', 'edit.redo', 'edit.cut', 'edit.copy', 'edit.paste'] as const) {
-    expect(keysOf(id), id).toEqual([]);
+  expect(keysOf('help.about')).toEqual([]);
+});
+
+test('the edit commands have their keys, and Mod+Y redoes on windows and linux only', () => {
+  expect(keysOf('edit.undo')).toEqual(['Mod+Z']);
+  expect(keysOf('edit.redo')).toEqual(['Mod+Shift+Z']);
+  expect(keysOf('edit.cut')).toEqual(['Mod+X']);
+  expect(keysOf('edit.copy')).toEqual(['Mod+C']);
+  expect(keysOf('edit.paste')).toEqual(['Mod+V']);
+  for (const os of OSES) {
+    const mod = os === 'macos' ? { metaKey: true } : { ctrlKey: true };
+    expect(match(press('z', 'KeyZ', mod), os), os).toBe('edit.undo');
+    expect(match(press('Z', 'KeyZ', { ...mod, shiftKey: true }), os), os).toBe('edit.redo');
+    expect(match(press('y', 'KeyY', mod), os), os).toBe(os === 'macos' ? null : 'edit.redo');
   }
+});
+
+test('the shell never takes the edit commands keys, so text fields keep theirs', () => {
+  for (const id of ['edit.undo', 'edit.redo', 'edit.cut', 'edit.copy', 'edit.paste'] as const) {
+    expect(claimsKeys(id), id).toBe(false);
+  }
+  expect(claimsKeys('file.save')).toBe(true);
 });
 
 // AC: CE-84.2

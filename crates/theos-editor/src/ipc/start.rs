@@ -286,7 +286,7 @@ pub(crate) fn save(state: &AppState, edit: impl FnOnce(&mut EditorState)) {
     }
 }
 
-/// Drops the open project; the window shows Start.
+/// Drops the open project and stops watching its folder; the window shows Start.
 #[tauri::command]
 #[specta::specta]
 #[expect(
@@ -295,6 +295,7 @@ pub(crate) fn save(state: &AppState, edit: impl FnOnce(&mut EditorState)) {
 )]
 pub fn project_close(state: State<'_, AppState>) {
     timed("project_close", || {
+        *lock(&state.watcher) = None;
         *lock(&state.workspace) = None;
         *lock(&state.last_sync) = None;
     });

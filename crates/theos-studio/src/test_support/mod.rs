@@ -9,7 +9,7 @@ mod plans;
 mod style;
 mod touches;
 
-pub(crate) use codex::{codex_workspace, review_workspace};
+pub(crate) use codex::{codex_workspace, editor_codex_workspace, review_workspace};
 pub(crate) use disk::{ReadOnly, entries};
 pub(crate) use findings::{error, warning};
 pub(crate) use fixture::{Fixture, TRUTH, TRUTH_PATH};

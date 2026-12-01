@@ -13,6 +13,7 @@ use super::logged;
 use super::project::{ProjectView, open};
 use super::start::theos_program;
 use crate::app_state::AppState;
+use crate::watching::Notifier;
 
 /// What a new project starts with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, specta::Type)]
@@ -91,21 +92,23 @@ pub async fn project_manifest(spec: NewProjectSpec) -> Result<String, IpcError> 
 #[specta::specta]
 pub async fn project_create(
     state: State<'_, AppState>,
+    notifier: State<'_, Notifier>,
     location: String,
     spec: NewProjectSpec,
 ) -> Result<ProjectCreated, IpcError> {
     let started = Instant::now();
-    let result = create(&state, Path::new(&location), &spec.into());
+    let result = create(&state, &notifier, Path::new(&location), &spec.into());
     logged("project_create", started, result)
 }
 
 fn create(
     state: &AppState,
+    notifier: &Notifier,
     location: &Path,
     spec: &NewProject,
 ) -> Result<ProjectCreated, IpcError> {
     let created = new_project::create(location, spec, theos_program().as_deref())?;
-    let project = open(state, &created.root)?;
+    let project = open(state, notifier, &created.root)?;
     Ok(ProjectCreated {
         project,
         hook_installed: created.hook,
@@ -122,21 +125,23 @@ fn create(
 #[specta::specta]
 pub async fn project_adopt(
     state: State<'_, AppState>,
+    notifier: State<'_, Notifier>,
     folder: String,
     name: String,
     parts: Vec<String>,
 ) -> Result<ProjectView, IpcError> {
     let started = Instant::now();
-    let result = adopt(&state, Path::new(&folder), &name, &parts);
+    let result = adopt(&state, &notifier, Path::new(&folder), &name, &parts);
     logged("project_adopt", started, result)
 }
 
 fn adopt(
     state: &AppState,
+    notifier: &Notifier,
     folder: &Path,
     name: &str,
     parts: &[String],
 ) -> Result<ProjectView, IpcError> {
     new_project::adopt(folder, name, parts)?;
-    open(state, folder)
+    open(state, notifier, folder)
 }

@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "people/hearth-folk.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "c42d5268793a8730d7f225f6b2e5b5f54c47b3cc1d7c47e27f6b62f2428ebbc1",
+    "front": {
+      "from": 0,
+      "to": 111
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: hearth-folk\nkind: people\ntitle: Hearth folk\nlives_in: [hearth]\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}

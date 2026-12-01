@@ -372,7 +372,7 @@ test('file_menu_lists_the_new_items', async ({ page }) => {
     'New project…Ctrl+Shift+N',
     'Reload projectCtrl+R',
     'Close project',
-    'Savearrives with P12Ctrl+S',
+    'SaveCtrl+S',
     'Close tabCtrl+W',
     'Settings…Ctrl+,',
     'QuitCtrl+Q',

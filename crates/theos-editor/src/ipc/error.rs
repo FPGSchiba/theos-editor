@@ -4,10 +4,12 @@ use std::path::Path;
 
 use serde::Serialize;
 use theos_content::{IndexError, ProjectError, ReadError};
-use theos_studio::CommandError;
-use theos_studio::StudioError;
 use theos_studio::new_project::NewProjectError;
 use theos_studio::settings::SettingsError;
+use theos_studio::{CommandError, StudioError};
+
+use super::record_views;
+use super::views::Finding;
 
 /// Why a command failed. It is serialised flat as `{ "kind": …, "message": … }`: `kind` is the
 /// variant in `snake_case` and `message` its text, which names the path or id. The UI shows the
@@ -80,6 +82,40 @@ pub enum IpcError {
         /// The file.
         path: String,
     },
+    /// The save would introduce errors; the record was not written.
+    #[error("the change would introduce errors; fix them first")]
+    Rejected {
+        /// The errors the save would introduce.
+        blocking: Vec<Finding>,
+        /// Every finding of the record after the change.
+        findings: Vec<Finding>,
+    },
+    /// The file changed after the command that undo or redo would play back.
+    #[error(
+        "`{path}` changed after that command; undoing or redoing it would overwrite the later change"
+    )]
+    Changed {
+        /// The file.
+        path: String,
+    },
+    /// Undo with nothing to take back.
+    #[error("there is nothing to undo")]
+    NothingToUndo,
+    /// Redo with nothing taken back.
+    #[error("there is nothing to redo")]
+    NothingToRedo,
+    /// A change of fields does not apply to the text.
+    #[error("{message}")]
+    Patch {
+        /// What the studio says.
+        message: String,
+    },
+    /// The file is gone.
+    #[error("`{path}` does not exist any more")]
+    Deleted {
+        /// The file.
+        path: String,
+    },
 }
 
 /// The shape the UI receives, which the bindings type.
@@ -93,6 +129,8 @@ pub mod wire {
         pub kind: IpcErrorKind,
         /// The text to show, naming the path or id.
         pub message: String,
+        /// The errors a rejected save would introduce; `null` for every other kind.
+        pub findings: Option<Vec<crate::ipc::views::Finding>>,
     }
 
     /// The kinds of [`IpcError`], one per variant of [`crate::IpcError`].
@@ -119,6 +157,18 @@ pub mod wire {
         Secret,
         /// See [`crate::IpcError::Stale`].
         Stale,
+        /// See [`crate::IpcError::Rejected`].
+        Rejected,
+        /// See [`crate::IpcError::Changed`].
+        Changed,
+        /// See [`crate::IpcError::NothingToUndo`].
+        NothingToUndo,
+        /// See [`crate::IpcError::NothingToRedo`].
+        NothingToRedo,
+        /// See [`crate::IpcError::Patch`].
+        Patch,
+        /// See [`crate::IpcError::Deleted`].
+        Deleted,
     }
 }
 
@@ -137,6 +187,12 @@ impl IpcError {
             IpcError::Setting { .. } => wire::IpcErrorKind::Setting,
             IpcError::Secret { .. } => wire::IpcErrorKind::Secret,
             IpcError::Stale { .. } => wire::IpcErrorKind::Stale,
+            IpcError::Rejected { .. } => wire::IpcErrorKind::Rejected,
+            IpcError::Changed { .. } => wire::IpcErrorKind::Changed,
+            IpcError::NothingToUndo => wire::IpcErrorKind::NothingToUndo,
+            IpcError::NothingToRedo => wire::IpcErrorKind::NothingToRedo,
+            IpcError::Patch { .. } => wire::IpcErrorKind::Patch,
+            IpcError::Deleted { .. } => wire::IpcErrorKind::Deleted,
         }
     }
 
@@ -182,9 +238,14 @@ impl specta::Type for IpcError {
 
 impl From<IpcError> for wire::IpcError {
     fn from(error: IpcError) -> wire::IpcError {
+        let findings = match &error {
+            IpcError::Rejected { blocking, .. } => Some(blocking.clone()),
+            _ => None,
+        };
         wire::IpcError {
             kind: error.kind(),
             message: error.to_string(),
+            findings,
         }
     }
 }
@@ -208,6 +269,34 @@ impl From<StudioError> for IpcError {
                 message: refused.to_string(),
                 path: start.display().to_string(),
             },
+            StudioError::Patch { .. } => IpcError::Patch {
+                message: error.to_string(),
+            },
+            other => IpcError::Index {
+                message: other.to_string(),
+            },
+        }
+    }
+}
+
+impl From<CommandError> for IpcError {
+    fn from(error: CommandError) -> IpcError {
+        match error {
+            CommandError::Stale { path } => IpcError::Stale { path },
+            CommandError::Rejected { blocking, findings } => IpcError::Rejected {
+                blocking: blocking.iter().map(record_views::finding).collect(),
+                findings: findings.iter().map(record_views::finding).collect(),
+            },
+            CommandError::Changed { path } => IpcError::Changed { path },
+            CommandError::NothingToUndo => IpcError::NothingToUndo,
+            CommandError::NothingToRedo => IpcError::NothingToRedo,
+            CommandError::NotFound { what } => IpcError::Deleted { path: what },
+            CommandError::Read { path, source } => IpcError::from(StudioError::Read {
+                path: path.into(),
+                source,
+            }),
+            CommandError::Index(error) => IpcError::from(error),
+            CommandError::Studio(error) => IpcError::from(error),
             other => IpcError::Index {
                 message: other.to_string(),
             },
@@ -257,7 +346,7 @@ mod tests {
 
     use super::*;
 
-    fn every_variant() -> [IpcError; 10] {
+    fn every_variant() -> [IpcError; 16] {
         [
             IpcError::NoProject,
             IpcError::NotAProject {
@@ -289,7 +378,22 @@ mod tests {
                 message: "synthetic store failure".to_owned(),
             },
             IpcError::Stale {
-                path: ".theos/settings.toml".to_owned(),
+                path: "synthetic.md".to_owned(),
+            },
+            IpcError::Rejected {
+                blocking: Vec::new(),
+                findings: Vec::new(),
+            },
+            IpcError::Changed {
+                path: "synthetic.md".to_owned(),
+            },
+            IpcError::NothingToUndo,
+            IpcError::NothingToRedo,
+            IpcError::Patch {
+                message: "synthetic patch failure".to_owned(),
+            },
+            IpcError::Deleted {
+                path: "synthetic.md".to_owned(),
             },
         ]
     }
@@ -303,12 +407,17 @@ mod tests {
             serde_json::to_value(&error)?,
             serde_json::json!({
                 "kind": "not_found",
-                "message": "no record has the id `f04-choir-hall`"
+                "message": "no record has the id `f04-choir-hall`",
+                "findings": null
             })
         );
         assert_eq!(
             serde_json::to_value(IpcError::NoProject)?,
-            serde_json::json!({ "kind": "no_project", "message": "no project is open" })
+            serde_json::json!({
+                "kind": "no_project",
+                "message": "no project is open",
+                "findings": null
+            })
         );
         Ok(())
     }
@@ -326,11 +435,21 @@ mod tests {
             "setting",
             "secret",
             "stale",
+            "rejected",
+            "changed",
+            "nothing_to_undo",
+            "nothing_to_redo",
+            "patch",
+            "deleted",
         ];
         for (error, kind) in every_variant().into_iter().zip(kinds) {
             let value = serde_json::to_value(&error)?;
             let object = value.as_object().map(serde_json::Map::len);
-            assert_eq!(object, Some(2), "{value}");
+            assert_eq!(object, Some(3), "{value}");
+            assert!(
+                value["findings"].is_array() == (kind == "rejected"),
+                "{value}"
+            );
             assert_eq!(value["kind"], kind, "{value}");
             let message = value["message"].as_str().unwrap_or_default();
             assert!(!message.is_empty(), "{value}");
@@ -463,6 +582,88 @@ mod tests {
             message: "synthetic".to_owned(),
         });
         assert!(matches!(error, IpcError::Index { .. }), "{error:?}");
+    }
+
+    #[test]
+    fn command_errors_keep_their_kinds() {
+        let kind = |error: CommandError| IpcError::from(error).kind();
+        let path = || "synthetic.md".to_owned();
+        assert_eq!(
+            kind(CommandError::Stale { path: path() }),
+            wire::IpcErrorKind::Stale
+        );
+        assert_eq!(
+            kind(CommandError::Changed { path: path() }),
+            wire::IpcErrorKind::Changed
+        );
+        assert_eq!(
+            kind(CommandError::NotFound { what: path() }),
+            wire::IpcErrorKind::Deleted
+        );
+        assert_eq!(
+            kind(CommandError::NothingToUndo),
+            wire::IpcErrorKind::NothingToUndo
+        );
+        assert_eq!(
+            kind(CommandError::NothingToRedo),
+            wire::IpcErrorKind::NothingToRedo
+        );
+        assert_eq!(
+            kind(CommandError::Rejected {
+                blocking: Vec::new(),
+                findings: Vec::new()
+            }),
+            wire::IpcErrorKind::Rejected
+        );
+        assert_eq!(
+            kind(CommandError::Exists { path: path() }),
+            wire::IpcErrorKind::Index
+        );
+    }
+
+    // AC: CE-34.1
+    #[test]
+    fn a_refused_patch_is_a_patch_error_naming_the_record() {
+        let error = IpcError::from(StudioError::Patch {
+            path: "synthetic.md".to_owned(),
+            source: theos_content::PatchError::Key {
+                key: "Bad Key".to_owned(),
+            },
+        });
+        assert!(
+            matches!(&error, IpcError::Patch { message }
+                if message.contains("synthetic.md") && message.contains("Bad Key")),
+            "{error:?}"
+        );
+    }
+
+    #[test]
+    fn command_errors_wrapping_other_errors_map_like_the_wrapped_error() {
+        let read = IpcError::from(CommandError::Read {
+            path: "synthetic.md".to_owned(),
+            source: ReadError::Io {
+                path: PathBuf::from("synthetic.md"),
+                source: std::io::Error::other("synthetic failure"),
+            },
+        });
+        assert_eq!(
+            read,
+            IpcError::Io {
+                path: "synthetic.md".to_owned(),
+                message: "synthetic failure".to_owned(),
+            }
+        );
+        let index = IpcError::from(CommandError::Index(IndexError::Busy {
+            path: PathBuf::from("synthetic.sqlite"),
+        }));
+        assert!(
+            matches!(&index, IpcError::Index { message } if message.contains("synthetic.sqlite")),
+            "{index:?}"
+        );
+        let studio = IpcError::from(CommandError::Studio(StudioError::NotAProject {
+            start: PathBuf::from("synthetic"),
+        }));
+        assert_eq!(studio.kind(), wire::IpcErrorKind::NotAProject);
     }
 
     // AC: CE-39.2

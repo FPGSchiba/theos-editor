@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "world/synthetic-stray.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "f1bbd656771de92ad176b57362d8477011e08d9db3d5ab29d109bb699c816d7f",
+    "front": {
+      "from": 0,
+      "to": 156
+    },
+    "text": "---\n# synthetic fixture (P11), not canon: its parent names no record\nid: synthetic-stray\nkind: location\ntitle: Synthetic stray\nparent: synthetic-missing\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}

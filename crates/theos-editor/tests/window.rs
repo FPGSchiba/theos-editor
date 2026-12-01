@@ -103,6 +103,7 @@ fn capabilities_are_exactly_the_listed_ones() -> TestResult {
         "core:window:allow-minimize",
         "core:window:allow-toggle-maximize",
         "core:window:allow-close",
+        "core:window:allow-destroy",
         "core:window:allow-is-maximized",
         "core:window:allow-internal-toggle-maximize",
     ];

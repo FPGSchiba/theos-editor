@@ -22,6 +22,13 @@ impl Base {
         Base(hex)
     }
 
+    /// The base a caller handed back as the hex text it was given. Nothing is checked: a text
+    /// that is no digest matches no file, so the command that gets it fails as stale.
+    #[must_use]
+    pub fn from_hex(hex: String) -> Base {
+        Base(hex)
+    }
+
     /// The hex digest.
     #[must_use]
     pub fn as_str(&self) -> &str {

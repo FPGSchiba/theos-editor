@@ -1,0 +1,21 @@
+{
+  "args": {
+    "ops": [
+      {
+        "key": "tags",
+        "op": "set",
+        "value": {
+          "type": "list",
+          "value": [
+            "synthetic-tag"
+          ]
+        }
+      }
+    ],
+    "path": "world/hearth/f04-choir-hall.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: f04-choir-hall\nkind: floor\ntitle: The Choir-Hall\nparent: hearth\nnumber: 4\nstatus: draft\n---\nA half-buried resonating chamber the Hearth folk have turned into their holiest place. Below the\nhall lies [[fates-shrine]]; beside it the [[reed-marsh|marsh]].\n\n## Synthetic heading\n\n- Synthetic list item: [[C-031]]\n\n> [!voice] [[mother-ilse]] · [[B-016]] · T1\n> The Fates spin for those who climb. Hum with me, stair-child, and they will hear you.\n> — a synthetic caption on the shrine stair\n\n> [!design]\n> Synthetic design note.\n\nA synthetic link that names no record: [[synthetic-dangling]]. A synthetic link left open:\n[[fates-shrine\n\n<div>Synthetic HTML block, shown as text.</div>\n\n> [!voice] T1 · a synthetic voice title that names no speaker\n> Synthetic words under a malformed title.\n"
+  },
+  "cmd": "record_patch",
+  "result": "ok",
+  "value": "---\n# synthetic fixture (P11), not canon\nid: f04-choir-hall\nkind: floor\ntitle: The Choir-Hall\nparent: hearth\nnumber: 4\nstatus: draft\ntags: [synthetic-tag]\n---\nA half-buried resonating chamber the Hearth folk have turned into their holiest place. Below the\nhall lies [[fates-shrine]]; beside it the [[reed-marsh|marsh]].\n\n## Synthetic heading\n\n- Synthetic list item: [[C-031]]\n\n> [!voice] [[mother-ilse]] · [[B-016]] · T1\n> The Fates spin for those who climb. Hum with me, stair-child, and they will hear you.\n> — a synthetic caption on the shrine stair\n\n> [!design]\n> Synthetic design note.\n\nA synthetic link that names no record: [[synthetic-dangling]]. A synthetic link left open:\n[[fates-shrine\n\n<div>Synthetic HTML block, shown as text.</div>\n\n> [!voice] T1 · a synthetic voice title that names no speaker\n> Synthetic words under a malformed title.\n"
+}
