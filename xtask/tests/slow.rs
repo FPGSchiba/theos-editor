@@ -629,3 +629,40 @@ fn an_optional_dependency_another_member_turns_on_needs_them() -> TestResult {
     );
     Ok(())
 }
+
+// AC: CE-08S.2
+#[test]
+fn the_heavy_group_runs_one_test_at_a_time_and_takes_every_thread() -> TestResult {
+    let text = fs::read_to_string(root()?.join("gate").join("nextest.toml"))?;
+    let config: toml::Table = text.parse()?;
+    let max_threads = config
+        .get("test-groups")
+        .and_then(toml::Value::as_table)
+        .and_then(|groups| groups.get("slow-heavy"))
+        .and_then(toml::Value::as_table)
+        .and_then(|group| group.get("max-threads"))
+        .and_then(toml::Value::as_integer);
+    assert_eq!(max_threads, Some(1), "slow-heavy runs one test at a time");
+
+    let overrides = config
+        .get("profile")
+        .and_then(toml::Value::as_table)
+        .and_then(|profiles| profiles.get("slow"))
+        .and_then(toml::Value::as_table)
+        .and_then(|slow| slow.get("overrides"))
+        .and_then(toml::Value::as_array)
+        .ok_or("profile slow has no overrides")?;
+    let heavy: Vec<&toml::Table> = overrides
+        .iter()
+        .filter_map(toml::Value::as_table)
+        .filter(|entry| entry.get("test-group").and_then(toml::Value::as_str) == Some("slow-heavy"))
+        .collect();
+    assert_eq!(heavy.len(), 1, "exactly one override fills slow-heavy");
+    assert_eq!(
+        heavy[0]
+            .get("threads-required")
+            .and_then(toml::Value::as_str),
+        Some("num-test-threads")
+    );
+    Ok(())
+}
