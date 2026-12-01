@@ -243,37 +243,28 @@ fn ratio(coarse: f64, fine: f64) -> f64 {
 /// The `(coarse, fine)` landscapes of one seed of a pair.
 type Runs = Vec<(u64, Landscape, Landscape)>;
 
-/// Runs every pair and seed of test 13, each run in its own thread (every run has its own
-/// world). Returns, per pair, the `(coarse, fine)` landscapes of each seed.
-fn landscapes() -> Result<Vec<Runs>, Error> {
+/// Runs every seed of `pair`, each run in its own thread (every run has its own world). Returns
+/// the `(coarse, fine)` landscapes of each seed.
+fn landscapes_of(pair: &Pair) -> Result<Runs, Error> {
     thread::scope(|scope| {
-        let handles: Vec<Vec<_>> = PAIRS
+        let handles: Vec<_> = SEEDS
             .iter()
-            .map(|pair| {
-                SEEDS
-                    .iter()
-                    .map(|&seed| {
-                        let coarse = scope.spawn(move || landscape(pair.coarse, seed));
-                        let fine = scope.spawn(move || landscape(pair.fine, seed));
-                        (seed, coarse, fine)
-                    })
-                    .collect()
+            .map(|&seed| {
+                let coarse = scope.spawn(move || landscape(pair.coarse, seed));
+                let fine = scope.spawn(move || landscape(pair.fine, seed));
+                (seed, coarse, fine)
             })
             .collect();
-        let mut out = Vec::new();
-        for (pair, runs) in PAIRS.iter().zip(handles) {
-            let mut landscapes = Vec::new();
-            for (seed, coarse, fine) in runs {
-                let panicked = |_| format!("a run of {} seed {seed} panicked", pair.coarse);
-                landscapes.push((
-                    seed,
-                    coarse.join().map_err(panicked)??,
-                    fine.join().map_err(panicked)??,
-                ));
-            }
-            out.push(landscapes);
+        let mut landscapes = Vec::new();
+        for (seed, coarse, fine) in handles {
+            let panicked = |_| format!("a run of {} seed {seed} panicked", pair.coarse);
+            landscapes.push((
+                seed,
+                coarse.join().map_err(panicked)??,
+                fine.join().map_err(panicked)??,
+            ));
         }
-        Ok(out)
+        Ok(landscapes)
     })
 }
 
@@ -318,14 +309,30 @@ fn compare(
     Ok(())
 }
 
-#[test]
-fn slow_resolution_does_not_change_the_landscape() -> Result<(), Error> {
+/// Runs `pair` over the seeds and checks the metrics it resolves.
+fn check_pair(pair: &Pair) -> Result<(), Error> {
     let mut table = String::new();
     let mut failures = Vec::new();
-    for (pair, runs) in PAIRS.iter().zip(landscapes()?) {
-        compare(pair, &runs, &mut table, &mut failures)?;
-    }
+    compare(pair, &landscapes_of(pair)?, &mut table, &mut failures)?;
     std::io::stderr().lock().write_all(table.as_bytes())?;
     assert!(failures.is_empty(), "failed: {failures:?}\n{table}");
     Ok(())
+}
+
+/// The number of `slow_resolution_*` tests below: one per entry of `PAIRS`.
+const RESOLUTION_TESTS: usize = 2;
+const _: () = assert!(
+    PAIRS.len() == RESOLUTION_TESTS,
+    "one slow_resolution_ test per pair"
+);
+
+// AC: CE-08S.1
+#[test]
+fn slow_resolution_hearth() -> Result<(), Error> {
+    check_pair(&PAIRS[0])
+}
+
+#[test]
+fn slow_resolution_basin() -> Result<(), Error> {
+    check_pair(&PAIRS[1])
 }

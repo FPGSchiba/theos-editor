@@ -309,6 +309,18 @@ fn publish_with(
     Ok(())
 }
 
+/// Appends `text` to the file named by `$GITHUB_STEP_SUMMARY`, when it is set.
+///
+/// # Errors
+///
+/// Fails when the summary file cannot be written.
+pub fn append_summary(text: &str) -> Result<()> {
+    match summary_path() {
+        Some(path) => append(&path, text),
+        None => Ok(()),
+    }
+}
+
 fn summary_path() -> Option<PathBuf> {
     std::env::var_os("GITHUB_STEP_SUMMARY")
         .filter(|path| !path.is_empty())

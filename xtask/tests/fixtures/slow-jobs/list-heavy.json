@@ -1,0 +1,128 @@
+{
+  "rust-build-meta": {
+    "target-directory": "/work/theos-editor/target",
+    "build-directory": "/work/theos-editor/target",
+    "base-output-directories": [
+      "debug"
+    ],
+    "non-test-binaries": {},
+    "build-script-out-dirs": {},
+    "build-script-info": {},
+    "linked-paths": [],
+    "platforms": {
+      "host": {
+        "platform": {
+          "triple": "x86_64-unknown-linux-gnu",
+          "target-features": "unknown"
+        },
+        "libdir": {
+          "status": "available",
+          "path": "/home/runner/.rustup/toolchains/1.99.1-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib"
+        }
+      },
+      "targets": []
+    },
+    "target-platforms": [
+      {
+        "triple": "x86_64-unknown-linux-gnu",
+        "target-features": "unknown"
+      }
+    ],
+    "target-platform": null
+  },
+  "test-count": 7,
+  "rust-suites": {
+    "theos-maps": {
+      "package-name": "theos-maps",
+      "binary-id": "theos-maps",
+      "binary-name": "theos_maps",
+      "package-id": "path+file:///work/theos-editor/crates/theos-maps#0.0.0",
+      "kind": "lib",
+      "binary-path": "/work/theos-editor/target/debug/deps/theos_maps-f72d461ef981b00d",
+      "build-platform": "target",
+      "cwd": "/work/theos-editor/crates/theos-maps",
+      "status": "listed",
+      "testcases": {
+        "features::settlement::tests::slow_town_1_run_writes_resolved_features": {
+          "kind": "test",
+          "ignored": false,
+          "filter-match": {
+            "status": "mismatch",
+            "reason": "expression"
+          }
+        },
+        "stages::settlement::graph::tests::noding::timing_probe_lays_streets_one_by_one": {
+          "kind": "test",
+          "ignored": true,
+          "filter-match": {
+            "status": "mismatch",
+            "reason": "ignored"
+          }
+        }
+      }
+    },
+    "theos-maps::maps": {
+      "package-name": "theos-maps",
+      "binary-id": "theos-maps::maps",
+      "binary-name": "maps",
+      "package-id": "path+file:///work/theos-editor/crates/theos-maps#0.0.0",
+      "kind": "test",
+      "binary-path": "/work/theos-editor/target/debug/deps/maps-241fb5694926bb13",
+      "build-platform": "target",
+      "cwd": "/work/theos-editor/crates/theos-maps",
+      "status": "listed",
+      "testcases": {
+        "golden::slow_golden_part_0": {
+          "kind": "test",
+          "ignored": false,
+          "filter-match": {
+            "status": "matches"
+          }
+        },
+        "parity::slow_parity_fixture_small": {
+          "kind": "test",
+          "ignored": false,
+          "filter-match": {
+            "status": "matches"
+          }
+        },
+        "golden::slow_a_changed_parent_hash_of_a_child_run_is_named": {
+          "kind": "test",
+          "ignored": false,
+          "filter-match": {
+            "status": "mismatch",
+            "reason": "expression"
+          }
+        },
+        "api::a_failing_render_leaves_only_the_files_that_were_there": {
+          "kind": "test",
+          "ignored": false,
+          "filter-match": {
+            "status": "mismatch",
+            "reason": "expression"
+          }
+        }
+      }
+    },
+    "theos-maps::replay": {
+      "package-name": "theos-maps",
+      "binary-id": "theos-maps::replay",
+      "binary-name": "replay",
+      "package-id": "path+file:///work/theos-editor/crates/theos-maps#0.0.0",
+      "kind": "test",
+      "binary-path": "/work/theos-editor/target/debug/deps/replay-0000000000000000",
+      "build-platform": "target",
+      "cwd": "/work/theos-editor/crates/theos-maps",
+      "status": "listed",
+      "testcases": {
+        "parity::slow_parity_fixture_small": {
+          "kind": "test",
+          "ignored": false,
+          "filter-match": {
+            "status": "matches"
+          }
+        }
+      }
+    }
+  }
+}

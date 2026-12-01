@@ -90,3 +90,23 @@ fn gate_rejects_names_it_cannot_select() -> TestResult {
     assert_eq!(output.status.code(), Some(2), "--only and --skip conflict");
     Ok(())
 }
+
+// AC: CE-08W.1
+#[test]
+fn pr_watch_help_names_the_interval() -> TestResult {
+    let output = xtask(&["pr-watch", "--help"], |_| {})?;
+    assert_eq!(output.status.code(), Some(0));
+    let stdout = String::from_utf8(output.stdout)?;
+    assert!(stdout.contains("--interval"), "{stdout}");
+    Ok(())
+}
+
+// AC: CE-08W.3
+#[test]
+fn an_interval_below_ten_seconds_is_refused() -> TestResult {
+    let output = xtask(&["pr-watch", "7", "--interval", "9"], |_| {})?;
+    assert_eq!(output.status.code(), Some(2));
+    let stderr = String::from_utf8(output.stderr)?;
+    assert!(stderr.contains("10"), "{stderr}");
+    Ok(())
+}

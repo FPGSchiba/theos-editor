@@ -2,10 +2,15 @@
 //!
 //! `measure_with` gives the per-crate coverage of a commit, which is the merge base of the pull
 //! request and `main`. The commit is checked out in a temporary work tree at
-//! `target/xtask/coverage/wt`, the tests run there under `cargo llvm-cov` with their own build
-//! directory (`target/xtask/coverage/target`, so that the head's build is left alone), and the
-//! work tree is removed again whatever happened. A work tree left behind by a run that was killed
-//! is replaced.
+//! `target/xtask/coverage/wt`, the tests run there under `cargo llvm-cov` in the build directory
+//! of the head (`build_dir`), and the work tree is removed again whatever happened. A work tree
+//! left behind by a run that was killed is replaced.
+//!
+//! The head's build directory is shared, so that cargo reuses the compiled dependencies and only
+//! the workspace crates are built again. That is safe because the head's export is parsed before
+//! the baseline runs, so whatever the baseline run does to the directory cannot change the head's
+//! numbers, and because the units of the work tree's workspace crates have other paths than the
+//! head's, so cargo builds them apart.
 //!
 //! The result is cached in `target/xtask/coverage/cache/<sha>-<toolchain>-<llvm-cov>.json`, with
 //! the commit, the first twelve hex digits of the sha256 of the lines `release:` and
@@ -40,9 +45,9 @@ type Coverage = BTreeMap<String, CrateCoverage>;
 const XTASK_MANIFEST: &str = "xtask/Cargo.toml";
 
 /// The coverage of the commit `sha` per crate, from the cache in `cache_dir` or measured with
-/// `llvm` in a temporary work tree, and `None` when the commit has no `xtask/Cargo.toml`. A
-/// relative `root` is taken from the current directory, because the paths in the export are
-/// absolute.
+/// `llvm` in a temporary work tree that builds in `build_dir`, and `None` when the commit has no
+/// `xtask/Cargo.toml`. A relative `root` is taken from the current directory, because the paths in
+/// the export are absolute.
 ///
 /// # Errors
 ///
@@ -53,6 +58,7 @@ pub(crate) fn measure_with(
     root: &Path,
     sha: &str,
     cache_dir: &Path,
+    build_dir: &Path,
 ) -> Result<Option<Coverage>> {
     // The paths in the export are absolute, and the work tree must be found from where cargo
     // runs, so a root that is relative would match none of them.
@@ -73,11 +79,10 @@ pub(crate) fn measure_with(
         if export.exists() {
             fs::remove_file(&export).map_err(io_error(&export))?;
         }
-        let target_dir = work.join("target");
-        if !llvm.run(tree, &export, Some(&target_dir))? {
+        if !llvm.run(tree, &export, Some(build_dir))? {
             return Err(Error::Command {
                 program: "cargo".to_owned(),
-                args: llvm_cov_command(&export, Some(&target_dir)).args,
+                args: llvm_cov_command(&export, Some(build_dir)).args,
                 status: None,
                 stderr: format!(
                     "the tests failed at the baseline commit {}, so its coverage cannot be \
@@ -178,6 +183,7 @@ mod tests {
         runs: Cell<u32>,
         markers: RefCell<Vec<String>>,
         dirs: RefCell<Vec<PathBuf>>,
+        targets: RefCell<Vec<Option<PathBuf>>>,
     }
 
     impl FakeLlvm {
@@ -190,6 +196,7 @@ mod tests {
                 runs: Cell::new(0),
                 markers: RefCell::new(Vec::new()),
                 dirs: RefCell::new(Vec::new()),
+                targets: RefCell::new(Vec::new()),
             }
         }
     }
@@ -203,10 +210,16 @@ mod tests {
             Ok(self.toolchain.to_owned())
         }
 
+        fn build_dir(&self, root: &Path) -> Result<PathBuf> {
+            Ok(root.join("build"))
+        }
+
         fn run(&self, dir: &Path, output: &Path, target_dir: Option<&Path>) -> Result<bool> {
             self.runs.set(self.runs.get() + 1);
             self.dirs.borrow_mut().push(dir.to_path_buf());
-            assert!(target_dir.is_some_and(|target| target.ends_with("target")));
+            self.targets
+                .borrow_mut()
+                .push(target_dir.map(Path::to_path_buf));
             let marker = fs::read_to_string(dir.join("marker.txt")).map_err(io_error(dir))?;
             self.markers.borrow_mut().push(marker);
             if self.fails {
@@ -224,6 +237,11 @@ mod tests {
             fs::write(output, export.to_string()).map_err(io_error(output))?;
             Ok(true)
         }
+    }
+
+    /// The build directory of the head that the tests hand to `measure_with`.
+    fn build() -> PathBuf {
+        PathBuf::from("head-build")
     }
 
     /// Leaves something at the path of the work tree: the repository, the path, the commit.
@@ -278,7 +296,10 @@ mod tests {
         let sha = commit(dir.path(), "feat: before the gate")?;
         let llvm = FakeLlvm::new(50);
         let cache = work_dir(dir.path()).join("cache");
-        assert_eq!(measure_with(&llvm, dir.path(), &sha, &cache)?, None);
+        assert_eq!(
+            measure_with(&llvm, dir.path(), &sha, &cache, &build())?,
+            None
+        );
         assert_eq!(llvm.runs.get(), 0);
         assert_eq!(entries(&cache)?, Vec::<String>::new());
         Ok(())
@@ -288,7 +309,7 @@ mod tests {
     fn the_baseline_is_measured_in_a_work_tree_of_its_commit_which_is_removed() -> TestResult {
         let (dir, first, cache) = repo()?;
         let llvm = FakeLlvm::new(70);
-        let measured = measure_with(&llvm, dir.path(), &first, &cache)?;
+        let measured = measure_with(&llvm, dir.path(), &first, &cache, &build())?;
         // The numbers are those of the export that was made inside the work tree.
         assert_eq!(measured, Some(a(70)));
         // The work tree had the commit that was asked for, not `HEAD`.
@@ -301,7 +322,7 @@ mod tests {
     #[test]
     fn the_cache_name_has_the_commit_the_toolchain_and_the_llvm_cov_version() -> TestResult {
         let (dir, first, cache) = repo()?;
-        measure_with(&FakeLlvm::new(70), dir.path(), &first, &cache)?;
+        measure_with(&FakeLlvm::new(70), dir.path(), &first, &cache, &build())?;
         assert_eq!(
             entries(&cache)?,
             [format!("{first}-{TOOLCHAIN_HASH}-0.9.1.json")]
@@ -309,7 +330,7 @@ mod tests {
         // A short name for the commit gives the same entry.
         let llvm = FakeLlvm::new(10);
         assert_eq!(
-            measure_with(&llvm, dir.path(), &first[..10], &cache)?,
+            measure_with(&llvm, dir.path(), &first[..10], &cache, &build())?,
             Some(a(70))
         );
         assert_eq!(llvm.runs.get(), 0);
@@ -326,7 +347,7 @@ mod tests {
             "[toolchain]\nchannel = \"2.0.0\"\n",
         )?;
         let second = commit(dir.path(), "chore: ask for another toolchain")?;
-        measure_with(&FakeLlvm::new(70), dir.path(), &second, &cache)?;
+        measure_with(&FakeLlvm::new(70), dir.path(), &second, &cache, &build())?;
         assert_eq!(
             entries(&cache)?,
             [format!("{second}-{TOOLCHAIN_HASH}-0.9.1.json")]
@@ -337,13 +358,13 @@ mod tests {
     #[test]
     fn another_measuring_toolchain_is_another_entry() -> TestResult {
         let (dir, first, cache) = repo()?;
-        measure_with(&FakeLlvm::new(70), dir.path(), &first, &cache)?;
+        measure_with(&FakeLlvm::new(70), dir.path(), &first, &cache, &build())?;
         let other = FakeLlvm {
             toolchain: OTHER_TOOLCHAIN,
             ..FakeLlvm::new(60)
         };
         assert_eq!(
-            measure_with(&other, dir.path(), &first, &cache)?,
+            measure_with(&other, dir.path(), &first, &cache, &build())?,
             Some(a(60))
         );
         assert_eq!(other.runs.get(), 1);
@@ -357,7 +378,7 @@ mod tests {
         // Each toolchain finds its own entry again.
         let again = FakeLlvm::new(10);
         assert_eq!(
-            measure_with(&again, dir.path(), &first, &cache)?,
+            measure_with(&again, dir.path(), &first, &cache, &build())?,
             Some(a(70))
         );
         assert_eq!(again.runs.get(), 0);
@@ -376,12 +397,16 @@ mod tests {
                     what: "the toolchain".to_owned(),
                 })
             }
+            fn build_dir(&self, root: &Path) -> Result<PathBuf> {
+                Ok(root.join("build"))
+            }
+
             fn run(&self, _dir: &Path, _out: &Path, _target: Option<&Path>) -> Result<bool> {
                 panic!("nothing runs without a cache name");
             }
         }
         let (dir, first, cache) = repo()?;
-        let result = measure_with(&NoToolchain, dir.path(), &first, &cache);
+        let result = measure_with(&NoToolchain, dir.path(), &first, &cache, &build());
         assert!(matches!(result, Err(Error::Missing { .. })), "{result:?}");
         assert_eq!(worktrees(dir.path())?, 1);
         Ok(())
@@ -416,7 +441,7 @@ mod tests {
         let cache = work_dir(&relative).join("cache");
         let llvm = FakeLlvm::new(70);
         // The export has absolute paths, so a root that is not absolute would find none of them.
-        let measured = measure_with(&llvm, &relative, &sha, &cache)?;
+        let measured = measure_with(&llvm, &relative, &sha, &cache, &build())?;
         assert_eq!(measured, Some(a(70)));
         let dirs = llvm.dirs.borrow();
         assert_eq!(dirs.len(), 1);
@@ -430,10 +455,10 @@ mod tests {
     fn a_cached_baseline_is_not_measured_again() -> TestResult {
         let (dir, first, cache) = repo()?;
         let llvm = FakeLlvm::new(70);
-        measure_with(&llvm, dir.path(), &first, &cache)?;
+        measure_with(&llvm, dir.path(), &first, &cache, &build())?;
         let again = FakeLlvm::new(10);
         assert_eq!(
-            measure_with(&again, dir.path(), &first, &cache)?,
+            measure_with(&again, dir.path(), &first, &cache, &build())?,
             Some(a(70))
         );
         assert_eq!(again.runs.get(), 0);
@@ -455,7 +480,7 @@ mod tests {
         )?;
         let llvm = FakeLlvm::new(70);
         assert_eq!(
-            measure_with(&llvm, dir.path(), &first, &cache)?,
+            measure_with(&llvm, dir.path(), &first, &cache, &build())?,
             Some(a(70))
         );
         assert_eq!(llvm.runs.get(), 1);
@@ -466,7 +491,7 @@ mod tests {
             ..FakeLlvm::new(60)
         };
         assert_eq!(
-            measure_with(&newer, dir.path(), &first, &cache)?,
+            measure_with(&newer, dir.path(), &first, &cache, &build())?,
             Some(a(60))
         );
         assert_eq!(entries(&cache)?.len(), 4);
@@ -489,7 +514,7 @@ mod tests {
             fs::write(&entry, text)?;
             let llvm = FakeLlvm::new(70);
             assert_eq!(
-                measure_with(&llvm, dir.path(), &first, &cache)?,
+                measure_with(&llvm, dir.path(), &first, &cache, &build())?,
                 Some(a(70)),
                 "{text}"
             );
@@ -506,7 +531,7 @@ mod tests {
             fails: true,
             ..FakeLlvm::new(70)
         };
-        let result = measure_with(&llvm, dir.path(), &first, &cache);
+        let result = measure_with(&llvm, dir.path(), &first, &cache, &build());
         let Err(Error::Command {
             program, stderr, ..
         }) = &result
@@ -531,6 +556,10 @@ mod tests {
             fn toolchain(&self, _root: &Path) -> Result<String> {
                 Ok("release: 1.99.1".to_owned())
             }
+            fn build_dir(&self, root: &Path) -> Result<PathBuf> {
+                Ok(root.join("build"))
+            }
+
             fn run(&self, _dir: &Path, _out: &Path, _target: Option<&Path>) -> Result<bool> {
                 Ok(true)
             }
@@ -539,7 +568,7 @@ mod tests {
         let work = work_dir(dir.path());
         fs::create_dir_all(&work)?;
         fs::write(work.join("base.json"), r#"{"data": []}"#)?;
-        let result = measure_with(&Silent, dir.path(), &first, &cache);
+        let result = measure_with(&Silent, dir.path(), &first, &cache, &build());
         assert!(matches!(result, Err(Error::Io { .. })), "{result:?}");
         assert_eq!(worktrees(dir.path())?, 1);
         Ok(())
@@ -549,9 +578,9 @@ mod tests {
     fn an_unknown_commit_is_an_error() -> TestResult {
         let (dir, _, cache) = repo()?;
         let llvm = FakeLlvm::new(70);
-        let unknown = measure_with(&llvm, dir.path(), "no-such-commit", &cache);
+        let unknown = measure_with(&llvm, dir.path(), "no-such-commit", &cache, &build());
         assert!(matches!(unknown, Err(Error::Command { .. })), "{unknown:?}");
-        let option = measure_with(&llvm, dir.path(), "--output=x", &cache);
+        let option = measure_with(&llvm, dir.path(), "--output=x", &cache, &build());
         assert!(matches!(option, Err(Error::Parse { .. })), "{option:?}");
         assert_eq!(llvm.runs.get(), 0);
         Ok(())
@@ -604,7 +633,7 @@ mod tests {
         for (what, leave) in leftovers {
             leave(path, &tree, &first)?;
             let llvm = FakeLlvm::new(70);
-            let measured = measure_with(&llvm, path, &first, &cache)?;
+            let measured = measure_with(&llvm, path, &first, &cache, &build())?;
             assert_eq!(measured, Some(a(70)), "{what}");
             assert_eq!(worktrees(path)?, 1, "{what}");
             assert!(!tree.exists(), "{what}");
@@ -623,12 +652,22 @@ mod tests {
         );
         let llvm = FakeLlvm::new(10);
         assert_eq!(
-            measure_with(&llvm, dir.path(), &first, &cache)?,
+            measure_with(&llvm, dir.path(), &first, &cache, &build())?,
             Some(a(88))
         );
         assert_eq!(llvm.runs.get(), 0);
         // The entry is written whole, without the temporary file it went through.
         assert_eq!(entries(&cache)?.len(), 1);
+        Ok(())
+    }
+
+    // AC: CE-08V.2
+    #[test]
+    fn the_tests_of_the_work_tree_run_in_the_given_build_directory() -> TestResult {
+        let (dir, first, cache) = repo()?;
+        let llvm = FakeLlvm::new(70);
+        measure_with(&llvm, dir.path(), &first, &cache, &build())?;
+        assert_eq!(*llvm.targets.borrow(), [Some(build())]);
         Ok(())
     }
 
