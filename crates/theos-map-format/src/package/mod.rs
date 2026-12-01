@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
+mod capabilities;
+
 use crate::{FormatError, Frame, LayerData, LayerEntry, LayerKey, Manifest, finite};
 
 /// A map package: manifest, features and layer data.
@@ -135,7 +137,8 @@ impl Package {
     /// path, a duplicate
     /// layer, an entry without data or data without an entry, a layer that is not rows ×
     /// columns long or holds NaN or infinities, or a level that is missing, unlisted or not
-    /// allowed on a layer or feature.
+    /// allowed on a layer or feature, or a required capability whose layer or frame field is
+    /// missing or wrong.
     pub fn validate(&self) -> Result<(), FormatError> {
         let frame = &self.manifest.frame;
         check_frame_numbers(frame)?;
@@ -190,6 +193,7 @@ impl Package {
             let level = feature_level(feature);
             check_level(&format!("feature {index}"), level.as_deref(), ids.as_ref())?;
         }
+        capabilities::check(self)?;
         Ok(())
     }
 }
@@ -239,6 +243,9 @@ mod tests {
                     origin_m: None,
                     parent: None,
                     levels: None,
+                    edges: None,
+                    outline: None,
+                    hole: None,
                 },
                 layers: vec![entry("a", None)],
                 features: String::new(),
@@ -267,6 +274,13 @@ mod tests {
             name: None,
         }]);
         package
+    }
+
+    fn circle(x: f64, y: f64, radius_m: f64) -> crate::Circle {
+        crate::Circle {
+            centre_m: [x, y],
+            radius_m,
+        }
     }
 
     fn feature(level: Option<Value>) -> geojson::Feature {
@@ -405,6 +419,8 @@ mod tests {
             elevation_m: 3.0,
             name: Some("ground".to_owned()),
         }]);
+        full.outline = Some(circle(5.0, 6.0, 7.0));
+        full.hole = Some(circle(8.0, 9.0, 1.0));
         full.parent = Some(crate::Parent {
             package_sha256: "0".repeat(64),
             feature: "town-2".to_owned(),
@@ -421,13 +437,31 @@ mod tests {
     type FrameBreaker = fn(&mut Frame);
 
     /// One way to break each float of a frame, by the field the check must name.
-    fn frame_cases() -> [(&'static str, FrameBreaker); 6] {
+    fn frame_cases() -> [(&'static str, FrameBreaker); 12] {
         [
             ("frame.size_m[0]", |f| f.size_m[0] = f64::NAN),
             ("frame.size_m[1]", |f| f.size_m[1] = f64::NAN),
             ("frame.cell_m", |f| f.cell_m = f64::INFINITY),
             ("frame.origin_m[0]", |f| f.origin_m = Some([f64::NAN, 0.0])),
             ("frame.origin_m[1]", |f| f.origin_m = Some([0.0, f64::NAN])),
+            ("frame.outline.centre_m[0]", |f| {
+                f.outline = Some(circle(f64::NAN, 0.0, 1.0));
+            }),
+            ("frame.outline.centre_m[1]", |f| {
+                f.outline = Some(circle(0.0, f64::NAN, 1.0));
+            }),
+            ("frame.outline.radius_m", |f| {
+                f.outline = Some(circle(0.0, 0.0, f64::INFINITY));
+            }),
+            ("frame.hole.centre_m[0]", |f| {
+                f.hole = Some(circle(f64::NAN, 0.0, 1.0));
+            }),
+            ("frame.hole.centre_m[1]", |f| {
+                f.hole = Some(circle(0.0, f64::NAN, 1.0));
+            }),
+            ("frame.hole.radius_m", |f| {
+                f.hole = Some(circle(0.0, 0.0, f64::INFINITY));
+            }),
             ("frame.levels[0].elevation_m", |f| {
                 f.levels = Some(vec![Level {
                     id: "f1".to_owned(),

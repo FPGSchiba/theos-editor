@@ -1,6 +1,7 @@
 # P12 · Manuscript editor — phase spec
 
-Status: waiting for Jann's approval · 29 Nov 2026 · repo of the build: `theos-editor`
+Status: approved (#81) · built in #91 · as built (this erratum, 1 Dec 2026) · repo of the build:
+`theos-editor`
 Source: `docs/specs/00-umbrella.md` §3 P12, as of umbrella version 9. Scope and acceptance
 criteria come from there; this spec decides how. The component is fixed by decision 0001
 (CodeMirror 6, live preview).
@@ -203,8 +204,9 @@ raw on lines it does.
   model allows): line decorations with `Note`'s look and a widget head. Decision 0001 found that
   `Design note:` got no style in the prototype; P12 styles it.
 - **Beats** (script bodies): a beat heading's attribute lines draw as P11's `BeatRow` block widget
-  from a state field, off the caret. A row edit is one transaction on its line. Under the caret the
-  lines show raw. The state field rescans only the changed lines' beats, not the whole body
+  from a state field, off the caret. Under the caret the lines show raw. As built, the row is
+  display-only: P11's `BeatRow` has no editor, so a beat line is edited raw under the caret until
+  P15's beat editor. The state field rescans only the changed lines' beats, not the whole body
   (decision 0001: the full rescan cost).
 - **Other Markdown**: headings and emphasis as in P10. P12 adds block quotes, Markdown links and
   autolinks (shown as text with the URL, never fetched: G12), inline code, lists, code blocks,
@@ -276,7 +278,8 @@ raw on lines it does.
 ### 5.6 Front matter in the side panel
 
 The side panel's "Front matter" rows (P11 §5.8) become editable. They are drawn from the draft's
-`front` rows, so they follow the buffer.
+`front` rows, so they follow the buffer. As built, every activated record tab opens its editing
+session (the view stays unmounted in Read mode), so the panel is editable in every mode.
 
 - **One buffer.** A field edit does not write the file. The UI calls
   `record_patch(path, text, ops)`, and Rust applies P02's span patcher (`Record::patch` with the
@@ -287,7 +290,9 @@ The side panel's "Front matter" rows (P11 §5.8) become editable. They are drawn
   - the span patcher keeps every byte it does not change (G5).
 - **Rows by type** (the kind's `FieldType`):
   - text and number: an inline input, committed on Enter or blur, cancelled on Escape;
-  - link and links: chips with "+" and ✕, and the `[[` popover with the field's slot (§5.4);
+  - link and links: chips with "+" and ✕, and the `[[` popover with the field's slot (§5.4). As
+    built, a field's hits come from `codex_search` with one `#<query> :<kind>` query per allowed
+    kind, merged (front-matter link values are plain ids, so there is no `[[` to suggest from);
   - list of text: items with "+" and ✕;
   - enum (`status`, `tier`): the existing selector (`tu-tier`, the status chip) made active;
   - lens map: one row per entry, edited with `SetEntry` and `RemoveEntry`;
@@ -330,7 +335,10 @@ The side panel's "Front matter" rows (P11 §5.8) become editable. They are drawn
     changes nothing.
 - **Closing a dirty tab** asks "Save F-04 before closing?" with Save, Don't save and Cancel, in
   the app's own dialog (no browser `confirm`). The same applies when the window closes, through
-  Tauri's close-requested event, listing every dirty record.
+  Tauri's close-requested event, listing every dirty record, and, as built, when another project
+  opens, the project closes or a new one is created (P14's Start screen). Cancel or a save that
+  fails keeps everything open. A command undo or redo never runs over unsaved changes: with a
+  dirty buffer and an empty editor history it asks for a save first.
 - **Other inputs**: in the find field, the palette and the side panel's inputs, Mod+Z and the
   clipboard keys stay native. The edit commands run on the editor only when it has the focus. On
   macOS the native Edit menu's items send their selectors to the focused webview content, and
@@ -349,8 +357,11 @@ The side panel's "Front matter" rows (P11 §5.8) become editable. They are drawn
   calls `project_sync`, the same path as P11's Reload.
 - **P11's focus sync stays as a backstop** (a watcher can drop events on network drives and after
   sleep), still at most once a second. Reload stays.
-- **Own writes**: a save also produces watcher events. The sync then reports the saved file as
-  changed, and the tab sees that the disk's base equals its own base, so nothing happens.
+- **Own writes**: a save also produces watcher events. As built, P06's `run` reindexes the file it
+  writes, so the sync after a save does not list the saved file at all (pinned by
+  `a_sync_after_record_save_does_not_list_the_saved_file`). The tab reloads its own page after a
+  save or a command undo or redo; the other open tabs reload theirs without blocking the save. A
+  changed file whose disk base equals the tab's base changes nothing.
 - **A changed open record**: the UI calls `record_open` for the new text and base, then:
   - **clean tab**: the document is replaced with the new text in one transaction kept out of the
     history. The transaction is built from a line diff (`@codemirror/merge`'s `diff`), so the caret,
@@ -453,9 +464,9 @@ rebase on either side is mechanical:
 
 | File | P12's change |
 |---|---|
-| `lib/keymap.ts` | new rows: `edit.undo` Mod+Z, `edit.redo` Mod+Shift+Z and Mod+Y (not on macOS), `edit.cut`/`copy`/`paste`, `mode.write` Mod+E (toggles Read and Write), `mode.source` Mod+Shift+E, `link.open` Mod+Enter |
+| `lib/keymap.ts` | new rows: `edit.undo` Mod+Z, `edit.redo` Mod+Shift+Z and Mod+Y (not on macOS; a row may name its OSes), `edit.cut`/`copy`/`paste` (editor only; native in text fields), `mode.write` Mod+E (toggles Read and Write), `mode.source` Mod+Shift+E, `link.open` Mod+Enter |
 | `lib/commands.ts` | the `file.save` and `edit.*` entries become real; new `mode.*` entries |
-| `lib/menus.ts` | View gets the three modes; no other menu changes |
+| `lib/menus.ts` | View gets the two mode commands (Write toggles Read and Write; Source), at the end of View, where P51's tests do not count rows by position; no other menu changes |
 | `shell/Toolbar.svelte` | Read / Write / Source enabled and bound to the active tab; Save enabled while dirty. New record stays disabled; its title says "New record is not built yet" instead of naming P12 |
 | `shell/TitleBar.svelte` | "•" after the path of a dirty record |
 | `lib/state/project.svelte.ts` | listens to `files-changed` and calls the existing sync |
@@ -527,7 +538,7 @@ renames no shared file, reorders no table and restyles no shell component.
 
 | Risk | Effect | Mitigation |
 |---|---|---|
-| A draft check per pause on a large project | Lag between typing and marks | Debounce; drop stale answers; the preview touches the record and its neighbours only (P03); the plan measures it on the long corpus file (P10's 250 KB) and requires p95 under 300 ms |
+| A draft check per pause on a large project | Lag between typing and marks | Debounce; drop stale answers; the preview touches the record and its neighbours only (P03); the plan measures it on the long corpus file (P10's 250 KB) and requires p95 under 300 ms. As built: 173 ms in a release build on 256 KB; the test (`check_on_a_250_kb_record_is_fast`, an ordinary test) allows 5 s in debug builds, which CI runs |
 | `Index::preview` takes `&mut` while a save or sync waits | A save waits behind a check | Checks are short and never take the repo lock; a check that would wait for a save is skipped |
 | Enter in callouts with our own `Language` | `insertNewlineContinueMarkup` misreads the voice header | A probe in the plan's first task; if it fails, a small Enter command for callouts only |
 | CodeMirror and macOS's native Edit menu | Cmd+Z goes to the webview's undo, not CodeMirror's | A probe on macOS; CodeMirror handles `historyUndo`; otherwise the native item sends our command |

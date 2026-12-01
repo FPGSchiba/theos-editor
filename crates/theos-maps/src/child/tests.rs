@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use geojson::{Feature, FeatureCollection, GeometryValue, JsonObject};
 use theos_map_format::{
     DType, FORMAT, FORMAT_VERSION, Frame, LayerData, LayerEntry, LayerKey, Manifest, Package,
-    sha256_hex,
+    SideKind, Sides, sha256_hex,
 };
 
 use super::{ChildError, ChildFrame, ParentContext, child_frame, feature_id, standalone_frame};
@@ -61,6 +61,9 @@ fn package(features: Vec<Feature>) -> Package {
                 origin_m: None,
                 parent: None,
                 levels: None,
+                edges: None,
+                outline: None,
+                hole: None,
             },
             layers: vec![LayerEntry {
                 name: "height".to_owned(),
@@ -341,4 +344,106 @@ fn a_window_with_too_few_cells_is_refused() {
     )
     .unwrap_err();
     assert!(err.to_string().contains("window_m"), "{err}");
+}
+
+/// The test-support parent with a `void` layer: the cell (`row`, `col`) is void, if given.
+fn void_parent(dir: &tempfile::TempDir, void_cell: Option<(usize, usize)>) -> ParentContext {
+    let mut package = super::test_support::package();
+    if let Some((row, col)) = void_cell {
+        let mut entry = package
+            .manifest
+            .layers
+            .iter()
+            .find(|e| e.name == "water")
+            .unwrap()
+            .clone();
+        entry.name = "void".to_owned();
+        entry.legend = None;
+        package.manifest.layers.push(entry);
+        package.manifest.requires.push("void".to_owned());
+        package.manifest.frame.edges = Some(Sides {
+            north: SideKind::Rim,
+            east: SideKind::Rim,
+            south: SideKind::Rim,
+            west: SideKind::Rim,
+        });
+        let mut cells = vec![0u8; 16];
+        cells[row * 4 + col] = 1;
+        let key = LayerKey {
+            level: None,
+            name: "void".to_owned(),
+        };
+        package.layers.insert(key, LayerData::U8(cells));
+    }
+    let path = dir.path().join("void-parent.theos-map");
+    std::fs::write(&path, bytes_of(&package)).unwrap();
+    let types = ["town", "village"].map(str::to_owned);
+    ParentContext::open(&path, "feature", "town-1", &types).unwrap()
+}
+
+#[test]
+fn a_child_window_over_void_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let parent = void_parent(&dir, Some((2, 1)));
+    // The 1,600 m window of a town at (2,000, 2,000) spans 1,200..2,800 on both axes.
+    let err =
+        super::check_window_over_void(&parent, [1200.0, 1200.0], [1600.0, 1600.0]).unwrap_err();
+    match &err {
+        ChildError::WindowOverVoid { feature, row, col } => {
+            assert_eq!((feature.as_str(), *row, *col), ("town-1", 2, 1));
+        }
+        other => panic!("expected WindowOverVoid, got {other:?}"),
+    }
+    assert!(err.to_string().contains("town-1"), "{err}");
+}
+
+#[test]
+fn a_window_beside_the_void_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    // The void cell (0, 0) spans 0..1,000; the window 1,000..3,000 only touches its corner.
+    let parent = void_parent(&dir, Some((0, 0)));
+    super::check_window_over_void(&parent, [1000.0, 1000.0], [2000.0, 2000.0]).unwrap();
+    // Cell (0, 2) touches the window's upper edge along its length.
+    let parent = void_parent(&dir, Some((0, 2)));
+    super::check_window_over_void(&parent, [1000.0, 1000.0], [2000.0, 2000.0]).unwrap();
+}
+
+#[test]
+fn a_window_past_the_parent_edge_checks_only_the_cells_it_covers() {
+    let dir = tempfile::tempdir().unwrap();
+    let parent = void_parent(&dir, Some((3, 3)));
+    super::check_window_over_void(&parent, [-700.0, -700.0], [1600.0, 1600.0]).unwrap();
+    super::check_window_over_void(&parent, [-5000.0, -5000.0], [1600.0, 1600.0]).unwrap();
+    let err =
+        super::check_window_over_void(&parent, [3500.0, 3500.0], [1600.0, 1600.0]).unwrap_err();
+    assert!(
+        matches!(err, ChildError::WindowOverVoid { row: 3, col: 3, .. }),
+        "{err:?}"
+    );
+}
+
+#[test]
+fn a_void_layer_without_data_or_of_the_wrong_type_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = LayerKey {
+        level: None,
+        name: "void".to_owned(),
+    };
+    let mut parent = void_parent(&dir, Some((2, 1)));
+    parent
+        .package
+        .layers
+        .insert(key.clone(), LayerData::F32(vec![0.0; 16]));
+    let err = super::check_window_over_void(&parent, [0.0, 0.0], [4000.0, 4000.0]).unwrap_err();
+    assert!(matches!(err, ChildError::LayerShape { .. }), "{err:?}");
+    parent.package.layers.remove(&key);
+    let err = super::check_window_over_void(&parent, [0.0, 0.0], [4000.0, 4000.0]).unwrap_err();
+    assert!(matches!(err, ChildError::MissingLayer { .. }), "{err:?}");
+}
+
+#[test]
+fn a_parent_without_void_passes() {
+    let dir = tempfile::tempdir().unwrap();
+    let parent = void_parent(&dir, None);
+    super::check_window_over_void(&parent, [0.0, 0.0], [4000.0, 4000.0]).unwrap();
 }

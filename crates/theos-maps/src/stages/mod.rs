@@ -52,6 +52,7 @@ mod tests {
     /// The smallest parameter table that parses, for stages with required parameters.
     fn minimal_params(id: &str) -> toml::Table {
         let text = match id {
+            "grid" => crate::stages::terrain::grid::SOUTH_OPEN,
             "hydrology" => "river_q = 0.15\nbig_river_q = 2.0",
             "site_terrain" => {
                 "class = \"hamlet\"\nentries = [{ at = [0.0, 0.5], class = \"main\" }]"

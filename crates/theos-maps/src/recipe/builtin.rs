@@ -17,6 +17,11 @@ pub(crate) const BUILTIN: &[(&str, &str)] = &[
         "hearth-valley-omega.toml",
         include_str!("../../recipes/hearth-valley-omega.toml"),
     ),
+    // The synthetic whole floor around the Bore (spec P31 §5.10).
+    (
+        "ring-floor.toml",
+        include_str!("../../recipes/ring-floor.toml"),
+    ),
     // The settlement recipes (spec P29 §5.16).
     ("village.toml", include_str!("../../recipes/village.toml")),
     (

@@ -11,25 +11,31 @@ use theos_maps::{CancelToken, RunError, RunRequest, describe, run};
 use crate::support::{TestResult, request};
 
 /// The ids of the recipes built into the crate, in the catalog's order.
-const BUILT_IN: [&str; 9] = [
+const BUILT_IN: [&str; 10] = [
     "choir-hall-ruin",
     "fixture-small",
     "grid-town",
     "hearth-valley",
     "hearth-valley-omega",
     "market-town",
+    "ring-floor",
     "ruin-undercroft",
     "village",
     "works-halls",
 ];
 
 /// The built-in terrain recipes; the settlement ones are tested in `settlements`.
-const TERRAIN: [&str; 3] = ["fixture-small", "hearth-valley", "hearth-valley-omega"];
+const TERRAIN: [&str; 4] = [
+    "fixture-small",
+    "hearth-valley",
+    "hearth-valley-omega",
+    "ring-floor",
+];
 
 /// The built-in interior recipes; their first stage is `envelope`, a terrain's is `grid`.
 const INTERIORS: [&str; 3] = ["choir-hall-ruin", "ruin-undercroft", "works-halls"];
 
-const GRID: &str = "\n[[stage]]\nid = \"grid\"\nedges = [\"south\"]\n";
+const GRID: &str = "\n[[stage]]\nid = \"grid\"\nsides = { north = \"wall\", east = \"wall\", south = \"open\", west = \"wall\" }\n";
 const TECTONICS: &str = "\n[[stage]]\nid = \"tectonics\"\n";
 
 /// A folder with the recipe file `name` holding `text`.
@@ -95,7 +101,7 @@ fn refusal(outcome: (Result<(), RunError>, bool)) -> Result<RecipeError, String>
 fn describe_lists_the_built_in_recipes() -> TestResult {
     let d = describe(&[])?;
     assert_eq!(d.name, "theos-maps");
-    assert_eq!(d.version, "1.2.0");
+    assert_eq!(d.version, "1.3.0");
     assert_eq!(d.produces, ["map"]);
     assert!(!d.accepts_notes);
     assert!(d.problems.is_empty(), "{:?}", d.problems);
@@ -228,7 +234,7 @@ fn an_unknown_stage_fails_before_any_stage_runs() -> TestResult {
 // AC: CE-28.3
 #[test]
 fn an_unknown_parameter_fails_before_any_stage_runs() -> TestResult {
-    let rest = "\n[[stage]]\nid = \"grid\"\nedges = [\"south\"]\nroughness = 3\n";
+    let rest = "\n[[stage]]\nid = \"grid\"\nsides = { north = \"wall\", east = \"wall\", south = \"open\", west = \"wall\" }\nroughness = 3\n";
     let text = recipe_text("unknown-parameter", "Unknown parameter", rest);
     let dir = folder_with("u.toml", &text)?;
     let (stage, parameter, _) = invalid(run_from(&request("unknown-parameter", 1), dir.path())?)?;
@@ -347,6 +353,33 @@ fn every_built_in_recipe_plans() -> TestResult {
     Ok(())
 }
 
+// The synthetic floor (spec §5.10) plans, and its counts, hub and hub Chime walk imply their
+// constraints (§5.5, §5.6).
+#[test]
+fn ring_floor_plans() -> TestResult {
+    let catalog = recipe::catalog(&[])?;
+    let loaded = catalog
+        .recipes
+        .get("ring-floor")
+        .ok_or("ring-floor is not built in")?;
+    let plan = recipe::plan(
+        loaded,
+        &Registry::builtin(),
+        &serde_json::Map::new(),
+        theos_maps::recipe::Planning::Standalone,
+    )?;
+    for (path, range) in [
+        ("features.chime", [3.0, 3.0]),
+        ("features.gate-down", [1.0, 1.0]),
+        ("features.gate-up", [1.0, 1.0]),
+        ("stages.settlements.hub", [1.0, 1.0]),
+        ("stages.travel.hub_chime_min", [0.0, 60.0]),
+    ] {
+        assert_eq!(plan.constraints.get(path), Some(&range), "{path}");
+    }
+    Ok(())
+}
+
 /// The order of the per-step processes in a time step (spec §5.3, ruling 58): `hillslope` runs
 /// before the routing, so each step ends on the surface `fluvial` cut.
 const PROCESS_ORDER: [&str; 8] = [
@@ -434,7 +467,7 @@ fn evolution_recipe(id: &str, processes: &[&str]) -> String {
 }
 
 /// The stages before the evolution: grid, then tectonics.
-const TECTONICS_FIRST: &str = "\n[[stage]]\nid = \"grid\"\nedges = [\"south\"]\n\
+const TECTONICS_FIRST: &str = "\n[[stage]]\nid = \"grid\"\nsides = { north = \"wall\", east = \"wall\", south = \"open\", west = \"wall\" }\n\
                                \n[[stage]]\nid = \"tectonics\"\n";
 
 /// The fixture `api-small` under the id `id`, without the stages `left_out`.

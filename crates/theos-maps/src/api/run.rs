@@ -98,6 +98,9 @@ pub(crate) fn run_inner(
         .as_ref()
         .map_or(Planning::Standalone, Planning::Child);
     let plan = recipe::plan(&loaded, registry, &request.inputs, planning)?;
+    if let (Some(parent), Some(origin_m)) = (parent.as_ref(), plan.origin_m) {
+        crate::child::check_window_over_void(parent, origin_m, plan.frame.size_m())?;
+    }
     needs::check(&plan)?;
     let renders = needs::render_names(&plan);
     let mut roles: Vec<String> = renders.iter().map(|r| (*r).to_owned()).collect();
