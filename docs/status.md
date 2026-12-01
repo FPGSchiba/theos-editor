@@ -59,6 +59,10 @@ umbrella version 9. Row P52 comes from umbrella version 11.
 
 ## Needs Jann
 
+- P52 (build PR, 1 Dec 2026):
+  - Add `slow-tests` to the required status checks of the live `main` ruleset when approving the
+    build PR (`cargo xtask github apply`, or the repository settings); until then the `settings`
+    check reports the difference.
 - P07 (build PR, 30 Nov 2026):
   - Spec errata for P07, as a docs PR after the merge (rulings R14, R20, R22, R26 in the PR):
     session ids also count a high-water mark (`ids.json` key `s`), so removed sessions never
