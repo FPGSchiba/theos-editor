@@ -10,8 +10,10 @@ use crate::kernels::num;
 /// without a `void` layer passes.
 ///
 /// # Errors
-/// [`ChildError::WindowOverVoid`] naming the parent feature and the first void cell found, and
-/// [`ChildError::LayerShape`] when the `void` layer does not hold the cells its entry gives.
+/// [`ChildError::WindowOverVoid`] naming the parent feature and the first void cell found;
+/// [`ChildError::LayerShape`] when the `void` layer is not bytes or does not hold the cells its
+/// entry gives; [`ChildError::MissingLayer`] when the manifest names a `void` layer the package
+/// holds no data for.
 pub(crate) fn check_window(
     parent: &ParentContext,
     origin_m: [f64; 2],
@@ -26,8 +28,20 @@ pub(crate) fn check_window(
     else {
         return Ok(());
     };
-    let Some(LayerData::U8(cells)) = package.layers.get(&entry.key()) else {
-        return Ok(());
+    let cells = match package.layers.get(&entry.key()) {
+        Some(LayerData::U8(cells)) => cells,
+        Some(_) => {
+            return Err(ChildError::LayerShape {
+                layer: entry.name.clone(),
+                rows: entry.shape[0],
+                cols: entry.shape[1],
+            });
+        }
+        None => {
+            return Err(ChildError::MissingLayer {
+                layer: format!("parent.{}", entry.name),
+            });
+        }
     };
     let [rows, cols] = entry.shape.map(num::to_usize);
     if cells.len() != rows * cols {

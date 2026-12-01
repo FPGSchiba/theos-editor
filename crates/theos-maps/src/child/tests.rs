@@ -423,6 +423,25 @@ fn a_window_past_the_parent_edge_checks_only_the_cells_it_covers() {
 }
 
 #[test]
+fn a_void_layer_without_data_or_of_the_wrong_type_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let key = LayerKey {
+        level: None,
+        name: "void".to_owned(),
+    };
+    let mut parent = void_parent(&dir, Some((2, 1)));
+    parent
+        .package
+        .layers
+        .insert(key.clone(), LayerData::F32(vec![0.0; 16]));
+    let err = super::check_window_over_void(&parent, [0.0, 0.0], [4000.0, 4000.0]).unwrap_err();
+    assert!(matches!(err, ChildError::LayerShape { .. }), "{err:?}");
+    parent.package.layers.remove(&key);
+    let err = super::check_window_over_void(&parent, [0.0, 0.0], [4000.0, 4000.0]).unwrap_err();
+    assert!(matches!(err, ChildError::MissingLayer { .. }), "{err:?}");
+}
+
+#[test]
 fn a_parent_without_void_passes() {
     let dir = tempfile::tempdir().unwrap();
     let parent = void_parent(&dir, None);
