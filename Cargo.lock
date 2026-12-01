@@ -6363,11 +6363,13 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "anstream",
  "anyhow",
  "cargo_metadata 0.23.1",
  "clap",
  "git-conventional",
  "globset",
+ "hex",
  "proc-macro2",
  "pulldown-cmark",
  "quick-xml 0.41.0",

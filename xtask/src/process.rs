@@ -28,6 +28,30 @@ pub struct CargoCommand {
     pub env_remove: Vec<String>,
 }
 
+/// One run of a program that is not cargo, such as `cargo-nextest`: the program and its arguments.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Program {
+    /// The program, found on the path.
+    pub program: String,
+    /// Its arguments.
+    pub args: Vec<String>,
+}
+
+/// Runs the program in `root` with inherited stdin, stdout and stderr, and says whether it exited
+/// with 0.
+///
+/// # Errors
+///
+/// Fails when the program cannot be started. One that runs and fails is `Ok(false)`.
+pub fn run_program_in(root: &Path, program: &Program) -> Result<bool> {
+    let cmd = CargoCommand {
+        args: program.args.clone(),
+        env: Vec::new(),
+        env_remove: Vec::new(),
+    };
+    run_program(OsStr::new(&program.program), root, &cmd)
+}
+
 /// Runs cargo in `root` with the command's arguments and environment, with stdin, stdout and
 /// stderr inherited, and says whether it exited with 0.
 ///

@@ -152,6 +152,40 @@ impl Git {
         Ok(Some(self.run(&["cat-file", "blob", id.trim()])?))
     }
 
+    /// Every file tracked at `rev` under `paths`, as `(path, blob id)` pairs in git's order
+    /// (`git ls-tree -r -z <rev> -- <paths…>`). The paths are relative to the root, with `/`; a
+    /// folder ends with `/` and `.` is the root. A path that names nothing lists nothing, and so
+    /// do no paths at all (without paths git would list everything).
+    ///
+    /// # Errors
+    ///
+    /// Fails when `rev` is unknown or git cannot run.
+    pub fn ls_tree(&self, rev: &str, paths: &[String]) -> Result<Vec<(String, String)>> {
+        refuse_option(rev)?;
+        if paths.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut args = vec!["ls-tree", "-r", "-z", rev, "--"];
+        args.extend(paths.iter().map(String::as_str));
+        let listing = self.run(&args)?;
+        split_nul(&listing)
+            .iter()
+            .map(|entry| {
+                // `<mode> SP <type> SP <id> TAB <path>`
+                entry
+                    .split_once('\t')
+                    .and_then(|(meta, path)| {
+                        let id = meta.rsplit(' ').next()?;
+                        Some((path.to_owned(), id.to_owned()))
+                    })
+                    .ok_or_else(|| Error::Parse {
+                        what: "git ls-tree output".to_owned(),
+                        message: format!("unexpected entry `{entry}`"),
+                    })
+            })
+            .collect()
+    }
+
     /// Fetches the head of pull request `number` from `origin`, which makes its commits available
     /// here (`git fetch --no-tags origin refs/pull/<number>/head`). No ref is created. The
     /// refspec is made from a number, so it cannot be read as an option.
@@ -163,6 +197,62 @@ impl Git {
         let refspec = format!("refs/pull/{number}/head");
         self.run(&["fetch", "--no-tags", "origin", refspec.as_str()])?;
         Ok(())
+    }
+
+    /// Fetches branch `name` from `origin` (`git fetch --no-tags origin <name>`).
+    ///
+    /// # Errors
+    ///
+    /// Fails when `name` starts with `-`, there is no `origin` or it has no such branch.
+    pub fn fetch_branch(&self, name: &str) -> Result<()> {
+        refuse_option(name)?;
+        self.run(&["fetch", "--no-tags", "origin", name])?;
+        Ok(())
+    }
+
+    /// The files a merge of `head` into `base` would conflict in, in the order git reports them
+    /// and without repeats (`git merge-tree --write-tree --name-only --no-messages -z`). Empty
+    /// when the merge is clean.
+    ///
+    /// # Errors
+    ///
+    /// Fails when either revision is unknown, or git fails for another reason than a conflict.
+    pub fn conflicting_files(&self, base: &str, head: &str) -> Result<Vec<String>> {
+        refuse_option(base)?;
+        refuse_option(head)?;
+        let args = [
+            "merge-tree",
+            "--write-tree",
+            "--name-only",
+            "--no-messages",
+            "-z",
+            base,
+            head,
+        ];
+        let output = self.output(&args)?;
+        match output.status.code() {
+            Some(0) => Ok(Vec::new()),
+            // Git also exits 1 for a revision it cannot merge, then with nothing on stdout; a
+            // real conflict always starts with the merged tree's id.
+            Some(1) if !output.stdout.is_empty() => {
+                let text = String::from_utf8_lossy(&output.stdout);
+                // The first entry is the id of the merged tree; the conflicted names follow, once
+                // per conflict stage.
+                let mut names: Vec<String> = Vec::new();
+                for name in split_nul(&text).into_iter().skip(1) {
+                    if !names.contains(&name) {
+                        names.push(name);
+                    }
+                }
+                Ok(names)
+            }
+            _ => Err(Error::Command {
+                program: "git".to_owned(),
+                args: arg_strings(&args),
+                status: output.status.code(),
+                stderr: String::from_utf8_lossy(&output.stderr).trim().to_owned(),
+            }),
+        }
     }
 
     /// The branch `HEAD` is on, or `None` when `HEAD` is detached.
@@ -693,6 +783,131 @@ mod tests {
             Err(Error::Parse { .. })
         ));
         assert!(!output.exists());
+        Ok(())
+    }
+
+    // AC: CE-08W.2
+    #[test]
+    fn merge_tree_lists_the_files_both_sides_changed() -> TestResult {
+        let dir = init_repo()?;
+        let path = dir.path();
+        fs::write(
+            path.join("a.txt"),
+            "base
+",
+        )?;
+        fs::write(
+            path.join("b.txt"),
+            "base
+",
+        )?;
+        commit(path, "feat: base")?;
+        git(path, &["switch", "-q", "-c", "topic"])?;
+        fs::write(
+            path.join("a.txt"),
+            "topic
+",
+        )?;
+        fs::write(
+            path.join("b.txt"),
+            "topic only
+",
+        )?;
+        commit(path, "feat: topic")?;
+        git(path, &["switch", "-q", "main"])?;
+        fs::write(
+            path.join("a.txt"),
+            "main
+",
+        )?;
+        commit(path, "feat: main")?;
+
+        let repo = Git::new(path);
+        assert_eq!(repo.conflicting_files("main", "topic")?, ["a.txt"]);
+        Ok(())
+    }
+
+    #[test]
+    fn merge_tree_of_clean_branches_is_empty() -> TestResult {
+        let dir = init_repo()?;
+        let path = dir.path();
+        fs::write(
+            path.join("a.txt"),
+            "base
+",
+        )?;
+        commit(path, "feat: base")?;
+        git(path, &["switch", "-q", "-c", "topic"])?;
+        fs::write(
+            path.join("b.txt"),
+            "topic
+",
+        )?;
+        commit(path, "feat: topic")?;
+        git(path, &["switch", "-q", "main"])?;
+        fs::write(
+            path.join("c.txt"),
+            "main
+",
+        )?;
+        commit(path, "feat: main")?;
+
+        let repo = Git::new(path);
+        assert_eq!(
+            repo.conflicting_files("main", "topic")?,
+            Vec::<String>::new()
+        );
+        let unknown = repo.conflicting_files("main", "no-such-branch");
+        assert!(matches!(unknown, Err(Error::Command { .. })), "{unknown:?}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_fetch_of_an_option_is_refused() -> TestResult {
+        let dir = init_repo()?;
+        let repo = Git::new(dir.path());
+        assert!(matches!(
+            repo.fetch_branch("--upload-pack=x"),
+            Err(Error::Parse { .. })
+        ));
+        assert!(matches!(
+            repo.conflicting_files("--x", "HEAD"),
+            Err(Error::Parse { .. })
+        ));
+        assert!(matches!(
+            repo.conflicting_files("HEAD", "--x"),
+            Err(Error::Parse { .. })
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn git_ls_tree_lists_the_blobs_under_paths() -> TestResult {
+        let dir = init_repo()?;
+        let path = dir.path();
+        fs::create_dir_all(path.join("a/b"))?;
+        fs::create_dir_all(path.join("ab"))?;
+        fs::write(path.join("a/b/one.txt"), "1\n")?;
+        fs::write(path.join("a/two.txt"), "2\n")?;
+        fs::write(path.join("ab/three.txt"), "3\n")?;
+        fs::write(path.join("top.txt"), "t\n")?;
+        commit(path, "feat: files")?;
+        let id = |file: &str| git(path, &["rev-parse", &format!("HEAD:{file}")]);
+
+        let repo = Git::new(path);
+        let listed = repo.ls_tree("HEAD", &["a/".to_owned(), "top.txt".to_owned()])?;
+        assert_eq!(
+            listed,
+            [
+                ("a/b/one.txt".to_owned(), id("a/b/one.txt")?),
+                ("a/two.txt".to_owned(), id("a/two.txt")?),
+                ("top.txt".to_owned(), id("top.txt")?),
+            ]
+        );
+        assert_eq!(repo.ls_tree("HEAD", &["missing".to_owned()])?, []);
+        assert_eq!(repo.ls_tree("HEAD", &[])?, []);
+        assert_eq!(repo.ls_tree("HEAD", &[".".to_owned()])?.len(), 4);
+        assert!(repo.ls_tree("-p", &["a/".to_owned()]).is_err());
         Ok(())
     }
 }
