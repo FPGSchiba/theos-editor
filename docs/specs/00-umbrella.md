@@ -1,6 +1,6 @@
 # Theos content editor — umbrella spec
 
-Status: accepted when this file is merged by Jann · version 10 · 29 Nov 2026 (version 1: 31 Oct 2026;
+Status: accepted when this file is merged by Jann · version 13 · 1 Dec 2026 (version 1: 31 Oct 2026;
 version 2, 5 Nov 2026, adds the world atlas, quests and art from lore: G19, P20–P28, slices S8 and
 S9; version 3, 10 Nov 2026, moves the map generator to Rust in this repo, decision 0003: G1, G4,
 G11, G20, P08 rewritten, P09 (with `theos gen`), P22 and P23 adjusted, P29, P30 and slice S10;
@@ -18,7 +18,8 @@ minutes ran out, and rewords G2, CE-08.3 and CE-08R.6 for it; version 8, the sam
 P50's checks in three parallel jobs so CI reports as fast as before: CE-08C.1, CE-08C.2,
 CE-08C.5 and CE-08.3 reworded; version 9, 28 Nov 2026, adds P51 Window chrome (CE-84): the
 editor's own title bar and menu bar instead of the OS bar, and a page that never scrolls;
-version 10, 29 Nov 2026, adds CE-39.5, the theme switch, to P14)
+version 10, 29 Nov 2026, adds CE-39.5, the theme switch, to P14; version 13, 1 Dec 2026,
+adds P55 Coverage without a cold baseline (CE-08V) and rewords CE-08C.2 for it)
 Owner of architecture: Jann · Built by: Claude Code with superpowers
 
 This spec defines the whole build as phases. Each phase runs one superpowers cycle:
@@ -135,6 +136,7 @@ Slices say what Jann can do once their phases are merged; Jira tracks slices.
 | P49 | Releases and the check action | theos-editor | S2 | P05, P48 |
 | P50 | Leaner CI | theos-editor | S2 | P00 |
 | P51 | Window chrome | theos-editor | S5 | P11 |
+| P55 | Coverage without a cold baseline | theos-editor | S2 | P50 |
 
 Core track runs in order P00 → P02 → … → P07; the git phases P46 (after P05) and P47 (after P06
 and P46) and the MCP read phase P48 (after P05) belong to it and come before P07. P49 can run
@@ -143,10 +145,10 @@ own worktrees. UI phases start after P06. P20, P23, P29 and P34 can also run in 
 sessions once their dependencies are merged. P28 runs in a session linked to Jann's PC, where
 ComfyUI runs. The map phases of version 4 run P31 → P32 → P33 after P08 and P09 (decision
 0004). Phase numbers P35–P44 are held by proposals of the map generation research
-(`research/map-generation/09-proposed-phases.md`) that are not phases yet (§5). P50 changes only
-the gate and can run beside any phase.
+(`research/map-generation/09-proposed-phases.md`) that are not phases yet (§5). P50 and P55 change
+only the gate and can run beside any phase.
 
-Slices: **S1** write lore now (P01, P10) · **S2** canon checks (P00, P02–P05, P48–P50) · **S3**
+Slices: **S1** write lore now (P01, P10) · **S2** canon checks (P00, P02–P05, P48–P50, P55) · **S3**
 propose and review (P06, P07, P46, P47) · **S4** maps (P08, P09) · **S5** core UI (P11–P13,
 P19, P51) · **S6** complete UI (P14, P15) · **S7** pictures and places (P16–P18) · **S8** the
 world on the map (P20–P25, P29, P34) · **S9** art from lore (P26–P28) · **S10** indoor floors
@@ -983,7 +985,8 @@ switches the required checks of the live ruleset when he approves it.
 - CE-08C.2 On a pull request or a local branch that is not a `phase/` branch and whose changed
   paths all match the non-code list of `gate/code-paths.toml` and none of its always-code list,
   `cargo xtask gate` and the CI jobs run `commit-msg` only and report every other check as not
-  needed; every other pull request and branch, every push, and every run whose changed paths
+  needed; one whose changed paths are all non-code or gate documents runs the checks of
+  CE-08V.1; every other pull request and branch, every push, and every run whose changed paths
   cannot be read run every check.
 - CE-08C.3 Every path outside the code that a check reads counts as code: the umbrella spec,
   `docs/gate.md`, `CONTRIBUTING.md`, `.github/**`, every `*.ts` file, and every `Cargo.toml`,
@@ -1023,6 +1026,34 @@ own PR, then builds it. Depends on P11.
   made smaller than its minimum size.
 - CE-84.5 `design/theos-ui/` and `docs/ui/` describe the title bar, the menu bar, the window
   controls and the scrollbars in both themes, and the build uses only what they describe.
+
+### P55 · Coverage without a cold baseline
+
+Spec and gate-document pull requests in about five minutes instead of twenty. Measured on 1 Dec
+2026: `coverage` took 19.5 minutes on #94 and #96, which change only the umbrella spec and a phase
+spec. The umbrella and `docs/gate.md` count as code (CE-08C.3), so those pull requests ran every
+check; and because the run of `main` that stores the coverage baseline of their base commit was
+still queued behind the previous run of `main`, `coverage` measured the baseline itself, in an
+empty build directory: 9.4 minutes of building every dependency again and 2.5 of tests, on top of
+the pull request's own 7. Settled with Jann on 1 Dec 2026: a pull request that changes only
+non-code paths and gate documents runs only the checks that read them; a baseline that is not
+cached is built where the dependencies already are; and runs of `main` no longer wait for each
+other. This phase changes protected paths, so its PR waits for Jann.
+
+**CE-08V Coverage without a cold baseline**
+- CE-08V.1 `gate/code-paths.toml` lists the gate documents: the umbrella spec and `docs/gate.md`,
+  which only the gate's own checks and tests read. A pull request or local branch that is not a
+  `phase/` branch, whose changed paths all match the non-code list or the gate documents, at
+  least one of them a gate document, and none of the always-code list besides them, runs
+  `commit-msg`, `lints`, `ac-trace` and `test` for the gate package (`xtask`) only, and reports
+  every other check as not needed with the reason; `docs/gate.md` says for each such check why
+  a change to these paths cannot affect it.
+- CE-08V.2 When the coverage baseline of the merge base is not cached, `coverage` builds it in the
+  build directory the head's measurement used, after the head's result is stored, so that no
+  dependency the head built is built again; the head's verdict and the stored baseline are the
+  same as before.
+- CE-08V.3 Runs of `ci` for pushes to `main` start at once and never wait for or cancel each
+  other; runs for a pull request still cancel the older run of the same pull request.
 
 ---
 
