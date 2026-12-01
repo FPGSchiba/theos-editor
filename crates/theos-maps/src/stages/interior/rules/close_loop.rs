@@ -9,6 +9,7 @@ use crate::rooms::measure::hop_distance;
 use crate::rooms::solve::fixed_point;
 use crate::rooms::{Passage, RoomId};
 use crate::stage::ParamError;
+use crate::stages::interior::level_filter::LevelFilter;
 use crate::stages::interior::mission_core::{
     Match, MissionState, Rule, RuleParams, params_of, parse_params,
 };
@@ -35,6 +36,9 @@ struct Params {
     /// The largest hop distance of a pair.
     #[serde(default = "seven")]
     max_dist: u32,
+    /// The levels the rule acts on; every level when left out.
+    #[serde(default)]
+    level: LevelFilter,
 }
 
 impl Rule for CloseLoop {
@@ -96,7 +100,7 @@ impl Rule for CloseLoop {
                 }
             }
         }
-        out
+        params.level.retain(s, out)
     }
 
     /// Joins the two rooms open, off the main cycle.

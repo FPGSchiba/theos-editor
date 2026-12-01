@@ -7,20 +7,36 @@ use serde::{Deserialize, Serialize};
 
 use crate::world::{ValueType, WorldValue};
 
-/// A lattice cell.
+/// A lattice cell. Ordered by level, then row, then column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Cell {
+    /// The index into the frame's levels, bottom first; omitted from JSON when 0.
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub level: u8,
     /// The lattice row.
     pub row: u16,
     /// The lattice column.
     pub col: u16,
 }
 
+/// Whether a value is its default; serde's `skip_serializing_if` takes a reference, so the
+/// ground level (0) of a [`Cell`] is left out of JSON through this.
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
+}
+
 impl Cell {
-    /// Whether the two cells share an edge.
+    /// Whether the two cells are on one level and share an edge.
     #[must_use]
     pub fn touches(self, other: Cell) -> bool {
-        self.row.abs_diff(other.row) + self.col.abs_diff(other.col) == 1
+        self.level == other.level
+            && self.row.abs_diff(other.row) + self.col.abs_diff(other.col) == 1
+    }
+
+    /// Whether the two cells have the same row and column on levels that differ by one.
+    #[must_use]
+    pub fn above_below(self, other: Cell) -> bool {
+        self.row == other.row && self.col == other.col && self.level.abs_diff(other.level) == 1
     }
 }
 
@@ -59,6 +75,18 @@ pub enum Shape {
     Passage,
 }
 
+/// How a link joins two levels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LinkKind {
+    /// A stair.
+    Stair,
+    /// A ladder.
+    Ladder,
+    /// A lift.
+    Lift,
+}
+
 /// How a connection can be walked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -67,6 +95,8 @@ pub enum Passage {
     Open,
     /// Needs the key.
     Locked(KeyId),
+    /// Joins two rooms one above the other; walkable both ways.
+    Link(LinkKind),
     /// One way, from the named room to the other.
     Drop {
         /// The room the drop starts in.
@@ -182,6 +212,44 @@ pub enum GraphError {
         /// The room the drop claims to start in.
         from: RoomId,
     },
+    /// A room has cells on more than one level.
+    #[error("room {room} has cells on more than one level")]
+    RoomOnTwoLevels {
+        /// The room.
+        room: RoomId,
+    },
+    /// A link joins rooms that are not one above the other.
+    #[error("link {a}-{b} does not join a room to the room above or below it")]
+    LinkNotVertical {
+        /// One room.
+        a: RoomId,
+        /// The other room.
+        b: RoomId,
+    },
+    /// A flat connection (open or locked) joins rooms on different levels.
+    #[error("connection {a}-{b} is flat but its rooms lie on different levels")]
+    FlatNotAdjacent {
+        /// One room.
+        a: RoomId,
+        /// The other room.
+        b: RoomId,
+    },
+    /// A drop between levels starts on the lower one.
+    #[error("drop {a}-{b} starts on the lower level")]
+    DropUpward {
+        /// One room.
+        a: RoomId,
+        /// The other room.
+        b: RoomId,
+    },
+    /// Two connections join the same pair of rooms.
+    #[error("rooms {a} and {b} are joined twice")]
+    DuplicateConnection {
+        /// One room.
+        a: RoomId,
+        /// The other room.
+        b: RoomId,
+    },
 }
 
 /// The key ids a graph may use: keys are held as a 16-bit mask.
@@ -214,6 +282,43 @@ impl RoomGraph {
         })
     }
 
+    /// Whether connection `c` joins rooms that lie where its kind needs: flat kinds on touching
+    /// cells of one level, links one above the other, drops either; a drop between levels starts
+    /// on the upper one.
+    fn check_placement(c: &Connection, ra: &Room, rb: &Room) -> Result<(), GraphError> {
+        let pairs = || {
+            ra.cells
+                .iter()
+                .flat_map(|&x| rb.cells.iter().map(move |&y| (x, y)))
+        };
+        let level = |r: &Room| r.cells.first().map(|x| x.level);
+        let (a, b) = (c.a, c.b);
+        let same_level = level(ra) == level(rb);
+        match c.kind {
+            Passage::Link(_) => {
+                if same_level || !pairs().any(|(x, y)| x.above_below(y)) {
+                    return Err(GraphError::LinkNotVertical { a, b });
+                }
+            }
+            Passage::Drop { from } if !same_level => {
+                if !pairs().any(|(x, y)| x.above_below(y)) {
+                    return Err(GraphError::NotAdjacent { a, b });
+                }
+                let (from_room, to_room) = if from == a { (ra, rb) } else { (rb, ra) };
+                if level(from_room) < level(to_room) {
+                    return Err(GraphError::DropUpward { a, b });
+                }
+            }
+            _ if !same_level => return Err(GraphError::FlatNotAdjacent { a, b }),
+            _ => {
+                if !pairs().any(|(x, y)| x.touches(y)) {
+                    return Err(GraphError::NotAdjacent { a, b });
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Checks the rules of the value; `enabled` says which lattice cells may hold a room.
     ///
     /// # Errors
@@ -228,6 +333,9 @@ impl RoomGraph {
                 return Err(GraphError::KeyOutOfRange(k));
             }
             let room_id = RoomId::try_from(i).unwrap_or(RoomId::MAX);
+            if room.cells.windows(2).any(|w| w[0].level != w[1].level) {
+                return Err(GraphError::RoomOnTwoLevels { room: room_id });
+            }
             for (j, &cell) in room.cells.iter().enumerate() {
                 if !enabled(cell) {
                     return Err(GraphError::CellNotEnabled {
@@ -253,6 +361,9 @@ impl RoomGraph {
         }
         let mut previous: Option<(RoomId, RoomId)> = None;
         for c in &self.connections {
+            if previous == Some((c.a, c.b)) {
+                return Err(GraphError::DuplicateConnection { a: c.a, b: c.b });
+            }
             if c.a >= c.b || previous.is_some_and(|p| p >= (c.a, c.b)) {
                 return Err(GraphError::ConnectionOrder { a: c.a, b: c.b });
             }
@@ -268,13 +379,6 @@ impl RoomGraph {
             ) else {
                 return Err(GraphError::NotAdjacent { a: c.a, b: c.b });
             };
-            let touching = ra
-                .cells
-                .iter()
-                .any(|&x| rb.cells.iter().any(|&y| x.touches(y)));
-            if !touching {
-                return Err(GraphError::NotAdjacent { a: c.a, b: c.b });
-            }
             if let Passage::Drop { from } = c.kind
                 && from != c.a
                 && from != c.b
@@ -285,6 +389,7 @@ impl RoomGraph {
                     from,
                 });
             }
+            Self::check_placement(c, ra, rb)?;
         }
         let held: BTreeSet<KeyId> = self
             .rooms
@@ -329,7 +434,10 @@ mod tests {
         Room {
             ty: "hall".to_owned(),
             role,
-            cells: cells.iter().map(|&(row, col)| Cell { row, col }).collect(),
+            cells: cells
+                .iter()
+                .map(|&(row, col)| Cell { level: 0, row, col })
+                .collect(),
             shape: Shape::Rect,
             keys: Vec::new(),
             locked: false,
@@ -362,6 +470,157 @@ mod tests {
         true
     }
 
+    /// The `canonical_json` of `one_level_fixture`, captured from the code before levels existed.
+    const ONE_LEVEL_JSON: &str = r#"{"connections":[{"a":0,"b":1,"kind":"open","main":true},{"a":0,"b":2,"kind":{"locked":1},"main":true},{"a":1,"b":3,"kind":{"drop":{"from":3}},"main":true},{"a":2,"b":3,"kind":"open","main":true}],"lattice":{"cols":2,"rows":2},"rooms":[{"cells":[{"col":0,"row":0}],"keys":[],"locked":false,"role":"start","shape":"rect","ty":"hall"},{"cells":[{"col":1,"row":0}],"keys":[],"locked":false,"role":"path","shape":"rect","ty":"hall"},{"cells":[{"col":0,"row":1}],"keys":[1],"locked":false,"role":"path","shape":"rect","ty":"hall"},{"cells":[{"col":1,"row":1}],"keys":[],"locked":false,"role":"goal","shape":"rect","ty":"hall"}]}"#;
+
+    fn one_level_fixture() -> RoomGraph {
+        let mut g = square();
+        g.connections[1].kind = Passage::Locked(1);
+        g.connections[2].kind = Passage::Drop { from: 3 };
+        g.rooms[2].keys = vec![1];
+        g
+    }
+
+    #[test]
+    fn one_level_graph_json_is_unchanged() {
+        let json = one_level_fixture().canonical_json().unwrap().to_string();
+        assert!(!json.contains("level"));
+        assert_eq!(json, ONE_LEVEL_JSON);
+        let back: RoomGraph = serde_json::from_str(&json).unwrap();
+        assert_eq!(back, one_level_fixture());
+    }
+
+    #[test]
+    fn a_cell_above_level_zero_names_its_level() {
+        let c = Cell {
+            level: 1,
+            row: 2,
+            col: 3,
+        };
+        let json = serde_json::to_string(&c).unwrap();
+        assert!(json.contains("\"level\":1"));
+        assert_eq!(serde_json::from_str::<Cell>(&json).unwrap(), c);
+    }
+
+    #[test]
+    fn cells_order_by_level_first_and_stack() {
+        let low = Cell {
+            level: 0,
+            row: 9,
+            col: 9,
+        };
+        let high = Cell {
+            level: 1,
+            row: 0,
+            col: 0,
+        };
+        assert!(low < high);
+        assert!(high.above_below(Cell {
+            level: 0,
+            row: 0,
+            col: 0
+        }));
+        assert!(!high.above_below(Cell {
+            level: 0,
+            row: 0,
+            col: 1
+        }));
+        assert!(!low.above_below(low));
+        assert!(!high.touches(Cell {
+            level: 0,
+            row: 0,
+            col: 1
+        }));
+        assert!(
+            !Cell {
+                level: 2,
+                row: 0,
+                col: 0
+            }
+            .above_below(Cell {
+                level: 0,
+                row: 0,
+                col: 0
+            })
+        );
+    }
+
+    fn lv(level: u8, row: u16, col: u16) -> Cell {
+        Cell { level, row, col }
+    }
+
+    /// Start on level 0 at (0, 0), goal on level 1 above it at (0, 0), joined by `kind`.
+    fn two_levels(kind: Passage) -> RoomGraph {
+        let mut g = square();
+        g.rooms.truncate(2);
+        g.rooms[0].cells = vec![lv(0, 0, 0)];
+        g.rooms[1] = room(Role::Goal, &[]);
+        g.rooms[1].cells = vec![lv(1, 0, 0)];
+        g.connections = vec![Connection {
+            a: 0,
+            b: 1,
+            kind,
+            main: true,
+        }];
+        g
+    }
+
+    #[test]
+    fn validate_level_rules() {
+        assert_eq!(
+            two_levels(Passage::Link(LinkKind::Stair)).validate(&all),
+            Ok(())
+        );
+        assert_eq!(two_levels(Passage::Drop { from: 1 }).validate(&all), Ok(()));
+
+        let mut hall = square();
+        hall.rooms[1].cells = vec![lv(0, 0, 1), lv(1, 0, 1)];
+        assert_eq!(
+            hall.validate(&all),
+            Err(GraphError::RoomOnTwoLevels { room: 1 })
+        );
+
+        let mut flat = square();
+        flat.connections[0].kind = Passage::Link(LinkKind::Ladder);
+        assert_eq!(
+            flat.validate(&all),
+            Err(GraphError::LinkNotVertical { a: 0, b: 1 })
+        );
+        let mut skew = two_levels(Passage::Link(LinkKind::Lift));
+        skew.rooms[1].cells = vec![lv(1, 0, 1)];
+        assert_eq!(
+            skew.validate(&all),
+            Err(GraphError::LinkNotVertical { a: 0, b: 1 })
+        );
+
+        assert_eq!(
+            two_levels(Passage::Open).validate(&all),
+            Err(GraphError::FlatNotAdjacent { a: 0, b: 1 })
+        );
+        assert_eq!(
+            two_levels(Passage::Locked(1)).validate(&all),
+            Err(GraphError::FlatNotAdjacent { a: 0, b: 1 })
+        );
+
+        assert_eq!(
+            two_levels(Passage::Drop { from: 0 }).validate(&all),
+            Err(GraphError::DropUpward { a: 0, b: 1 })
+        );
+
+        let mut twice = square();
+        twice.connections.insert(1, open(0, 1));
+        assert_eq!(
+            twice.validate(&all),
+            Err(GraphError::DuplicateConnection { a: 0, b: 1 })
+        );
+    }
+
+    #[test]
+    fn links_serialise_in_lower_case() {
+        let json = serde_json::to_string(&Passage::Link(LinkKind::Stair)).unwrap();
+        assert_eq!(json, r#"{"link":"stair"}"#);
+    }
+
     // AC: CE-80.3
     #[test]
     fn validate_accepts_a_minimal_loop() {
@@ -372,21 +631,42 @@ mod tests {
     #[test]
     fn validate_refuses_each_rule() {
         let g = square();
-        let off = |c: Cell| c != Cell { row: 1, col: 1 };
+        let off = |c: Cell| {
+            c != Cell {
+                level: 0,
+                row: 1,
+                col: 1,
+            }
+        };
         assert!(matches!(
             g.validate(&off),
             Err(GraphError::CellNotEnabled { room: 3, .. })
         ));
 
         let mut shared = square();
-        shared.rooms[1].cells = vec![Cell { row: 0, col: 0 }];
+        shared.rooms[1].cells = vec![Cell {
+            level: 0,
+            row: 0,
+            col: 0,
+        }];
         assert!(matches!(
             shared.validate(&all),
             Err(GraphError::CellShared { .. })
         ));
 
         let mut unsorted = square();
-        unsorted.rooms[1].cells = vec![Cell { row: 0, col: 1 }, Cell { row: 0, col: 1 }];
+        unsorted.rooms[1].cells = vec![
+            Cell {
+                level: 0,
+                row: 0,
+                col: 1,
+            },
+            Cell {
+                level: 0,
+                row: 0,
+                col: 1,
+            },
+        ];
         assert!(matches!(
             unsorted.validate(&all),
             Err(GraphError::CellShared { .. })
@@ -459,7 +739,18 @@ mod tests {
     #[test]
     fn canonical_json_is_stable() {
         let mut a = square();
-        a.rooms[0].cells = vec![Cell { row: 0, col: 0 }, Cell { row: 0, col: 1 }];
+        a.rooms[0].cells = vec![
+            Cell {
+                level: 0,
+                row: 0,
+                col: 0,
+            },
+            Cell {
+                level: 0,
+                row: 0,
+                col: 1,
+            },
+        ];
         let mut b = a.clone();
         b.rooms[0].cells.reverse();
         b.rooms[0].cells.sort();
@@ -471,7 +762,11 @@ mod tests {
         g.lattice = LatticeRef { rows: 2, cols: 3 };
         g.rooms[1].keys = vec![1];
         g.rooms[3].ty = "choir-hall".to_owned();
-        g.rooms[3].cells.push(Cell { row: 1, col: 2 });
+        g.rooms[3].cells.push(Cell {
+            level: 0,
+            row: 1,
+            col: 2,
+        });
         g.rooms[3].shape = Shape::Round;
         g.connections[2].kind = Passage::Locked(1);
         g.connections[3].kind = Passage::Drop { from: 3 };

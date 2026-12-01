@@ -39,9 +39,9 @@ fn insert_nested(root: &mut Map<String, Value>, path: &str, value: Value) {
 /// The run summary: the parity `metrics` (keys are dotted paths, so `elevation_m.relief` becomes
 /// `{"elevation_m": {"relief": ..}}`), then `features` (the count of every type the kind knows
 /// with the `planned` stages, its static types and the recipe's own, 0 included), `stages` (each
-/// stage id with its metrics) and `findings` (`{stage, message}` per warning). Constraints read
-/// it by dotted path (spec §5.6). The stage metrics go through the checked conversion, as every
-/// number bound for JSON does.
+/// stage label with its metrics, a per-level label `<label>.<L>` nested under its level) and
+/// `findings` (`{stage, message}` per warning). Constraints read it by dotted path (spec §5.6).
+/// The stage metrics go through the checked conversion, as every number bound for JSON does.
 ///
 /// # Errors
 /// [`FormatError::JsonNotFinite`] when a stage metric is NaN or an infinity (spec §5.13).
@@ -50,6 +50,7 @@ pub(crate) fn summary(
     planned: &[PlannedStage],
     metrics: Value,
     feature_counts: &BTreeMap<String, usize>,
+    with_levels: bool,
     stage_metrics: &[(String, Metrics)],
     findings: &[StageFinding],
 ) -> Result<Value, FormatError> {
@@ -61,7 +62,7 @@ pub(crate) fn summary(
     }
     // Every type of `TYPES` with 0 first (ledger ruling, Task 11): a count constraint must see 0.
     let mut features: Map<String, Value> = kind::table(kind)
-        .known_types(planned)
+        .known_types(planned, with_levels)
         .into_iter()
         .map(|ty| (ty, Value::from(0)))
         .collect();
@@ -69,10 +70,11 @@ pub(crate) fn summary(
         features.insert(ty.clone(), Value::from(n));
     }
     out.insert(FEATURES.to_owned(), Value::Object(features));
-    let stages = stage_metrics
-        .iter()
-        .map(|(id, m)| Ok((id.clone(), to_checked_value(&m.0)?)))
-        .collect::<Result<Map<String, Value>, FormatError>>()?;
+    // A per-level label `<label>.<L>` nests, so its metrics read `stages.<label>.<L>.<metric>`.
+    let mut stages = Map::new();
+    for (label, m) in stage_metrics {
+        insert_nested(&mut stages, label, to_checked_value(&m.0)?);
+    }
     out.insert(STAGES.to_owned(), Value::Object(stages));
     let findings = findings
         .iter()
@@ -101,7 +103,16 @@ mod tests {
             stage: "travel".to_owned(),
             message: "slow".to_owned(),
         }];
-        let s = summary(MapKind::Terrain, &[], metrics, &counts, &stages, &findings).unwrap();
+        let s = summary(
+            MapKind::Terrain,
+            &[],
+            metrics,
+            &counts,
+            false,
+            &stages,
+            &findings,
+        )
+        .unwrap();
         assert_eq!(s["elevation_m"]["relief"], 1134.0);
         assert_eq!(s["precip_mm_yr"]["median"], 751.0);
         assert_eq!(s["lake_pct"], 6.25);
@@ -143,6 +154,7 @@ mod tests {
                 &[],
                 serde_json::json!({}),
                 &BTreeMap::new(),
+                false,
                 &stages,
                 &[],
             );
@@ -159,6 +171,7 @@ mod tests {
             &[],
             serde_json::json!({}),
             &BTreeMap::new(),
+            false,
             &stages,
             &[],
         )
@@ -179,6 +192,7 @@ mod tests {
             &[],
             serde_json::json!({}),
             &counts,
+            false,
             &[],
             &[],
         )

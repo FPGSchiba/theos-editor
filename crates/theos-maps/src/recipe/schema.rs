@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use serde::Deserialize;
+use theos_map_format::Level;
 
 use super::RecipeError;
 use super::inputs::{InputDecl, Inputs};
@@ -25,6 +26,10 @@ pub struct Recipe {
     pub size_km: Option<[f64; 2]>,
     /// The `[child]` table of a child map; its keys are read by the stage that needs them.
     pub child: Option<toml::Table>,
+    /// The stacked levels of an indoor map (`[[levels]]`), bottom to top; empty for a map
+    /// without levels.
+    #[serde(default)]
+    pub levels: Vec<Level>,
     /// Extra renders beyond the standard set.
     #[serde(default)]
     pub renders: Vec<String>,

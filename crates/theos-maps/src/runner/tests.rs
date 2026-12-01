@@ -655,6 +655,25 @@ fn a_layer_updated_in_place_is_hashed_for_the_updating_stage() {
     assert!((cell - 2.0).abs() < 1e-12);
 }
 
+/// A stage of an interior that writes one `walkable` mask per level.
+struct PerLevel;
+
+impl TypedStage for PerLevel {
+    type Params = Knob;
+    const ID: &'static str = "per_level";
+    const SUMMARY: &'static str = "Writes a mask per level.";
+    const KINDS: &'static [MapKind] = &[MapKind::Interior];
+    fn reads(&self, _: &Knob) -> Vec<LayerSpec> {
+        vec![]
+    }
+    fn writes(&self, _: &Knob) -> Vec<LayerSpec> {
+        vec![LayerSpec::mask("walkable").per_level()]
+    }
+    fn run(&self, _: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
+        Ok(StageReport::default())
+    }
+}
+
 /// Writes the layers `travel` reads.
 struct Feed;
 
@@ -683,6 +702,447 @@ impl TypedStage for Feed {
         }
         Ok(StageReport::default())
     }
+}
+
+// AC: CE-79.1
+#[test]
+fn memory_estimate_counts_level_layers_per_level() {
+    let reg = registry(vec![Box::new(PerLevel)]);
+    let planned = |levels: &str| {
+        let text = format!(
+            "id = \"t\"\ntitle = \"T\"\nkind = \"interior\"\ngrid = [64, 64]\n\
+             size_km = [0.004, 0.004]\n{levels}[[stage]]\nid = \"per_level\"\n"
+        );
+        let loaded = parse(&text, RecipeOrigin::Builtin).unwrap();
+        plan(
+            &loaded,
+            &reg,
+            &serde_json::Map::new(),
+            crate::recipe::Planning::Standalone,
+        )
+        .unwrap()
+    };
+    let level = |id: &str, m: u32| format!("[[levels]]\nid = \"{id}\"\nelevation_m = {m}.0\n");
+    let none = estimate(&planned(""));
+    let three = estimate(&planned(&format!(
+        "{}{}{}",
+        level("a", 0),
+        level("b", 3),
+        level("c", 6)
+    )));
+    assert!(none.bytes > 0);
+    assert_eq!(three.bytes, none.bytes * 3);
+    assert_eq!(three.largest[0].1, none.largest[0].1 * 3);
+}
+
+/// What a [`Probe`] run saw: its level and the first draw of its stage stream.
+type Seen = Arc<std::sync::Mutex<Vec<(Option<String>, u64)>>>;
+
+/// A stage of an interior that runs once per level: it records its level and first draw,
+/// writes one `walkable` mask per level, reports `rooms` (the level's place, from 1) and fails
+/// its checks on the level `fail_on`.
+struct Probe {
+    seen: Seen,
+    fail_on: Option<&'static str>,
+}
+
+fn probe(fail_on: Option<&'static str>) -> (Probe, Seen) {
+    let seen = Seen::default();
+    let stage = Probe {
+        seen: Arc::clone(&seen),
+        fail_on,
+    };
+    (stage, seen)
+}
+
+impl TypedStage for Probe {
+    type Params = Knob;
+    const ID: &'static str = "probe";
+    const SUMMARY: &'static str = "Records each level run.";
+    const KINDS: &'static [MapKind] = &[MapKind::Interior];
+    const LEVELS: crate::stage::LevelRuns = crate::stage::LevelRuns::EachLevel;
+    fn reads(&self, _: &Knob) -> Vec<LayerSpec> {
+        vec![]
+    }
+    fn writes(&self, _: &Knob) -> Vec<LayerSpec> {
+        vec![LayerSpec::mask("walkable").per_level()]
+    }
+    fn metric_names(&self, _: &Knob) -> Vec<&'static str> {
+        vec!["rooms"]
+    }
+    fn run(&self, ctx: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
+        let draw = ctx.rng().next_u64();
+        let level = ctx.level().map(str::to_owned);
+        let place = ctx
+            .levels()
+            .iter()
+            .position(|l| Some(l.id.as_str()) == level.as_deref())
+            .map_or(0, |i| i + 1);
+        let mut report = StageReport::default();
+        report.put("rooms", f64::from(u32::try_from(place).unwrap()));
+        if level.is_some() && level.as_deref() == self.fail_on {
+            report.put("fail", 1.0);
+        }
+        self.seen.lock().unwrap().push((level, draw));
+        let (rows, cols) = (ctx.frame().rows, ctx.frame().cols);
+        ctx.write("walkable", Layer::Mask(Grid::filled(rows, cols, true)))?;
+        Ok(report)
+    }
+    fn checks(&self, _: &World, _: &Knob, report: &StageReport) -> Vec<Finding> {
+        if report.values.contains_key("fail") {
+            vec![Finding::error("a broken floor")]
+        } else {
+            vec![]
+        }
+    }
+    fn metrics(&self, _: &World, _: &Knob, report: &StageReport) -> Metrics {
+        Metrics(BTreeMap::from([(
+            "rooms".to_owned(),
+            report.values["rooms"],
+        )]))
+    }
+}
+
+/// A stage of an interior that runs once and writes the map mask `room_graph`.
+struct Mapper;
+
+impl TypedStage for Mapper {
+    type Params = Knob;
+    const ID: &'static str = "mapper";
+    const SUMMARY: &'static str = "Writes a map layer.";
+    const KINDS: &'static [MapKind] = &[MapKind::Interior];
+    fn reads(&self, _: &Knob) -> Vec<LayerSpec> {
+        vec![]
+    }
+    fn writes(&self, _: &Knob) -> Vec<LayerSpec> {
+        vec![LayerSpec::mask("room_graph")]
+    }
+    fn run(&self, ctx: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
+        let (rows, cols) = (ctx.frame().rows, ctx.frame().cols);
+        ctx.write("room_graph", Layer::Mask(Grid::filled(rows, cols, false)))?;
+        Ok(StageReport::default())
+    }
+}
+
+/// The plan of an interior with `levels` (id, elevation in m; none: no `[[levels]]`) and
+/// `stages`.
+fn interior_plan(reg: &Registry, levels: &[(&str, i32)], stages: &[&str]) -> Plan {
+    let mut text = "id = \"t\"\ntitle = \"T\"\nkind = \"interior\"\ngrid = [8, 8]\n\
+                    size_km = [0.008, 0.008]\n"
+        .to_owned();
+    for (id, m) in levels {
+        let _ = write!(text, "[[levels]]\nid = \"{id}\"\nelevation_m = {m}.0\n");
+    }
+    for stage in stages {
+        let _ = write!(text, "[[stage]]\nid = \"{stage}\"\n");
+    }
+    let loaded = parse(&text, RecipeOrigin::Builtin).unwrap();
+    plan(
+        &loaded,
+        reg,
+        &serde_json::Map::new(),
+        crate::recipe::Planning::Standalone,
+    )
+    .unwrap()
+}
+
+const TWO: &[(&str, i32)] = &[("ground", 0), ("upper", 3)];
+
+/// The first draw of the stage stream keyed `key` in a run with the seed 5 of `go`.
+fn first_draw(key: &str) -> u64 {
+    crate::rng::StageRng::for_key(5, key).next_u64()
+}
+
+// AC: CE-79.1
+#[test]
+fn each_level_stage_runs_once_per_level_bottom_to_top() {
+    let (stage, seen) = probe(None);
+    let reg = registry(vec![Box::new(stage)]);
+    let plan = interior_plan(&reg, TWO, &["probe"]);
+    let (result, events) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
+    let run = result.unwrap();
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [
+            (Some("ground".to_owned()), first_draw("probe#0@ground")),
+            (Some("upper".to_owned()), first_draw("probe#0@upper")),
+        ]
+    );
+    let stages: Vec<&str> = events.iter().map(|e| e.stage.as_str()).collect();
+    assert_eq!(stages, ["probe@ground", "probe@upper"]);
+    assert!(run.world.at(Some("ground")).mask("walkable").is_some());
+    assert!(run.world.at(Some("upper")).mask("walkable").is_some());
+    assert_eq!(
+        run.reports.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["probe.ground", "probe.upper"]
+    );
+    assert_eq!(
+        run.timing_s.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["probe"]
+    );
+}
+
+// AC: CE-79.1
+#[test]
+fn each_level_stage_without_levels_runs_once_with_plain_key() {
+    let (stage, seen) = probe(None);
+    let reg = registry(vec![Box::new(stage)]);
+    let plan = interior_plan(&reg, &[], &["probe"]);
+    let (result, events) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
+    let run = result.unwrap();
+    assert_eq!(*seen.lock().unwrap(), [(None, first_draw("probe#0"))]);
+    let stages: Vec<&str> = events.iter().map(|e| e.stage.as_str()).collect();
+    assert_eq!(stages, ["probe"]);
+    assert_eq!(run.stage_metrics[0].0, "probe");
+    assert_eq!(run.golden.stages[0].key, "probe#0");
+    assert_eq!(
+        run.golden.stages[0].layers.keys().collect::<Vec<_>>(),
+        ["walkable"]
+    );
+}
+
+// AC: CE-79.4
+#[test]
+fn golden_keys_carry_the_level() {
+    let (stage, _) = probe(None);
+    let reg = registry(vec![Box::new(Mapper), Box::new(stage)]);
+    let plan = interior_plan(&reg, TWO, &["mapper", "probe"]);
+    let (result, _) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
+    let run = result.unwrap();
+    let keys: Vec<&str> = run.golden.stages.iter().map(|s| s.key.as_str()).collect();
+    assert_eq!(keys, ["mapper#0", "probe#0"]);
+    assert_eq!(
+        run.golden.stages[0].layers.keys().collect::<Vec<_>>(),
+        ["room_graph"]
+    );
+    let per_level = &run.golden.stages[1].layers;
+    assert_eq!(
+        per_level.keys().collect::<Vec<_>>(),
+        ["ground/walkable", "upper/walkable"]
+    );
+    assert_eq!(per_level["ground/walkable"].len(), 64);
+}
+
+// AC: CE-79.1
+#[test]
+fn per_level_metrics_land_under_the_level() {
+    let (stage, _) = probe(None);
+    let reg = registry(vec![Box::new(stage)]);
+    let plan = interior_plan(&reg, TWO, &["probe"]);
+    let (result, _) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
+    let run = result.unwrap();
+    let labels: Vec<&str> = run.stage_metrics.iter().map(|m| m.0.as_str()).collect();
+    assert_eq!(labels, ["probe.ground", "probe.upper"]);
+    let summary = crate::summary::summary(
+        MapKind::Interior,
+        &plan.stages,
+        serde_json::json!({}),
+        &BTreeMap::new(),
+        true,
+        &run.stage_metrics,
+        &run.findings,
+    )
+    .unwrap();
+    assert_eq!(summary["stages"]["probe"]["ground"]["rooms"], 1.0);
+    assert_eq!(summary["stages"]["probe"]["upper"]["rooms"], 2.0);
+    let c = BTreeMap::from([("stages.probe.upper.rooms".to_owned(), [2.0, 2.0])]);
+    assert_eq!(crate::constraints::evaluate(&c, &summary)["pass"], true);
+}
+
+// AC: CE-79.1
+#[test]
+fn a_failing_level_names_it() {
+    let (stage, seen) = probe(Some("upper"));
+    let reg = registry(vec![Box::new(stage)]);
+    let plan = interior_plan(&reg, TWO, &["probe"]);
+    let (result, _) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
+    match result {
+        Err(RunError::FindingFailed { stage, message }) => {
+            assert_eq!(
+                (stage.as_str(), message.as_str()),
+                ("probe@upper", "a broken floor")
+            );
+        }
+        other => panic!("{:?}", other.map(|_| ())),
+    }
+    assert_eq!(seen.lock().unwrap().len(), 2);
+}
+
+// AC: CE-79.4
+#[test]
+fn adding_a_level_keeps_other_levels_streams() {
+    let draws = |levels: &[(&str, i32)]| {
+        let (stage, seen) = probe(None);
+        let reg = registry(vec![Box::new(stage)]);
+        let plan = interior_plan(&reg, levels, &["probe"]);
+        let (result, _) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
+        result.unwrap();
+        let out: BTreeMap<String, u64> = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(l, d)| (l.clone().unwrap(), *d))
+            .collect();
+        out
+    };
+    let two = draws(TWO);
+    let three = draws(&[("lower", -3), ("ground", 0), ("upper", 3)]);
+    assert_eq!(two["ground"], three["ground"]);
+    assert_eq!(two["upper"], three["upper"]);
+    assert_ne!(two["ground"], two["upper"]);
+    assert_eq!(three.len(), 3);
+}
+
+/// A stage of an interior that runs once per level and opens as many `walkable` cells as the
+/// level's place (from 1). Its checks and metrics read the run's level from the report and the
+/// level's layer from the world.
+struct Floor;
+
+impl TypedStage for Floor {
+    type Params = Knob;
+    const ID: &'static str = "floor";
+    const SUMMARY: &'static str = "Opens cells per level.";
+    const KINDS: &'static [MapKind] = &[MapKind::Interior];
+    const LEVELS: crate::stage::LevelRuns = crate::stage::LevelRuns::EachLevel;
+    fn reads(&self, _: &Knob) -> Vec<LayerSpec> {
+        vec![]
+    }
+    fn writes(&self, _: &Knob) -> Vec<LayerSpec> {
+        vec![LayerSpec::mask("walkable").per_level()]
+    }
+    fn metric_names(&self, _: &Knob) -> Vec<&'static str> {
+        vec!["open"]
+    }
+    fn run(&self, ctx: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
+        let level = ctx.level().map(str::to_owned);
+        let place = ctx
+            .levels()
+            .iter()
+            .position(|l| Some(l.id.as_str()) == level.as_deref())
+            .map_or(1, |i| i + 1);
+        let (rows, cols) = (ctx.frame().rows, ctx.frame().cols);
+        let mut grid = Grid::filled(rows, cols, false);
+        grid.as_mut_slice()[..place].fill(true);
+        ctx.write("walkable", Layer::Mask(grid))?;
+        Ok(StageReport::default())
+    }
+    fn checks(&self, world: &World, _: &Knob, report: &StageReport) -> Vec<Finding> {
+        let level = report.level().unwrap_or("map");
+        match world.at(report.level()).mask("walkable") {
+            Some(_) => vec![Finding::warning(format!("walkable checked on {level}"))],
+            None => vec![Finding::error(format!("no walkable on {level}"))],
+        }
+    }
+    fn metrics(&self, world: &World, _: &Knob, report: &StageReport) -> Metrics {
+        let open = world
+            .at(report.level())
+            .mask("walkable")
+            .map_or(0, |g| g.as_slice().iter().filter(|&&v| v).count());
+        Metrics(BTreeMap::from([(
+            "open".to_owned(),
+            f64::from(u32::try_from(open).unwrap()),
+        )]))
+    }
+}
+
+// AC: CE-79.1
+#[test]
+fn checks_and_metrics_read_the_runs_level() {
+    let reg = registry(vec![Box::new(Floor)]);
+    let plan = interior_plan(&reg, TWO, &["floor"]);
+    let (result, _) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
+    let run = result.unwrap();
+    assert_eq!(
+        run.findings,
+        [
+            StageFinding {
+                stage: "floor@ground".to_owned(),
+                message: "walkable checked on ground".to_owned(),
+            },
+            StageFinding {
+                stage: "floor@upper".to_owned(),
+                message: "walkable checked on upper".to_owned(),
+            },
+        ]
+    );
+    let open: Vec<(&str, f64)> = run
+        .stage_metrics
+        .iter()
+        .map(|(label, m)| (label.as_str(), m.0["open"]))
+        .collect();
+    assert_eq!(open, [("floor.ground", 1.0), ("floor.upper", 2.0)]);
+    assert_eq!(run.reports["floor.upper"].level(), Some("upper"));
+}
+
+// AC: CE-79.1
+#[test]
+fn a_report_without_levels_has_no_level() {
+    let reg = registry(vec![Box::new(Floor)]);
+    let plan = interior_plan(&reg, &[], &["floor"]);
+    let (result, _) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
+    let run = result.unwrap();
+    assert_eq!(run.reports["floor"].level(), None);
+    assert_eq!(run.findings[0].message, "walkable checked on map");
+    assert!((run.stage_metrics[0].1.0["open"] - 1.0).abs() < 1e-12);
+}
+
+/// A stage of an interior that runs once and writes a `walkable` mask on every level.
+struct AllFloors;
+
+impl TypedStage for AllFloors {
+    type Params = Knob;
+    const ID: &'static str = "all_floors";
+    const SUMMARY: &'static str = "Writes a mask on every level at once.";
+    const KINDS: &'static [MapKind] = &[MapKind::Interior];
+    fn reads(&self, _: &Knob) -> Vec<LayerSpec> {
+        vec![]
+    }
+    fn writes(&self, _: &Knob) -> Vec<LayerSpec> {
+        vec![LayerSpec::mask("walkable").per_level()]
+    }
+    fn run(&self, ctx: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
+        let (rows, cols) = (ctx.frame().rows, ctx.frame().cols);
+        let ids: Vec<String> = ctx.levels().iter().map(|l| l.id.clone()).collect();
+        for id in ids {
+            ctx.write_at(
+                Some(&id),
+                "walkable",
+                Layer::Mask(Grid::filled(rows, cols, true)),
+            )?;
+        }
+        Ok(StageReport::default())
+    }
+}
+
+// AC: CE-79.4
+#[test]
+fn a_once_stage_hashes_its_level_writes_on_every_level() {
+    let reg = registry(vec![Box::new(AllFloors)]);
+    let plan = interior_plan(&reg, TWO, &["all_floors"]);
+    let (result, events) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
+    let run = result.unwrap();
+    assert_eq!(events.len(), 1);
+    assert_eq!(run.golden.stages[0].key, "all_floors#0");
+    assert_eq!(
+        run.golden.stages[0].layers.keys().collect::<Vec<_>>(),
+        ["ground/walkable", "upper/walkable"]
+    );
+}
+
+// AC: CE-79.1
+#[test]
+fn a_failing_lower_level_stops_before_the_next() {
+    let (stage, seen) = probe(Some("ground"));
+    let reg = registry(vec![Box::new(stage)]);
+    let plan = interior_plan(&reg, TWO, &["probe"]);
+    let (result, events) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
+    match result {
+        Err(RunError::FindingFailed { stage, .. }) => assert_eq!(stage, "probe@ground"),
+        other => panic!("{:?}", other.map(|_| ())),
+    }
+    let levels: Vec<Option<String>> = seen.lock().unwrap().iter().map(|s| s.0.clone()).collect();
+    assert_eq!(levels, [Some("ground".to_owned())], "upper never ran");
+    assert_eq!(events.len(), 1);
 }
 
 /// Reports the walk model its context sees, and the one a child context sees.
@@ -758,4 +1218,53 @@ fn every_stage_context_sees_the_plans_walk_model() {
         .unwrap();
     assert!((probe.1.0["off_path_factor"] + 1.0).abs() < 1e-12);
     assert!((probe.1.0["child_off_path_factor"] + 1.0).abs() < 1e-12);
+}
+
+/// What a [`LevelWalkProbe`] run saw: its level and the off-path factor of its walk model.
+type WalkSeen = Arc<std::sync::Mutex<Vec<(Option<String>, Option<f64>)>>>;
+
+/// A stage of an interior that runs once per level and records the walk model its context sees.
+struct LevelWalkProbe(WalkSeen);
+
+impl TypedStage for LevelWalkProbe {
+    type Params = Knob;
+    const ID: &'static str = "level-walk-probe";
+    const SUMMARY: &'static str = "Records the walk model of each level run.";
+    const KINDS: &'static [MapKind] = &[MapKind::Interior];
+    const LEVELS: crate::stage::LevelRuns = crate::stage::LevelRuns::EachLevel;
+    fn reads(&self, _: &Knob) -> Vec<LayerSpec> {
+        Vec::new()
+    }
+    fn writes(&self, _: &Knob) -> Vec<LayerSpec> {
+        Vec::new()
+    }
+    fn run(&self, ctx: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
+        let factor = ctx.walk_model().map(|m| m.off_path_factor);
+        self.0
+            .lock()
+            .unwrap()
+            .push((ctx.level().map(str::to_owned), factor));
+        Ok(StageReport::default())
+    }
+}
+
+// AC: CE-79.1
+#[test]
+fn every_level_run_sees_the_plans_walk_model() {
+    let seen = WalkSeen::default();
+    let reg = registry(vec![Box::new(LevelWalkProbe(Arc::clone(&seen)))]);
+    let mut plan = interior_plan(&reg, TWO, &["level-walk-probe"]);
+    plan.walk_model = Some(crate::kernels::walk::WalkModel {
+        off_path_factor: 0.7,
+        ..crate::kernels::walk::WalkModel::default()
+    });
+    let (result, _) = go(&plan, &reg, &RunOptions::default(), &CancelToken::new());
+    result.unwrap();
+    assert_eq!(
+        *seen.lock().unwrap(),
+        [
+            (Some("ground".to_owned()), Some(0.7)),
+            (Some("upper".to_owned()), Some(0.7)),
+        ]
+    );
 }

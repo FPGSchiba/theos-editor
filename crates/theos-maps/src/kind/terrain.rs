@@ -18,6 +18,7 @@ pub(super) const TABLE: KindTable = KindTable {
     kind: MapKind::Terrain,
     layers: TERRAIN_LAYERS,
     optional_layers: &[OMEGA_LAYER],
+    level_layers: &[],
     capabilities: &[Capability {
         name: theos_map_format::VOID,
         layer: VOID_LAYER,
@@ -25,6 +26,7 @@ pub(super) const TABLE: KindTable = KindTable {
     }],
     renders: RENDERS,
     types: TYPES,
+    level_types: &[],
     recipe_types: no_recipe_types,
     ids: IdScheme::ByType,
     summary_paths: metrics::PATHS,
@@ -33,6 +35,7 @@ pub(super) const TABLE: KindTable = KindTable {
     title: render::title_line,
     frame: FrameRule::Recipe,
     own_seeds: &[],
+    levels: false,
     check_frame: None,
     check_plan: None,
 };

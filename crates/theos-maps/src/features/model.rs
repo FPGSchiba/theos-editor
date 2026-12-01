@@ -21,6 +21,8 @@ pub struct FeatureHandle(pub u32);
 pub enum Geometry {
     /// A point `[x, y]`.
     Point([f64; 2]),
+    /// A point `[x, y, z]` with a height in metres (a link between levels).
+    PointZ([f64; 3]),
     /// A line of vertices `[x, y, z]`.
     Line(Vec<[f64; 3]>),
     /// A polygon: rings of `[x, y]`, the first the outline.

@@ -9,7 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{LoadedRecipe, RecipeOrigin, parse};
 use crate::stage::{
-    LayerSpec, MapKind, ParamError, Registry, StageContext, StageError, StageReport, TypedStage,
+    LayerSpec, LevelRuns, MapKind, ParamError, Registry, StageContext, StageError, StageReport,
+    TypedStage,
 };
 
 /// Parameters of a stage that takes none.
@@ -43,6 +44,48 @@ test_stage!(C, "c", reads: vec![LayerSpec::f64("z").optional()], writes: vec![])
 test_stage!(U, "u", reads: vec![], writes: vec![LayerSpec::u8("x")]);
 test_stage!(Travel, "travel", reads: vec![], writes: vec![]);
 test_stage!(O, "o", reads: vec![], writes: vec![LayerSpec::f64("x").optional()]);
+
+/// An interior test stage with its own level behaviour.
+macro_rules! interior_stage {
+    ($name:ident, $id:literal, $levels:expr, reads: $reads:expr, writes: $writes:expr) => {
+        pub(crate) struct $name;
+        impl TypedStage for $name {
+            type Params = Knob;
+            const ID: &'static str = $id;
+            const SUMMARY: &'static str = "A test stage of an interior.";
+            const KINDS: &'static [MapKind] = &[MapKind::Interior];
+            const LEVELS: LevelRuns = $levels;
+            fn reads(&self, _: &Knob) -> Vec<LayerSpec> {
+                $reads
+            }
+            fn writes(&self, _: &Knob) -> Vec<LayerSpec> {
+                $writes
+            }
+            fn metric_names(&self, _: &Knob) -> Vec<&'static str> {
+                vec!["rooms"]
+            }
+            fn run(&self, _: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
+                Ok(StageReport::default())
+            }
+        }
+    };
+}
+
+// Writes `walkable` per level, once.
+interior_stage!(LevelWriter, "lw", LevelRuns::Once, reads: vec![],
+    writes: vec![LayerSpec::mask("walkable").per_level()]);
+// Reads `walkable` as a map layer.
+interior_stage!(MapReader, "mr", LevelRuns::Once,
+    reads: vec![LayerSpec::mask("walkable")], writes: vec![]);
+// Reads `walkable` per level.
+interior_stage!(LevelReader, "lr", LevelRuns::Once,
+    reads: vec![LayerSpec::mask("walkable").per_level()], writes: vec![]);
+// Runs per level and writes a map layer: refused by the plan.
+interior_stage!(EachMapWriter, "emw", LevelRuns::EachLevel, reads: vec![],
+    writes: vec![LayerSpec::f64("m")]);
+// Runs per level and writes `walkable` per level.
+interior_stage!(Each, "each", LevelRuns::EachLevel, reads: vec![],
+    writes: vec![LayerSpec::mask("walkable").per_level()]);
 
 /// Reports one metric, `hits`.
 pub(crate) struct M;
@@ -142,6 +185,11 @@ pub(crate) fn registry() -> Registry {
     registry.add(Box::new(U));
     registry.add(Box::new(Travel));
     registry.add(Box::new(M));
+    registry.add(Box::new(LevelWriter));
+    registry.add(Box::new(MapReader));
+    registry.add(Box::new(LevelReader));
+    registry.add(Box::new(EachMapWriter));
+    registry.add(Box::new(Each));
     registry.add(Box::new(I));
     registry
 }
@@ -161,4 +209,41 @@ pub(crate) fn text(extra: &str, stages: &[&str]) -> String {
 /// Parses [`text`].
 pub(crate) fn recipe(extra: &str, stages: &[&str]) -> LoadedRecipe {
     parse(&text(extra, stages), RecipeOrigin::Builtin).unwrap()
+}
+
+/// Recipe text of an interior of 4 x 8 cells of 1/16 m, with `extra` lines before any table and
+/// the stage ids as `[[stage]]` tables.
+pub(crate) fn interior_text(extra: &str, stages: &[&str]) -> String {
+    let mut text = format!(
+        "id = \"t\"
+title = \"T\"
+kind = \"interior\"
+grid = [4, 8]
+size_km = [0.0005, 0.00025]
+{extra}
+"
+    );
+    for stage in stages {
+        let _ = write!(
+            text,
+            "[[stage]]
+id = \"{stage}\"
+"
+        );
+    }
+    text
+}
+
+/// The `[[levels]]` tables of `(id, elevation_m)` pairs.
+pub(crate) fn levels_text(levels: &[(&str, &str)]) -> String {
+    levels.iter().fold(String::new(), |mut text, (id, m)| {
+        let _ = write!(
+            text,
+            "[[levels]]
+id = \"{id}\"
+elevation_m = {m}
+"
+        );
+        text
+    })
 }

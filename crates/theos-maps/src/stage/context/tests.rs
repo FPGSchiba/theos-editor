@@ -3,9 +3,10 @@ use crate::grid::Grid;
 use crate::kernels::KernelError;
 use crate::progress::Progress;
 use crate::rng::StageRng;
-use crate::stage::test_support::{Counter, Harness, Label, Probe, SEED, Step, Update};
-use crate::stage::{Access, Stage, StageError};
+use crate::stage::test_support::{Counter, Harness, Label, LevelProbe, Probe, SEED, Step, Update};
+use crate::stage::{Access, LayerSpec, Stage, StageError};
 use crate::world::{Layer, LayerKind, WorldError};
+use theos_map_format::LayerKey;
 
 fn undeclared(stage: &str, layer: &str, access: Access) -> StageError {
     StageError::Undeclared {
@@ -146,7 +147,7 @@ fn in_place_updates_take_and_write_back() {
         ctx.write("biome", Layer::U8(Grid::filled(4, 4, 1)))
             .unwrap();
         ctx.finish().unwrap();
-        let written: Vec<&str> = ctx.written().iter().map(String::as_str).collect();
+        let written: Vec<&str> = ctx.written().iter().map(|key| key.name.as_str()).collect();
         assert_eq!(written, ["biome", "count", "height"]);
     });
     assert!((h.world.f64("height").unwrap().get(0, 0) - 5.0).abs() < 1e-12);
@@ -183,7 +184,7 @@ fn optional_writes_may_be_left_out_or_written() {
         ctx.write("debug", Layer::F64(Grid::filled(4, 4, 0.0)))
             .unwrap();
         ctx.finish().unwrap();
-        assert!(ctx.written().contains("debug"));
+        assert!(ctx.written().contains(&map_key("debug")));
     });
 }
 
@@ -369,7 +370,7 @@ fn a_child_context_sees_only_its_process_layers() {
         }
         assert_eq!(ctx.step(), None);
         assert!(
-            ctx.written().contains("biome"),
+            ctx.written().contains(&map_key("biome")),
             "a child's writes count for its parent"
         );
         assert_eq!(ctx.u8("class").unwrap().get(0, 0), 2);
@@ -393,10 +394,42 @@ fn writes_of_nested_children_reach_every_ancestor() {
                     .write("biome", Layer::U8(Grid::filled(4, 4, 1)))
                     .unwrap();
             }
-            assert!(child.written().contains("biome"));
+            assert!(child.written().contains(&map_key("biome")));
         }
-        assert!(ctx.written().contains("biome"));
+        assert!(ctx.written().contains(&map_key("biome")));
     });
+}
+
+// AC: CE-79.1
+#[test]
+fn map_sub_streams_are_shared_by_every_level() {
+    let mut world = Harness::with_levels().world;
+    let cancel = crate::CancelToken::new();
+    let draw = |world: &mut crate::world::World, key: &str, level: Option<&str>| {
+        let params = Probe.params(&toml::Table::new()).unwrap();
+        let mut sink = |_: &Progress| {};
+        let ctx = StageContext::new(
+            world,
+            &Probe,
+            params.as_ref(),
+            key,
+            SEED,
+            &cancel,
+            &mut sink,
+        )
+        .bound_to(level);
+        (
+            ctx.map_sub_rng("links/0-1").next_u64(),
+            ctx.sub_rng("links/0-1").next_u64(),
+        )
+    };
+    let shared = StageRng::for_key(SEED, "probe#0/links/0-1").next_u64();
+    let (ground, ground_own) = draw(&mut world, "probe#0@ground", Some("ground"));
+    let (upper, upper_own) = draw(&mut world, "probe#0@upper", Some("upper"));
+    let (once, once_own) = draw(&mut world, "probe#0", None);
+    assert_eq!((ground, upper, once), (shared, shared, shared));
+    assert_ne!(ground_own, upper_own, "the level streams differ");
+    assert_eq!(once_own, shared, "without a level both are the same stream");
 }
 
 #[test]
@@ -574,4 +607,337 @@ fn every_raster_kind_can_be_updated_in_place() {
     assert_eq!(h.world.u8("class").unwrap().get(0, 0), 7);
     assert!(h.world.mask("fixed").unwrap().get(0, 0));
     assert_eq!(h.world.u32("receivers").unwrap().get(0, 0), 5);
+}
+
+fn map_key(name: &str) -> LayerKey {
+    level_key(None, name)
+}
+
+fn level_key(level: Option<&str>, name: &str) -> LayerKey {
+    LayerKey {
+        level: level.map(str::to_owned),
+        name: name.to_owned(),
+    }
+}
+
+fn no_level(layer: &str) -> StageError {
+    StageError::NoLevel {
+        stage: "level_probe".into(),
+        layer: layer.into(),
+    }
+}
+
+fn unknown_level(level: &str) -> StageError {
+    StageError::UnknownLevel {
+        stage: "level_probe".into(),
+        level: level.into(),
+    }
+}
+
+fn level_undeclared(layer: &str, access: Access) -> StageError {
+    undeclared("level_probe", layer, access)
+}
+
+fn level_wrong_kind(layer: &str, expected: LayerKind, found: LayerKind) -> StageError {
+    StageError::WrongKind {
+        stage: "level_probe".into(),
+        layer: layer.into(),
+        expected,
+        found,
+    }
+}
+
+fn mask_layer(value: bool) -> Layer {
+    Layer::Mask(Grid::filled(4, 4, value))
+}
+
+fn biome_layer() -> Layer {
+    Layer::U8(Grid::filled(4, 4, 1))
+}
+
+// AC: CE-79.1
+#[test]
+fn map_spec_resolves_to_none_everywhere() {
+    let map = LayerSpec::mask("outline");
+    let mut plain = Harness::new();
+    let key = plain.with(&Probe, |ctx| ctx.resolve(&map).unwrap());
+    assert_eq!(key, map_key("outline"));
+    let mut levels = Harness::with_levels();
+    let key = levels.with_level(&LevelProbe, Some("upper"), |ctx| ctx.resolve(&map).unwrap());
+    assert_eq!(key, map_key("outline"));
+    let key = levels.with(&LevelProbe, |ctx| ctx.resolve(&map).unwrap());
+    assert_eq!(key, map_key("outline"));
+}
+
+// AC: CE-79.1
+#[test]
+fn level_spec_without_levels_resolves_to_none() {
+    let spec = LayerSpec::mask("walkable").per_level();
+    let mut h = Harness::new();
+    let key = h.with(&Probe, |ctx| ctx.resolve(&spec).unwrap());
+    assert_eq!(key, map_key("walkable"));
+}
+
+// AC: CE-79.1
+#[test]
+fn level_spec_in_each_level_run_resolves_to_its_level() {
+    let spec = LayerSpec::mask("walkable").per_level();
+    let mut h = Harness::with_levels();
+    let key = h.with_level(&LevelProbe, Some("upper"), |ctx| {
+        ctx.resolve(&spec).unwrap()
+    });
+    assert_eq!(key, level_key(Some("upper"), "walkable"));
+}
+
+// AC: CE-79.1
+#[test]
+fn level_spec_in_once_run_on_a_map_with_levels_is_no_level() {
+    let spec = LayerSpec::mask("walkable").per_level();
+    let mut h = Harness::with_levels();
+    let err = h.with(&LevelProbe, |ctx| ctx.resolve(&spec).unwrap_err());
+    assert_eq!(err, no_level("walkable"));
+}
+
+// AC: CE-79.1
+#[test]
+fn plain_read_of_level_layer_in_once_run_is_no_level() {
+    let mut h = Harness::with_levels();
+    let err = h.with(&LevelProbe, |ctx| ctx.mask("walkable").unwrap_err());
+    assert_eq!(err, no_level("walkable"));
+    assert_eq!(
+        err.to_string(),
+        "stage `level_probe`: layer `walkable` exists once per level and the run has no level; use the `_at` accessor with a level"
+    );
+    let err = h.with(&LevelProbe, |ctx| ctx.take_mask("walkable").unwrap_err());
+    assert_eq!(err, no_level("walkable"));
+    let err = h.with(&LevelProbe, |ctx| {
+        ctx.write("walkable", mask_layer(true)).unwrap_err()
+    });
+    assert_eq!(err, no_level("walkable"));
+    assert!(h.world.at(Some("ground")).mask("walkable").is_some());
+}
+
+// AC: CE-79.1
+#[test]
+fn plain_accessors_of_an_each_level_run_use_its_level() {
+    let mut h = Harness::with_levels();
+    h.world
+        .insert_at(Some("upper"), "walkable", mask_layer(false))
+        .unwrap();
+    h.with_level(&LevelProbe, Some("upper"), |ctx| {
+        assert!(!ctx.mask("walkable").unwrap().get(0, 0));
+        assert_eq!(ctx.level(), Some("upper"));
+        assert_eq!(ctx.levels().len(), 2);
+        let taken = ctx.take_mask("walkable").unwrap();
+        ctx.write("walkable", Layer::Mask(taken)).unwrap();
+        assert!(
+            ctx.written()
+                .contains(&level_key(Some("upper"), "walkable"))
+        );
+    });
+    assert!(
+        h.world
+            .at(Some("ground"))
+            .mask("walkable")
+            .unwrap()
+            .get(0, 0)
+    );
+}
+
+// AC: CE-79.1
+#[test]
+fn at_forms_reach_any_level_and_refuse_unknown() {
+    let mut h = Harness::with_levels();
+    h.world
+        .insert_at(Some("upper"), "walkable", mask_layer(false))
+        .unwrap();
+    h.with(&LevelProbe, |ctx| {
+        assert!(!ctx.mask_at(Some("upper"), "walkable").unwrap().get(0, 0));
+        assert!(ctx.mask_at(Some("ground"), "walkable").unwrap().get(0, 0));
+        assert_eq!(
+            ctx.mask_at(Some("cellar"), "walkable").unwrap_err(),
+            unknown_level("cellar")
+        );
+        assert_eq!(
+            ctx.f64_at(Some("upper"), "height").unwrap_err(),
+            level_undeclared("height", Access::Read)
+        );
+        assert!((ctx.f64_at(None, "height").unwrap().get(0, 0) - 1.0).abs() < 1e-12);
+        assert_eq!(
+            ctx.mask_at(None, "walkable").unwrap_err(),
+            no_level("walkable")
+        );
+        assert_eq!(
+            ctx.u32_at(Some("upper"), "walkable").unwrap_err(),
+            level_wrong_kind("walkable", LayerKind::Mask, LayerKind::U32)
+        );
+        assert!(ctx.u8_opt_at(Some("upper"), "tier").unwrap().is_none());
+        assert_eq!(
+            ctx.write_at(Some("cellar"), "walkable", mask_layer(true))
+                .unwrap_err(),
+            unknown_level("cellar")
+        );
+        assert_eq!(
+            ctx.write_at(Some("upper"), "biome", biome_layer())
+                .unwrap_err(),
+            level_undeclared("biome", Access::Write)
+        );
+        ctx.write_at(Some("upper"), "walkable", mask_layer(true))
+            .unwrap();
+        let taken = ctx.take_mask_at(Some("upper"), "walkable").unwrap();
+        assert!(taken.get(1, 1));
+        assert_eq!(
+            ctx.mask_at(Some("upper"), "walkable").unwrap_err(),
+            StageError::Missing {
+                stage: "level_probe".into(),
+                layer: "walkable".into()
+            }
+        );
+    });
+}
+
+// AC: CE-79.1
+#[test]
+fn at_forms_on_a_map_without_levels_refuse_a_level() {
+    let mut h = Harness::new();
+    h.with(&Probe, |ctx| {
+        assert!(ctx.f64_at(None, "height").is_ok());
+        assert_eq!(
+            ctx.f64_at(Some("ground"), "height").unwrap_err(),
+            undeclared("probe", "height", Access::Read)
+        );
+    });
+}
+
+// AC: CE-79.1
+#[test]
+fn finish_on_once_run_needs_every_level() {
+    let mut h = Harness::with_levels();
+    let err = h.with(&LevelProbe, |ctx| {
+        ctx.write_at(Some("ground"), "walkable", mask_layer(true))
+            .unwrap();
+        ctx.write("biome", biome_layer()).unwrap();
+        ctx.finish().unwrap_err()
+    });
+    assert_eq!(err, not_written("level_probe", "walkable"));
+    h.with(&LevelProbe, |ctx| {
+        for level in ["ground", "upper"] {
+            ctx.write_at(Some(level), "walkable", mask_layer(true))
+                .unwrap();
+        }
+        ctx.write("biome", biome_layer()).unwrap();
+        ctx.finish().unwrap();
+    });
+}
+
+// AC: CE-79.1
+#[test]
+fn finish_on_each_level_run_checks_its_level() {
+    let mut h = Harness::with_levels();
+    h.with_level(&LevelProbe, Some("ground"), |ctx| {
+        ctx.write("walkable", mask_layer(true)).unwrap();
+        ctx.write("mark", mask_layer(true)).unwrap();
+        ctx.write("biome", biome_layer()).unwrap();
+        ctx.finish().unwrap();
+    });
+    let err = h.with_level(&LevelProbe, Some("upper"), |ctx| {
+        ctx.write("biome", biome_layer()).unwrap();
+        ctx.finish().unwrap_err()
+    });
+    assert_eq!(err, not_written("level_probe", "walkable"));
+    h.with_level(&LevelProbe, Some("upper"), |ctx| {
+        ctx.write("walkable", mask_layer(false)).unwrap();
+        ctx.write("biome", biome_layer()).unwrap();
+        ctx.finish().unwrap();
+    });
+    // The optional level write `mark` was left out on `upper` only.
+    assert!(h.world.at(Some("ground")).mask("mark").is_some());
+    assert!(h.world.at(Some("upper")).mask("mark").is_none());
+}
+
+// AC: CE-79.1
+#[test]
+fn finish_on_a_map_without_levels_checks_the_one_implicit_level() {
+    let mut h = Harness::new();
+    let err = h.with(&LevelProbe, |ctx| {
+        ctx.write("biome", biome_layer()).unwrap();
+        ctx.finish().unwrap_err()
+    });
+    assert_eq!(err, not_written("level_probe", "walkable"));
+    h.with(&LevelProbe, |ctx| {
+        ctx.write("walkable", mask_layer(true)).unwrap();
+        ctx.write("biome", biome_layer()).unwrap();
+        ctx.finish().unwrap();
+    });
+}
+
+// AC: CE-79.1
+#[test]
+fn child_context_inherits_level() {
+    let mut h = Harness::with_levels();
+    h.with_level(&LevelProbe, Some("upper"), |ctx| {
+        let params = Step.params(&toml::Table::new()).unwrap();
+        let child = ctx.child(&Step, params.as_ref(), "level_probe#0/step#0", STEP);
+        assert_eq!(child.level(), Some("upper"));
+    });
+}
+
+// AC: CE-79.1
+#[test]
+fn a_run_bound_to_an_unlisted_level_fails_at_its_first_access() {
+    let mut h = Harness::with_levels();
+    let err = h.with_level(&LevelProbe, Some("cellar"), |ctx| {
+        ctx.mask("walkable").unwrap_err()
+    });
+    assert_eq!(err, unknown_level("cellar"));
+    let err = h.with_level(&LevelProbe, Some("cellar"), |ctx| {
+        ctx.write("walkable", mask_layer(true)).unwrap_err()
+    });
+    assert_eq!(err, unknown_level("cellar"));
+    assert!(h.world.at(Some("ground")).mask("walkable").is_some());
+}
+
+/// A per-step process writing the level layer `walkable`.
+struct LevelWriter;
+
+impl crate::stage::TypedStage for LevelWriter {
+    type Params = crate::stage::test_support::NoParams;
+    const ID: &'static str = "level_writer";
+    const SUMMARY: &'static str = "Writes a level layer.";
+    const KINDS: &'static [crate::stage::MapKind] = &[crate::stage::MapKind::Interior];
+
+    fn reads(&self, _: &Self::Params) -> Vec<LayerSpec> {
+        Vec::new()
+    }
+
+    fn writes(&self, _: &Self::Params) -> Vec<LayerSpec> {
+        vec![LayerSpec::mask("walkable").per_level()]
+    }
+
+    fn run(
+        &self,
+        _: &mut StageContext<'_>,
+        _: &Self::Params,
+    ) -> Result<crate::stage::StageReport, StageError> {
+        Ok(crate::stage::StageReport::default())
+    }
+}
+
+// AC: CE-79.1
+#[test]
+fn a_child_of_a_level_bound_context_writes_its_level_layer() {
+    let mut h = Harness::with_levels();
+    h.with_level(&LevelProbe, Some("upper"), |ctx| {
+        let params = LevelWriter.params(&toml::Table::new()).unwrap();
+        {
+            let mut child = ctx.child(&LevelWriter, params.as_ref(), "level_probe#0/w#0", STEP);
+            child.write("walkable", mask_layer(true)).unwrap();
+            child.finish().unwrap();
+        }
+        assert!(
+            ctx.written()
+                .contains(&level_key(Some("upper"), "walkable"))
+        );
+    });
+    assert!(h.world.at(Some("upper")).mask("walkable").is_some());
 }

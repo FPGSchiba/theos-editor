@@ -5,11 +5,12 @@ use std::fmt::Debug;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use theos_map_format::Level;
 
 use super::params::{self, StageParams};
 use super::{
-    Finding, LayerSpec, MapKind, Metrics, ParamError, Runs, Stage, StageContext, StageError,
-    StageReport,
+    Finding, LayerSpec, LevelRuns, MapKind, Metrics, ParamError, Runs, Stage, StageContext,
+    StageError, StageReport,
 };
 use crate::world::{MapFrame, World};
 
@@ -36,6 +37,9 @@ pub trait TypedStage: Send + Sync + 'static {
     const KINDS: &'static [MapKind];
     /// Which runs the stage takes part in; every run unless a stage says otherwise.
     const RUNS: Runs = Runs::Always;
+    /// How often the stage runs in a map with levels; once for the map unless a stage says
+    /// otherwise.
+    const LEVELS: LevelRuns = LevelRuns::Once;
 
     /// The layers the stage reads with `params`.
     fn reads(&self, params: &Self::Params) -> Vec<LayerSpec>;
@@ -78,6 +82,16 @@ pub trait TypedStage: Send + Sync + 'static {
     /// # Errors
     /// [`ParamError`] naming the stage and the parameter.
     fn check_frame(&self, _params: &Self::Params, _frame: &MapFrame) -> Result<(), ParamError> {
+        Ok(())
+    }
+
+    /// Checks the level ids `params` name against the map's `levels` (bottom to top; empty for a
+    /// map without levels) before any stage runs: a parameter that names a level the map does
+    /// not have, or any level on a map without levels. Nothing by default.
+    ///
+    /// # Errors
+    /// [`ParamError`] naming the stage and the parameter.
+    fn check_levels(&self, _params: &Self::Params, _levels: &[Level]) -> Result<(), ParamError> {
         Ok(())
     }
 
@@ -158,6 +172,10 @@ impl<T: TypedStage> Stage for T {
         T::RUNS
     }
 
+    fn levels(&self) -> LevelRuns {
+        T::LEVELS
+    }
+
     fn params(&self, table: &toml::Table) -> Result<Box<dyn StageParams>, ParamError> {
         let mut parsed: T::Params = params::parse(T::ID, table)?;
         TypedStage::validate(self, &mut parsed)?;
@@ -190,6 +208,15 @@ impl<T: TypedStage> Stage for T {
             message: FOREIGN.to_owned(),
         })?;
         TypedStage::check_frame(self, p, frame)
+    }
+
+    fn check_levels(&self, params: &dyn StageParams, levels: &[Level]) -> Result<(), ParamError> {
+        let p = own::<T>(params).ok_or_else(|| ParamError {
+            stage: T::ID.to_owned(),
+            parameter: None,
+            message: FOREIGN.to_owned(),
+        })?;
+        TypedStage::check_levels(self, p, levels)
     }
 
     fn check_order(
@@ -249,7 +276,7 @@ mod tests {
     use crate::grid::Grid;
     use crate::stage::test_support::{Harness, NoParams};
     use crate::stage::{
-        Finding, LayerSpec, MapKind, Metrics, ParamError, Severity, Stage, StageContext,
+        Finding, LayerSpec, LevelRuns, MapKind, Metrics, ParamError, Severity, Stage, StageContext,
         StageError, StageReport,
     };
     use crate::world::{Layer, World};
@@ -345,6 +372,29 @@ mod tests {
         }
     }
 
+    /// A stage that runs once per level.
+    struct PerLevel;
+
+    impl TypedStage for PerLevel {
+        type Params = NoParams;
+        const ID: &'static str = "per_level";
+        const SUMMARY: &'static str = "Runs once per level.";
+        const KINDS: &'static [MapKind] = &[MapKind::Interior];
+        const LEVELS: LevelRuns = LevelRuns::EachLevel;
+
+        fn reads(&self, _: &NoParams) -> Vec<LayerSpec> {
+            Vec::new()
+        }
+
+        fn writes(&self, _: &NoParams) -> Vec<LayerSpec> {
+            Vec::new()
+        }
+
+        fn run(&self, _: &mut StageContext<'_>, _: &NoParams) -> Result<StageReport, StageError> {
+            Ok(StageReport::default())
+        }
+    }
+
     fn table(text: &str) -> toml::Table {
         text.parse().unwrap()
     }
@@ -423,6 +473,14 @@ mod tests {
     fn stages_default_to_running_always() {
         let stage: &dyn Stage = &Rate;
         assert_eq!(stage.runs(), crate::stage::Runs::Always);
+    }
+
+    #[test]
+    fn typed_stage_levels_default_is_once() {
+        let stage: &dyn Stage = &Rate;
+        assert_eq!(stage.levels(), LevelRuns::Once);
+        let stage: &dyn Stage = &PerLevel;
+        assert_eq!(stage.levels(), LevelRuns::EachLevel);
     }
 
     #[test]
