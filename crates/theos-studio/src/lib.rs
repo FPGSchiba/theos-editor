@@ -46,9 +46,12 @@ pub mod lock;
 pub mod marks;
 pub mod parts;
 pub mod project;
+pub mod propose;
 mod repo_path;
 pub mod report;
+pub mod review;
 pub mod schema;
+pub mod session;
 pub mod staged;
 #[cfg(test)]
 mod test_support;
