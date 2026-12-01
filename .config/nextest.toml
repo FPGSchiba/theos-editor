@@ -7,6 +7,10 @@
 # `default` (local) and `ci` (CI) leave the slow tests out; they are the `test` check and the
 # coverage run. `slow` runs only them; it is the `slow-tests` check. A filter given on the command
 # line narrows the profile's filter further; `--ignore-default-filter` lifts it.
+#
+# The multi-minute slow tests form the test group `slow-heavy`: CI gives each its own job, and
+# locally one runs alone and takes every thread (`threads-required`), so its own threads get the
+# cores. A new multi-minute test is added to the filter of the override below.
 
 [profile.default]
 retries = 0
@@ -25,3 +29,12 @@ retries = 0
 fail-fast = false
 junit.path = "junit.xml"
 default-filter = 'test(/(^|::)slow_/)'
+slow-timeout = { period = "120s" }
+
+[test-groups]
+slow-heavy = { max-threads = 1 }
+
+[[profile.slow.overrides]]
+filter = 'package(theos-maps) & (test(/^parity::slow_parity_/) | test(/^resolution::slow_resolution_/) | test(/^golden::slow_golden_part_/) | test(=recipes::slow_hearth_valley_omega_writes_the_omega_layer) | test(=interiors::slow_builtins_pass_playability_on_seeds_1_to_8))'
+test-group = 'slow-heavy'
+threads-required = 'num-test-threads'

@@ -16,6 +16,7 @@
 use std::io::Write;
 use std::path::Path;
 
+use crate::checks::cargo_cmds::Packages;
 use crate::checks::{
     ac_trace, cargo_cmds, commit_msg, coverage, engine_free, lints, pr_body, pr_title, slow, ui,
 };
@@ -98,10 +99,11 @@ pub fn run(
 ) -> Result<Outcome> {
     // The checks that read code share one view, built when the first of them asks for it.
     let shared = Shared::new();
+    let scope = scope::for_run(root, ci);
     run_scoped(
         &selection.checks(),
-        &scope::for_run(root, ci),
-        |check, out| run_check(check, root, ci, &shared, out),
+        &scope,
+        |check, out| run_check(check, root, ci, &scope, &shared, out),
         out,
     )
 }
@@ -176,7 +178,7 @@ fn run_scoped(
             if scope::runs(scope, check) {
                 run_one(check, out)
             } else {
-                Ok(Verdict::not_needed(check, scope::NOT_NEEDED_REASON))
+                Ok(Verdict::not_needed(check, scope::not_needed_reason(scope)))
             }
         },
         out,
@@ -187,6 +189,18 @@ fn run_scoped(
     })
 }
 
+/// The note that the `test` verdict carries when only the gate package was tested.
+const GATE_PACKAGE_NOTE: &str = "test: the gate package only (gate documents changed)";
+
+/// Adds [`GATE_PACKAGE_NOTE`] to the `test` verdict when `packages` is the gate package, so the
+/// narrower run is visible in the table.
+fn note_packages(mut verdict: Verdict, packages: Packages) -> Verdict {
+    if verdict.check == Check::Test && packages == Packages::Gate {
+        verdict.notes.push(GATE_PACKAGE_NOTE.to_owned());
+    }
+    verdict
+}
+
 /// The runner of one gate check: the function its subcommand calls.
 ///
 /// There is no wildcard arm, so a new [`Check`] does not compile until it is decided here.
@@ -194,13 +208,16 @@ fn run_check(
     check: Check,
     root: &Path,
     ci: Option<&CiEvent>,
+    scope: &Scope,
     shared: &Shared,
     out: &mut dyn Write,
 ) -> Result<Verdict> {
     match check {
         Check::Tools => tools::run(root, ci, out),
         Check::Fmt | Check::Clippy | Check::Test | Check::Docs | Check::Deny => {
-            cargo_cmds::run(check, root, ci, out)
+            let packages = scope::test_packages(scope);
+            cargo_cmds::run(check, root, ci, packages, out)
+                .map(|verdict| note_packages(verdict, packages))
         }
         Check::Lints => lints::run(root, ci, shared, out),
         Check::EngineFree => engine_free::run(root, ci, out),
@@ -517,7 +534,14 @@ mod tests {
     fn a_check_that_needs_a_pull_request_is_not_run_by_the_gate() {
         let mut out = Vec::new();
         for check in PR_ONLY.into_iter().chain([Check::Github]) {
-            let result = run_check(check, Path::new("."), None, &Shared::new(), &mut out);
+            let result = run_check(
+                check,
+                Path::new("."),
+                None,
+                &Scope::Every { note: None },
+                &Shared::new(),
+                &mut out,
+            );
             assert!(
                 matches!(result, Err(Error::Missing { .. })),
                 "{check:?}: {result:?}"
@@ -619,6 +643,7 @@ mod tests {
             }
             for scope in [
                 Scope::DocsOnly,
+                Scope::GateDocs,
                 Scope::Every { note: None },
                 Scope::Every {
                     note: Some("why".to_owned()),
@@ -667,6 +692,44 @@ mod tests {
         }
         assert!(String::from_utf8(out)?.contains("not needed"));
         Ok(())
+    }
+
+    // AC: CE-08V.1
+    #[test]
+    fn gate_docs_runs_its_checks_and_marks_clippy_not_needed_with_its_reason() -> TestResult {
+        let mut ran = Vec::new();
+        let outcome = run_scoped(
+            &[Check::Clippy, Check::Test, Check::Lints],
+            &Scope::GateDocs,
+            |check, _| {
+                ran.push(check);
+                Ok(Verdict::pass(check))
+            },
+            &mut Vec::new(),
+        )?;
+        assert_eq!(ran, [Check::Test, Check::Lints]);
+        let clippy = &outcome.verdicts[0];
+        assert_eq!(clippy.check, Check::Clippy);
+        assert!(clippy.is_not_needed());
+        assert!(format!("{clippy:?}").contains(scope::GATE_DOCS_REASON));
+        assert!(!outcome.verdicts[1].is_not_needed());
+        assert!(!outcome.verdicts[2].is_not_needed());
+        Ok(())
+    }
+
+    // AC: CE-08V.1
+    #[test]
+    fn only_a_gate_package_test_verdict_carries_the_note() {
+        let noted = note_packages(Verdict::pass(Check::Test), Packages::Gate);
+        assert_eq!(
+            noted.notes,
+            ["test: the gate package only (gate documents changed)"]
+        );
+        assert!(noted.passed());
+        let workspace = note_packages(Verdict::pass(Check::Test), Packages::Workspace);
+        assert_eq!(workspace.notes, Vec::<String>::new());
+        let other = note_packages(Verdict::pass(Check::Fmt), Packages::Gate);
+        assert_eq!(other.notes, Vec::<String>::new());
     }
 
     // AC: CE-08C.2

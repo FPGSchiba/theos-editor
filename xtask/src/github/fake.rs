@@ -7,10 +7,11 @@
 //! are kept in order, so a test can say exactly what a check did.
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 
 use serde_json::{Map, Value, json};
 
-use super::{Comment, LabelSpec, PullRequests, RepoAdmin, failed};
+use super::{CheckState, Comment, LabelSpec, PrState, PullRequests, RepoAdmin, failed};
 use crate::Result;
 
 /// What a check asked of GitHub.
@@ -30,6 +31,14 @@ pub enum Call {
     Comments(u64),
     /// `comment(pr, body)`.
     Comment(u64, String),
+    /// `pr_state(pr)`.
+    PrState(u64),
+    /// `checks(pr)`.
+    Checks(u64),
+    /// `branch_pr(branch)`.
+    BranchPr(String),
+    /// `failed_log(job_link)`.
+    FailedLog(String),
     /// `rulesets()`.
     Rulesets,
     /// `ruleset(id)`.
@@ -48,6 +57,14 @@ pub enum Call {
     UpsertLabel(LabelSpec),
 }
 
+/// One round of the watch's polling, as a script gives it to [`FakeGitHub::with_polls`].
+pub enum Poll {
+    /// `pr_state` returns the state, and the `checks` call after it the checks.
+    Ok(PrState, Vec<CheckState>),
+    /// `pr_state` fails with the error.
+    Fail(crate::Error),
+}
+
 #[derive(Default)]
 struct State {
     labels: Vec<String>,
@@ -58,6 +75,10 @@ struct State {
     rulesets: Vec<(u64, Value)>,
     repo: Map<String, Value>,
     repo_labels: Vec<LabelSpec>,
+    polls: VecDeque<Poll>,
+    current_checks: Vec<CheckState>,
+    branch_prs: Vec<(String, Option<u64>)>,
+    failed_logs: Vec<(String, Result<String>)>,
 }
 
 /// A recording stand-in for GitHub, with one pull request's labels and comments, and a repository
@@ -121,6 +142,33 @@ impl FakeGitHub {
         self
     }
 
+    /// The pull request is polled through this script: each `pr_state` call takes the next poll.
+    #[must_use]
+    pub fn with_polls(self, polls: Vec<Poll>) -> Self {
+        self.state.borrow_mut().polls = polls.into();
+        self
+    }
+
+    /// `branch_pr(branch)` answers `pr`.
+    #[must_use]
+    pub fn with_branch_pr(self, branch: &str, pr: Option<u64>) -> Self {
+        self.state
+            .borrow_mut()
+            .branch_prs
+            .push((branch.to_owned(), pr));
+        self
+    }
+
+    /// `failed_log(link)` answers `log`, once.
+    #[must_use]
+    pub fn with_failed_log(self, link: &str, log: Result<String>) -> Self {
+        self.state
+            .borrow_mut()
+            .failed_logs
+            .push((link.to_owned(), log));
+        self
+    }
+
     /// Every call so far, oldest first.
     #[must_use]
     pub fn calls(&self) -> Vec<Call> {
@@ -136,6 +184,10 @@ impl FakeGitHub {
                 call,
                 Call::Labels(_)
                     | Call::HeadSha(_)
+                    | Call::PrState(_)
+                    | Call::Checks(_)
+                    | Call::BranchPr(_)
+                    | Call::FailedLog(_)
                     | Call::Comments(_)
                     | Call::Rulesets
                     | Call::Ruleset(_)
@@ -250,6 +302,45 @@ impl PullRequests for FakeGitHub {
         });
         Ok(())
     }
+
+    fn pr_state(&self, pr: u64) -> Result<PrState> {
+        let mut state = self.state.borrow_mut();
+        state.calls.push(Call::PrState(pr));
+        match state.polls.pop_front() {
+            Some(Poll::Ok(pr_state, checks)) => {
+                state.current_checks = checks;
+                Ok(pr_state)
+            }
+            Some(Poll::Fail(error)) => Err(error),
+            None => panic!("poll script exhausted"),
+        }
+    }
+
+    fn checks(&self, pr: u64) -> Result<Vec<CheckState>> {
+        let mut state = self.state.borrow_mut();
+        state.calls.push(Call::Checks(pr));
+        Ok(state.current_checks.clone())
+    }
+
+    fn branch_pr(&self, branch: &str) -> Result<Option<u64>> {
+        let mut state = self.state.borrow_mut();
+        state.calls.push(Call::BranchPr(branch.to_owned()));
+        let found = state.branch_prs.iter().find(|(known, _)| known == branch);
+        Ok(found.and_then(|(_, pr)| *pr))
+    }
+
+    fn failed_log(&self, job_link: &str) -> Result<String> {
+        let mut state = self.state.borrow_mut();
+        state.calls.push(Call::FailedLog(job_link.to_owned()));
+        match state
+            .failed_logs
+            .iter()
+            .position(|(link, _)| link == job_link)
+        {
+            Some(index) => state.failed_logs.remove(index).1,
+            None => Err(failed("gh api <job logs>", "no log scripted")),
+        }
+    }
 }
 
 impl RepoAdmin for FakeGitHub {
@@ -341,6 +432,44 @@ impl RepoAdmin for FakeGitHub {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::github::{Bucket, MergeState, Mergeable, PrLifecycle};
+
+    fn open_pr(head: &str) -> PrState {
+        PrState {
+            state: PrLifecycle::Open,
+            mergeable: Mergeable::Mergeable,
+            merge_state: MergeState::Clean,
+            head: head.to_owned(),
+            labels: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_fake_plays_its_polls_and_scripted_reads_without_writing() -> crate::Result<()> {
+        let check = CheckState {
+            name: "gate".to_owned(),
+            workflow: "ci".to_owned(),
+            bucket: Bucket::Pending,
+            link: String::new(),
+            description: String::new(),
+        };
+        let gh = FakeGitHub::new()
+            .with_polls(vec![
+                Poll::Ok(open_pr("a"), vec![check.clone()]),
+                Poll::Fail(failed("gh pr view 5", "down")),
+            ])
+            .with_branch_pr("phase/P53", Some(5))
+            .with_failed_log("link", Ok("log".to_owned()));
+        assert_eq!(gh.pr_state(5)?.head, "a");
+        assert_eq!(gh.checks(5)?, [check]);
+        assert!(gh.pr_state(5).is_err());
+        assert_eq!(gh.branch_pr("phase/P53")?, Some(5));
+        assert_eq!(gh.branch_pr("other")?, None);
+        assert_eq!(gh.failed_log("link")?, "log");
+        assert_eq!(gh.calls().len(), 6);
+        assert_eq!(gh.writes(), Vec::<Call>::new());
+        Ok(())
+    }
 
     #[test]
     fn the_fake_keeps_labels_and_comments_and_the_order_of_calls() -> crate::Result<()> {

@@ -57,6 +57,7 @@ pub mod conventional;
 pub mod error;
 pub mod files;
 pub mod gate;
+pub mod gate_doc_readers;
 pub mod git;
 pub mod github;
 pub mod github_output;
@@ -73,6 +74,7 @@ pub mod ui_tools;
 pub mod umbrella;
 pub mod verdict;
 pub mod view;
+pub mod watch;
 pub mod worktree;
 
 pub use error::{Error, Result};
