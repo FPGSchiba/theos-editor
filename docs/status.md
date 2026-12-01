@@ -50,7 +50,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
 | P52 | Fast slow tests | theos-editor | done | #94 | #102 |
 | P53 | PR watch | theos-editor | done | #96 | #106 |
-| P54 | Platforms on every pull request | theos-editor | pr-open | #109 | |
+| P54 | Platforms on every pull request | theos-editor | pr-open | #109 | #111 |
 | P55 | Coverage without a cold baseline | theos-editor | done | #100 | #105 |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
