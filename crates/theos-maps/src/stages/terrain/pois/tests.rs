@@ -429,7 +429,7 @@ fn walk_to(w: &World, at: [f64; 2]) -> Vec<f64> {
         w.f64("height").unwrap(),
         [w.mask("river").unwrap(), w.mask("big_river").unwrap()],
         w.mask("lake").unwrap(),
-        Some(w.mask("void").unwrap()),
+        w.mask("void").unwrap(),
         None,
         &model,
         frame,
@@ -650,7 +650,7 @@ fn the_hub_chime_picks_the_highest_score_within_reach() {
     let height = Grid::filled(20, 20, 0.0);
     let dry = Grid::filled(20, 20, false);
     let model = WalkModel::default();
-    let walk = Walk::new(&height, [&dry, &dry], &dry, None, None, &model, frame);
+    let walk = Walk::new(&height, [&dry, &dry], &dry, &dry, None, &model, frame);
     let mut base = Grid::filled(20, 20, 0.0);
     base.set(10, 12, 5.0);
     base.set(10, 11, 1.0);

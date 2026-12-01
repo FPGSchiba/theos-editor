@@ -3,7 +3,6 @@
 use theos_map_format::Circle;
 
 use crate::grid::Grid;
-use crate::kernels::num;
 use crate::world::MapFrame;
 
 /// The constant test code and test recipes use for P08's `edges = ["south"]`.
@@ -40,9 +39,8 @@ pub(crate) fn void_mask(
 ) -> Grid<bool> {
     let mut void = Grid::filled(frame.rows, frame.cols, false);
     for r in 0..frame.rows {
-        let y = (num::to_f64(r) + 0.5) * frame.cell_m;
         for c in 0..frame.cols {
-            let x = (num::to_f64(c) + 0.5) * frame.cell_m;
+            let [x, y] = frame.centre_m(r, c);
             let off = outline.is_some_and(|o| {
                 let (d2, r2) = squared(o, x, y);
                 d2 > r2
