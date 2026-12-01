@@ -458,3 +458,17 @@ fn waiting_for_jann_keeps_watching_and_reports_a_later_conflict() -> TestResult 
     assert_eq!(got.outcome, Outcome::Ended);
     Ok(())
 }
+
+// AC: CE-08W.3
+#[test]
+fn a_blip_of_up_to_four_errors_prints_nothing_new() -> TestResult {
+    for blips in 1..ERRORS_BEFORE_REPORT {
+        let mut polls = vec![Poll::Ok(open(MergeState::Blocked, "a"), pending2())];
+        polls.extend((0..blips).map(|_| Poll::Fail(gh_error())));
+        polls.push(Poll::Ok(open(MergeState::Blocked, "a"), pending2()));
+        polls.push(ended(PrLifecycle::Merged));
+        let got = run(polls)?;
+        assert_eq!(got.lines.len(), 2, "{blips}: {:?}", got.lines);
+    }
+    Ok(())
+}

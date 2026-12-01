@@ -203,7 +203,7 @@ enum Command {
         /// The pull request. Default: the one of the branch that is checked out.
         pr: Option<u64>,
         /// Seconds between two polls (at least 10).
-        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u64).range(10..))]
+        #[arg(long, default_value_t = watch::DEFAULT_INTERVAL.as_secs(), value_parser = clap::value_parser!(u64).range(watch::MIN_INTERVAL.as_secs()..))]
         interval: u64,
     },
     /// Check or apply the repository settings: the rulesets, the merge settings and the labels

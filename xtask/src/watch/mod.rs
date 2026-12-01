@@ -2,8 +2,8 @@
 //!
 //! - [`snapshot`]: one poll of a pull request.
 //! - [`state`]: the state a snapshot is in, as a pure function.
-//! - [`digest`]: the lines that say why a job failed.
-//! - [`events`]: the diff of two states.
+//! - [`mod@digest`]: the lines that say why a job failed.
+//! - [`mod@events`]: the diff of two states.
 //! - [`lines`]: the exact lines that are printed.
 
 pub mod digest;
@@ -133,9 +133,9 @@ pub fn watch(
             }
             Err(error) => {
                 errors += 1;
-                previous_state = None;
                 if errors == ERRORS_BEFORE_REPORT {
                     write_line(out, &github_error(pr, errors, &error.to_string()))?;
+                    previous_state = None;
                 }
             }
         }

@@ -105,7 +105,7 @@ fn pr_watch_help_names_the_interval() -> TestResult {
 #[test]
 fn an_interval_below_ten_seconds_is_refused() -> TestResult {
     let output = xtask(&["pr-watch", "7", "--interval", "9"], |_| {})?;
-    assert_ne!(output.status.code(), Some(0));
+    assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8(output.stderr)?;
     assert!(stderr.contains("10"), "{stderr}");
     Ok(())
