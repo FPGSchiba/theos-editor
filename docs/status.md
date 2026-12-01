@@ -50,7 +50,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
 | P52 | Fast slow tests | theos-editor | done | #94 | #102 |
 | P53 | PR watch | theos-editor | done | #96 | #106 |
-| P54 | Platforms on every pull request | theos-editor | in-progress | #109 | |
+| P54 | Platforms on every pull request | theos-editor | pr-open | #109 | |
 | P55 | Coverage without a cold baseline | theos-editor | done | #100 | #105 |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
@@ -63,6 +63,11 @@ version 12. Row P55 comes from umbrella version 13.
 
 ## Needs Jann
 
+- P54 (build PR, 1 Dec 2026):
+  - From the merge on, `windows` and `macos` run on every pull request that touches code. macOS is
+    red on `main` (the P07 entry below), so every code pull request shows a red `macos` until those
+    failures are fixed; sessions list it here once and do not fix it in unrelated pull requests
+    (`CLAUDE.md`, "CI and pull requests").
 - P52 (build PR, 1 Dec 2026):
   - Add `slow-tests` to the required status checks of the live `main` ruleset when approving the
     build PR (`cargo xtask github apply`, or the repository settings); until then the `settings`
