@@ -20,7 +20,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
 | P12 | Manuscript editor | theos-editor | done | #81 | #91 |
 | P13 | Changes and Review screens | theos-editor | todo | | |
-| P14 | Start and Settings | theos-editor | pr-open | #82 | build PR on `phase/P14-start-and-settings` |
+| P14 | Start and Settings | theos-editor | done | #82 | #89 |
 | P15 | Lenses, Scripts, Graph | theos-editor | todo | | |
 | P16 | Generative screens | theos-editor | todo | | |
 | P17 | AI drafts and semantic search | theos-editor | todo | | |
@@ -300,6 +300,16 @@ version 12. Row P55 comes from umbrella version 13.
     (46631007339: all 130 `theos-editor` tests).
   - If Jann prefers silencing the zbus advisories in `deny.toml` instead, the zbus store and
     `tauri-plugin-opener` can come back in a small follow-up.
+
+- macOS CI (1 Dec 2026): Playwright tests fail on macOS only. They need a look on a Mac.
+  - Since P11/P51 (main's weekly run 46443030319): `chrome.spec.ts`
+    `windows_sends_no_native_menu_model` and `shell.spec.ts`
+    `a_failing_app_info_keeps_the_defaults_and_says_so`.
+  - Since P12 (#91; seen on #103's `macos` run 46687565338): `bytes.spec.ts`
+    `edit_matches_the_oracle` (58 cases), `save.spec.ts` `mod_z_in_the_find_field_stays_native`
+    and `editor.spec.ts` `select_all_and_type_never_touches_front_matter`.
+  - The macOS clippy and `theos-mcp` path failures of the same runs are fixed in #103; with it,
+    macOS clippy, tests, lints and ac-trace pass.
 
 ## Needs a private session (Confluence, Jira, plugin)
 
