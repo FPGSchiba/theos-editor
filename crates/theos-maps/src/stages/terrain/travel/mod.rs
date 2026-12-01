@@ -46,6 +46,7 @@ pub(crate) const HUB_CHIME_MIN: &str = "hub_chime_min";
 const FLOOR_PCT_WITHIN_15_MIN: &str = "floor_pct_within_15_min";
 
 use crate::features::FeatureSet;
+use crate::features::floor::floor_count;
 use crate::grid::Grid;
 use crate::kernels::KernelError;
 use crate::kernels::num::to_f64;
@@ -127,7 +128,7 @@ impl TypedStage for Travel {
                 ctx.f64("height")?,
                 [ctx.mask("river")?, ctx.mask("big_river")?],
                 ctx.mask("lake")?,
-                Some(void),
+                void,
                 ctx.value_opt::<RoadNetwork>("road_network")?,
                 params,
                 frame,
@@ -162,7 +163,7 @@ impl TypedStage for Travel {
             .iter()
             .filter(|&&v| (0.0..=NEAR_MIN).contains(&v))
             .count();
-        let floor = void.as_slice().iter().filter(|&&v| !v).count();
+        let floor = floor_count(void);
         report.put(
             FLOOR_PCT_WITHIN_15_MIN,
             100.0 * to_f64(near) / to_f64(floor.max(1)),
