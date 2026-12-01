@@ -732,6 +732,294 @@ fn corpus_drafts(recordings: &mut Recordings) -> Result<(), Error> {
     Ok(())
 }
 
+/// The Start screen's commands. The state file is in a temporary folder. The machine card and the
+/// time of the last open depend on the computer and the clock, so they are set, and the files
+/// say so.
+fn start(recordings: &mut Recordings) -> Result<(), Error> {
+    const GIT: &str = "2.50.0";
+    const OPENED_AT: u64 = 1_700_000_000;
+    let how = format!(
+        "start_view with the machine as git {GIT}, no ComfyUI, no LLM endpoint and the engine off, and the last open at {OPENED_AT}, since those depend on the computer"
+    );
+    let steady = |mut view: Value| {
+        view["machine"] = json!({ "git": GIT, "comfyui": null, "llm": false, "engine": false });
+        for list in ["pinned", "recent"] {
+            for row in view[list].as_array_mut().into_iter().flatten() {
+                row["opened_at"] = json!(OPENED_AT);
+            }
+        }
+        view
+    };
+    let data = tempfile::tempdir()?;
+    let project = Project::copy(MAIN)?;
+    let (_app, window) = support::app_with(AppState::new(Some(data.path().to_path_buf())))?;
+    ok(&window, "project_open", project.args())?;
+    recordings.call(
+        &project,
+        &window,
+        "project_close",
+        "project_close",
+        json!({}),
+    )?;
+    let view = steady(ok(&window, "start_view", json!({}))?);
+    recordings.insert(
+        "start_view",
+        &entry(
+            "start_view",
+            json!({}),
+            Ok(project.portable(view)),
+            Some(&how),
+            project.other_fixture(),
+        ),
+    )?;
+    // The same list after the folder is gone: a real answer, with the time set.
+    let gone = Project::copy(MAIN)?;
+    ok(&window, "project_open", gone.args())?;
+    ok(&window, "recent_remove", project.args())?;
+    ok(&window, "project_close", json!({}))?;
+    std::fs::remove_dir_all(gone.path())?;
+    let view = steady(ok(&window, "start_view", json!({}))?);
+    recordings.insert(
+        "start_view-missing",
+        &entry(
+            "start_view",
+            json!({}),
+            Ok(gone.portable(view)),
+            Some(&how),
+            gone.other_fixture(),
+        ),
+    )?;
+    Ok(())
+}
+
+/// New project, adopt a folder and a game project that does not open, in scratch folders.
+fn new_projects(recordings: &mut Recordings) -> Result<(), Error> {
+    let data = tempfile::tempdir()?;
+    let (_app, window) = support::app_with(AppState::new(Some(data.path().to_path_buf())))?;
+    let scratch = Project::copy("empty")?;
+    let spec = json!({ "name": "Fresh", "kind": "content", "parts": ["maps"],
+        "start": "skeleton", "git": false, "remote": null });
+    recordings.call(
+        &scratch,
+        &window,
+        "project_manifest",
+        "project_manifest",
+        json!({ "spec": spec }),
+    )?;
+    let mut created = ok(
+        &window,
+        "project_create",
+        json!({ "location": scratch.path(), "spec": spec }),
+    )?;
+    // Whether the hook was installed depends on whether `theos` is built beside the tests.
+    created["hook_installed"] = json!(false);
+    let how_created = "project_create with `hook_installed` false: git is off in this call, so no hook is installed";
+    recordings.insert(
+        "project_create",
+        &entry(
+            "project_create",
+            scratch.portable(json!({ "location": scratch.path(), "spec": spec })),
+            Ok(scratch.portable(created)),
+            Some(how_created),
+            scratch.other_fixture(),
+        ),
+    )?;
+    let plain = scratch.path().join("plain");
+    std::fs::create_dir(&plain)?;
+    recordings.call(
+        &scratch,
+        &window,
+        "project_adopt",
+        "project_adopt",
+        json!({ "folder": plain, "name": "Plain", "parts": [] }),
+    )?;
+
+    // A game project does not open.
+    let game = Project::copy("empty")?;
+    std::fs::write(
+        game.path().join("theos.toml"),
+        "[project]
+name = \"synthetic-game\"
+kind = \"game\"
+schema_version = 1
+",
+    )?;
+    let error = call(&window, "project_open", game.args())
+        .err()
+        .ok_or("a game project opened")?;
+    let how_game =
+        "project_open on a copy of the `empty` fixture whose theos.toml says `kind = \"game\"`";
+    recordings.insert(
+        "project_open-needs-engine",
+        &entry(
+            "project_open",
+            game.portable(game.args()),
+            Err(game.portable(error)),
+            Some(how_game),
+            game.other_fixture(),
+        ),
+    )
+}
+
+/// `value` with the folder `root` replaced by `<config>` and `/` separators in the strings that
+/// held it.
+fn under(root: &str, value: Value) -> Value {
+    match value {
+        Value::String(text) if text.contains(root) => {
+            Value::String(text.replace(root, "<config>").replace('\\', "/"))
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(|v| under(root, v)).collect()),
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .map(|(key, v)| (key, under(root, v)))
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
+/// The id of the first configurable rule in a `settings_view` answer.
+fn configurable_rule(view: &Value) -> Option<String> {
+    view["pages"].as_array()?.iter().find_map(|page| {
+        page["rows"].as_array()?.iter().find_map(|row| {
+            let configurable = row["kind"] == "rule" && row["class"] == "configurable";
+            configurable.then(|| row["id"].as_str().map(str::to_owned))?
+        })
+    })
+}
+
+/// The theme read of the app's start, on a config folder whose user file holds the theme.
+fn settings_theme(recordings: &mut Recordings) -> Result<(), Error> {
+    keyring_core::set_default_store(keyring_core::mock::Store::new()?);
+    let config = tempfile::tempdir()?;
+    std::fs::write(
+        config.path().join("settings.toml"),
+        "[appearance]
+theme = \"grid-light\"
+",
+    )?;
+    let state = AppState::new(None).with_config_folder(Some(config.path().to_path_buf()));
+    let (_app, window) = support::app_with(state)?;
+    let theme = ok(&window, "settings_theme", json!({}))?;
+    recordings.add(
+        "settings_theme",
+        "settings_theme",
+        json!({}),
+        Ok(theme),
+        None,
+    )
+}
+
+/// The settings commands, on a copy of the fixture with one value from each layer: the theme in
+/// the user file (in a temporary config folder) and a rule severity in the project file. The
+/// credential store is the mock one, so no secret reaches this computer's.
+fn settings(recordings: &mut Recordings) -> Result<(), Error> {
+    keyring_core::set_default_store(keyring_core::mock::Store::new()?);
+    let config = tempfile::tempdir()?;
+    std::fs::write(
+        config.path().join("settings.toml"),
+        "[appearance]
+theme = \"grid-light\"
+",
+    )?;
+    let state = || AppState::new(None).with_config_folder(Some(config.path().to_path_buf()));
+    let root = config.path().display().to_string();
+    let portable = |project: &Project, value: Value| under(&root, project.portable(value));
+    let project = Project::copy(MAIN)?;
+    let (_app, window) = support::app_with(state())?;
+    ok(&window, "project_open", project.args())?;
+    let plain = ok(&window, "settings_view", json!({}))?;
+    let rule = configurable_rule(&plain).ok_or("no configurable rule")?;
+    std::fs::create_dir_all(project.path().join(".theos"))?;
+    std::fs::write(
+        project.path().join(".theos/settings.toml"),
+        format!(
+            "[validate.severity]
+\"{rule}\" = \"warning\"
+"
+        ),
+    )?;
+    let record = |recordings: &mut Recordings,
+                  name: &str,
+                  cmd: &str,
+                  args: Value,
+                  answer: Result<Value, Value>|
+     -> Result<(), Error> {
+        let answer = answer
+            .map(|v| portable(&project, v))
+            .map_err(|v| portable(&project, v));
+        recordings.add(name, cmd, portable(&project, args), answer, None)
+    };
+    let view = ok(&window, "settings_view", json!({}))?;
+    record(
+        recordings,
+        "settings_view",
+        "settings_view",
+        json!({}),
+        Ok(view),
+    )?;
+
+    let (_bare, window) = support::app_with(state())?;
+    let view = ok(&window, "settings_view", json!({}))?;
+    record(
+        recordings,
+        "settings_view-no-project",
+        "settings_view",
+        json!({}),
+        Ok(view),
+    )?;
+
+    let args = json!({ "scope": "user", "key": "appearance.theme", "value": "grid-noir" });
+    let answer = call(&window, "settings_set", args.clone());
+    record(recordings, "settings_set", "settings_set", args, answer)?;
+
+    let args = json!({ "scope": "project", "key": "appearance.theme", "value": "grid-noir" });
+    let (_open, window) = support::app_with(state())?;
+    ok(&window, "project_open", project.args())?;
+    let answer = call(&window, "settings_set", args.clone());
+    record(
+        recordings,
+        "settings_set-not-allowed",
+        "settings_set",
+        args,
+        answer,
+    )?;
+
+    let args = json!({ "rule": "lore/never-confirm", "severity": "warning" });
+    let answer = call(&window, "settings_rule", args.clone());
+    record(
+        recordings,
+        "settings_rule-guardrail",
+        "settings_rule",
+        args,
+        answer,
+    )?;
+
+    let args = json!({ "rule": "lore/never-confirm" });
+    let answer = call(&window, "settings_rule_reset", args.clone());
+    record(
+        recordings,
+        "settings_rule_reset-guardrail",
+        "settings_rule_reset",
+        args,
+        answer,
+    )?;
+
+    let args = json!({ "rule": rule });
+    let answer = call(&window, "settings_rule_reset", args.clone());
+    record(
+        recordings,
+        "settings_rule_reset",
+        "settings_rule_reset",
+        args,
+        answer,
+    )?;
+
+    let args = json!({ "key": "llm.api_key", "value": "sk-synthetic" });
+    let answer = call(&window, "secret_set", args.clone());
+    record(recordings, "secret_set", "secret_set", args, answer)
+}
+
 #[test]
 fn ipc_recordings_are_current() -> TestResult {
     let mut recordings = Recordings::default();
@@ -741,5 +1029,9 @@ fn ipc_recordings_are_current() -> TestResult {
     duplicate_id(&mut recordings)?;
     manuscript(&mut recordings)?;
     corpus_drafts(&mut recordings)?;
+    start(&mut recordings)?;
+    new_projects(&mut recordings)?;
+    settings(&mut recordings)?;
+    settings_theme(&mut recordings)?;
     recordings.check()
 }

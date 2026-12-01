@@ -4,6 +4,9 @@
 use std::path::{Path, PathBuf};
 
 use crate::StudioError;
+use crate::settings::SettingsError;
+use crate::settings::layers::LayerFile;
+use crate::settings::resolve::{Layered, get_text};
 
 /// The environment variable that names the config folder instead of the platform's.
 const FOLDER_VAR: &str = "THEOS_CONFIG_DIR";
@@ -37,17 +40,33 @@ fn binaries_root_in(folder: &Path) -> Result<Option<PathBuf>, StudioError> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(source) => return Err(StudioError::Io { path, source }),
     };
-    let table: toml::Table = toml::from_str(&text).map_err(|error| StudioError::UserSettings {
+    let to_error = |message: String| StudioError::UserSettings {
         path: path.clone(),
-        message: error.to_string(),
-    })?;
-    match table.get(KEY) {
-        None => Ok(None),
-        Some(toml::Value::String(root)) => Ok(Some(PathBuf::from(root))),
-        Some(other) => Err(StudioError::UserSettings {
-            path,
-            message: format!("`{KEY}` must be text, not {}", other.type_str()),
-        }),
+        message,
+    };
+    let file = LayerFile::parse(&text).map_err(|error| to_error(toml_message(&error)))?;
+    let raw = file.get(KEY);
+    let layered = Layered {
+        user: Some(file),
+        ..Layered::default()
+    };
+    match (get_text(&layered, KEY), raw) {
+        (Some(root), _) => Ok(Some(PathBuf::from(root))),
+        (None, None) => Ok(None),
+        // An empty text is "not set".
+        (None, Some(other)) if other.is_str() => Ok(None),
+        (None, Some(other)) => Err(to_error(format!(
+            "`{KEY}` must be text, not {}",
+            other.type_name()
+        ))),
+    }
+}
+
+/// The parser's message without a path (the caller adds the file).
+fn toml_message(error: &SettingsError) -> String {
+    match error {
+        SettingsError::Toml { message, .. } => message.clone(),
+        other => other.to_string(),
     }
 }
 
@@ -71,6 +90,28 @@ mod tests {
     #[test]
     fn a_file_without_the_key_means_no_folder() -> Result<(), Box<dyn std::error::Error>> {
         let dir = settings("other = 1\n")?;
+        assert_eq!(binaries_root_in(dir.path())?, None);
+        Ok(())
+    }
+
+    // AC: CE-39.4
+    #[test]
+    fn empty_binaries_root_is_none() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = settings(
+            "binaries_root = \"\"
+",
+        )?;
+        assert_eq!(binaries_root_in(dir.path())?, None);
+        Ok(())
+    }
+
+    // AC: CE-39.4
+    #[test]
+    fn whitespace_only_binaries_root_is_none() -> Result<(), Box<dyn std::error::Error>> {
+        let dir = settings(
+            "binaries_root = \"  \"
+",
+        )?;
         assert_eq!(binaries_root_in(dir.path())?, None);
         Ok(())
     }

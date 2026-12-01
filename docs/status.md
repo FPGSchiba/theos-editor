@@ -13,14 +13,14 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P04 | Validation, lore rules, ledger, formalism mirror | theos-editor | done | #21 | #28 |
 | P05 | CLI and hook | theos-editor | done | #35, #41 | #42 |
 | P06 | Command layer and repo lock | theos-editor | done | #36 | #39 |
-| P07 | Agent sessions, review, MCP propose | theos-editor | spec-pr | #84 | |
+| P07 | Agent sessions, review, MCP propose | theos-editor | pr-open | #84 | #90 |
 | P08 | Map format and terrain generator | theos-editor | done | #27 | #44 |
 | P09 | Generator layer and generator tools | theos-editor | todo | | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
 | P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
 | P12 | Manuscript editor | theos-editor | pr-open | #81 | build PR on `phase/P12-manuscript-editor` |
 | P13 | Changes and Review screens | theos-editor | todo | | |
-| P14 | Start and Settings | theos-editor | spec-pr | | spec on `spec/P14-start-and-settings` |
+| P14 | Start and Settings | theos-editor | pr-open | #82 | build PR on `phase/P14-start-and-settings` |
 | P15 | Lenses, Scripts, Graph | theos-editor | todo | | |
 | P16 | Generative screens | theos-editor | todo | | |
 | P17 | AI drafts and semantic search | theos-editor | todo | | |
@@ -58,6 +58,17 @@ umbrella version 9.
 
 ## Needs Jann
 
+- P07 (build PR, 30 Nov 2026):
+  - Spec errata for P07, as a docs PR after the merge (rulings R14, R20, R22, R26 in the PR):
+    session ids also count a high-water mark (`ids.json` key `s`), so removed sessions never
+    give their id back; a closed session with no entries or only approved ones is removed at
+    close; an entry is a commit whose `Proposal:` names its own session and that has no
+    `Approved-by:`; add/add and delete/modify approvals give `Conflict`; agent operations wait
+    60 s for the repo lock; `script_propose` is built after catch-up and refuses non-scripts;
+    projects in a repository subfolder work; §5.5's `Behind` clears by rejecting the entry
+    (approvals are absorbed into the session); approved entries of removed sessions leave
+    `review list --all` (git log keeps them).
+  - The two-process session tests take 38–47 s under a full workspace run.
 - P31 spec (`docs/specs/phases/P31-floor-frame-and-places.md`): a settlement or ruin near the rim
   or the Bore can have its child map refused, because P31 has no void inside settlement and
   interior maps (§5.12, ruling 8). The Hem's ring town needs that later work. Ruling 11 reads
@@ -288,6 +299,28 @@ umbrella version 9.
     `[parts] enabled` with the registry's part ids. P14 follows the data model (spec ruling 1).
   - The Linux credential store (Secret Service) has no CI test: CI has no Secret Service. A
     manual start on Linux that sets and clears the LLM API key closes it.
+- P14 (build PR, 30 Nov 2026):
+  - Spec errata for a follow-up docs PR after the merge (the build follows the code; the spec
+    text still says otherwise):
+    - §5.1: the secrets module is `settings/os_store.rs` (a permission rule denies paths under
+      `secrets/` and `credentials/`; Jann chose the rename). The Linux store is
+      `dbus-secret-service-keyring-store` (crypto-rust), not the zbus one: zbus 5 carries the
+      unmaintained advisories RUSTSEC-2026-0370/0371/0372 and `deny.toml` is protected.
+    - §5.10: "Open settings.toml" uses the `open` crate, not `tauri-plugin-opener` (same zbus
+      advisories on Linux).
+    - §5.7: the window reads the theme once more after mount through a new command
+      `settings_theme` (user layer only), so a reload or a later window gets the current theme
+      without touching the credential store.
+    - §5.2/§5.5: an empty or whitespace-only text or folder value is no value (writing one
+      resets the key); a relative binaries folder shows as missing with "use an absolute
+      folder"; "changed" means "differs from the default", while reset shows for any value set
+      in a writable layer.
+    - §5.4: whether a secret is set is checked per OS without reading it (macOS: a keychain
+      search that loads attributes only; keyring-core's default `get_attributes` reads it).
+  - The macOS credential-store test (`real_store_round_trip`) and the macOS keychain arm run
+    only on the `macos`-labelled CI run of the PR.
+  - If Jann prefers silencing the zbus advisories in `deny.toml` instead, the zbus store and
+    `tauri-plugin-opener` can come back in a small follow-up.
 
 ## Needs a private session (Confluence, Jira, plugin)
 

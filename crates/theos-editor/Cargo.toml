@@ -16,6 +16,8 @@ workspace = true
 
 [dependencies]
 dirs.workspace = true
+keyring-core.workspace = true
+open.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 specta.workspace = true
@@ -25,17 +27,22 @@ tauri-plugin-window-state.workspace = true
 tauri-specta.workspace = true
 theos-content = { path = "../theos-content" }
 theos-studio = { path = "../theos-studio" }
+theos-vcs = { path = "../theos-vcs" }
 thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+which.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-snap-layout.workspace = true
+windows-native-keyring-store.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
+apple-native-keyring-store.workspace = true
 objc2-foundation.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
+dbus-secret-service-keyring-store.workspace = true
 webkit2gtk.workspace = true
 
 [dev-dependencies]

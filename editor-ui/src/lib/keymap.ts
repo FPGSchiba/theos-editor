@@ -18,7 +18,10 @@ export type CommandId =
   | 'palette.open'
   | 'record.find'
   | 'project.open'
+  | 'project.new'
   | 'project.reload'
+  | 'project.close'
+  | 'settings.open'
   | `rail.${RailSlot}`
   | 'tab.next'
   | 'tab.previous'
@@ -57,7 +60,9 @@ export const keymap: ReadonlyArray<Binding> = [
   { command: 'palette.open', keys: ['Mod+K', 'Mod+Shift+P'] },
   { command: 'record.find', keys: ['Mod+P'] },
   { command: 'project.open', keys: ['Mod+O'] },
+  { command: 'project.new', keys: ['Mod+Shift+N'] },
   { command: 'project.reload', keys: ['Mod+R'] },
+  { command: 'settings.open', keys: ['Mod+,'] },
   ...RAIL_SLOTS.map((slot): Binding => ({ command: `rail.${slot}`, keys: [`Mod+${slot}`] })),
   { command: 'tab.next', keys: ['Ctrl+Tab'] },
   { command: 'tab.previous', keys: ['Ctrl+Shift+Tab'] },
@@ -72,7 +77,7 @@ export const keymap: ReadonlyArray<Binding> = [
   { command: 'mode.source', keys: ['Mod+Shift+E'] },
   { command: 'link.open', keys: ['Mod+Enter'] },
   // The edit commands' keys are the editor's only: in a text field they stay the field's own
-  // (P12 §5.7, `editorKeys` in commands.ts). `help.about` has no keys.
+  // (P12 §5.7, `editorKeys` in commands.ts). `project.close` and `help.about` have no keys.
   { command: 'edit.undo', keys: ['Mod+Z'] },
   { command: 'edit.redo', keys: ['Mod+Shift+Z'] },
   { command: 'edit.redo', keys: ['Mod+Y'], os: ['windows', 'linux'] },

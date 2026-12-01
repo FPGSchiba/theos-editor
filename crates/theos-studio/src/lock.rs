@@ -14,6 +14,11 @@ use serde::{Deserialize, Serialize};
 /// How long a command waits for the lock.
 pub const COMMAND_WAIT: Duration = Duration::from_secs(10);
 
+/// How long an agent operation (a proposal, opening or closing a session) waits for the lock:
+/// longer than a human command, since an MCP call is not interactive and several sessions may
+/// queue behind each other.
+pub const AGENT_WAIT: Duration = Duration::from_secs(60);
+
 /// The first pause between two tries.
 const FIRST_PAUSE: Duration = Duration::from_millis(10);
 /// The longest pause between two tries.

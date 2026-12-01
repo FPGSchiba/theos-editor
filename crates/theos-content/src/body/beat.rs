@@ -12,8 +12,11 @@ use super::links::{Link, with_stand_ins};
 use super::malformed::{Malformed, MalformedKind, covers_unclosed, link_faults};
 use crate::text::{Span, TextIndex};
 
+mod render;
 #[cfg(test)]
 mod tests;
+
+pub use render::{BeatDraft, RenderError, render_beats};
 
 const HEADING_START: &str = "Beat ";
 const HEADING_DASH: &str = " — ";

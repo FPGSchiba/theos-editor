@@ -9,7 +9,15 @@ import { activeEntry, railOrder } from './rail';
 import { openAbout } from './state/about.svelte';
 import { focusFindField } from './state/find-field';
 import { togglePalette } from './state/palette.svelte';
-import { activate, chooseProject, CODEX, project, reloadProject } from './state/project.svelte';
+import {
+  activate,
+  chooseProject,
+  closeProject,
+  CODEX,
+  project,
+  reloadProject,
+} from './state/project.svelte';
+import { openNewProject, openStartSettings } from './state/start.svelte';
 import {
   codexTabs,
   nextTab,
@@ -114,10 +122,25 @@ export const commands: Record<CommandId, Command> = {
     run: () => void chooseProject(),
     enabled: () => !project.opening,
   },
+  'project.new': {
+    label: 'New project…',
+    run: () => void openNewProject(),
+    enabled: () => !project.opening,
+  },
   'project.reload': {
     label: 'Reload project',
     run: () => void reloadProject('reload'),
     enabled: () => project.view !== null,
+  },
+  'project.close': {
+    label: 'Close project',
+    run: () => void closeProject(),
+    enabled: () => project.view !== null,
+  },
+  'settings.open': {
+    label: 'Settings…',
+    run: () => (project.view === null ? openStartSettings() : activate('settings')),
+    enabled: () => project.view === null || project.view.rail.some((entry) => entry.id === 'settings'),
   },
   'rail.1': railCommand(1),
   'rail.2': railCommand(2),

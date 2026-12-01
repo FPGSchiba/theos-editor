@@ -4,6 +4,8 @@ use std::path::Path;
 
 use serde::Serialize;
 use theos_content::{IndexError, ProjectError, ReadError};
+use theos_studio::new_project::NewProjectError;
+use theos_studio::settings::SettingsError;
 use theos_studio::{CommandError, StudioError};
 
 use super::record_views;
@@ -46,7 +48,35 @@ pub enum IpcError {
         /// What went wrong.
         message: String,
     },
-    /// The file changed on disk since the editor read it.
+    /// The project's kind needs the engine extension, which is not built (CE-38.4).
+    #[error("{message}")]
+    NeedsEngine {
+        /// The project's `kind`, `game` or `tool`.
+        kind: String,
+        /// What is wrong, naming the folder.
+        message: String,
+    },
+    /// A new project or an adoption was refused or failed.
+    #[error("{message}")]
+    NewProject {
+        /// The studio's message.
+        message: String,
+    },
+    /// A setting was refused or its file could not be used.
+    #[error("{message}")]
+    Setting {
+        /// The setting's key; empty when the failure belongs to no one setting.
+        key: String,
+        /// The studio's message.
+        message: String,
+    },
+    /// The credential store failed.
+    #[error("{message}")]
+    Secret {
+        /// The studio's message.
+        message: String,
+    },
+    /// The file changed on disk since it was read.
     #[error("`{path}` changed on disk since it was read; reload it")]
     Stale {
         /// The file.
@@ -117,6 +147,14 @@ pub mod wire {
         Index,
         /// See [`crate::IpcError::Io`].
         Io,
+        /// See [`crate::IpcError::NeedsEngine`].
+        NeedsEngine,
+        /// See [`crate::IpcError::NewProject`].
+        NewProject,
+        /// See [`crate::IpcError::Setting`].
+        Setting,
+        /// See [`crate::IpcError::Secret`].
+        Secret,
         /// See [`crate::IpcError::Stale`].
         Stale,
         /// See [`crate::IpcError::Rejected`].
@@ -144,6 +182,10 @@ impl IpcError {
             IpcError::NotFound { .. } => wire::IpcErrorKind::NotFound,
             IpcError::Index { .. } => wire::IpcErrorKind::Index,
             IpcError::Io { .. } => wire::IpcErrorKind::Io,
+            IpcError::NeedsEngine { .. } => wire::IpcErrorKind::NeedsEngine,
+            IpcError::NewProject { .. } => wire::IpcErrorKind::NewProject,
+            IpcError::Setting { .. } => wire::IpcErrorKind::Setting,
+            IpcError::Secret { .. } => wire::IpcErrorKind::Secret,
             IpcError::Stale { .. } => wire::IpcErrorKind::Stale,
             IpcError::Rejected { .. } => wire::IpcErrorKind::Rejected,
             IpcError::Changed { .. } => wire::IpcErrorKind::Changed,
@@ -262,6 +304,34 @@ impl From<CommandError> for IpcError {
     }
 }
 
+impl From<NewProjectError> for IpcError {
+    fn from(error: NewProjectError) -> IpcError {
+        IpcError::NewProject {
+            message: error.to_string(),
+        }
+    }
+}
+
+impl From<SettingsError> for IpcError {
+    fn from(error: SettingsError) -> IpcError {
+        let message = error.to_string();
+        match error {
+            SettingsError::Command(CommandError::Stale { path }) => IpcError::Stale { path },
+            SettingsError::Store { .. } => IpcError::Secret { message },
+            SettingsError::NotAllowed { key, .. }
+            | SettingsError::Type { key, .. }
+            | SettingsError::Unknown { key }
+            | SettingsError::Rule { key, .. } => IpcError::Setting { key, message },
+            SettingsError::Toml { .. } | SettingsError::Io { .. } | SettingsError::Command(_) => {
+                IpcError::Setting {
+                    key: String::new(),
+                    message,
+                }
+            }
+        }
+    }
+}
+
 impl From<IndexError> for IpcError {
     fn from(error: IndexError) -> IpcError {
         IpcError::Index {
@@ -276,7 +346,7 @@ mod tests {
 
     use super::*;
 
-    fn every_variant() -> [IpcError; 12] {
+    fn every_variant() -> [IpcError; 16] {
         [
             IpcError::NoProject,
             IpcError::NotAProject {
@@ -292,6 +362,20 @@ mod tests {
             IpcError::Io {
                 path: "synthetic.md".to_owned(),
                 message: "synthetic failure".to_owned(),
+            },
+            IpcError::NeedsEngine {
+                kind: "game".to_owned(),
+                message: "synthetic game project needs the engine extension".to_owned(),
+            },
+            IpcError::NewProject {
+                message: "synthetic refusal".to_owned(),
+            },
+            IpcError::Setting {
+                key: "appearance.theme".to_owned(),
+                message: "synthetic refusal".to_owned(),
+            },
+            IpcError::Secret {
+                message: "synthetic store failure".to_owned(),
             },
             IpcError::Stale {
                 path: "synthetic.md".to_owned(),
@@ -346,6 +430,10 @@ mod tests {
             "not_found",
             "index",
             "io",
+            "needs_engine",
+            "new_project",
+            "setting",
+            "secret",
             "stale",
             "rejected",
             "changed",
@@ -576,5 +664,62 @@ mod tests {
             start: PathBuf::from("synthetic"),
         }));
         assert_eq!(studio.kind(), wire::IpcErrorKind::NotAProject);
+    }
+
+    // AC: CE-39.2
+    #[test]
+    fn settings_errors_keep_their_kind_and_key() {
+        use theos_studio::settings::Layer;
+        let stale = SettingsError::Command(CommandError::Stale {
+            path: "settings.toml".to_owned(),
+        });
+        assert_eq!(
+            IpcError::from(stale),
+            IpcError::Stale {
+                path: "settings.toml".to_owned()
+            }
+        );
+        let store = SettingsError::Store {
+            message: "locked".to_owned(),
+        };
+        assert!(matches!(IpcError::from(store), IpcError::Secret { .. }));
+        let keyed = [
+            SettingsError::NotAllowed {
+                key: "k".to_owned(),
+                layer: Layer::User,
+            },
+            SettingsError::Type {
+                key: "k".to_owned(),
+                expected: "a switch".to_owned(),
+            },
+            SettingsError::Unknown {
+                key: "k".to_owned(),
+            },
+            SettingsError::Rule {
+                key: "k".to_owned(),
+                reason: "no".to_owned(),
+            },
+        ];
+        for error in keyed {
+            assert!(matches!(IpcError::from(error), IpcError::Setting { key, .. } if key == "k"),);
+        }
+        let unkeyed = [
+            SettingsError::Toml {
+                path: PathBuf::new(),
+                message: "bad".to_owned(),
+            },
+            SettingsError::Io {
+                path: PathBuf::from("settings.toml"),
+                source: std::io::Error::other("synthetic"),
+            },
+            SettingsError::Command(CommandError::NotFound {
+                what: "x".to_owned(),
+            }),
+        ];
+        for error in unkeyed {
+            assert!(
+                matches!(IpcError::from(error), IpcError::Setting { key, .. } if key.is_empty()),
+            );
+        }
     }
 }

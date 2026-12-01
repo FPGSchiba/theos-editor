@@ -146,6 +146,122 @@ export const commands = {
 	 *  [`IpcError::Index`] when git is missing or `git merge-file` fails.
 	 */
 	recordMerge: (base: string, mine: string, theirs: string, options?: InvokeOptions) => typedError<MergedView, IpcError>(__TAURI_INVOKE("record_merge", { base, mine, theirs }, options)),
+	/**  The pinned and the recent projects, each checked against the disk, and the machine. */
+	startView: (options?: InvokeOptions) => __TAURI_INVOKE<StartView>("start_view", undefined, options),
+	/**  Pins the project in `path`. */
+	projectPin: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("project_pin", { path }, options),
+	/**  Unpins the project in `path`. */
+	projectUnpin: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("project_unpin", { path }, options),
+	/**  Takes the project in `path` off the pinned and the recent list. The folder stays. */
+	recentRemove: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("recent_remove", { path }, options),
+	/**  Empties the recent list; pinned projects stay. */
+	recentClear: (options?: InvokeOptions) => __TAURI_INVOKE<void>("recent_clear", undefined, options),
+	/**  Drops the open project and stops watching its folder; the window shows Start. */
+	projectClose: (options?: InvokeOptions) => __TAURI_INVOKE<void>("project_close", undefined, options),
+	/**
+	 *  The exact `theos.toml` that [`project_create`] would write for `spec`.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NewProject`] when the form is refused.
+	 */
+	projectManifest: (spec: NewProjectSpec, options?: InvokeOptions) => typedError<string, IpcError>(__TAURI_INVOKE("project_manifest", { spec }, options)),
+	/**
+	 *  Creates the project `<location>/<spec.name>` and opens it.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NewProject`] when the form is refused or writing fails, else as `project_open`.
+	 */
+	projectCreate: (location: string, spec: NewProjectSpec, options?: InvokeOptions) => typedError<ProjectCreated, IpcError>(__TAURI_INVOKE("project_create", { location, spec }, options)),
+	/**
+	 *  Adopts the folder as a project, which writes only the files a project needs and never
+	 *  changes an existing one, and opens it. A folder that has a `theos.toml` just opens.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NewProject`] when adopting fails, else as `project_open`.
+	 */
+	projectAdopt: (folder: string, name: string, parts: string[], options?: InvokeOptions) => typedError<ProjectView, IpcError>(__TAURI_INVOKE("project_adopt", { folder, name, parts }, options)),
+	/**
+	 *  The settings with the value of each layer and what is wrong with a file.
+	 * 
+	 *  # Errors
+	 * 
+	 *  When a settings file exists but cannot be read.
+	 */
+	settingsView: (options?: InvokeOptions) => typedError<SettingsView, IpcError>(__TAURI_INVOKE("settings_view", undefined, options)),
+	/**
+	 *  The saved theme: the choice of the user layer, `system` when there is none. The app reads it
+	 *  once at start; it touches no project and no credential store.
+	 * 
+	 *  # Errors
+	 * 
+	 *  Never fails; the result type is the one every command has.
+	 */
+	settingsTheme: (options?: InvokeOptions) => typedError<string, IpcError>(__TAURI_INVOKE("settings_theme", undefined, options)),
+	/**
+	 *  Sets `key` to `value` in the file of `scope`.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NoProject`] for the project scope without a project; [`IpcError::Setting`] when
+	 *  the key, the layer or the value is refused or the file is broken.
+	 */
+	settingsSet: (scope: Scope, key: string, value: SettingValue, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_set", { scope, key, value }, options)),
+	/**
+	 *  Removes `key` from the file of `scope`, so a lower layer shows again.
+	 * 
+	 *  # Errors
+	 * 
+	 *  As [`settings_set`].
+	 */
+	settingsReset: (scope: Scope, key: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_reset", { scope, key }, options)),
+	/**
+	 *  Sets the severity of a configurable rule in the project file.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NoProject`] without a project; [`IpcError::Setting`] for a guardrail, a fixed or
+	 *  an unknown rule or a severity that is none.
+	 */
+	settingsRule: (rule: string, severity: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_rule", { rule, severity }, options)),
+	/**
+	 *  Removes the severity of a configurable rule from the project file, so its default shows again.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NoProject`] without a project; [`IpcError::Setting`] for a guardrail, a fixed or
+	 *  an unknown rule.
+	 */
+	settingsRuleReset: (rule: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_rule_reset", { rule }, options)),
+	/**
+	 *  Stores the secret `key` in the OS credential store. The value is never logged and never in a
+	 *  file.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::Setting`] for a key that is no secret; [`IpcError::Secret`] when the store fails.
+	 */
+	secretSet: (key: string, value: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("secret_set", { key, value }, options)),
+	/**
+	 *  Removes the secret `key` from the OS credential store; one that is not stored is fine.
+	 * 
+	 *  # Errors
+	 * 
+	 *  As [`secret_set`].
+	 */
+	secretClear: (key: string, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("secret_clear", { key }, options)),
+	/**
+	 *  Opens the settings file of `scope` with the OS's default app. A missing user file is created
+	 *  empty first, with its folder.
+	 * 
+	 *  # Errors
+	 * 
+	 *  [`IpcError::NoProject`] for the project scope without a project; [`IpcError::Io`] when the
+	 *  file cannot be created or the OS cannot open it.
+	 */
+	settingsOpenFile: (scope: Scope, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_open_file", { scope }, options)),
 };
 
 /** Events */
@@ -154,6 +270,14 @@ export const events = {
 };
 
 /* Types */
+/**  A line of the About page. */
+export type AboutEntry = {
+	/**  The label. */
+	label: string,
+	/**  The value. */
+	value: string,
+};
+
 /**  The app's version, OS and features. */
 export type AppInfo = {
 	/**  The app's version. */
@@ -204,6 +328,14 @@ export type Callout = {
 	voice: VoiceHead | null,
 	/**  The state of a note as written. */
 	state: string | null,
+};
+
+/**  A choice of a choice setting. */
+export type Choice = {
+	/**  The stored value. */
+	value: string,
+	/**  The label. */
+	label: string,
 };
 
 /**  A front-matter field of a draft. */
@@ -361,6 +493,46 @@ export type Finding = {
 	message: string,
 };
 
+/**  What the folder of a folder setting is on this computer. */
+export type FolderView = 
+/**  The value names a folder that exists. */
+"exists" | 
+/**  The value names something that is not a folder here. */
+"missing" | 
+/**  There is no value. */
+"not_set";
+
+/**  One generator of the page. */
+export type GeneratorEntry = {
+	/**  The id, the table name. */
+	id: string,
+	/**  The adapter, empty when missing. */
+	adapter: string,
+	/**  What it produces. */
+	produces: string[],
+	/**  `default` for a part default, else `project`. */
+	layer: LayerView,
+	/**  The status. */
+	status: GeneratorState,
+	/**  What the generator itself reports; not filled yet. */
+	detail: string | null,
+};
+
+/**  What is known about a generator without running it. */
+export type GeneratorState = 
+/**  A builtin generator linked into this build. */
+{ kind: "built_in" } | 
+/**  A builtin generator this build does not contain. */
+{ kind: "unknown_builtin" } | 
+/**  A process generator whose command was found. */
+{ kind: "ready" } | 
+/**  A process generator whose command was not found; the command. */
+{ kind: "command_not_found"; detail: string } | 
+/**  A `ComfyUI` generator; nothing is requested until it is used. */
+{ kind: "configured" } | 
+/**  The entry is wrong; why. */
+{ kind: "invalid"; detail: string };
+
 /**  The header of a record page. */
 export type Header = {
 	/**  The record. */
@@ -403,6 +575,14 @@ export type IpcErrorKind =
 "index" | 
 /**  See [`crate::IpcError::Io`]. */
 "io" | 
+/**  See [`crate::IpcError::NeedsEngine`]. */
+"needs_engine" | 
+/**  See [`crate::IpcError::NewProject`]. */
+"new_project" | 
+/**  See [`crate::IpcError::Setting`]. */
+"setting" | 
+/**  See [`crate::IpcError::Secret`]. */
+"secret" | 
 /**  See [`crate::IpcError::Stale`]. */
 "stale" | 
 /**  See [`crate::IpcError::Rejected`]. */
@@ -417,6 +597,24 @@ export type IpcErrorKind =
 "patch" | 
 /**  See [`crate::IpcError::Deleted`]. */
 "deleted";
+
+/**  A layer a value can come from. */
+export type LayerView = 
+/**  The part default. */
+"default" | 
+/**  The user's file. */
+"user" | 
+/**  The project's file. */
+"project";
+
+/**  The layers a setting may be set in. */
+export type LayersView = 
+/**  Only the user file. */
+"user_only" | 
+/**  Only the project file. */
+"project_only" | 
+/**  Either file. */
+"both";
 
 /**  One link with both ends. */
 export type LinkRef = {
@@ -455,6 +653,18 @@ export type LoreRow = {
 	touches: RecordRef | null,
 	/**  Its tier. */
 	tier: string | null,
+};
+
+/**  What the machine has, for the "this machine" card of Start. */
+export type MachineView = {
+	/**  The version of git, or `null` when git is not found. */
+	git: string | null,
+	/**  The `url` of the first `comfyui` generator of the open project, or `null`. */
+	comfyui: string | null,
+	/**  Whether `llm.endpoint` has a value. */
+	llm: boolean,
+	/**  Whether the engine extension is built in; it is not. */
+	engine: boolean,
 };
 
 /**  The marks of one record. */
@@ -529,6 +739,22 @@ text: string;
 /**  The conflicts in `text`. */
 regions: Range[] };
 
+/**  The form of the New project panel. */
+export type NewProjectSpec = {
+	/**  The project name, also the folder name below the location. */
+	name: string,
+	/**  The kind; only `content` is built. */
+	kind: string,
+	/**  The parts to enable. */
+	parts: string[],
+	/**  What to start with. */
+	start: StartKind,
+	/**  Whether to make a repository with a first commit. */
+	git: boolean,
+	/**  A remote URL, added as `origin`. */
+	remote: string | null,
+};
+
 /**  A record file opened for editing. */
 export type OpenedView = {
 	/**  The file as LF text. */
@@ -539,6 +765,16 @@ export type OpenedView = {
 	was_crlf: boolean,
 	/**  The front matter, `---` lines included; `null` for a record without one. */
 	front: Range | null,
+};
+
+/**  A part the New project form lists. */
+export type PartOption = {
+	/**  The name a project lists in `[parts] enabled`. */
+	id: string,
+	/**  The label of the part's box: its rail label. */
+	label: string,
+	/**  Whether the part is on in every project. */
+	always: boolean,
 };
 
 /**  A change of a front-matter field, as the side panel asks for it. */
@@ -574,6 +810,36 @@ export type PictureRow = {
 	concept: RecordRef,
 	/**  Its picked version. */
 	picked: string | null,
+};
+
+/**
+ *  The answer of `project_create`: the project, now open, and whether git's pre-commit hook was
+ *  installed in it (it needs git and the `theos` program).
+ */
+export type ProjectCreated = {
+	/**  The new project, open. */
+	project: ProjectView,
+	/**  Whether the hook was installed. */
+	hook_installed: boolean,
+};
+
+/**  One project of the pinned or the recent list. */
+export type ProjectRow = {
+	/**  The project folder. */
+	path: string,
+	/**  The name; the folder's name for a pinned project that was never opened. */
+	name: string,
+	/**  `[project] kind`, when known. */
+	kind: string | null,
+	/**  How many records the index held at the last open; 0 when never opened. */
+	records: number,
+	/**
+	 *  The last open, in seconds since the Unix epoch (the UI's numbers are 32-bit here, good
+	 *  until 2106); 0 when never opened.
+	 */
+	opened_at: number,
+	/**  Whether the row opens. */
+	state: RowState,
 };
 
 /**  The open project as the shell shows it. */
@@ -677,6 +943,38 @@ export type RecordRef = {
 	status: string | null,
 } & Mark;
 
+/**  Whether a row can be opened. */
+export type RowState = 
+/**  The folder is a project that opens. */
+"openable" | 
+/**  The folder does not exist or has no `theos.toml`: the row offers Remove, not Open. */
+"missing" | 
+/**  A `game` or `tool` project: it shows its tag and "needs the engine extension". */
+"needs_engine";
+
+/**  A validation rule. */
+export type RuleEntry = {
+	/**  The rule id. */
+	id: string,
+	/**  The group. */
+	group: string,
+	/**  `guardrail`, `configurable` or `fixed`. */
+	class: string,
+	/**  The severity in effect. */
+	severity: string,
+	/**
+	 *  The layer of the severity; a severity equal to its default still has the project layer, so
+	 *  the row can offer a reset.
+	 */
+	layer: LayerView,
+	/**  Whether the severity differs from the default. */
+	changed: boolean,
+	/**  The severities the user may pick; empty for guardrails and fixed rules. */
+	choices: string[],
+	/**  What is wrong with the rule's entry in the project file. */
+	problems: string[],
+};
+
 /**  What a save did. */
 export type SavedView = {
 	/**  The base of the bytes now on disk. */
@@ -685,6 +983,118 @@ export type SavedView = {
 	findings: Finding[],
 	/**  The findings the save introduced. */
 	introduced: Finding[],
+};
+
+/**  Which settings file a command works on. */
+export type Scope = 
+/**  The user's file in the config folder. */
+"user" | 
+/**  The open project's `.theos/settings.toml`. */
+"project";
+
+/**  A setting with its resolved value. */
+export type SettingEntry = {
+	/**  The key. */
+	key: string,
+	/**  The label. */
+	label: string,
+	/**  The help text. */
+	help: string,
+	/**  The value type. */
+	value_type: SettingType,
+	/**  The winning value; always `null` for a secret. */
+	value: SettingValue | null,
+	/**  The layer of the winning value. */
+	layer: LayerView,
+	/**  Every value that has effect, lowest layer first. */
+	per_layer: ([LayerView, SettingValue])[],
+	/**  Where the setting may be set. */
+	layers: LayersView,
+	/**  Whether the value differs from the default. */
+	changed: boolean,
+	/**  What is wrong with the entry. */
+	problems: string[],
+	/**  For a secret: whether it is stored; `null` without a store or for other settings. */
+	secret_set: boolean | null,
+	/**  For a folder: whether it exists here, is missing or is not set; `null` for other settings. */
+	folder: FolderView | null,
+};
+
+/**  The type of a setting's value. */
+export type SettingType = 
+/**  A switch. */
+"bool" | 
+/**  Free text. */
+"text" | 
+/**  A folder. */
+"folder" | 
+/**  One of the choices. */
+{ choice: Choice[] } | 
+/**  A secret. */
+"secret";
+
+/**  The value of a setting: a switch, text or a number. It serialises as the bare JSON value. */
+export type SettingValue = 
+/**  A switch. */
+boolean | 
+/**  Text, a folder or the stored value of a choice. */
+string | 
+/**  A number. */
+number | null;
+
+/**  One page. */
+export type SettingsPage = {
+	/**  The page id. */
+	id: string,
+	/**  The group in the page list. */
+	group: string,
+	/**  The title. */
+	title: string,
+	/**  The entries. */
+	rows: SettingsRow[],
+	/**  Entries that differ from their default. */
+	changed: number,
+	/**  Problems that belong to the page, not to one row. */
+	problems: string[],
+};
+
+/**  One entry of a page. */
+export type SettingsRow = 
+/**  A setting. */
+{
+	kind: "setting",
+} & SettingEntry | 
+/**  A validation rule. */
+{
+	kind: "rule",
+} & RuleEntry | 
+/**  A generator. */
+{
+	kind: "generator",
+} & GeneratorEntry | 
+/**  A line of the About page. */
+{
+	kind: "about",
+} & AboutEntry;
+
+/**  Everything the settings screen shows. */
+export type SettingsView = {
+	/**  The pages of the enabled parts, in display order. */
+	pages: SettingsPage[],
+	/**  The user file's path. */
+	user_path: string | null,
+	/**  The project file's path. */
+	project_path: string | null,
+	/**  Why the user file is not used. */
+	user_problem: string | null,
+	/**  Why the project file is not used. */
+	project_problem: string | null,
+	/**  The user file's text, secret lines hidden. */
+	raw_user: string | null,
+	/**  The project file's text, secret lines hidden. */
+	raw_project: string | null,
+	/**  Entries that differ from their default, over all pages. */
+	changed: number,
 };
 
 /**  How bad a finding is. */
@@ -700,6 +1110,25 @@ export type Span = {
 	start: number,
 	/**  One past the last byte. */
 	end: number,
+};
+
+/**  What a new project starts with. */
+export type StartKind = 
+/**  Only the manifest files. */
+"empty" | 
+/**  The manifest files and the Tower skeleton's folders. */
+"skeleton";
+
+/**  What Start shows. */
+export type StartView = {
+	/**  The pinned projects, in the order they were pinned. */
+	pinned: ProjectRow[],
+	/**  The recent projects that are not pinned, the latest first. */
+	recent: ProjectRow[],
+	/**  What the machine has. */
+	machine: MachineView,
+	/**  The parts a new project can enable, in the registry's order. */
+	parts: PartOption[],
 };
 
 /**  What a `[[` may name at a place. */

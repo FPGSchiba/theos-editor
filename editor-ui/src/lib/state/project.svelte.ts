@@ -10,6 +10,7 @@ import { call, failureText } from '../ipc/client';
 import { commands, events, type ProjectView, type SyncReason } from '../ipc/bindings';
 import { resetFind } from './find.svelte';
 import { hush } from './notice.svelte';
+import { loadStart, start } from './start.svelte';
 
 /** The id of the Codex's rail entry. */
 export const CODEX = 'codex';
@@ -40,6 +41,17 @@ export const project = $state<ProjectState>({
   opening: true,
 });
 
+/** Shows `view` as the open project, on the first rail entry, with nothing of the one before. */
+export function showProject(view: ProjectView): void {
+  closeAllRecords();
+  resetFind();
+  hush();
+  project.view = view;
+  project.active = FIRST_ENTRY;
+  project.error = null;
+  start.panelOpen = false;
+}
+
 /**
  * Opens the project in `path`. A failure keeps the open project and is kept in `error`. Unsaved
  * records are asked about first (P12 §5.7); Cancel keeps the open project.
@@ -50,15 +62,13 @@ export async function openProject(path: string): Promise<void> {
   }
   project.opening = true;
   try {
-    const view = await call(commands.projectOpen(path));
-    closeAllRecords();
-    resetFind();
-    hush();
-    project.view = view;
-    project.active = FIRST_ENTRY;
-    project.error = null;
+    showProject(await call(commands.projectOpen(path)));
   } catch (failure) {
     project.error = failureText(failure);
+    // A refused game or tool folder is still added to the recent projects: the list shows it.
+    if (project.view === null) {
+      void loadStart();
+    }
   } finally {
     project.opening = false;
   }
@@ -197,6 +207,21 @@ export async function watchProject(): Promise<() => void> {
 /** Whether `view` differs from the open project's view, so the shell redraws only on news. */
 function differs(view: ProjectView): boolean {
   return JSON.stringify(view) !== JSON.stringify(project.view);
+}
+
+/** Closes the open project, which shows Start. A failure keeps the project and is kept in `error`. */
+export async function closeProject(): Promise<void> {
+  try {
+    await commands.projectClose();
+  } catch (failure) {
+    project.error = `The project could not be closed: ${failureText(failure)}`;
+    return;
+  }
+  closeAllRecords();
+  resetFind();
+  project.view = null;
+  project.active = FIRST_ENTRY;
+  project.error = null;
 }
 
 /** Dismisses the error the banner shows. */

@@ -215,7 +215,8 @@ test('every accelerator is one Tauri accepts, with no Mod left', () => {
   // muda 0.20 (accelerator/mod.rs): modifiers CmdOrCtrl, Ctrl, Alt, Shift; keys A-Z, 0-9, Tab,
   // Enter.
   const MODIFIERS = new Set(['CmdOrCtrl', 'Ctrl', 'Alt', 'Shift']);
-  const KEY = /^([A-Z]|[0-9]|Tab|Enter)$/;
+  // `,` is Code::Comma in muda's accelerator parser (accelerator/mod.rs: "COMMA" | ",").
+  const KEY = /^([A-Z]|[0-9]|Tab|Enter|,)$/;
   for (const { command } of keymap) {
     const written = acceleratorOf(command);
     expect(written, command).not.toBeNull();
@@ -249,4 +250,24 @@ test('without a project the Layout submenu is empty and disabled', () => {
     false,
     0,
   ]);
+});
+
+// AC: CE-38.2
+test('New project, Close project and Settings are commands in the File menu, each once', () => {
+  const file = menus.find((menu) => menu.id === 'file');
+  const inFile = commandIds(file?.items ?? []);
+  for (const id of ['project.new', 'project.close', 'settings.open'] as const) {
+    expect(commands[id], id).toBeDefined();
+    expect(inFile.filter((found) => found === id), id).toHaveLength(1);
+    expect(allIds.filter((found) => found === id), id).toHaveLength(1);
+  }
+  // New project follows Open; Close project follows Reload; Settings is the last row before Quit.
+  expect(inFile.indexOf('project.new')).toBe(inFile.indexOf('project.open') + 1);
+  expect(inFile.indexOf('project.close')).toBe(inFile.indexOf('project.reload') + 1);
+  expect(inFile.indexOf('settings.open')).toBe(inFile.indexOf('app.quit') - 1);
+  expect(keyLabel('project.new', 'windows')).toBe('Ctrl+Shift+N');
+  expect(keyLabel('project.new', 'macos')).toBe('⇧⌘N');
+  expect(keyLabel('settings.open', 'windows')).toBe('Ctrl+,');
+  expect(keyLabel('settings.open', 'macos')).toBe('⌘,');
+  expect(keysOf('project.close')).toEqual([]);
 });
