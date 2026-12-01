@@ -5,7 +5,8 @@
 //!
 //! A `.rs` file reads a gate document when an include macro resolves to it ([`includes_of`]) or
 //! when a string literal ends with its path (`root.join("docs/gate.md")`), read with `syn`.
-//! Comments are not literals and never count.
+//! Comments are not literals and never count; the value of a doc attribute is one, which only
+//! fails safe.
 
 use std::fs;
 use std::path::Path;
@@ -15,10 +16,8 @@ use syn::visit::Visit;
 
 use crate::checks::cargo_cmds::GATE_PACKAGE;
 use crate::checks::slow::includes::includes_of;
+use crate::checks::slow::{inside, members, rust_sources};
 use crate::code_paths::CodePaths;
-use crate::files::{extension, repo_files};
-use crate::process::cargo_metadata;
-use crate::repo_path::repo_relative;
 use crate::{Error, Result};
 
 /// A `.rs` file of a member that reads a gate document.
@@ -95,30 +94,20 @@ fn collect_tokens(tokens: proc_macro2::TokenStream, found: &mut Vec<String>) {
 ///
 /// # Errors
 ///
-/// Fails when cargo cannot give the metadata, the files cannot be listed or one cannot be read.
+/// Fails when the members or files cannot be listed or one cannot be read.
 pub fn readers(root: &Path, paths: &CodePaths) -> Result<Vec<Reader>> {
-    let metadata = cargo_metadata(root, true, true, false)?;
-    let workspace = metadata.workspace_root.as_std_path();
-    let dirs: Vec<String> = metadata
-        .workspace_packages()
+    let members = members(root)?;
+    let dirs: Vec<&str> = members
         .iter()
-        .filter(|package| package.name != GATE_PACKAGE)
-        .map(|package| {
-            let manifest = package.manifest_path.as_std_path();
-            let dir = manifest.parent().unwrap_or(manifest);
-            repo_relative(workspace, &dir.to_string_lossy())
-        })
+        .filter(|member| member.package != GATE_PACKAGE)
+        .map(|member| member.dir.as_str())
         .collect();
     let mut found = Vec::new();
-    for path in repo_files(workspace)?
+    for path in rust_sources(root)?
         .into_iter()
-        .filter(|path| extension(path) == Some("rs"))
-        .filter(|path| {
-            dirs.iter()
-                .any(|dir| crate::checks::slow::inside(path, dir))
-        })
+        .filter(|path| dirs.iter().any(|dir| inside(path, dir)))
     {
-        let full = workspace.join(&path);
+        let full = root.join(&path);
         let bytes = fs::read(&full).map_err(|source| Error::Io { path: full, source })?;
         for doc in readers_in(&path, &String::from_utf8_lossy(&bytes), paths) {
             found.push(Reader {
@@ -159,6 +148,33 @@ mod tests {
         );
         let text = "const P: &str = \"..\\\\docs\\\\gate.md\";\n";
         assert_eq!(readers_in("a.rs", text, &paths()?), ["docs/gate.md"]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_literal_inside_macro_tokens_is_a_read() -> Result<()> {
+        for text in [
+            "const G: &str = concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../docs/gate.md\");
+",
+            "fn f() { let _ = format!(\"{}\", g(\"docs/gate.md\")); }
+",
+        ] {
+            assert_eq!(
+                readers_in("a.rs", text, &paths()?),
+                ["docs/gate.md"],
+                "{text}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn an_include_is_found_by_resolving_it_against_its_file() -> Result<()> {
+        let text = "const G: &str = include_str!(\"gate.md\");
+";
+        assert_eq!(readers_in("docs/x.rs", text, &paths()?), ["docs/gate.md"]);
+        let other = readers_in("other/x.rs", text, &paths()?);
+        assert!(other.is_empty(), "{other:?}");
         Ok(())
     }
 

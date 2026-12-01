@@ -61,10 +61,7 @@ pub fn members(root: &Path) -> Result<Vec<Member>> {
         .iter()
         .map(|package| dir_of(package.manifest_path.as_std_path()))
         .collect();
-    let sources: Vec<String> = repo_files(workspace)?
-        .into_iter()
-        .filter(|path| extension(path) == Some("rs"))
-        .collect();
+    let sources = rust_sources(workspace)?;
     packages
         .iter()
         .map(|package| {
@@ -88,6 +85,19 @@ pub fn members(root: &Path) -> Result<Vec<Member>> {
             })
         })
         .collect()
+}
+
+/// The `.rs` files of the checkout at `root` (paths relative to it with `/`), as the checks that
+/// read the sources of the members list them.
+///
+/// # Errors
+///
+/// Fails when the files cannot be listed.
+pub fn rust_sources(root: &Path) -> Result<Vec<String>> {
+    Ok(repo_files(root)?
+        .into_iter()
+        .filter(|path| extension(path) == Some("rs"))
+        .collect())
 }
 
 /// The files that the `.rs` files of `sources` (paths relative to `root`) in `dir` include
