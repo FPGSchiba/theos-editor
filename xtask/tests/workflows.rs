@@ -217,8 +217,9 @@ const SELECT_NAME: &str = "select";
 /// The name of the matrix job, which is the name of the status check of each OS.
 const PLATFORM_NAME: &str = "${{ matrix.name }}";
 
-/// The condition of `select`: every event except a pull request label other than `windows` and
-/// `macos`, so `approved` or `needs-jann` start no job and no xtask build.
+/// The condition of `select`: non-labeled pull request events (and schedule and manual runs)
+/// always run `select`; a labeled event only for `windows` or `macos`, so `approved` or
+/// `needs-jann` start no job and no xtask build.
 const SELECT_IF: &str = "github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'windows' || github.event.label.name == 'macos'";
 
 /// The condition of the matrix job: a run that selected no OS creates nothing.
@@ -237,7 +238,9 @@ const PLATFORM_CHECKS_ENV: &str = "${{ matrix.checks }}";
 /// Both are `bash` and read every value through `env`, never through `${{ }}`.
 const PLATFORM_STATUS_PENDING: &str = "gh api --method POST \"repos/$GITHUB_REPOSITORY/statuses/$SHA\" -f state=pending -f context=\"platforms result / $NAME\" -f description=running -f target_url=\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"";
 const PLATFORM_STATUS_RESULT: &str = "case \"$STATE\" in cancelled) STATE=error ;; esac; gh api --method POST \"repos/$GITHUB_REPOSITORY/statuses/$SHA\" -f state=\"$STATE\" -f context=\"platforms result / $NAME\" -f description=\"finished with $STATE\" -f target_url=\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"";
-/// The conditions of those steps: a pull request run only; the last runs always, so a job that timed out or was cancelled by hand reports `error` and does not stay `pending`.
+/// The conditions of those steps: a same-repository pull request run only (the fork guard: a
+/// fork's token cannot write a status); the last runs always, so a job that timed out or was
+/// cancelled by hand reports `error` and does not stay `pending`.
 const PLATFORM_STATUS_PENDING_IF: &str = "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository";
 const PLATFORM_STATUS_RESULT_IF: &str = "${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}";
 /// The `env` of both steps: the head commit (not the merge commit), the OS and the token.
@@ -1154,7 +1157,7 @@ fn platforms_builds_and_tests_on_windows_and_macos() -> TestResult {
     Ok(())
 }
 
-// AC: CE-08C.6
+// AC: CE-08C.6, CE-08P.1
 #[test]
 fn platforms_runs_a_select_job_and_one_matrix_job() -> TestResult {
     let jobs = jobs(&workflow("platforms.yml")?)?;
@@ -1178,7 +1181,19 @@ fn platforms_runs_a_select_job_and_one_matrix_job() -> TestResult {
     let select = &jobs[0];
     assert_eq!(select.runs_on()?, "ubuntu-latest");
     assert_eq!(select.node["needs"], Yaml::BadValue);
-    assert_eq!(select.node["concurrency"], Yaml::BadValue);
+    // A newer push cancels the `select` of the older push run, so the older `platform` job never
+    // starts and cannot join its group after the newer one; a label run has its own group.
+    let concurrency = &select.node["concurrency"];
+    assert_eq!(
+        concurrency["group"].as_str(),
+        Some(
+            "platforms-select-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.action == 'labeled' && github.event.label.name || 'push' }}"
+        )
+    );
+    assert_eq!(
+        concurrency["cancel-in-progress"].as_str(),
+        Some("${{ github.event_name == 'pull_request' }}")
+    );
     let steps = select.steps()?;
     assert_eq!(steps[1]["uses"].as_str(), Some(XTASK_USES));
     assert_eq!(steps[2]["id"].as_str(), Some("select"));

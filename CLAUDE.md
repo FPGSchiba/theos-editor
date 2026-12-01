@@ -52,6 +52,11 @@ repo column in the umbrella's phase table names it, and for reading fixtures.
   waits for Jann is updated by Jann's "Update branch" when he approves.
 - Do not add `needs-jann` to a pull request: `approval` adds it to one that touches a protected
   path, and a review loop that hits its cap is no reason to add it.
+- A `FAIL` that names only OS checks (`platforms / windows`, `platforms / macos`,
+  `platforms result / <os>`) while `main`'s latest `platforms` run fails the same OS the same way
+  (`gh run list --workflow platforms.yml --branch main`) is not caused by the pull request: list
+  it once in `docs/status.md` under "Needs Jann", report the pull request as finished with that
+  note and keep the watch armed. An OS failure the change caused is fixed like any `FAIL`.
 - OS checks run on every pull request that touches code. Never add the labels `windows` or `macos`
   and never start `platforms` by hand unless Jann asks.
 
@@ -63,6 +68,7 @@ Which command for what:
 | After opening or pushing to a pull request | Monitor: `cargo xtask pr-watch <n>` |
 | `FAIL` | read the digest, `gh run view --job <id> --log-failed` if more is needed, fix, push |
 | `BEHIND` / `CONFLICT` | `git fetch origin && git merge origin/main`, resolve, push |
+| `FAIL` naming only OS checks that `main` also fails the same way | not the pull request's: list it once in `docs/status.md` under "Needs Jann", report finished with that note, keep the watch armed |
 | `PENDING` for a long time | nothing; a stuck run shows as `FAIL` (cancelled or timed out) |
 | `WAITING FOR JANN` | report it; keep the watch armed; act only on a later `CONFLICT` or `FAIL` |
 | `GREEN` / `MERGED` | finish: status, memory, clean-up |

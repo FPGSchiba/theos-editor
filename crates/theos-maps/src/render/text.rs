@@ -163,7 +163,7 @@ mod tests {
         let png = sample();
         assert_eq!(sample(), png);
         // Recorded on Windows x64 only (Task 39, rustc 1.99.1, dev and release profiles). Linux
-        // CI on every PR and the weekly `platforms` workflow (Windows, macOS) confirm it
+        // CI on every PR and the `platforms` workflow (every pull request that touches code, and weekly; Windows, macOS) confirm it
         // elsewhere.
         assert_eq!(
             sha256_hex(&png),
