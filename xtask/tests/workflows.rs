@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use xtask::gate::{PR_CHECKS, Selection};
 use xtask::github::settings::required_contexts_from_gate_md;
 use xtask::markdown;
-use xtask::platforms::{self, PLATFORMS, Platform};
+use xtask::platforms::{self, PLATFORMS};
 use xtask::verdict::{Check, GATE_ORDER, PR_ONLY};
 use yaml_rust2::{Yaml, YamlLoader};
 
@@ -1086,6 +1086,7 @@ fn platform_workflow_job(id: &str) -> TestResult<Job> {
 fn selected(event: &str, label: &str, inputs: &[&str]) -> Vec<&'static str> {
     let on = |input: &str| inputs.contains(&input);
     let payload = serde_json::json!({
+        "action": if label.is_empty() { "synchronize" } else { "labeled" },
         "label": {"name": label},
         "inputs": {
             "windows": on("windows"),
@@ -1093,18 +1094,9 @@ fn selected(event: &str, label: &str, inputs: &[&str]) -> Vec<&'static str> {
             "macos_intel": on("macos_intel"),
         },
     });
-    platforms::select(event, &payload)
+    platforms::select(event, &payload, &|_| true)
         .into_iter()
         .map(|platform| platform.name)
-        .collect()
-}
-
-/// The checks of a platform, as the gate names them.
-fn platform_checks(platform: &Platform) -> TestResult<Vec<Check>> {
-    platform
-        .checks
-        .split(',')
-        .map(|name| Check::from_name(name).ok_or_else(|| format!("{name} is no check").into()))
         .collect()
 }
 
@@ -1140,7 +1132,7 @@ fn platforms_builds_and_tests_on_windows_and_macos() -> TestResult {
     // The Windows and the Apple silicon entries build with clippy and run the tests and the slow
     // tests; the matrix job runs the checks of its entry in the one gate command.
     for platform in PLATFORMS.iter().filter(|p| p.name != "macos-intel") {
-        let checks = platform_checks(platform)?;
+        let checks = platform.check_list();
         for check in [Check::Clippy, Check::Test, Check::SlowTests] {
             assert!(
                 checks.contains(&check),
@@ -2280,7 +2272,8 @@ fn history_is_fetched_where_commits_or_the_merge_base_are_read() -> TestResult {
         let mut reads_history = false;
         if job.name == PLATFORM_NAME {
             for platform in &PLATFORMS {
-                reads_history |= platform_checks(platform)?
+                reads_history |= platform
+                    .check_list()
                     .iter()
                     .any(|check| READ_HISTORY.contains(check));
             }
@@ -3063,7 +3056,7 @@ fn setup_installs_packages_from_the_list() -> TestResult {
 fn platforms_run_ui_on_windows_and_macos() -> TestResult {
     for platform in &PLATFORMS {
         assert_eq!(
-            platform_checks(platform)?.contains(&Check::Ui),
+            platform.check_list().contains(&Check::Ui),
             platform.ui,
             "{}: ui in its checks and its ui flag",
             platform.name
