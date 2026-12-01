@@ -624,6 +624,21 @@ fn cannot_watch_names_our_own_error() {
     );
 }
 
+// AC: CE-08W.1
+#[test]
+fn cannot_watch_keeps_git_stderr_off_the_line() {
+    let git = Error::Command {
+        program: "git".to_owned(),
+        args: vec!["rev-parse".to_owned(), "--abbrev-ref".to_owned()],
+        status: Some(128),
+        stderr: "fatal: first line\nsecond line".to_owned(),
+    };
+    assert_eq!(
+        cannot_watch(&git),
+        "cannot watch: git rev-parse failed, status 128"
+    );
+}
+
 // AC: CE-08W.2
 #[test]
 fn a_draft_with_finished_checks_says_to_mark_it_ready() -> TestResult {

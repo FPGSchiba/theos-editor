@@ -148,14 +148,20 @@ pub fn watch(
 /// The line that says why the watch cannot start: our own error text, never GitHub's or git's.
 #[must_use]
 pub fn cannot_watch(error: &Error) -> String {
-    format!("cannot watch: {error}")
+    tracing::debug!(%error, "cannot watch");
+    format!("cannot watch: {}", command_reason(error))
 }
 
-/// The line that stands for the conflicting files when git could not find them: the step and its
-/// status only (git's own words can span lines), the full error goes to the debug log.
+/// The line that stands for the conflicting files when git could not find them.
 fn files_unavailable(error: &Error) -> String {
     tracing::debug!(%error, "conflicting files not found");
-    let reason = match error {
+    format!("(files not available: {})", command_reason(error))
+}
+
+/// Why a step failed, on one line: a failed command is its program, first argument and status
+/// only (its stderr can span lines and is not ours); any other error is its own text.
+fn command_reason(error: &Error) -> String {
+    match error {
         Error::Command {
             program,
             args,
@@ -166,9 +172,8 @@ fn files_unavailable(error: &Error) -> String {
             let status = status.map_or("no status".to_owned(), |code| format!("status {code}"));
             format!("{program} {step} failed, {status}")
         }
-        _ => "git failed".to_owned(),
-    };
-    format!("(files not available: {reason})")
+        other => other.to_string(),
+    }
 }
 
 /// One poll: the pull request, then its checks.

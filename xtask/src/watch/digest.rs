@@ -1,10 +1,11 @@
 //! The few lines that say why a GitHub Actions job failed, picked from its log.
 //!
 //! The log comes from `gh api repos/<repo>/actions/jobs/<id>/logs`: each line reads
-//! `<timestamp> <text>`, and the first one starts with a UTF-8 byte order mark. (The `gh run view
-//! --log-failed` shape `<job>\t<step>\t<timestamp> <text>` is read too.) The filter keeps, in order: the rows of
-//! the gate's verdict table that say `FAIL`, nextest's `FAIL [` lines with their `panicked at`
-//! line and the line after it, cargo's `error[` and `error:` lines, and `##[error]` lines.
+//! `<timestamp> <text>`, and the first one starts with a UTF-8 byte order mark. (The
+//! `gh run view --log-failed` shape `<job>\t<step>\t<timestamp> <text>` is read too.) The filter
+//! keeps, in order: the rows of the gate's verdict table that say `FAIL`, nextest's `FAIL [`
+//! lines with their `panicked at` line and the line after it, cargo's `error[` and `error:`
+//! lines, and `##[error]` lines.
 
 /// The most lines the digest returns.
 pub const MAX_LINES: usize = 10;
