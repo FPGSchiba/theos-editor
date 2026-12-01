@@ -4,10 +4,10 @@
 
 use crate::render::RenderInput;
 use crate::rooms::{RoomGraph, RoomId};
+use crate::stages::interior::crossings::Crossing;
 use crate::stages::interior::crossings::read_world;
 use crate::stages::interior::links::level_of;
 use crate::stages::interior::playability_core::Analysis;
-use crate::stages::interior::playability_links::Crossing;
 
 /// The level a render draws.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

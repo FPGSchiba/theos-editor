@@ -14,10 +14,10 @@ use crate::features::output::FeaturesError;
 use crate::features::{Feature, FeatureHandle, Geometry, Prop};
 use crate::kernels::num::to_f64;
 use crate::rooms::{LinkKind, Passage, RoomGraph, RoomId};
+use crate::stages::interior::crossings::Crossing;
 use crate::stages::interior::crossings::read_world;
 use crate::stages::interior::links::level_of;
 use crate::stages::interior::playability_core::Analysis;
-use crate::stages::interior::playability_links::Crossing;
 use crate::world::World;
 
 /// The levels of an interior world, its graph and the links between the levels.

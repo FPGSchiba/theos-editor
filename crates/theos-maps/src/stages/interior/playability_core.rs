@@ -19,9 +19,10 @@ use crate::rooms::measure::{articulation_points, cycles, dead_end_pct};
 use crate::rooms::solve::{Unsolvable, critical_route, fixed_point, solvable, unsafe_drops};
 use crate::rooms::{GraphError, KeyId, Passage, Role, RoomGraph, RoomId};
 use crate::stages::interior::cover_core::longest_sightline_cells;
+use crate::stages::interior::crossings::Crossing;
 use crate::stages::interior::links::{is_link, level_of};
 use crate::stages::interior::playability_links::{
-    Crossing, LevelMetrics, level_metrics, link_mismatch, read_back, upward_drop,
+    LevelMetrics, level_metrics, link_mismatch, read_back, upward_drop,
 };
 use crate::stages::interior::playability_route::{Step, Stretch, assemble};
 use crate::stages::interior::space_core::{Door, SpaceOut};

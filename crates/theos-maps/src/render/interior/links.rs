@@ -13,7 +13,7 @@ use crate::render::canvas::{self, LineStyle};
 use crate::render::fonts::Face;
 use crate::render::{RenderError, RenderInput, text};
 use crate::rooms::{LinkKind, Passage, RoomGraph};
-use crate::stages::interior::playability_links::Crossing;
+use crate::stages::interior::crossings::Crossing;
 
 /// Half the size of a link symbol, pixels.
 const HALF_PX: f64 = 5.0;

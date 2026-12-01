@@ -9,36 +9,11 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::grid::Grid;
 use crate::rooms::measure::cross_level_cycles;
-use crate::rooms::{LinkKind, Passage, RoomGraph, RoomId};
-use crate::stages::interior::crossings::read_crossings;
+use crate::rooms::{LinkKind, Passage, RoomGraph};
+use crate::stages::interior::crossings::{Crossing, read_crossings, to_u32};
 use crate::stages::interior::links::{self, level_of};
 use crate::stages::interior::playability_core::{Code, Floor, door_name, finding, room_name};
-
-/// A link or a cross-level drop as the rasters show it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Crossing {
-    /// The index of the connection in [`RoomGraph::connections`].
-    pub connection: usize,
-    /// The lower room with its level.
-    pub lower: (u8, RoomId),
-    /// The upper room with its level.
-    pub upper: (u8, RoomId),
-    /// The raster cells, `(row, col)` row-major, that hold the link on both levels.
-    pub cells: Vec<(u32, u32)>,
-}
-
-impl Crossing {
-    /// The room of this crossing on `level`, if it touches `level`.
-    #[must_use]
-    pub fn room_on(&self, level: u8) -> Option<RoomId> {
-        [self.lower, self.upper]
-            .into_iter()
-            .find(|&(l, _)| l == level)
-            .map(|(_, r)| r)
-    }
-}
 
 /// Every connection between two levels (a `Link` or a drop), in connection order, with the
 /// cells that hold it on both levels. A link whose level has no floor has no cells.
@@ -48,25 +23,6 @@ pub fn read_back(g: &RoomGraph, floors: &[Floor<'_>]) -> Vec<Crossing> {
         let floor = floors.get(usize::from(level))?;
         Some((&floor.space.links, &floor.space.rooms))
     })
-}
-
-/// The `(row, col)` cells, row-major, that carry the class of `a` in the room of `a` on one level
-/// and the class of `b` in the room of `b` on the other: each side is (`links`, `rooms`, room,
-/// class). Shared with [`crate::stages::interior::crossings`], which reads the world, not floors.
-#[must_use]
-pub fn cells_on_both(
-    a: (&Grid<u8>, &Grid<u32>, RoomId, u8),
-    b: (&Grid<u8>, &Grid<u32>, RoomId, u8),
-) -> Vec<(u32, u32)> {
-    let holds = |(links, rooms, room, class): (&Grid<u8>, &Grid<u32>, RoomId, u8), i: usize| {
-        links.as_slice().get(i) == Some(&class)
-            && rooms.as_slice().get(i) == Some(&(u32::from(room) + 1))
-    };
-    let cols = a.0.cols().max(1);
-    (0..a.0.len())
-        .filter(|&i| holds(a, i) && holds(b, i))
-        .map(|i| (to_u32(i / cols), to_u32(i % cols)))
-        .collect()
 }
 
 /// The word for a connection between levels in messages.
@@ -209,9 +165,4 @@ pub fn level_metrics(g: &RoomGraph) -> LevelMetrics {
 /// A count as a metric.
 fn to_f64(n: usize) -> f64 {
     f64::from(u32::try_from(n).unwrap_or(u32::MAX))
-}
-
-/// A raster index as a coordinate.
-fn to_u32(v: usize) -> u32 {
-    u32::try_from(v).unwrap_or(u32::MAX)
 }
