@@ -1,6 +1,7 @@
 # P53 · PR watch — phase spec
 
-Status: proposed 1 Dec 2026 · repo of the build: `theos-editor`
+Status: approved (#96) · built in #106 · as built (this erratum, 1 Dec 2026) · repo of the build:
+`theos-editor`
 Source: `docs/specs/00-umbrella.md` §3 P53, added by umbrella version 12 together with this spec.
 Scope and acceptance criteria come from there; this spec decides how.
 
@@ -104,8 +105,8 @@ Out of scope:
 | Part | Tool / crate |
 |---|---|
 | Reading the pull request and its checks | `gh pr view --json …` and `gh pr checks --json …` through `github::gh_cli::GhCli`, read with `serde_json` |
-| Why a check failed | `gh run view --job <id> --log-failed`, then a line filter (§5.4) |
-| Conflicting files | `git fetch origin main`, then `git merge-tree --write-tree --name-only`, through the existing `git` module |
+| Why a check failed | `gh api --allow-escape-sequences repos/<repo>/actions/jobs/<id>/logs` (as built: `gh run view --job <id> --log-failed` refuses until the whole run has ended), then a line filter (§5.4); colour and control characters removed with `anstream::adapter::strip_str` |
+| Conflicting files | `git fetch origin main` and the pull request's head (`refs/pull/<n>/head`), then `git merge-tree --write-tree --name-only --no-messages -z origin/main <head>`, through the existing `git` module |
 | The branch's pull request | `gh pr view --json number` on the current branch |
 | Command line | `clap`, one new variant of `Command` |
 | Waiting between polls | `std::thread::sleep`, injected as a trait so tests run without waiting |
@@ -139,7 +140,7 @@ The state of a snapshot is the first of these that applies:
 | `FAIL` | any check in `fail` or `cancel`, except `approval` while waiting for Jann | `FAIL <check> · <link>`, then up to 10 indented digest lines (§5.4) · `fix, check locally, push` |
 | `WAITING FOR JANN` | `mergeStateStatus` is `BLOCKED` or `BEHIND`, every other check passed, `approval` failed, the labels have `needs-jann` but not `approved`, and the set of checks did not change since the previous poll | `WAITING FOR JANN · nothing to do until he approves`; when the branch is behind `main`, a second line `also: behind main · Jann updates the branch when he approves` (information, not an action) |
 | `BEHIND` | `mergeStateStatus` is `BEHIND` (a pull request that does not wait for Jann) | `BEHIND main · git merge origin/main, push` |
-| `PENDING` | any check `pending`, or `mergeable` `UNKNOWN`, or no checks yet | `PENDING · <done>/<all> checks` (printed only on start and when the count of finished checks changes) |
+| `PENDING` | any check `pending`, or `mergeable` `UNKNOWN`, or no checks yet | `PENDING · <done>/<all> checks` (printed on start and when either count changes); a draft adds `· draft: mark it ready for review`, because a draft never turns `GREEN` |
 | `GREEN` | every check `pass` or `skipping`, `mergeStateStatus` is `CLEAN`, `UNSTABLE` or `HAS_HOOKS`, and the set of checks did not change since the previous poll | `GREEN · all <n> checks passed · waiting for merge` |
 
 Workflows register their checks one by one: a first poll after a push can list `pr` and
@@ -155,7 +156,15 @@ Rules for the lines:
   `FAIL` and `BEHIND` together, prints the stronger first and the other as a second line:
   `also: BEHIND main`.
 - **New head commit (CE-08W.3).** The checks start afresh: earlier failures are forgotten and a
-  `PENDING` line is printed.
+  `PENDING · new head <sha> · …` line is printed. As built: when the first state on the new head
+  is not pending (a `CONFLICT` that a push did not fix), the line `new head <sha>` comes first,
+  then the lines of that state; a `CONFLICT` on a new head reads the conflicting files again.
+- **One clean line (as built).** Every printed line passes one cleaning step before it is
+  written: control characters become spaces, so text from GitHub or git (a check name, a link, a
+  file name, a status description) can never add a line or an escape sequence. Errors of `git`
+  print only the step and its status, never its stderr.
+- **`approval` cancelled (as built).** A cancelled `approval` on a pull request that waits for
+  Jann is `PENDING`: only a failed `approval` means waiting.
 - **Waiting for Jann (decided by Jann, 1 Dec 2026).** A pull request that waits for Jann is
   kept free of conflicts by its session, and Jann keeps it up to date: when he approves a branch
   that is behind, he clicks GitHub's "Update branch", which pushes from his account, so CI runs
@@ -164,13 +173,16 @@ Rules for the lines:
   request is merged or closed, because a conflict can appear days after the wait began.
 - **Exit codes.** `MERGED` and `CLOSED` exit 0. A pull request that cannot be found, or a `gh`
   that is not logged in, exits 1 at once with the reason. Any other GitHub error is retried
-  (§5.5).
+  (§5.5). As built: the reason is a line on stdout (`pr #<n> · cannot watch: …`, or
+  `no pull request for branch <name>`), because Monitor reads only stdout; an `--interval` below
+  10 is a usage error of `clap` (exit 2).
 
 ### 5.4 Why a check failed: the digest
 
-For a failed check whose link is a GitHub Actions job, the watch reads `--log-failed` once per
-job and keeps only:
-- the rows of the gate's verdict table whose verdict is `FAIL`;
+For a failed check whose link is a GitHub Actions job, the watch reads the job's log once per
+job (as built: through the jobs API, which has the log as soon as the job ends; a read that fails
+is tried again the next time the check is printed) and keeps only:
+- the gate's `FAIL  <check>` rows (the log has the plain rows; the table goes to the summary);
 - nextest's `FAIL [` lines and their `panicked at` line plus the line after it;
 - `error[` and `error:` lines from cargo;
 - `##[error]` lines.
@@ -184,8 +196,9 @@ commit status, shows its description.
 - **Interval.** A poll every 30 s, set with `--interval` (minimum 10 s). One poll costs two `gh`
   calls, about 240 API calls an hour per watch, well inside GitHub's 5,000 an hour.
 - **Retries.** A failed `gh` call is retried at the next poll. After 5 failures in a row, the
-  watch prints `GITHUB ERROR · <request> failed 5 times: <status>` once and keeps polling. The
-  next success prints the state again.
+  watch prints `GITHUB ERROR · failed 5 times in a row: <request>: <status> · retrying` once and
+  keeps polling. The next success prints the state again. Fewer than 5 failures print nothing and
+  keep the state, so a short outage causes no line.
 - **Conflicting files.** `git merge-tree` runs only when the state turns `CONFLICT`. Its result is
   printed with that line.
 
@@ -198,6 +211,9 @@ commit status, shows its description.
 - after opening or pushing to a pull request, watch it with
   `cargo xtask pr-watch <n>` under Monitor (`timeout_ms` at its maximum), and re-arm the Monitor
   when it expires until the watch ends;
+- as built: on Windows a running watch locks the xtask binary of its worktree, so stop the
+  Monitor before a local `cargo xtask` command that rebuilds xtask (after changing xtask or
+  merging `origin/main`) and re-arm it afterwards;
 - report a pull request as finished only on `GREEN`, `WAITING FOR JANN` or `MERGED`, and keep the
   watch armed until the pull request is merged or closed, also while it waits for Jann;
 - on `CONFLICT`, always, and on `BEHIND` (never shown for a pull request that waits for Jann):
@@ -242,7 +258,9 @@ becomes run time and the per-OS build, until P54 changes the trigger.
 | CE-08W.4 | The diff of the three documents and `docs/gate.md`. The existing `lints` and `docs` checks keep the documents consistent |
 
 A live run on this phase's own build PR goes in the PR description: the lines the watch printed
-from push to merge.
+from push to merge. As built, #106's watch found two real conflicts with `main` (after #95,
+#98–#101 and after #102 merged), followed each merge of `origin/main` to `WAITING FOR JANN`, and
+ended on `MERGED`.
 
 ## 6. Interfaces
 
