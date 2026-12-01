@@ -112,7 +112,7 @@ Phase ACs, verbatim (umbrella §3 P53):
   -- -D warnings`, `cargo fmt --check`. Do not run the full `cargo xtask gate` locally (Jann's
   rule); CI runs it.
 - Subagents commit on the branch and never push.
-- Commit messages: Conventional Commits with `Refs: CE-08W` and `Phase: P53` footers and the
+- Commit messages: Conventional Commits with `Refs: <AC ids, e.g. CE-08W.1, CE-08W.2>` and `Phase: P53` footers and the
   Claude trailer (`CONTRIBUTING.md` §2); scope `xtask` for code, `docs` for the documents.
 
 ## Review Focus
