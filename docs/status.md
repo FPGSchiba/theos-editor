@@ -37,7 +37,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P28 | Workflow catalogue and asset guide | tower-of-theos | todo | | |
 | P29 | Settlements and child maps | theos-editor | done | #54 | #79 |
 | P30 | Levels in the generator | theos-editor | spec-approved | #80 | |
-| P31 | Floor frame and places | theos-editor | spec-pr | #83 | |
+| P31 | Floor frame and places | theos-editor | pr-open | #83 | #95 |
 | P32 | Recipe families | theos-editor | todo | | |
 | P33 | Map metrics and batch tool | theos-editor | todo | | |
 | P34 | Interiors | theos-editor | done | #55 | #69 |
@@ -74,11 +74,17 @@ version 12. Row P55 comes from umbrella version 13.
     `theos-editor`'s `app` test is never used on macOS, P51), `ui` (Playwright
     `chrome-windows-sends-no-native-menu-model` and `shell-a-failing-app-info-keeps-the-defaults-and-says-so`,
     P51/P11), and `test` (`theos-mcp` `project_info_over_stdio`, the P48 follow-up below).
-- P31 spec (`docs/specs/phases/P31-floor-frame-and-places.md`): a settlement or ruin near the rim
-  or the Bore can have its child map refused, because P31 has no void inside settlement and
-  interior maps (§5.12, ruling 8). The Hem's ring town needs that later work. Ruling 11 reads
-  the umbrella's "`void` and the frame's edges come as a format capability" as one capability,
-  `void`, listed only by packages with void cells.
+- P31 (build PR #95):
+  - A settlement or ruin near the rim or the Bore can have its child map refused, because P31 has
+    no void inside settlement and interior maps (spec §5.12, ruling 8). The Hem's ring town needs
+    that later work. Ruling 11 reads the umbrella's "`void` and the frame's edges come as a format
+    capability" as one capability, `void`, listed only by packages with void cells.
+  - Docs erratum for a docs PR: `docs/map-package.md` §4.4's `flow_dir` row names only cells that
+    drain off the map; P31 also gives 0 to cells that drain into the void (spec §5.4, plan
+    ruling L17), so the row should add "and cells that drain into the void (1.3)".
+  - The spec's version swap (§5.9) is not done: the crate writes format "1.3" whichever of P30
+    and P31 merges first, so `docs/map-package.md` stays as merged (plan ruling L9, agreed with
+    the P30 session; P30 takes `theos-maps` 1.4.0).
 - P29 (settlements) build PR: the CI `slow-tests` job runs in debug, so the 10 s budget of a
   1,600 m town (spec §7; measured 1.6 s in release) is asserted only by a manual release run
   (`slow_town_400_stays_within_the_speed_budget`). A release slow job would be a gate PR.

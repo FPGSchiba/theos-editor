@@ -7,7 +7,8 @@ use super::canvas::PX_PER_CELL;
 use super::legend::{self, Entry, Swatch};
 use super::palette::{self, Unit};
 use super::{
-    HEIGHT_SPEC, LAKE_SPEC, RenderError, RenderInput, WATER_FEATURES_SPEC, fonts::fonts, relief,
+    HEIGHT_SPEC, LAKE_SPEC, RenderError, RenderInput, VOID_SPEC, WATER_FEATURES_SPEC, fonts::fonts,
+    relief, view::View, void,
 };
 use crate::stage::LayerSpec;
 use crate::stages::terrain::rocks::{self, Rock};
@@ -23,6 +24,7 @@ pub(super) const NEEDS: &[LayerSpec] = &[
     LayerSpec::u8("rock"),
     LAKE_SPEC,
     WATER_FEATURES_SPEC,
+    VOID_SPEC,
 ];
 
 /// Draws `geology`.
@@ -35,6 +37,11 @@ pub(crate) fn geology(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
         palette::rgb(palette::scale(c, k))
     })?;
     relief::water(&mut pixmap, input)?;
+    void::paint_input(
+        &mut pixmap,
+        input,
+        &View::new(input.world.frame(), [0.0, 0.0]),
+    )?;
     let entries: Vec<Entry> = Rock::ALL
         .into_iter()
         .filter(|r| rock.as_slice().contains(&r.code()))

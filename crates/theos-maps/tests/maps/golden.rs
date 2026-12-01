@@ -40,6 +40,9 @@ fn spec_key(spec: &GoldenSpec) -> Key<'_> {
 
 use crate::support::{TestResult, golden_run};
 
+/// The generator version before the floor frame; its golden file stays as recorded.
+const PREVIOUS: &str = "1.2.0";
+
 /// The number of parts the golden runs are split into, one `slow_golden_part_<k>` test each.
 const GOLDEN_PARTS: usize = 4;
 /// The part the golden run at `index` of `GOLDEN_RUNS` belongs to.
@@ -302,6 +305,82 @@ fn a_changed_output_fails_the_golden_comparison() -> TestResult {
         ),
         "a changed features output was not seen"
     );
+    Ok(())
+}
+
+// A `void` hash that changes in `ring-floor`'s `grid#0` is named (CE-77.2).
+// AC: CE-77.2
+#[test]
+fn a_changed_void_hash_of_the_ring_floor_is_named() -> TestResult {
+    let file = load(&golden_path(VERSION))?;
+    let golden = file
+        .run
+        .iter()
+        .find(|r| r.recipe == "ring-floor" && r.seed == 1)
+        .ok_or("ring-floor seed 1 is not recorded")?;
+    let mut changed = golden.clone();
+    let stage = changed
+        .stages
+        .iter_mut()
+        .find(|s| s.key == "grid#0")
+        .ok_or("no grid#0 stage")?;
+    let hash = stage.layers.get_mut("void").ok_or("grid#0 has no void")?;
+    *hash = "0".repeat(64);
+    let message = compare(golden, &changed)
+        .err()
+        .ok_or("the change was not seen")?
+        .to_string();
+    assert!(
+        message.contains("stage `grid#0`, layer `void`"),
+        "{message}"
+    );
+    Ok(())
+}
+
+// AC: CE-77.1
+#[test]
+fn the_golden_runs_cover_a_floor_with_void() -> TestResult {
+    assert!(
+        GOLDEN_RUNS
+            .iter()
+            .any(|s| s.recipe == "ring-floor" && s.seed == 1),
+        "GOLDEN_RUNS has no ring-floor seed 1"
+    );
+    let file = load(&golden_path(VERSION))?;
+    let run = file
+        .run
+        .iter()
+        .find(|r| r.recipe == "ring-floor" && r.seed == 1)
+        .ok_or("ring-floor seed 1 is not recorded")?;
+    let grid = run
+        .stages
+        .iter()
+        .find(|s| s.key == "grid#0")
+        .ok_or("no grid#0 stage")?;
+    assert!(grid.layers.contains_key("void"), "no void hash in grid#0");
+    Ok(())
+}
+
+// Both files are read, no run: the generator and format versions are in the manifest, so every
+// package hash differs from the previous version's.
+// AC: CE-77.1
+#[test]
+fn every_package_hash_changes_with_the_version() -> TestResult {
+    let old = load(&golden_path(PREVIOUS))?;
+    let new = load(&golden_path(VERSION))?;
+    assert_eq!(old.run.len(), 8, "the 1.2.0 file holds eight runs");
+    for before in &old.run {
+        let after = new
+            .run
+            .iter()
+            .find(|r| run_key(r) == run_key(before))
+            .ok_or_else(|| format!("{} seed {} is not recorded", before.recipe, before.seed))?;
+        assert_ne!(
+            before.package, after.package,
+            "{} seed {}",
+            before.recipe, before.seed
+        );
+    }
     Ok(())
 }
 

@@ -3,13 +3,14 @@
 
 use crate::grid::Grid;
 use crate::kernels::KernelError;
+use crate::kernels::distance::distance;
 use crate::kernels::num::{round_half_even, to_f64, to_index};
 use crate::world::MapFrame;
 
 /// The cells at least `edge_margin` of the shorter side away from every edge: the margin is
 /// `round(edge_margin x shorter side in cells)` cells on each side, halves to even.
 #[must_use]
-pub fn interior(frame: &MapFrame, edge_margin: f64) -> Grid<bool> {
+fn interior(frame: &MapFrame, edge_margin: f64) -> Grid<bool> {
     let shorter = to_f64(frame.rows.min(frame.cols));
     let margin = to_index(round_half_even(edge_margin * shorter), usize::MAX);
     let inside = |i: usize, len: usize| i >= margin && i < len.saturating_sub(margin);
@@ -20,8 +21,36 @@ pub fn interior(frame: &MapFrame, edge_margin: f64) -> Grid<bool> {
     out
 }
 
+/// The cells a stage may place on: P08's interior (the edge margin in rounded cells) minus every
+/// void cell and every cell nearer than `edge_margin x shorter side (m)` to a void cell centre
+/// (`kernels::distance`). Without void, the interior bit for bit, and no distance transform.
+///
+/// # Errors
+/// [`KernelError`] of the distance transform.
+pub fn placeable(
+    frame: &MapFrame,
+    void: &Grid<bool>,
+    edge_margin: f64,
+) -> Result<Grid<bool>, KernelError> {
+    let mut out = interior(frame, edge_margin);
+    if !void.as_slice().iter().any(|&v| v) {
+        return Ok(out);
+    }
+    let margin_m = edge_margin * to_f64(frame.rows.min(frame.cols)) * frame.cell_m;
+    let (dist, _) = distance(void, frame.cell_m)?;
+    for ((keep, &v), &d) in out
+        .as_mut_slice()
+        .iter_mut()
+        .zip(void.as_slice())
+        .zip(dist.as_slice())
+    {
+        *keep = *keep && !v && d >= margin_m;
+    }
+    Ok(out)
+}
+
 /// Sets every score within `sep_m` (strictly) of the point `(x, y)` in metres to 0.
-fn clear_near(score: &mut Grid<f64>, frame: &MapFrame, at: [f64; 2], sep_m: f64) {
+pub(crate) fn clear_near(score: &mut Grid<f64>, frame: &MapFrame, at: [f64; 2], sep_m: f64) {
     let limit = sep_m * sep_m;
     for i in 0..score.len() {
         let (r, c) = score.cell(i);
@@ -227,5 +256,101 @@ mod tests {
         };
         let picks = pick(&flat, 2, 0.0, &taken, 0.0, &FRAME, &count).unwrap();
         assert_eq!((picks.len(), calls.get()), (2, 3));
+    }
+
+    fn void_block(rows: usize, cols: usize, cells: &[(usize, usize)]) -> Grid<bool> {
+        let mut g = Grid::filled(rows, cols, false);
+        for &(r, c) in cells {
+            g.set(r, c, true);
+        }
+        g
+    }
+
+    #[test]
+    fn placeable_without_void_equals_the_p08_interior() {
+        for (rows, cols) in [(10, 10), (7, 13), (64, 64)] {
+            let frame = MapFrame {
+                rows,
+                cols,
+                cell_m: 100.0,
+            };
+            let none = Grid::filled(rows, cols, false);
+            for m in [0.0, 0.025, 0.2, 0.49] {
+                assert_eq!(placeable(&frame, &none, m).unwrap(), interior(&frame, m));
+            }
+        }
+    }
+
+    #[test]
+    fn placeable_keeps_the_margin_from_void() {
+        let frame = MapFrame {
+            rows: 20,
+            cols: 20,
+            cell_m: 100.0,
+        };
+        let block: Vec<_> = (8..12).flat_map(|r| (8..12).map(move |c| (r, c))).collect();
+        let void = void_block(20, 20, &block);
+        let got = placeable(&frame, &void, 0.1).unwrap();
+        let inner = interior(&frame, 0.1);
+        for r in 0..20_usize {
+            for c in 0..20_usize {
+                let near = block
+                    .iter()
+                    .map(|&(br, bc)| {
+                        let (dr, dc) = (r.abs_diff(br), c.abs_diff(bc));
+                        dr * dr + dc * dc
+                    })
+                    .min()
+                    .unwrap();
+                // 200 m = 2 cells: squared distance in cells at least 4.
+                assert_eq!(got.get(r, c), inner.get(r, c) && near >= 4, "{r},{c}");
+            }
+        }
+    }
+
+    #[test]
+    fn one_void_cell_removes_its_margin() {
+        let frame = MapFrame {
+            rows: 20,
+            cols: 20,
+            cell_m: 100.0,
+        };
+        let void = void_block(20, 20, &[(10, 10)]);
+        // 0.1 x 20 x 100 m = 200 m: cells within 2 cells (strictly) go.
+        let got = placeable(&frame, &void, 0.1).unwrap();
+        assert!(!got.get(10, 10) && !got.get(10, 11) && !got.get(11, 11));
+        assert!(got.get(10, 12), "exactly 200 m stays");
+        assert!(got.get(12, 12), "283 m stays");
+    }
+
+    #[test]
+    fn a_void_cell_is_never_placeable_with_margin_zero() {
+        let frame = MapFrame {
+            rows: 10,
+            cols: 10,
+            cell_m: 100.0,
+        };
+        let void = void_block(10, 10, &[(5, 5)]);
+        let got = placeable(&frame, &void, 0.0).unwrap();
+        assert!(!got.get(5, 5));
+        assert!(got.get(5, 6) && got.get(0, 0));
+    }
+
+    #[test]
+    fn floor_only_inside_the_margin_has_no_placeable_cell() {
+        let frame = MapFrame {
+            rows: 10,
+            cols: 10,
+            cell_m: 100.0,
+        };
+        // Void everywhere except the 1-cell border: the interior (margin 0.2 = 2 cells) is void.
+        let mut void = Grid::filled(10, 10, true);
+        for i in 0..10 {
+            for (r, c) in [(0, i), (9, i), (i, 0), (i, 9)] {
+                void.set(r, c, false);
+            }
+        }
+        let got = placeable(&frame, &void, 0.2).unwrap();
+        assert!(got.as_slice().iter().all(|&b| !b));
     }
 }

@@ -654,3 +654,108 @@ fn a_layer_updated_in_place_is_hashed_for_the_updating_stage() {
     let cell = run.world.f64("x").map_or(0.0, |g| g.as_slice()[0]);
     assert!((cell - 2.0).abs() < 1e-12);
 }
+
+/// Writes the layers `travel` reads.
+struct Feed;
+
+impl TypedStage for Feed {
+    type Params = Knob;
+    const ID: &'static str = "feed";
+    const SUMMARY: &'static str = "Writes the layers of a walk.";
+    const KINDS: &'static [MapKind] = KINDS;
+    fn reads(&self, _: &Knob) -> Vec<LayerSpec> {
+        Vec::new()
+    }
+    fn writes(&self, _: &Knob) -> Vec<LayerSpec> {
+        vec![
+            LayerSpec::f64("height"),
+            LayerSpec::mask("river"),
+            LayerSpec::mask("big_river"),
+            LayerSpec::mask("lake"),
+            LayerSpec::mask("void"),
+        ]
+    }
+    fn run(&self, ctx: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
+        let (rows, cols) = (ctx.frame().rows, ctx.frame().cols);
+        ctx.write("height", Layer::F64(Grid::filled(rows, cols, 0.0)))?;
+        for name in ["river", "big_river", "lake", "void"] {
+            ctx.write(name, Layer::Mask(Grid::filled(rows, cols, false)))?;
+        }
+        Ok(StageReport::default())
+    }
+}
+
+/// Reports the walk model its context sees, and the one a child context sees.
+struct WalkProbe;
+
+impl TypedStage for WalkProbe {
+    type Params = Knob;
+    const ID: &'static str = "walk-probe";
+    const SUMMARY: &'static str = "Records the walk model of the context.";
+    const KINDS: &'static [MapKind] = KINDS;
+    fn reads(&self, _: &Knob) -> Vec<LayerSpec> {
+        Vec::new()
+    }
+    fn writes(&self, _: &Knob) -> Vec<LayerSpec> {
+        Vec::new()
+    }
+    fn metric_names(&self, _: &Knob) -> Vec<&'static str> {
+        vec!["off_path_factor", "child_off_path_factor"]
+    }
+    fn run(&self, ctx: &mut StageContext<'_>, _: &Knob) -> Result<StageReport, StageError> {
+        let seen = |model: Option<crate::kernels::walk::WalkModel>| {
+            model.map_or(-1.0, |m| m.off_path_factor)
+        };
+        let mut report = StageReport::default();
+        report.put("off_path_factor", seen(ctx.walk_model().copied()));
+        let step = crate::stage::StepInfo {
+            step: 0,
+            steps: 1,
+            dt_yr: 1.0,
+        };
+        let child = ctx.child(&WalkProbe, &Knob {}, "walk-probe#0/walk-probe#0", step);
+        report.put("child_off_path_factor", seen(child.walk_model().copied()));
+        Ok(report)
+    }
+}
+
+fn walk_probe_run(travel: Option<&str>) -> Execution {
+    use crate::stages::terrain::travel::Travel;
+    let reg = registry(vec![Box::new(Feed), Box::new(WalkProbe), Box::new(Travel)]);
+    let mut text = recipe_text(8, &["feed", "walk-probe"]);
+    if let Some(params) = travel {
+        let _ = write!(text, "[[stage]]\nid = \"travel\"\n{params}\n");
+    }
+    let loaded = parse(&text, RecipeOrigin::Builtin).unwrap();
+    let plan = plan(
+        &loaded,
+        &reg,
+        &serde_json::Map::new(),
+        crate::recipe::Planning::Standalone,
+    )
+    .unwrap();
+    go(&plan, &reg, &RunOptions::default(), &CancelToken::new())
+        .0
+        .unwrap()
+}
+
+#[test]
+fn every_stage_context_sees_the_plans_walk_model() {
+    let run = walk_probe_run(Some("off_path_factor = 0.7"));
+    let probe = run
+        .stage_metrics
+        .iter()
+        .find(|m| m.0 == "walk-probe")
+        .unwrap();
+    assert!((probe.1.0["off_path_factor"] - 0.7).abs() < 1e-12);
+    assert!((probe.1.0["child_off_path_factor"] - 0.7).abs() < 1e-12);
+    // Without `travel` the plan holds no model.
+    let run = walk_probe_run(None);
+    let probe = run
+        .stage_metrics
+        .iter()
+        .find(|m| m.0 == "walk-probe")
+        .unwrap();
+    assert!((probe.1.0["off_path_factor"] + 1.0).abs() < 1e-12);
+    assert!((probe.1.0["child_off_path_factor"] + 1.0).abs() < 1e-12);
+}

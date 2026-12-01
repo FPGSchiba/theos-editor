@@ -13,8 +13,11 @@ use crate::manifest::FORMAT;
 use crate::write::{MANIFEST_FILE, layer_path};
 use crate::{DType, FormatError, LayerData, LayerEntry, LayerKey, Manifest, Package, sha256_hex};
 
-/// The capabilities this reader implements; format 1.0 defines none.
-pub const IMPLEMENTED_CAPABILITIES: &[&str] = &[];
+/// The capability `void` and the name of its layer (`docs/map-package.md` §4.4).
+pub const VOID: &str = "void";
+
+/// The capabilities this reader implements.
+pub const IMPLEMENTED_CAPABILITIES: &[&str] = &[VOID];
 
 /// The major version this reader reads.
 const SUPPORTED_MAJOR: u32 = 1;

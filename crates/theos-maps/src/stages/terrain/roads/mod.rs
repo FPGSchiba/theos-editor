@@ -238,6 +238,7 @@ impl TypedStage for Roads {
             LayerSpec::mask("big_river"),
             LayerSpec::mask("lake"),
             LayerSpec::u8("flow_dir"),
+            LayerSpec::mask("void"),
             LayerSpec::value("features", FeatureSet::NAME).optional(),
         ]
     }

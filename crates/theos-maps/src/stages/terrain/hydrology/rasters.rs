@@ -22,8 +22,9 @@ pub(crate) struct Rasters {
     pub flow_dir: Grid<u8>,
 }
 
-/// The rasters of `water` with the river `thresholds`.
-pub(crate) fn rasters(water: &Water, thresholds: &WaterThresholds) -> Rasters {
+/// The rasters of `water` with the river `thresholds`; the `void` stays dry: no river there, and
+/// no flow on it or into it.
+pub(crate) fn rasters(water: &Water, thresholds: &WaterThresholds, void: &Grid<bool>) -> Rasters {
     let height = &water.height;
     let mut lake_id = Grid::filled(height.rows(), height.cols(), 0_u32);
     let mut lake_level = Grid::filled(height.rows(), height.cols(), 0.0);
@@ -44,15 +45,24 @@ pub(crate) fn rasters(water: &Water, thresholds: &WaterThresholds) -> Rasters {
         .as_slice()
         .iter()
         .zip(lake.as_slice())
+        .zip(void.as_slice())
         .zip(
             river
                 .as_mut_slice()
                 .iter_mut()
                 .zip(big_river.as_mut_slice()),
         );
-    for ((&q, &wet), (river, big)) in cells {
-        *river = !wet && q > thresholds.river_q;
-        *big = !wet && q > thresholds.big_river_q;
+    for (((&q, &wet), &dry_out), (river, big)) in cells {
+        let open = !wet && !dry_out;
+        *river = open && q > thresholds.river_q;
+        *big = open && q > thresholds.big_river_q;
+    }
+    let mut flow_dir = water.routing.drainage.flow_dir();
+    let receivers = &water.routing.drainage.receivers;
+    for (i, code) in flow_dir.as_mut_slice().iter_mut().enumerate() {
+        if void.as_slice()[i] || void.as_slice()[receivers[i]] {
+            *code = 0;
+        }
     }
     Rasters {
         lake,
@@ -61,7 +71,7 @@ pub(crate) fn rasters(water: &Water, thresholds: &WaterThresholds) -> Rasters {
         river,
         big_river,
         water_surface,
-        flow_dir: water.routing.drainage.flow_dir(),
+        flow_dir,
     }
 }
 
@@ -110,7 +120,7 @@ mod tests {
             river_q: 1.5,
             big_river_q: 4.5,
         };
-        let r = rasters(&water, &thresholds);
+        let r = rasters(&water, &thresholds, &Grid::filled(1, 5, false));
         assert_eq!(r.lake.as_slice(), [false, true, true, false, false]);
         assert_eq!(r.lake_id.as_slice(), [0, 3, 3, 0, 0]);
         assert_eq!(r.lake_level.as_slice(), [0.0, 4.5, 4.5, 0.0, 0.0]);

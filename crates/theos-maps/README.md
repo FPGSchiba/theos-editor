@@ -12,7 +12,8 @@ for its parameters, runs in a `StageContext` that hands out only those layers, a
 
 - `api`: `run`, `describe`, `RunRequest`, `RunManifest`, `GENERATOR`, `VERSION`.
 - `recipe` and `recipes/`: recipe parsing and the built-in recipes `hearth-valley`,
-  `hearth-valley-omega` and `fixture-small` (world maps), the settlement recipes `village`,
+  `hearth-valley-omega` and `fixture-small` (world maps), `ring-floor` (a synthetic floor with a
+  hole, not canon), the settlement recipes `village`,
   `market-town` and `grid-town`, and the interior recipes.
 - `constraints`, `metrics`: what a recipe demands of a result and the parity metrics.
 - `kernels`: the numeric kernels (FFT, flooding, distance transforms, noise and more), with
@@ -53,6 +54,40 @@ recipe. All street geometry is on the integer lattice below.
 - Crossings of streets are noded by snap rounding in `settlement::graph`; do not compare floats
   for coincidence.
 
+## The floor frame and places
+
+The `grid` stage declares the floor frame. `sides` names what each of the four sides is: `rim` and
+`open` drain, `wall` is closed. An optional `outline` (a circle: the floor is void outside it) and
+`hole` (void inside it) give a round floor. Each circle is `centre` (fractions of the frame) and
+`radius_km`; the tests are exact comparisons of squared distances. `grid` writes the mask `void`,
+adds every void cell and every draining side to `fixed` (they drain at the base level), and puts
+the sides and circles into the `frame` value that ends up in `frame.edges`, `frame.outline` and
+`frame.hole` of the package. A map without void is bit for bit what it was before.
+
+- **Placing.** Every stage that places something takes its candidate cells from
+  `features::pick::placeable(frame, void, edge_margin)`: P08's interior minus every void cell and
+  every cell nearer than the margin to one. A new placing stage calls it; it does not build its own
+  interior.
+- **Counts.** `pois` takes the counts `chimes`, `gates_down` and `gates_up`; each above 0 implies
+  the constraint `features.<type>` for exactly that count. A stage names such constraints in
+  `Stage::implied_constraints` (default: none; `TypedStage` forwards it), and the plan adds them to
+  the recipe's own.
+- **The hub.** `settlements` with `hub = true` marks the first settlement it places `hub: true` and
+  implies `stages.settlements.hub = [1, 1]`. `pois` with `hub_chime_max_min` puts the first Chime
+  within that many walking minutes of the hub (measured off-road at placement, reported as the
+  metric `hub_chime_walk_min`) and implies `stages.travel.hub_chime_min = [0, limit]`, which checks
+  the walk again after the roads. `travel` writes the metric `hub_chime_min`.
+- **One walk.** `pois` and `travel` share one cost model: `ctx.walk_model()` gives the `WalkModel`
+  built from the planned `travel` stage's parameters (`None` without such a stage), and both walk
+  with `kernels::paths::shortest_paths` and Tobler's function.
+- **The capability table.** The package writer finds optional layers through the `capabilities`
+  table of a kind (`kind::Capability`: name, layer, and a `used` test on the world). A new
+  capability is one entry there; `requires` and the layer follow. `void` is the first.
+- **`ring-floor`.** The built-in synthetic recipe: an 8 km floor, a circular outline and a central
+  hole, a ring of domes between them, so water drains both into the hole and over the outline. It
+  exercises the frame and is golden-checked. Look at it with
+  `cargo run -p theos-maps --release --example run -- ring-floor --seeds 1..8 --out <dir>`.
+
 ## The developer example
 
 ```text
@@ -77,7 +112,7 @@ runs (`golden::GOLDEN_RUNS`). The test `maps::golden` compares a fresh run with 
 cargo run -p theos-maps --example bless
 ```
 
-records the file for the current `VERSION` (in `src/api.rs`). It refuses when the file exists:
+records the file for the current `VERSION` (in `src/api.rs`; 1.3.0, which adds the floor frame). It refuses when the file exists:
 hashes of a released version are never overwritten, so a change of any output needs a new
 `VERSION`. Before P08 merges, the 1.0.0 file may be deleted and recorded again (spec ruling 41).
 

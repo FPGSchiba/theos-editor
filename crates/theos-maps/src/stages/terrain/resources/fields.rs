@@ -30,13 +30,13 @@
 
 use std::collections::BTreeSet;
 
+use crate::features::floor::floor_percentile;
 use crate::grid::Grid;
 use crate::kernels::KernelError;
 use crate::kernels::diff::laplace;
 use crate::kernels::filters::gaussian;
 use crate::kernels::morphology::{Structure, dilate};
 use crate::kernels::num::{max, min};
-use crate::kernels::stats::percentile;
 use crate::stages::terrain::hydrology::WaterFeatures;
 use crate::stages::terrain::rocks::Rock;
 use crate::stages::terrain::water_distance_m;
@@ -85,6 +85,8 @@ pub struct Inputs<'a> {
     pub river: &'a Grid<bool>,
     /// Lake cells.
     pub lake: &'a Grid<bool>,
+    /// Void cells: no statistic of a field reads them.
+    pub void: &'a Grid<bool>,
     /// Cells of lakes that pass no water on.
     pub terminal: &'a Grid<bool>,
     /// Vegetation density.
@@ -167,13 +169,17 @@ fn contact_zone(rock: &Grid<u8>, frame: &MapFrame) -> Grid<bool> {
     zone
 }
 
-/// The ridge measure `clip(curvature / (p99 + 1e-9), 0, 1)`.
-fn ridge(height: &Grid<f64>, frame: &MapFrame) -> Result<Grid<f64>, KernelError> {
+/// The ridge measure `clip(curvature / (p99 + 1e-9), 0, 1)`, with `p99` of the floor cells.
+fn ridge(
+    height: &Grid<f64>,
+    void: &Grid<bool>,
+    frame: &MapFrame,
+) -> Result<Grid<f64>, KernelError> {
     let smooth = gaussian(height, CURVATURE_SIGMA_M, frame.cell_m);
     // `laplace` divides by the cell area; 0.3.0's units are height per cell squared.
     let area = frame.cell_area_m2();
     let curvature = laplace(&smooth, frame.cell_m).map(|v| -v * area);
-    let p99 = percentile(curvature.as_slice(), 99.0)?;
+    let p99 = floor_percentile(&curvature, void, 99.0)?;
     Ok(curvature.map(|v| min(max(v / (p99 + 1e-9), 0.0), 1.0)))
 }
 
@@ -202,11 +208,11 @@ pub fn compute(
     frame: &MapFrame,
 ) -> Result<Vec<(&'static str, Grid<f64>)>, KernelError> {
     let contact = contact_zone(inputs.rock, frame);
-    let ridge = ridge(inputs.height, frame)?;
+    let ridge = ridge(inputs.height, inputs.void, frame)?;
     let prominence = prominence(inputs.height, frame);
     let near = near_water(inputs, frame)?;
     let ruins = ruins_near(frame, inputs.ruins, inputs.cancel)?;
-    let high = percentile(inputs.height.as_slice(), 70.0)?;
+    let high = floor_percentile(inputs.height, inputs.void, 70.0)?;
     let timber = gaussian(
         &inputs.vegetation.map(|v| flag(v > 0.75)),
         TIMBER_SIGMA_M,

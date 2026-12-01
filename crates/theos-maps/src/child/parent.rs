@@ -91,6 +91,16 @@ pub enum ChildError {
         /// Columns of its entry.
         cols: u32,
     },
+    /// The child window reaches a cell that is void in the parent.
+    #[error("the window of `{feature}` reaches the parent's void at cell ({row}, {col})")]
+    WindowOverVoid {
+        /// The parent feature the child details.
+        feature: String,
+        /// Row of the first void cell the window overlaps.
+        row: usize,
+        /// Column of that cell.
+        col: usize,
+    },
     /// The request value of the feature input is not a string.
     #[error("input `{input}` must be a feature id (a string)")]
     NotAFeatureId {

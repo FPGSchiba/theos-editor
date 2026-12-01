@@ -29,6 +29,7 @@ mod resources;
 mod roads;
 mod settlement;
 mod shade;
+mod sides;
 mod styles;
 #[cfg(test)]
 mod test_support;
@@ -38,6 +39,7 @@ mod text;
 mod title;
 mod truth;
 mod view;
+mod void;
 
 use tiny_skia::Pixmap;
 
@@ -177,6 +179,8 @@ pub(crate) type RenderFn = fn(&RenderInput<'_>) -> Result<Pixmap, RenderError>;
 
 /// The height, which the relief of most renders is shaded from.
 const HEIGHT_SPEC: LayerSpec = LayerSpec::f64("height");
+/// The void cells of the floor frame, which every terrain render paints.
+const VOID_SPEC: LayerSpec = LayerSpec::mask("void");
 /// The lake cells.
 const LAKE_SPEC: LayerSpec = LayerSpec::mask("lake");
 /// The river lines and lake outlines.
