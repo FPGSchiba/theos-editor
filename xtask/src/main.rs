@@ -24,10 +24,11 @@ use xtask::checks::{
 };
 use xtask::gate;
 use xtask::git::Git;
+use xtask::github::gh_cli::GhCli;
 use xtask::github::settings;
 use xtask::verdict::{Check, Verdict};
 use xtask::view::Shared;
-use xtask::{Error, ci, needs, platforms, report, tools};
+use xtask::{Error, ci, needs, platforms, report, tools, watch};
 
 /// Gate tooling for the theos-editor workspace (`docs/gate.md`).
 #[derive(Parser)]
@@ -193,6 +194,18 @@ enum Command {
     },
     /// Run `pr-title` and `pr-body` and print one table.
     Pr,
+    /// Watch a pull request and print one line whenever its state changes, until it is merged or
+    /// closed (`docs/specs/phases/P53-pr-watch.md`).
+    ///
+    /// Meant for Monitor: every line is flushed as it is written. Exit code 0 when the pull
+    /// request ended, 1 when there is no pull request to watch.
+    PrWatch {
+        /// The pull request. Default: the one of the branch that is checked out.
+        pr: Option<u64>,
+        /// Seconds between two polls (at least 10).
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u64).range(10..))]
+        interval: u64,
+    },
     /// Check or apply the repository settings: the rulesets, the merge settings and the labels
     /// kept in `gate/` (`docs/gate.md` §6).
     Github {
@@ -334,6 +347,7 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             let verdicts = gate::run_pr(&root, ci.as_ref(), &mut out)?;
             return finish(&verdicts, None, ci.is_some(), &mut out);
         }
+        Command::PrWatch { pr, interval } => return run_pr_watch(&root, *pr, *interval, &mut out),
         Command::Github {
             repo,
             action: GithubAction::Check,
@@ -345,6 +359,42 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
     };
     report::emit(&verdict, ci.is_some(), &mut out)?;
     Ok(verdict.passed())
+}
+
+/// `pr-watch`: resolves the pull request, then polls it until it ends. Says whether it ended.
+fn run_pr_watch(
+    root: &Path,
+    pr: Option<u64>,
+    interval: u64,
+    out: &mut dyn Write,
+) -> anyhow::Result<bool> {
+    let github = GhCli::for_checkout(root, None)?;
+    let git = Git::new(root);
+    let pr = match watch::resolve_pr(&github, &git, pr)? {
+        Ok(pr) => pr,
+        Err(reason) => {
+            let _ = writeln!(std::io::stderr(), "{reason}");
+            return Ok(false);
+        }
+    };
+    let options = watch::Options {
+        pr,
+        interval: std::time::Duration::from_secs(interval),
+    };
+    let mut conflicts = watch::GitConflicts { git };
+    match watch::watch(
+        &github,
+        &mut conflicts,
+        &mut watch::RealSleeper,
+        &options,
+        out,
+    )? {
+        watch::Outcome::Ended => Ok(true),
+        watch::Outcome::NotFound(reason) => {
+            let _ = writeln!(std::io::stderr(), "{reason}");
+            Ok(false)
+        }
+    }
 }
 
 /// `platforms` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`.
