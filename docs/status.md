@@ -13,7 +13,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P04 | Validation, lore rules, ledger, formalism mirror | theos-editor | done | #21 | #28 |
 | P05 | CLI and hook | theos-editor | done | #35, #41 | #42 |
 | P06 | Command layer and repo lock | theos-editor | done | #36 | #39 |
-| P07 | Agent sessions, review, MCP propose | theos-editor | pr-open | #84 | #90 |
+| P07 | Agent sessions, review, MCP propose | theos-editor | done | #84 | #90 |
 | P08 | Map format and terrain generator | theos-editor | done | #27 | #44 |
 | P09 | Generator layer and generator tools | theos-editor | todo | | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
@@ -48,27 +48,28 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P49 | Releases and the check action | theos-editor | spec-pr | | |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
 | P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
+| P52 | Fast slow tests | theos-editor | spec-approved | #94 | |
+| P53 | PR watch | theos-editor | spec-approved | #96 | |
+| P54 | Platforms on every pull request | theos-editor | todo | | |
+| P55 | Coverage without a cold baseline | theos-editor | spec-pr | #100 | |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
 (decision 0003, #24). Rows P31–P34 and P45, and the new P29 and P30, come from umbrella version 4
 (decision 0004, #31). Rows P46 and P47 and the new P06 come from umbrella version 5 (the split of
 P06, #33). Rows P48 and P49 and the new P05 come from umbrella version 6 (the split of P05,
 #34). Row P50 comes from umbrella version 7 (#45), amended by version 8. Row P51 comes from
-umbrella version 9.
+umbrella version 9. Row P52 comes from umbrella version 11. Rows P53 and P54 come from umbrella
+version 12. Row P55 comes from umbrella version 13.
 
 ## Needs Jann
 
-- P07 (build PR, 30 Nov 2026):
-  - Spec errata for P07, as a docs PR after the merge (rulings R14, R20, R22, R26 in the PR):
-    session ids also count a high-water mark (`ids.json` key `s`), so removed sessions never
-    give their id back; a closed session with no entries or only approved ones is removed at
-    close; an entry is a commit whose `Proposal:` names its own session and that has no
-    `Approved-by:`; add/add and delete/modify approvals give `Conflict`; agent operations wait
-    60 s for the repo lock; `script_propose` is built after catch-up and refuses non-scripts;
-    projects in a repository subfolder work; §5.5's `Behind` clears by rejecting the entry
-    (approvals are absorbed into the session); approved entries of removed sessions leave
-    `review list --all` (git log keeps them).
-  - The two-process session tests take 38–47 s under a full workspace run.
+- P07 (merged in #90, 1 Dec 2026): its spec errata wait for Jann in
+  `docs(spec): agent sessions, review, mcp propose as built (docs)`.
+  - #90's `platforms` runs (1 Dec 2026): Windows passed; macOS failed on three checks that fail
+    on `main` too (weekly run, 30 Nov) and are not P07's code: `clippy` (`menu_model` in
+    `theos-editor`'s `app` test is never used on macOS, P51), `ui` (Playwright
+    `chrome-windows-sends-no-native-menu-model` and `shell-a-failing-app-info-keeps-the-defaults-and-says-so`,
+    P51/P11), and `test` (`theos-mcp` `project_info_over_stdio`, the P48 follow-up below).
 - P31 spec (`docs/specs/phases/P31-floor-frame-and-places.md`): a settlement or ruin near the rim
   or the Bore can have its child map refused, because P31 has no void inside settlement and
   interior maps (§5.12, ruling 8). The Hem's ring town needs that later work. Ruling 11 reads
