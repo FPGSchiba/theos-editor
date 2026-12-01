@@ -145,3 +145,48 @@ fn done(out: &mut impl Write, json: bool, session: &str, action: &str) -> anyhow
     }
     writeln!(out, "{action} {session}").context("cannot write the output")
 }
+
+#[cfg(test)]
+mod tests {
+    use theos_studio::views::session::SessionView;
+
+    use super::*;
+
+    fn view(id: &str, closed: bool, paused: bool, alive: bool) -> SessionView {
+        SessionView {
+            id: id.to_owned(),
+            branch: format!("agent/{id}"),
+            client: "synthetic-client 1.0".to_owned(),
+            brief: "Synthetic brief".to_owned(),
+            scope: Vec::new(),
+            opened_at: "2026-01-01T00:00:00Z".to_owned(),
+            closed_at: closed.then(|| "2026-01-02T00:00:00Z".to_owned()),
+            alive,
+            paused,
+            closing: false,
+            pending: 2,
+            rejected: 0,
+        }
+    }
+
+    #[test]
+    fn columns_name_every_status() {
+        let list = SessionListView {
+            sessions: vec![
+                view("s-0001", true, true, true),
+                view("s-0002", false, true, true),
+                view("s-0003", false, false, true),
+                view("s-0004", false, false, false),
+            ],
+        };
+
+        let text = columns(&list);
+        let words: Vec<&str> = text
+            .lines()
+            .map(|line| line.split_whitespace().nth(1).unwrap_or_default())
+            .collect();
+
+        assert_eq!(words, ["closed", "paused", "open", "dead"], "{text}");
+        assert!(text.contains("2 pending"), "{text}");
+    }
+}

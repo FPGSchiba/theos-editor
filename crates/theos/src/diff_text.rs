@@ -127,3 +127,191 @@ fn word_line(words: &[WordView]) -> String {
         .collect();
     runs.join(" ")
 }
+
+#[cfg(test)]
+mod tests {
+    use theos_content::diff::words;
+    use theos_studio::review::{ContentEntry, EntryRecord, EntryState, Significance};
+
+    use super::*;
+
+    fn view(kind: DiffKind) -> DiffView {
+        DiffView {
+            kind,
+            layout_only: false,
+            fields: Vec::new(),
+            front_words: Vec::new(),
+            words: Vec::new(),
+        }
+    }
+
+    fn field(change: FieldChangeKind, old: Option<&str>, new: Option<&str>) -> FieldChangeView {
+        FieldChangeView {
+            key: "tags".to_owned(),
+            change,
+            old: old.map(str::to_owned),
+            new: new.map(str::to_owned),
+            added: Vec::new(),
+            removed: Vec::new(),
+        }
+    }
+
+    fn entry(records: Vec<EntryRecord>) -> ContentEntry {
+        ContentEntry {
+            id: "s-0001.1".to_owned(),
+            session: "s-0001".to_owned(),
+            commit: "abc".to_owned(),
+            summary: "Synthetic summary".to_owned(),
+            significance: Significance::Low,
+            records,
+            state: EntryState::Pending,
+        }
+    }
+
+    fn shown(merged: MergedResult, files: Vec<(String, FileDiff)>) -> Shown {
+        Shown {
+            entry: entry(Vec::new()),
+            files,
+            merged,
+        }
+    }
+
+    fn text_of(shown: &Shown) -> (String, String) {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        write_shown(&mut out, &mut err, shown).expect("a vector is written");
+        (
+            String::from_utf8(out).expect("utf-8"),
+            String::from_utf8(err).expect("utf-8"),
+        )
+    }
+
+    #[test]
+    fn field_lines_name_each_kind_of_change() {
+        let added = field(FieldChangeKind::Added, None, Some("a"));
+        let removed = field(FieldChangeKind::Removed, Some("b"), None);
+        let changed = field(FieldChangeKind::Changed, Some("x"), Some("y"));
+        let mut list = field(FieldChangeKind::Changed, Some("[a]"), Some("[b]"));
+        list.added = vec!["b".to_owned(), "c".to_owned()];
+        list.removed = vec!["a".to_owned()];
+
+        assert_eq!(field_line(&added), "+ tags: a");
+        assert_eq!(field_line(&removed), "- tags: b");
+        assert_eq!(field_line(&changed), "~ tags: x -> y");
+        assert_eq!(field_line(&list), "~ tags: [a] -> [b]  (+b, c; -a)");
+    }
+
+    #[test]
+    fn word_line_marks_deleted_and_added_runs() {
+        let diff = words("old keep", "new keep");
+        let runs = DiffView::new(&FileDiff::Text {
+            old: "old keep".to_owned(),
+            new: "new keep".to_owned(),
+            words: diff,
+        })
+        .words;
+
+        assert_eq!(word_line(&runs), "[-old-] {+new+} keep");
+    }
+
+    #[test]
+    fn a_binary_file_says_so() -> io::Result<()> {
+        let mut out = Vec::new();
+        write_diff(&mut out, &view(DiffKind::Binary), &FileDiff::Binary)?;
+        assert_eq!(String::from_utf8_lossy(&out), "  binary file\n");
+        Ok(())
+    }
+
+    #[test]
+    fn a_diff_writes_layout_fields_front_words_and_body_lines() -> io::Result<()> {
+        let mut diff = view(DiffKind::Text);
+        diff.layout_only = true;
+        diff.fields = vec![field(FieldChangeKind::Added, None, Some("a"))];
+        diff.front_words = vec![WordView {
+            op: WordKind::Insert,
+            text: "x".to_owned(),
+        }];
+        let file = FileDiff::Text {
+            old: "one old\n".to_owned(),
+            new: "one new\n".to_owned(),
+            words: words("one old\n", "one new\n"),
+        };
+        let mut out = Vec::new();
+
+        write_diff(&mut out, &diff, &file)?;
+
+        let text = String::from_utf8_lossy(&out);
+        assert!(text.contains("  layout change only\n"), "{text}");
+        assert!(text.contains("  + tags: a\n"), "{text}");
+        assert!(text.contains("  front matter: {+x+}\n"), "{text}");
+        assert!(text.contains("  one [-old-] {+new+}\n"), "{text}");
+        Ok(())
+    }
+
+    #[test]
+    fn a_non_record_text_has_body_words_and_a_binary_has_none() {
+        let text = FileDiff::Record(RecordDiff::Text {
+            old: "a".to_owned(),
+            new: "b".to_owned(),
+            words: words("a", "b"),
+        });
+        assert!(body_words(&text).is_some());
+        assert!(body_words(&FileDiff::Binary).is_none());
+    }
+
+    #[test]
+    fn the_merged_notes_go_to_the_error_stream() {
+        let waiting = text_of(&shown(
+            MergedResult::Waiting(vec!["T-001".to_owned(), "T-002".to_owned()]),
+            Vec::new(),
+        ));
+        let conflict = text_of(&shown(
+            MergedResult::Conflict(vec!["T-001".to_owned()]),
+            Vec::new(),
+        ));
+        let applied = text_of(&shown(MergedResult::AlreadyApplied, Vec::new()));
+
+        assert!(
+            waiting
+                .0
+                .starts_with("s-0001.1  low  pending  Synthetic summary")
+        );
+        assert!(
+            waiting.1.contains("uncommitted edits to T-001, T-002"),
+            "{}",
+            waiting.1
+        );
+        assert!(
+            conflict.1.contains("conflict: the proposal conflicts"),
+            "{}",
+            conflict.1
+        );
+        assert!(applied.1.contains("already applied"), "{}", applied.1);
+    }
+
+    #[test]
+    fn a_file_is_named_by_its_record_id_or_its_path() {
+        let mut shown = shown(
+            MergedResult::AlreadyApplied,
+            vec![
+                ("lore/a.md".to_owned(), FileDiff::Binary),
+                ("notes.bin".to_owned(), FileDiff::Binary),
+            ],
+        );
+        shown.entry.records = vec![EntryRecord {
+            id: Some("a".to_owned()),
+            path: "lore/a.md".to_owned(),
+            change: "added".to_owned(),
+            kind: None,
+            title: None,
+            status: None,
+        }];
+
+        let (out, _) = text_of(&shown);
+
+        assert!(out.contains("lore/a.md (a)\n  binary file\n"), "{out}");
+        assert!(
+            out.contains("notes.bin (notes.bin)\n  binary file\n"),
+            "{out}"
+        );
+    }
+}

@@ -176,3 +176,91 @@ fn reject_json_prints_the_rejected_view() -> TestResult {
     agent.session.close(&agent.git)?;
     Ok(())
 }
+
+#[test]
+fn approve_json_prints_the_approved_view() -> TestResult {
+    let sandbox = Sandbox::new()?;
+    let mut agent = Agent::open(&sandbox)?;
+    let proposed = agent.retitle()?;
+
+    let output = sandbox.run(
+        &["review", "approve", &proposed.entry, "--json"],
+        &agent.top,
+    )?;
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let json: Value = serde_json::from_str(&stdout(&output))?;
+    let head = sandbox.git(&["rev-parse", "HEAD"], &agent.top)?;
+    assert_eq!(json["commit"], head.trim());
+    agent.session.close(&agent.git)?;
+    Ok(())
+}
+
+#[test]
+fn approve_prints_the_warnings_of_the_merged_result() -> TestResult {
+    let sandbox = Sandbox::new()?;
+    let mut agent = Agent::open(&sandbox)?;
+    let proposed = agent.retitle_and_edit()?;
+
+    let output = sandbox.run(&["review", "approve", &proposed.entry], &agent.top)?;
+
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    assert!(
+        stderr(&output).contains("lore/three-clue"),
+        "{}",
+        stderr(&output)
+    );
+    agent.session.close(&agent.git)?;
+    Ok(())
+}
+
+#[test]
+fn approve_with_errors_prints_the_findings_and_exits_2() -> TestResult {
+    let sandbox = Sandbox::new()?;
+    let mut agent = Agent::open(&sandbox)?;
+    // No clue reveals T-001 yet, so the proposal itself has no error.
+    let clue_path = agent.top.join("lore/clues/C-001.md");
+    let clue = std::fs::read_to_string(&clue_path)?.replace("reveals: T-001", "reveals: T-002");
+    std::fs::write(&clue_path, clue)?;
+    sandbox.git(
+        &["commit", "-q", "-am", "the clue reveals T-002"],
+        &agent.top,
+    )?;
+    let proposed = agent.propose(
+        "Synthetic hidden truth",
+        serde_json::json!([{ "op": "set", "id": "T-001", "fields": { "target": "never" } }]),
+    )?;
+    let revealing = "---\n# synthetic fixture (P07), not canon\nid: C-090\nkind: clue\n\
+                     title: Synthetic revealing clue\nstatus: draft\nreveals: T-001\n\
+                     moves_to: hinted\nwhere: [fates-shrine]\ngate: T1\n\
+                     vector: synthetic vector\n---\nSynthetic.\n";
+    std::fs::write(agent.top.join("lore/clues/C-090.md"), revealing)?;
+    sandbox.git(&["add", "-A"], &agent.top)?;
+    sandbox.git(
+        &["commit", "-q", "-m", "a clue revealing T-001"],
+        &agent.top,
+    )?;
+
+    let output = sandbox.run(&["review", "approve", &proposed.entry], &agent.top)?;
+
+    assert_eq!(output.status.code(), Some(2), "{}", stderr(&output));
+    assert!(
+        stdout(&output).contains("lore/clues/C-090.md")
+            && stdout(&output).contains("never-confirm"),
+        "{}",
+        stdout(&output)
+    );
+    assert!(
+        stderr(&output).starts_with("error: "),
+        "{}",
+        stderr(&output)
+    );
+    let json = sandbox.run(
+        &["review", "approve", &proposed.entry, "--json"],
+        &agent.top,
+    )?;
+    assert_eq!(json.status.code(), Some(2), "{}", stderr(&json));
+    assert_eq!(stdout(&json), "");
+    agent.session.close(&agent.git)?;
+    Ok(())
+}

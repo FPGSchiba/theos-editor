@@ -138,3 +138,41 @@ fn close_of_a_dead_session_removes_worktree_keeps_branch() -> TestResult {
     assert!(branches.contains(&format!("agent/{id}")), "{branches}");
     Ok(())
 }
+
+#[test]
+fn list_text_names_paused_and_closed_sessions() -> TestResult {
+    let sandbox = Sandbox::new()?;
+    let mut agent = Agent::open(&sandbox)?;
+    agent.retitle()?;
+    let id = agent.session.id().to_owned();
+    let paused = sandbox.run(&["session", "pause", &id], &agent.top)?;
+    assert_eq!(paused.status.code(), Some(0), "{}", stderr(&paused));
+    let listed = stdout(&sandbox.run(&["session", "list"], &agent.top)?);
+    assert!(listed.contains("paused"), "{listed}");
+    let resumed = sandbox.run(&["session", "resume", &id], &agent.top)?;
+    assert_eq!(resumed.status.code(), Some(0), "{}", stderr(&resumed));
+
+    let crate::agent::Agent { top, session, .. } = agent;
+    drop(session);
+    let after = stdout(&sandbox.run(&["session", "list"], &top)?);
+    assert!(after.contains(&id) && after.contains("closed"), "{after}");
+    Ok(())
+}
+
+#[test]
+fn actions_print_json_and_a_running_session_closes_when_idle() -> TestResult {
+    let sandbox = Sandbox::new()?;
+    let agent = Agent::open(&sandbox)?;
+    let id = agent.session.id().to_owned();
+
+    let paused = sandbox.run(&["session", "pause", &id, "--json"], &agent.top)?;
+    let json: Value = serde_json::from_str(&stdout(&paused))?;
+    assert_eq!(json["id"], id.as_str());
+    assert_eq!(json["action"], "paused");
+
+    let closing = sandbox.run(&["session", "close", &id], &agent.top)?;
+    assert_eq!(closing.status.code(), Some(0), "{}", stderr(&closing));
+    assert_eq!(stdout(&closing).trim(), format!("closing {id}"));
+    drop(agent);
+    Ok(())
+}

@@ -363,3 +363,101 @@ impl From<&Approved> for ApprovedView {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use theos_content::diff::record;
+
+    use super::*;
+
+    const OLD: &str = "---\nid: T-001\nkind: truth\ntitle: Old title\nowner: me\nwhere: [a, b]\n---\nOld body words.\n";
+    const NEW: &str = "---\nid: T-001\nkind: truth\ntitle: New title\nstatus: draft\nwhere: [b, c]\n---\nNew body words.\n";
+
+    fn record_view(old: Option<&str>, new: Option<&str>) -> DiffView {
+        DiffView::new(&FileDiff::Record(record(old, new)))
+    }
+
+    #[test]
+    fn a_record_diff_lists_added_removed_and_changed_fields_and_body_words() {
+        let view = record_view(Some(OLD), Some(NEW));
+
+        assert_eq!(view.kind, DiffKind::Record);
+        assert!(view.front_words.is_empty());
+        let field = |key: &str| view.fields.iter().find(|f| f.key == key);
+        let title = field("title").expect("title changed");
+        assert_eq!(title.change, FieldChangeKind::Changed);
+        assert_eq!(title.old.as_deref(), Some("Old title"));
+        assert_eq!(title.new.as_deref(), Some("New title"));
+        let status = field("status").expect("status added");
+        assert_eq!(status.change, FieldChangeKind::Added);
+        assert_eq!(status.old, None);
+        assert_eq!(status.new.as_deref(), Some("draft"));
+        let owner = field("owner").expect("owner removed");
+        assert_eq!(owner.change, FieldChangeKind::Removed);
+        assert_eq!(owner.old.as_deref(), Some("me"));
+        assert_eq!(owner.new, None);
+        let list = field("where").expect("where changed");
+        assert_eq!(
+            (list.added.clone(), list.removed.clone()),
+            (vec!["c".to_owned()], vec!["a".to_owned()])
+        );
+        assert!(
+            view.words
+                .iter()
+                .any(|w| w.op == WordKind::Delete && w.text == "Old")
+        );
+        assert!(
+            view.words
+                .iter()
+                .any(|w| w.op == WordKind::Insert && w.text == "New")
+        );
+    }
+
+    #[test]
+    fn a_side_with_broken_front_matter_gives_front_words() {
+        let broken = "---\nid: T-001\n  : : bad\n---\nBody.\n";
+        let view = record_view(Some(broken), Some(NEW));
+
+        assert_eq!(view.kind, DiffKind::Record);
+        assert!(view.fields.is_empty());
+        assert!(!view.front_words.is_empty());
+    }
+
+    #[test]
+    fn text_and_binary_files_have_their_own_kinds() {
+        let text = DiffView::new(&FileDiff::Text {
+            old: "a b".to_owned(),
+            new: "a c".to_owned(),
+            words: theos_content::diff::words("a b", "a c"),
+        });
+        let binary = DiffView::new(&FileDiff::Binary);
+
+        assert_eq!(text.kind, DiffKind::Text);
+        assert!(
+            text.words
+                .iter()
+                .any(|w| w.op == WordKind::Insert && w.text == "c")
+        );
+        assert!(
+            text.words
+                .iter()
+                .any(|w| w.op == WordKind::Equal && w.text == "a")
+        );
+        assert_eq!(binary.kind, DiffKind::Binary);
+        assert!(binary.words.is_empty() && binary.fields.is_empty());
+    }
+
+    #[test]
+    fn the_merged_states_carry_their_records() {
+        let waiting = MergedView::new(&MergedResult::Waiting(vec!["T-001".to_owned()]));
+        let conflict = MergedView::new(&MergedResult::Conflict(vec!["T-002".to_owned()]));
+        let applied = MergedView::new(&MergedResult::AlreadyApplied);
+
+        assert_eq!(waiting.state, MergedState::Waiting);
+        assert_eq!(waiting.records, ["T-001"]);
+        assert_eq!(conflict.state, MergedState::Conflict);
+        assert_eq!(conflict.records, ["T-002"]);
+        assert_eq!(applied.state, MergedState::AlreadyApplied);
+        assert!(applied.records.is_empty() && applied.findings.is_empty());
+    }
+}

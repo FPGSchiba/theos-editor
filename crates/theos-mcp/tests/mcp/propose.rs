@@ -317,6 +317,157 @@ async fn closed_from_outside_over_mcp() -> TestResult {
     let again = client.call("session_open", json!({})).await?;
     assert!(text(&again)?.starts_with("closed"), "{}", text(&again)?);
     assert!(Registry::at(&repo.project).read("s-0002").is_err());
+    let read = client
+        .call("codex_read", json!({ "id": "T-001", "from": "session" }))
+        .await?;
+    assert_error(&read, "closed: the human closed this session")?;
     client.cancel().await?;
+    Ok(())
+}
+
+// AC: CE-26.3
+#[tokio::test]
+async fn rejected_over_mcp_names_the_blocking_errors() -> TestResult {
+    let repo = Repo::review()?;
+    let client = repo.client().await?;
+    let rejected = client
+        .call(
+            "codex_propose",
+            json!({ "summary": "Synthetic clue of a hidden truth", "steps": [
+                { "op": "set", "id": "T-001",
+                  "fields": { "title": "Synthetic draft truth, retitled" } },
+                { "op": "create", "kind": "clue",
+                  "fields": { "title": "Synthetic clue of the hidden truth",
+                              "reveals": "T-003", "moves_to": "hinted",
+                              "where": ["fates-shrine"], "gate": "T1",
+                              "vector": "synthetic vector" },
+                  "body": "Synthetic clue text.\n" }] }),
+        )
+        .await?;
+    let message = text(&rejected)?;
+    assert_eq!(rejected.is_error, Some(true), "{message}");
+    assert!(
+        message.starts_with("rejected: step 1 would introduce"),
+        "{message}"
+    );
+    assert!(message.contains("nothing was committed"), "{message}");
+    assert!(message.contains("lore/never-confirm"), "{message}");
+    client.cancel().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_detached_head_has_no_branch_to_start_from() -> TestResult {
+    let repo = Repo::review()?;
+    repo.git(&["checkout", "-q", "--detach"])?;
+    let client = repo.client().await?;
+
+    let refused = client.call("codex_propose", three_steps()).await?;
+
+    assert_error(&refused, "invalid: ")?;
+    assert!(
+        text(&refused)?.contains("HEAD is not a commit on a branch"),
+        "{}",
+        text(&refused)?
+    );
+    client.cancel().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_project_outside_a_repository_cannot_open_a_session() -> TestResult {
+    let (_dir, project) = crate::common::fixture_copy()?;
+    let client = crate::common::client(&project, &[]).await?;
+
+    let refused = client.call("codex_propose", three_steps()).await?;
+
+    assert_error(&refused, "failed: ")?;
+    assert!(
+        text(&refused)?.starts_with("failed: "),
+        "{}",
+        text(&refused)?
+    );
+    client.cancel().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_folder_that_is_no_project_refuses_every_agent_call() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let client = crate::common::client(dir.path(), &[]).await?;
+
+    let proposed = client.call("codex_propose", three_steps()).await?;
+    let listed = client.call("review_list", json!({})).await?;
+
+    for result in [&proposed, &listed] {
+        assert_eq!(result.is_error, Some(true), "{result:?}");
+        assert!(text(result)?.contains("no theos.toml"), "{}", text(result)?);
+    }
+    client.cancel().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn without_git_on_the_path_the_agent_calls_fail() -> TestResult {
+    let repo = Repo::review()?;
+    let empty = tempfile::tempdir()?;
+    let mut env = repo.env();
+    env.push(("PATH", empty.path().to_string_lossy().into_owned()));
+    let client = crate::common::client_with_env(&repo.project, &[], &env).await?;
+
+    let listed = client.call("review_list", json!({})).await?;
+    let proposed = client.call("codex_propose", three_steps()).await?;
+
+    assert_error(&listed, "failed: ")?;
+    assert_error(&proposed, "failed: ")?;
+    client.cancel().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unknown_record_read_from_the_session_is_an_error_result() -> TestResult {
+    let repo = Repo::review()?;
+    let client = repo.client().await?;
+    client.structured("codex_propose", three_steps()).await?;
+
+    let read = client
+        .call("codex_read", json!({ "id": "T-404", "from": "session" }))
+        .await?;
+
+    assert_eq!(read.is_error, Some(true), "{read:?}");
+    assert!(text(&read)?.contains("T-404"), "{}", text(&read)?);
+    client.cancel().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_server_that_logs_info_still_opens_and_closes_its_session() -> TestResult {
+    let repo = Repo::review()?;
+    let mut env = repo.env();
+    env.push(("THEOS_LOG", "info".to_owned()));
+    let client = crate::common::client_with_env(&repo.project, &[], &env).await?;
+    client.structured("codex_propose", three_steps()).await?;
+
+    client.cancel().await?;
+
+    let file = Registry::at(&repo.project).read("s-0001")?;
+    assert!(file.closed_at.is_some());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_session_that_cannot_be_closed_does_not_stop_the_server() -> TestResult {
+    let repo = Repo::review()?;
+    let client = repo.client().await?;
+    client.structured("codex_propose", three_steps()).await?;
+    // A folder where the registry file should be: closing cannot read or write it.
+    let file = repo.project.join(".theos/sessions/s-0001.json");
+    std::fs::remove_file(&file)?;
+    std::fs::create_dir(&file)?;
+
+    // The server logs the failure and still exits when its client goes.
+    client.cancel().await?;
+
+    assert!(file.is_dir());
     Ok(())
 }

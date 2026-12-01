@@ -97,11 +97,11 @@ impl Agent {
     /// human asked, so that this process opens no other session.
     pub fn end(&mut self, by_human: bool) {
         self.ended |= by_human;
-        let Some(session) = self.session.take() else {
+        // A session is only ever opened with a `git`, so both are there or neither is.
+        let (Some(session), Some(git)) = (self.session.take(), &self.git) else {
             return;
         };
         let id = session.id().to_owned();
-        let Some(git) = &self.git else { return };
         match (*session).close(git) {
             Ok(()) => tracing::info!(session = %id, "session closed"),
             Err(error) => tracing::warn!(session = %id, %error, "cannot close the session"),
