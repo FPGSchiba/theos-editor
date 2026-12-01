@@ -30,7 +30,8 @@ pub fn needed_under(scope: &Scope, root: &Path, checks: &[Check]) -> bool {
 
 /// Whether `check` builds the whole workspace under `scope`, and so every crate that links the
 /// GUI packages. `test` does not under [`Scope::GateDocs`]: it tests the gate package only.
-fn builds_the_workspace(scope: &Scope, check: Check) -> bool {
+#[must_use]
+pub fn builds_the_workspace(scope: &Scope, check: Check) -> bool {
     check != Check::Test || scope::test_packages(scope) == Packages::Workspace
 }
 

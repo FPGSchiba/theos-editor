@@ -25,7 +25,7 @@ pub const GATE_DOCS_REASON: &str = "the change touches only non-code paths and g
 which only the gate's own checks and tests read (docs/gate.md §1)";
 
 /// The checks that run under [`Scope::GateDocs`]: the ones that read a gate document.
-const GATE_DOCS_CHECKS: [Check; 5] = [
+pub const GATE_DOCS_CHECKS: [Check; 5] = [
     Check::Tools,
     Check::CommitMsg,
     Check::Lints,
