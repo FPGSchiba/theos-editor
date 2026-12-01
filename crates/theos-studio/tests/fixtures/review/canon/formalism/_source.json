@@ -1,0 +1,13 @@
+{
+  "note": "synthetic fixture (P07), not canon",
+  "format": 1,
+  "page": "https://example.invalid/synthetic-formalism",
+  "equations": [
+    {
+      "id": "E7",
+      "title": "Synthetic equation 7",
+      "anchor": "https://example.invalid/synthetic-formalism#E7",
+      "text": "$x_{7} = 7$"
+    }
+  ]
+}

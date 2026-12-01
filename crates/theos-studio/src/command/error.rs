@@ -5,6 +5,7 @@ use theos_content::{Finding, IndexError, PatchError, ReadError, RecordEditError,
 
 use super::files::was_retried;
 use crate::StudioError;
+use crate::create::CreateError;
 use crate::lock::LockError;
 
 /// Why a command did not run. A command that fails changes nothing, except [`Partial`] and an
@@ -173,6 +174,9 @@ pub enum CommandError {
         /// The files that keep the new bytes.
         unrestored: Vec<String>,
     },
+    /// A new record cannot be drafted.
+    #[error(transparent)]
+    Create(CreateError),
     /// The index failed.
     #[error(transparent)]
     Index(#[from] IndexError),

@@ -1,6 +1,6 @@
 //! A file's commits across renames of the file (`git log --follow`).
 
-mod parse;
+pub(crate) mod parse;
 
 use std::path::Path;
 
@@ -69,7 +69,7 @@ pub struct Page {
 /// (the subject by the one `-z` adds). No field can hold a NUL, so a name, an email or a subject
 /// may hold any other byte. Trailers are separated by `0x1d`, a key from its value by `0x1c`;
 /// `only` leaves out the lines of the trailer block that are not trailers.
-const FORMAT: &str = "--format=%x1e%H%x00%aN%x00%aE%x00%ad%x00\
+pub(crate) const FORMAT: &str = "--format=%x1e%H%x00%aN%x00%aE%x00%ad%x00\
                       %(trailers:only,unfold,separator=%x1d,key_value_separator=%x1c)%x00%s";
 
 /// The largest `--max-count` git reads (an `int`).
