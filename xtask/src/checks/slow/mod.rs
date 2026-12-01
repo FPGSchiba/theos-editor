@@ -53,6 +53,7 @@ use crate::{Error, Result};
 use graph::Entry;
 
 pub mod graph;
+pub mod hash;
 mod includes;
 pub mod manifest;
 mod members;
