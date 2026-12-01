@@ -43,6 +43,7 @@ use crate::support::{TestResult, golden_run};
 // profile). A mismatch names, per golden run, the first stage and layer that differ, and the
 // fresh hashes go to stderr so a platform's whole record can be compared with the file.
 // AC: CE-77.1
+// AC: CE-78.4
 #[test]
 fn slow_outputs_match_the_golden_hashes_of_this_version() -> TestResult {
     let path = golden_path(VERSION);
@@ -106,6 +107,52 @@ fn interior_runs_match_the_golden_hashes() -> TestResult {
             return Err(format!("{} seed {}: {mismatch}", spec.recipe, spec.seed).into());
         }
     }
+    Ok(())
+}
+
+// AC: CE-78.4
+#[test]
+fn the_golden_runs_cover_a_settlement_and_a_child_map() {
+    let settlements: Vec<_> = GOLDEN_RUNS
+        .iter()
+        .filter(|s| matches!(s.recipe, "village" | "market-town" | "grid-town"))
+        .collect();
+    assert!(settlements.iter().any(|s| s.from.is_none()));
+    assert!(settlements.iter().any(|s| s.from.is_some()));
+    assert_eq!(settlements.len(), 3);
+}
+
+// A changed parent hash of a child run is named `parent#0` (CE-78.4: the child's recorded
+// parent output is part of its golden run).
+// AC: CE-78.4
+#[test]
+fn slow_a_changed_parent_hash_of_a_child_run_is_named() -> TestResult {
+    let spec = GOLDEN_RUNS
+        .iter()
+        .find(|s| s.recipe == "market-town")
+        .ok_or("no market-town run")?;
+    let golden = golden_run(spec)?;
+    let mut changed = golden.clone();
+    let stage = changed
+        .stages
+        .iter_mut()
+        .find(|s| s.key == "parent#0")
+        .ok_or("the child run has no parent#0 stage")?;
+    let (layer, hash) = stage
+        .layers
+        .iter_mut()
+        .next()
+        .ok_or("parent#0 wrote no layer")?;
+    let layer = layer.clone();
+    *hash = "0".repeat(64);
+    let message = compare(&golden, &changed)
+        .err()
+        .ok_or("the change was not seen")?
+        .to_string();
+    assert!(
+        message.contains("stage `parent#0`") && message.contains(&format!("layer `{layer}`")),
+        "{message}"
+    );
     Ok(())
 }
 

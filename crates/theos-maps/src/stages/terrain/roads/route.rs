@@ -6,7 +6,13 @@ use super::{RoadClass, StepCost};
 use crate::grid::Grid;
 use crate::kernels::KernelError;
 use crate::kernels::num::to_u32;
-use crate::kernels::paths::{Directions, PathTree, path_to, shortest_paths};
+use crate::kernels::paths::{Directions, PathTree, path_to, path_to_nearest, shortest_paths};
+
+/// The step costs a search walks: `(from, to)` to a cost, `None` for a forbidden step.
+type StepFn<'f> = dyn FnMut(usize, usize) -> Option<f64> + 'f;
+
+/// The extra edges (bridges) out of a cell as `(to, cost)`.
+type ExtraFn<'f> = dyn FnMut(usize) -> Vec<(usize, f64)> + 'f;
 
 /// Least-cost routing of roads in 16 directions with bridge edges. A step costs
 /// `merge_discount` times as much on cells that carry a road (the mean of its two ends' shares),
@@ -58,6 +64,61 @@ impl Router<'_> {
         merge: bool,
         cancel: &dyn Fn() -> bool,
     ) -> Result<PathTree, KernelError> {
+        let grid = self.cost.grid();
+        self.with_costs(class, merge, None, &mut |step, extra| {
+            shortest_paths(
+                grid.rows(),
+                grid.cols(),
+                sources,
+                Directions::Sixteen,
+                step,
+                extra,
+                cancel,
+            )
+        })
+    }
+
+    /// The cells of the least-cost road of `class` from `source` to the nearest cell of
+    /// `is_target`, both included, with the merge discount when `merge` is set (a loop is routed
+    /// without it, as [`Router::tree_fresh`]); no step or bridge passes a cell of `blocked` (its
+    /// end included). `None` when no road reaches a target. The search stops at the first target
+    /// it reaches (`kernels::paths::path_to_nearest`).
+    ///
+    /// # Errors
+    /// As [`Router::tree`].
+    pub fn route_to_nearest(
+        &self,
+        source: usize,
+        class: RoadClass,
+        merge: bool,
+        is_target: &dyn Fn(usize) -> bool,
+        blocked: &dyn Fn(usize) -> bool,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<Option<Vec<usize>>, KernelError> {
+        let grid = self.cost.grid();
+        self.with_costs(class, merge, Some(blocked), &mut |step, extra| {
+            path_to_nearest(
+                grid.rows(),
+                grid.cols(),
+                source,
+                Directions::Sixteen,
+                step,
+                extra,
+                is_target,
+                cancel,
+            )
+        })
+    }
+
+    /// Calls `search` with the step and bridge costs of `class`, with or without the merge
+    /// discount, leaving out the steps and bridges that pass a cell of `blocked`.
+    fn with_costs<R>(
+        &self,
+        class: RoadClass,
+        merge: bool,
+        blocked: Option<&dyn Fn(usize) -> bool>,
+        search: &mut dyn FnMut(&mut StepFn<'_>, &mut ExtraFn<'_>) -> R,
+    ) -> R {
         let discount = if merge {
             self.cost.params.merge_discount
         } else {
@@ -65,13 +126,33 @@ impl Router<'_> {
         };
         let roads = self.roads.as_slice();
         let share = |i: usize| if roads[i] > 0 { discount } else { 1.0 };
+        let passes_blocked = |a: usize, b: usize| {
+            blocked.is_some_and(|blocked| {
+                blocked(b)
+                    || self.cost.offset(a, b).is_some_and(|offset| {
+                        self.cost
+                            .between(a, offset)
+                            .into_iter()
+                            .flatten()
+                            .any(blocked)
+                    })
+            })
+        };
         let mut step = |a: usize, b: usize| {
+            if passes_blocked(a, b) {
+                return None;
+            }
             self.cost
                 .step(a, b, class)
                 .map(|c| c * 0.5 * (share(a) + share(b)))
         };
         let mut extra = |a: usize| {
             let mut out = self.cost.bridges(a);
+            if let Some(blocked) = blocked {
+                out.retain(|&(b, _)| {
+                    !blocked(b) && !self.cost.under(a, b).into_iter().any(blocked)
+                });
+            }
             for (b, c) in &mut out {
                 if self.built.contains(&bridge_key(a, *b)) {
                     *c *= discount;
@@ -79,16 +160,7 @@ impl Router<'_> {
             }
             out
         };
-        let grid = self.cost.grid();
-        shortest_paths(
-            grid.rows(),
-            grid.cols(),
-            sources,
-            Directions::Sixteen,
-            &mut step,
-            &mut extra,
-            cancel,
-        )
+        search(&mut step, &mut extra)
     }
 
     /// The cells of the least-cost road of `class` from the nearest of `sources` to `target`,

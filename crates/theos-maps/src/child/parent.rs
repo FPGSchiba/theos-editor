@@ -193,14 +193,20 @@ impl ParentContext {
     /// # Errors
     /// [`ChildError::NoAnchor`] for a line or a feature without geometry.
     pub fn anchor_m(&self) -> Result<[f64; 2], ChildError> {
-        let anchor = match &self.feature.geometry {
-            Geometry::Point(at) => Some(*at),
-            Geometry::Polygon(rings) => rings.first().and_then(|ring| bbox_centre(ring)),
-            Geometry::Line(_) | Geometry::None => None,
-        };
-        anchor.ok_or_else(|| ChildError::NoAnchor {
+        anchor_of(&self.feature.geometry).ok_or_else(|| ChildError::NoAnchor {
             id: self.feature.id.clone(),
         })
+    }
+}
+
+/// The anchor of a geometry, metres: a point, or the centre of the bounding box of the first
+/// ring of a polygon. `None` for a line, a polygon without rings or without points, and a
+/// feature without geometry.
+pub(crate) fn anchor_of(geometry: &Geometry) -> Option<[f64; 2]> {
+    match geometry {
+        Geometry::Point(at) => Some(*at),
+        Geometry::Polygon(rings) => rings.first().and_then(|ring| bbox_centre(ring)),
+        Geometry::Line(_) | Geometry::None => None,
     }
 }
 

@@ -79,3 +79,50 @@ pub fn golden_run(spec: &GoldenSpec) -> Result<GoldenRun, Box<dyn std::error::Er
     let dir = tempfile::tempdir()?;
     Ok(golden::compute(spec, dir.path())?)
 }
+
+/// Runs `fixture-small` seed 1 into `dir` and returns the path of its package: the parent of
+/// every child run of the settlement tests.
+pub fn parent_package(dir: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let manifest = run(
+        &request("fixture-small", 1),
+        &[],
+        dir,
+        &mut |_: &Progress| {},
+        &CancelToken::new(),
+    )?;
+    let file = manifest
+        .outputs
+        .get("package")
+        .ok_or("the parent run wrote no package")?;
+    Ok(dir.join(file))
+}
+
+/// A request for `recipe` and `seed` as a child of the package `from` on the feature `feature`
+/// (the input `feature`).
+pub fn child_request(recipe: &str, seed: u64, from: &Path, feature: &str) -> RunRequest {
+    let mut request = request(recipe, seed);
+    request.inputs.insert("feature".to_owned(), feature.into());
+    request.from = Some(from.to_owned());
+    request
+}
+
+/// Runs `request` (the fixture recipes before the built-ins) into `dir`; returns the manifest
+/// and the package read back with `theos_map_format::read`.
+pub fn run_into(
+    request: &RunRequest,
+    dir: &Path,
+) -> Result<(RunManifest, Package), Box<dyn std::error::Error>> {
+    let manifest = run(
+        request,
+        &recipes(),
+        dir,
+        &mut |_: &Progress| {},
+        &CancelToken::new(),
+    )?;
+    let file = manifest
+        .outputs
+        .get("package")
+        .ok_or("the run wrote no package")?;
+    let package = theos_map_format::read(BufReader::new(File::open(dir.join(file))?))?;
+    Ok((manifest, package))
+}

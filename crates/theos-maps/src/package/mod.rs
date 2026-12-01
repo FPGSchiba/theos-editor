@@ -12,7 +12,9 @@ use theos_map_format::{
 };
 
 use self::encode::encode;
-pub(crate) use self::table::{INTERIOR_LAYERS, OMEGA_LAYER, PackageLayer, TERRAIN_LAYERS};
+pub(crate) use self::table::{
+    INTERIOR_LAYERS, OMEGA_LAYER, PackageLayer, SETTLEMENT_LAYERS, TERRAIN_LAYERS,
+};
 use crate::api::{GENERATOR, VERSION};
 use crate::kind;
 use crate::recipe::Plan;

@@ -45,7 +45,7 @@ const NAME_BOX_ALPHA: u8 = 150;
 /// The colour of the box behind a name.
 const NAME_BOX: Rgb = [0xff, 0xf8, 0xe6];
 /// The lengths a scale bar may have, metres.
-const SCALE_STEPS_M: [u32; 10] = [
+pub(super) const SCALE_STEPS_M: [u32; 10] = [
     100, 200, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000,
 ];
 /// The scale bar takes at most this share of the canvas width.
@@ -56,7 +56,27 @@ pub(super) const NEEDS: &[LayerSpec] = base::NEEDS;
 
 /// Draws `truth`.
 pub(crate) fn truth(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
-    let ground = base::base(input)?;
+    let mut pixmap = with_margins(&base::base(input)?)?;
+    let view = View::new(input.world.frame(), [0.0, f64::from(TRUTH_TOP_PX)]);
+    let face = &fonts()?.inter;
+    let plan: Vec<_> = RoadClass::ALL
+        .into_iter()
+        .map(|c| (c, road_style(c)))
+        .collect();
+    roads::draw(&mut pixmap, input, &view, &plan, &|_| true)?;
+    draw_features(&mut pixmap, input, &view, face)?;
+    draw_title(&mut pixmap, face, &input.title)?;
+    draw_scale_bar(&mut pixmap, face, &view, &SCALE_STEPS_M)?;
+    legend::draw(&mut pixmap, face, &entries(input))?;
+    Ok(pixmap)
+}
+
+/// A canvas with `ground` placed under the title margin and above the scale bar's, the margins
+/// in [`MARGIN`]'s colour.
+///
+/// # Errors
+/// [`RenderError::Canvas`] when the canvas is too large.
+pub(super) fn with_margins(ground: &Pixmap) -> Result<Pixmap, RenderError> {
     let height = ground
         .height()
         .saturating_add(TRUTH_TOP_PX + TRUTH_BOTTOM_PX);
@@ -75,17 +95,6 @@ pub(crate) fn truth(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
         Transform::identity(),
         None,
     );
-    let view = View::new(input.world.frame(), [0.0, f64::from(TRUTH_TOP_PX)]);
-    let face = &fonts()?.inter;
-    let plan: Vec<_> = RoadClass::ALL
-        .into_iter()
-        .map(|c| (c, road_style(c)))
-        .collect();
-    roads::draw(&mut pixmap, input, &view, &plan, &|_| true)?;
-    draw_features(&mut pixmap, input, &view, face)?;
-    draw_title(&mut pixmap, face, &input.title)?;
-    draw_scale_bar(&mut pixmap, face, &view, &SCALE_STEPS_M)?;
-    legend::draw(&mut pixmap, face, &entries(input))?;
     Ok(pixmap)
 }
 
@@ -127,7 +136,7 @@ fn draw_features(
 }
 
 /// Draws a settlement's `name` up and to the right of its mark, on a translucent box.
-fn draw_name(
+pub(super) fn draw_name(
     pixmap: &mut Pixmap,
     face: &Face,
     name: &str,
@@ -136,8 +145,23 @@ fn draw_name(
     mark_px: f64,
 ) -> Result<(), RenderError> {
     let origin = [to_f32(at[0] + mark_px * 0.9), to_f32(at[1] - mark_px * 0.9)];
+    draw_name_at(pixmap, face, name, size, origin)
+}
+
+/// The padding of the box behind a name, pixels.
+pub(super) const NAME_PAD_PX: f32 = 2.0;
+
+/// Draws `name` with its baseline starting at `origin`, on a translucent box that reaches
+/// `0.8·size + NAME_PAD_PX` above the baseline and `0.2·size + NAME_PAD_PX` below it.
+pub(super) fn draw_name_at(
+    pixmap: &mut Pixmap,
+    face: &Face,
+    name: &str,
+    size: f32,
+    origin: [f32; 2],
+) -> Result<(), RenderError> {
     let width = text::width(face, name, size);
-    let pad = 2.0;
+    let pad = NAME_PAD_PX;
     if let Some(rect) = Rect::from_xywh(
         origin[0] - pad,
         origin[1] - size * 0.8 - pad,

@@ -1,0 +1,90 @@
+# A planned town (spec P29 §5.16): main streets from the entries, planned streets aligned with
+# them around an organic market core, no wall, fields beyond. As a child of a `town` or `city`
+# feature its terrain comes from the parent (`local_terrain`); without `from` it runs on the
+# synthetic site of `site_terrain` (not canon). The frame comes from the class table.
+id    = "grid-town"
+title = "Grid town"
+kind  = "settlement"
+
+[inputs.feature]
+type         = "feature"
+parent_types = ["town", "city"]
+
+[[stage]]
+id = "local_terrain"
+
+[[stage]]
+id              = "site_terrain"
+class           = "town"
+tilt            = [0.004, 0.003]
+relief_m        = 0.8
+relief_length_m = 32.0
+entries         = [
+  { at = [0.0, 0.5], class = "road" },
+  { at = [1.0, 0.45], class = "road" },
+  { at = [0.5, 1.0], class = "track" },
+]
+  [stage.river]
+  path          = [[0.0, 0.85], [0.4, 0.8], [0.7, 0.9], [1.0, 0.82]]
+  width_m       = 6.0
+  discharge_m3s = 3.0
+
+# The organic market core, the planned town out to 1.5 r_built; the rest is fields.
+[[stage]]
+id    = "site_plan"
+zones = [
+  { name = "core", outer = { share = 0.4 } },
+  { name = "outer", outer = { share = 1.5 } },
+  { name = "fields" },
+]
+
+[[stage]]
+id = "main_streets"
+
+[[stage]]
+id        = "organic_streets"
+zone      = "core"
+attempts  = 400
+spacing_m = 26.0
+street_km = 0.6
+
+[[stage]]
+id    = "planned_streets"
+zone  = "outer"
+bases = [{ type = "grid", align = "main-street" }]
+
+[[stage]]
+id    = "blocks"
+zones = ["core", "outer"]
+
+[[stage]]
+id            = "parcels"
+planned_zones = ["outer"]
+
+[[stage]]
+id        = "buildings"
+landmarks = [
+  { type = "market", required = true }, { type = "well" }, { type = "shrine", required = true },
+  { type = "inn", required = true }, { type = "smithy", required = true },
+  { type = "guardhouse", required = true }, { type = "granary", required = true },
+  { type = "mill" },
+]
+
+[[stage]]
+id = "fields"
+
+[[stage]]
+id       = "settlement_metrics"
+access_m = 12.0   # 3 cells of 4 m, as market-town
+
+# The constraint set of spec P29 §5.17.
+[constraints]
+"stages.settlement_metrics.buildings"                  = [100, 5000]
+"stages.settlement_metrics.street_access_pct"          = [100, 100]
+"stages.settlement_metrics.street_components"          = [1, 1]
+"stages.settlement_metrics.entries_connected"          = [1, 1]
+"stages.settlement_metrics.buildings_on_water"         = [0, 0]
+"stages.settlement_metrics.buildings_on_street"        = [0, 0]
+"stages.settlement_metrics.building_overlap_cells"     = [0, 0]
+"stages.settlement_metrics.buildings_steep"            = [0, 0]
+"stages.settlement_metrics.landmarks_missing_required" = [0, 0]
