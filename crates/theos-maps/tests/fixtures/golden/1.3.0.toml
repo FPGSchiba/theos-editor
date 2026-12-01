@@ -491,7 +491,7 @@ key = "settlements#0"
 
 [run.stage.layers]
 features = "990b7510ddfcd3fa9bba534e437325bdea27872005dd4f88fc95f097adea3308"
-site_quality = "4fd8e05ac8376e1fc59c3eef09ba84d7a28eceee58b4a41cc3c4966a993f8753"
+site_quality = "01e4d12820b5efb002ebe8e4b32853e913c98b84e2ff25dc68fde362a58bd684"
 
 [[run.stage]]
 key = "pois#0"
@@ -504,7 +504,7 @@ key = "resources#0"
 
 [run.stage.layers]
 features = "3f8c1ecf61bb24a7bfd0cd061aef86cdea58335471dc41f800090c1bdb1f34c5"
-resource_fields = "b11edaf40924bbc29fbda15a1b4e6ba485ac80206660e9f20682e961cc02d90b"
+resource_fields = "c48ac5f1fe70e3f69fd901c7fadce3f51be7299ee2bfc3759644525433e04cc4"
 
 [[run.stage]]
 key = "roads#0"
