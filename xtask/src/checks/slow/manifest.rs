@@ -46,6 +46,15 @@ pub fn counts(base: Option<&str>, head: Option<&str>) -> bool {
     }
 }
 
+/// The manifest without the ignored paths ([`IGNORED`]), written out as TOML with the keys of
+/// every table sorted, so that comments, layout and key order do not change it; `None` when it
+/// does not parse. The workspace does not turn on `toml`'s `preserve_order`, so a
+/// [`toml::Table`] is a sorted map and writing it sorts the keys at every level.
+#[must_use]
+pub fn canonical(text: &str) -> Option<String> {
+    toml::to_string(&relevant(text)?).ok()
+}
+
 /// The manifest without the ignored paths, or `None` when it does not parse.
 fn relevant(text: &str) -> Option<Table> {
     let mut table = text.parse::<Table>().ok()?;
@@ -191,5 +200,33 @@ resolver = "3"
         assert!(counts(None, Some(BASE)));
         assert!(counts(Some(BASE), None));
         assert!(!counts(None, None));
+    }
+
+    #[test]
+    fn canonical_text_sorts_keys_and_drops_ignored_parts() {
+        let reordered = r#"
+[workspace.lints.rust]
+x = "warn"
+
+[workspace.package]
+version = "9.9.9"
+edition = "2024"
+
+[workspace]
+members = ["crates/b"]
+resolver = "3"
+"#;
+        // Keys in another order and other ignored values give the same text.
+        assert_eq!(canonical(BASE), canonical(reordered));
+        assert_eq!(
+            canonical(BASE).as_deref(),
+            Some("[workspace]\nresolver = \"3\"\n\n[workspace.package]\nedition = \"2024\"\n")
+        );
+    }
+
+    #[test]
+    fn canonical_text_changes_with_a_counted_part_and_fails_on_bad_toml() {
+        assert_ne!(canonical(BASE), canonical(&base_with("2024", "2021")));
+        assert_eq!(canonical("[workspace"), None);
     }
 }

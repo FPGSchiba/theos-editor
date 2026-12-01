@@ -5,15 +5,14 @@
 //! No test here has a name segment that starts with `slow_`: the profiles would take it for a
 //! slow test and leave it out of `test`.
 
-use std::error::Error;
+mod support;
+
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
+use support::{Repo, TestResult, enable_big};
 use xtask::checks::slow::{self, Member};
 use xtask::ci::PullRequestEvent;
-
-type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 
 /// The nextest filter of the slow tests: a segment of the test's name starts with `slow_`.
 const SLOW: &str = "test(/(^|::)slow_/)";
@@ -66,137 +65,10 @@ fn every_test_runs_in_exactly_one_of_test_and_slow_tests() -> TestResult {
     Ok(())
 }
 
-/// A repository on branch `main` with a small workspace, with a helper for each thing the tests
-/// do to it.
-struct Repo {
-    dir: tempfile::TempDir,
-}
-
 impl Repo {
-    /// The workspace has five members under `crates/`, listed one by one: `maps` has a slow test
-    /// and depends on `format`; `cli` depends on `maps`; `vcs` and `extra` stand alone. Plus a
-    /// document outside them. The dependencies are shared in `[workspace.dependencies]` and the
-    /// lock file is committed.
-    fn new() -> TestResult<Self> {
-        let repo = Self {
-            dir: tempfile::tempdir()?,
-        };
-        repo.git(&["init", "-q", "-b", "main"])?;
-        repo.write(
-            "Cargo.toml",
-            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/maps\", \"crates/format\", \
-             \"crates/cli\", \"crates/vcs\", \"crates/extra\", \"xtask\"]\n\n\
-             [workspace.dependencies]\n\
-             maps = { path = \"crates/maps\" }\n\
-             format = { path = \"crates/format\" }\n",
-        )?;
-        repo.member("maps", &["format"])?;
-        repo.write(
-            "crates/maps/tests/runs.rs",
-            "//! Map-scale runs.\n\n#[test]\nfn slow_full_run() {}\n",
-        )?;
-        repo.member("format", &[])?;
-        repo.member("cli", &["maps"])?;
-        repo.member("vcs", &[])?;
-        repo.member("extra", &[])?;
-        // The gate's own crate holds the marker as text, as the real `xtask` does.
-        repo.write(
-            "xtask/Cargo.toml",
-            "[package]\nname = \"xtask\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
-        )?;
-        repo.write(
-            "xtask/src/lib.rs",
-            "//! The gate.\npub const MARKER: &str = \"slow_\";\n",
-        )?;
-        repo.write("docs/notes.md", "# Notes\n")?;
-        repo.lock()?;
-        repo.commit("the workspace")?;
-        Ok(repo)
-    }
-
-    fn path(&self) -> &Path {
-        self.dir.path()
-    }
-
-    /// Line endings are left as written and every call carries an identity, because CI runners
-    /// have none.
-    fn git(&self, args: &[&str]) -> TestResult<String> {
-        let output = Command::new("git")
-            .arg("-C")
-            .arg(self.path())
-            .args([
-                "-c",
-                "core.autocrlf=false",
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                "-c",
-                "commit.gpgsign=false",
-            ])
-            .args(args)
-            .output()?;
-        if !output.status.success() {
-            return Err(format!(
-                "git {args:?} failed: {}",
-                String::from_utf8_lossy(&output.stderr)
-            )
-            .into());
-        }
-        Ok(String::from_utf8(output.stdout)?.trim_end().to_owned())
-    }
-
-    fn write(&self, path: &str, text: &str) -> TestResult {
-        let path = self.path().join(path);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        fs::write(path, text)?;
-        Ok(())
-    }
-
-    /// A library member `crates/<name>` with path dependencies on the members `depends_on`.
-    fn member(&self, name: &str, depends_on: &[&str]) -> TestResult {
-        let dependencies: Vec<String> = depends_on
-            .iter()
-            .map(|dependency| format!("{dependency}.workspace = true"))
-            .collect();
-        self.write(
-            &format!("crates/{name}/Cargo.toml"),
-            &format!(
-                "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n\
-                 [dependencies]\n{}\n",
-                dependencies.join("\n")
-            ),
-        )?;
-        self.write(&format!("crates/{name}/src/lib.rs"), "//! A member.\n")
-    }
-
-    /// Writes `Cargo.lock` for the workspace as it is, offline: the workspace has no registry
-    /// dependencies.
-    fn lock(&self) -> TestResult {
-        let status = Command::new("cargo")
-            .args(["generate-lockfile", "--offline"])
-            .current_dir(self.path())
-            .status()?;
-        if !status.success() {
-            return Err("cargo generate-lockfile failed".into());
-        }
-        Ok(())
-    }
-
     /// The work trees git knows, the main one included.
     fn worktrees(&self) -> TestResult<usize> {
         Ok(self.git(&["worktree", "list"])?.lines().count())
-    }
-
-    /// Replaces `from` by `to` in the file `path`.
-    fn replace(&self, path: &str, from: &str, to: &str) -> TestResult {
-        let text = fs::read_to_string(self.path().join(path))?;
-        if !text.contains(from) {
-            return Err(format!("{path} has no {from:?}").into());
-        }
-        self.write(path, &text.replacen(from, to, 1))
     }
 
     /// A pull request from a new branch off `main` whose change `edit` makes, checked out as CI
@@ -210,13 +82,6 @@ impl Repo {
         edit(self)?;
         let head_sha = self.commit("the change")?;
         Ok(event(&self.git(&["rev-parse", "main"])?, &head_sha, branch))
-    }
-
-    /// Commits everything in the work tree and returns the new commit.
-    fn commit(&self, message: &str) -> TestResult<String> {
-        self.git(&["add", "-A"])?;
-        self.git(&["commit", "-q", "--allow-empty", "-m", message])?;
-        self.git(&["rev-parse", "HEAD"])
     }
 
     /// A pull request from a new branch off `main` that writes `path`, checked out as CI has it.
@@ -488,27 +353,6 @@ impl Repo {
         edit(self)?;
         self.commit("main moves on")
     }
-
-    /// `format` gets a feature `big`, and `extra`, a member without slow tests, depends on it as
-    /// `maps` does.
-    fn share_format(&self) -> TestResult {
-        self.replace(
-            "crates/format/Cargo.toml",
-            "[dependencies]",
-            "[features]\nbig = []\n\n[dependencies]",
-        )?;
-        self.member("extra", &["format"])?;
-        self.lock()
-    }
-}
-
-/// The manifest of `extra` with the feature `big` of `format` turned on.
-fn enable_big(repo: &Repo) -> TestResult {
-    repo.replace(
-        "crates/extra/Cargo.toml",
-        "format.workspace = true",
-        "format = { workspace = true, features = [\"big\"] }",
-    )
 }
 
 #[test]
@@ -626,6 +470,43 @@ fn an_optional_dependency_another_member_turns_on_needs_them() -> TestResult {
     assert!(
         reason.contains("the build graph of maps changed") && reason.contains("helper"),
         "{reason}"
+    );
+    Ok(())
+}
+
+// AC: CE-08S.2
+#[test]
+fn the_heavy_group_runs_one_test_at_a_time_and_takes_every_thread() -> TestResult {
+    let text = fs::read_to_string(root()?.join("gate").join("nextest.toml"))?;
+    let config: toml::Table = text.parse()?;
+    let max_threads = config
+        .get("test-groups")
+        .and_then(toml::Value::as_table)
+        .and_then(|groups| groups.get("slow-heavy"))
+        .and_then(toml::Value::as_table)
+        .and_then(|group| group.get("max-threads"))
+        .and_then(toml::Value::as_integer);
+    assert_eq!(max_threads, Some(1), "slow-heavy runs one test at a time");
+
+    let overrides = config
+        .get("profile")
+        .and_then(toml::Value::as_table)
+        .and_then(|profiles| profiles.get("slow"))
+        .and_then(toml::Value::as_table)
+        .and_then(|slow| slow.get("overrides"))
+        .and_then(toml::Value::as_array)
+        .ok_or("profile slow has no overrides")?;
+    let heavy: Vec<&toml::Table> = overrides
+        .iter()
+        .filter_map(toml::Value::as_table)
+        .filter(|entry| entry.get("test-group").and_then(toml::Value::as_str) == Some("slow-heavy"))
+        .collect();
+    assert_eq!(heavy.len(), 1, "exactly one override fills slow-heavy");
+    assert_eq!(
+        heavy[0]
+            .get("threads-required")
+            .and_then(toml::Value::as_str),
+        Some("num-test-threads")
     );
     Ok(())
 }

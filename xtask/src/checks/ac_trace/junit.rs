@@ -12,29 +12,46 @@ use quick_xml::events::{BytesStart, Event};
 
 use crate::{Error, Result};
 
-/// A `testcase` element that is being read.
-struct Case {
-    name: String,
-    failed: bool,
-    skipped: bool,
+/// One test of the report.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Case {
+    /// The binary id, such as `theos-maps::maps`: the `classname` attribute, else the name of the
+    /// enclosing `testsuite`, else empty.
+    pub binary_id: String,
+    /// The test name, such as `recipes::slow_x`.
+    pub name: String,
+    /// What happened to it.
+    pub result: CaseResult,
 }
 
-/// Reads the report `xml` into a map from test name to whether the test passed.
+/// What happened to one test.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CaseResult {
+    /// It ran and passed, possibly on a retry (`flakyFailure`, `rerunFailure`).
+    Passed,
+    /// It has a `failure` or `error` element.
+    Failed,
+    /// It has a `skipped` element and no `failure` or `error`: it did not run.
+    Skipped,
+}
+
+/// Every test of the report `xml`, in the order of the report.
 ///
-/// A test with a `failure` or `error` element failed. One with a `skipped` element did not run
-/// and is left out. A test that failed and then passed on a retry (`flakyFailure`,
-/// `rerunFailure`) passed. When a name is in the report more than once, such as the same test in
-/// two binaries, it passed only if it passed every time.
+/// A test with a `failure` or `error` element failed, also when it has a `skipped` element too.
+/// One with only a `skipped` element did not run. A test that failed and then passed on a retry
+/// (`flakyFailure`, `rerunFailure`) passed.
 ///
 /// # Errors
 ///
 /// Fails when the text is not an XML document whose root is `testsuites` or `testsuite`, a
-/// `testcase` has no name or is inside another one, or an element is cut off.
-pub fn parse(xml: &str) -> Result<BTreeMap<String, bool>> {
+/// `testcase` has no name or is inside another one, an attribute that is read is malformed, or an
+/// element is cut off.
+pub fn cases(xml: &str) -> Result<Vec<Case>> {
     let mut reader = Reader::from_str(xml);
     reader.config_mut().trim_text(true);
-    let mut results = BTreeMap::new();
-    let mut open: Option<Case> = None;
+    let mut cases = Vec::new();
+    let mut open: Option<OpenCase> = None;
+    let mut suite = String::new();
     let mut root_seen = false;
     let mut depth = 0_usize;
     loop {
@@ -48,16 +65,20 @@ pub fn parse(xml: &str) -> Result<BTreeMap<String, bool>> {
             Event::Start(tag) => {
                 check_root(&reader, &mut root_seen, &tag)?;
                 depth += 1;
-                if tag.local_name().as_ref() == b"testcase" {
-                    open = Some(begin_case(&reader, open.is_some(), &tag)?);
-                } else {
-                    note(&mut open, &tag);
+                match tag.local_name().as_ref() {
+                    b"testsuite" => {
+                        suite = attribute(&reader, &tag, "testsuite", "name")?.unwrap_or_default();
+                    }
+                    b"testcase" => {
+                        open = Some(begin_case(&reader, open.is_some(), &suite, &tag)?);
+                    }
+                    _ => note(&mut open, &tag),
                 }
             }
             Event::Empty(tag) => {
                 check_root(&reader, &mut root_seen, &tag)?;
                 if tag.local_name().as_ref() == b"testcase" {
-                    record(&mut results, begin_case(&reader, open.is_some(), &tag)?);
+                    cases.push(begin_case(&reader, open.is_some(), &suite, &tag)?.finish());
                 } else {
                     note(&mut open, &tag);
                 }
@@ -67,7 +88,7 @@ pub fn parse(xml: &str) -> Result<BTreeMap<String, bool>> {
                 if tag.local_name().as_ref() == b"testcase"
                     && let Some(case) = open.take()
                 {
-                    record(&mut results, case);
+                    cases.push(case.finish());
                 }
             }
             Event::Eof => break,
@@ -80,7 +101,57 @@ pub fn parse(xml: &str) -> Result<BTreeMap<String, bool>> {
     if depth > 0 || open.is_some() {
         return Err(error(&reader, "an element is not closed"));
     }
+    Ok(cases)
+}
+
+/// Reads the report `xml` into a map from test name to whether the test passed.
+///
+/// A test that did not run ([`CaseResult::Skipped`]) is left out. When a name is in the report
+/// more than once, such as the same test in two binaries, it passed only if it passed every time.
+///
+/// # Errors
+///
+/// Those of [`cases`].
+pub fn parse(xml: &str) -> Result<BTreeMap<String, bool>> {
+    let mut results = BTreeMap::new();
+    for case in cases(xml)? {
+        let passed = match case.result {
+            CaseResult::Passed => true,
+            CaseResult::Failed => false,
+            CaseResult::Skipped => continue,
+        };
+        results
+            .entry(case.name)
+            .and_modify(|before: &mut bool| *before = *before && passed)
+            .or_insert(passed);
+    }
     Ok(results)
+}
+
+/// A `testcase` element that is being read.
+struct OpenCase {
+    binary_id: String,
+    name: String,
+    failed: bool,
+    skipped: bool,
+}
+
+impl OpenCase {
+    /// The case as it ends.
+    fn finish(self) -> Case {
+        let result = if self.failed {
+            CaseResult::Failed
+        } else if self.skipped {
+            CaseResult::Skipped
+        } else {
+            CaseResult::Passed
+        };
+        Case {
+            binary_id: self.binary_id,
+            name: self.name,
+            result,
+        }
+    }
 }
 
 /// An error that names where `reader` stopped, never the report's text.
@@ -116,19 +187,49 @@ fn check_root(reader: &Reader<&[u8]>, root_seen: &mut bool, tag: &BytesStart<'_>
     Ok(())
 }
 
-/// Starts the case of a `testcase` element.
-fn begin_case(reader: &Reader<&[u8]>, inside_case: bool, tag: &BytesStart<'_>) -> Result<Case> {
+/// The value of the attribute `key` of the `element` `tag`, with its entities resolved.
+fn attribute(
+    reader: &Reader<&[u8]>,
+    tag: &BytesStart<'_>,
+    element: &str,
+    key: &str,
+) -> Result<Option<String>> {
+    let Some(value) = tag.try_get_attribute(key).map_err(|_| {
+        error(
+            reader,
+            &format!("a `{element}` has an unreadable attribute"),
+        )
+    })?
+    else {
+        return Ok(None);
+    };
+    let value = value
+        .normalized_value(XmlVersion::Implicit1_0)
+        .map_err(|_| {
+            error(
+                reader,
+                &format!("the `{key}` of a `{element}` has a bad entity"),
+            )
+        })?;
+    Ok(Some(value.into_owned()))
+}
+
+/// Starts the case of a `testcase` element inside the `testsuite` named `suite`.
+fn begin_case(
+    reader: &Reader<&[u8]>,
+    inside_case: bool,
+    suite: &str,
+    tag: &BytesStart<'_>,
+) -> Result<OpenCase> {
     if inside_case {
         return Err(error(reader, "a `testcase` is inside another one"));
     }
-    let name = tag
-        .try_get_attribute("name")
-        .map_err(|_| error(reader, "a `testcase` has an unreadable attribute"))?
-        .ok_or_else(|| error(reader, "a `testcase` has no `name`"))?
-        .normalized_value(XmlVersion::Implicit1_0)
-        .map_err(|_| error(reader, "the `name` of a `testcase` has a bad entity"))?
-        .into_owned();
-    Ok(Case {
+    let name = attribute(reader, tag, "testcase", "name")?
+        .ok_or_else(|| error(reader, "a `testcase` has no `name`"))?;
+    let binary_id =
+        attribute(reader, tag, "testcase", "classname")?.unwrap_or_else(|| suite.to_owned());
+    Ok(OpenCase {
+        binary_id,
         name,
         failed: false,
         skipped: false,
@@ -136,7 +237,7 @@ fn begin_case(reader: &Reader<&[u8]>, inside_case: bool, tag: &BytesStart<'_>) -
 }
 
 /// Marks the open case by a `failure`, `error` or `skipped` element.
-fn note(open: &mut Option<Case>, tag: &BytesStart<'_>) {
+fn note(open: &mut Option<OpenCase>, tag: &BytesStart<'_>) {
     let Some(case) = open.as_mut() else {
         return;
     };
@@ -145,18 +246,6 @@ fn note(open: &mut Option<Case>, tag: &BytesStart<'_>) {
         b"skipped" => case.skipped = true,
         _ => {}
     }
-}
-
-/// Adds the finished `case` to the results.
-fn record(results: &mut BTreeMap<String, bool>, case: Case) {
-    if case.skipped && !case.failed {
-        return;
-    }
-    let passed = !case.failed;
-    results
-        .entry(case.name)
-        .and_modify(|before| *before = *before && passed)
-        .or_insert(passed);
 }
 
 #[cfg(test)]
@@ -249,5 +338,50 @@ mod tests {
             assert!(!message.contains("SECRETTEXT"), "{xml}: {message}");
             assert!(!message.contains("wrong"), "{xml}: {message}");
         }
+    }
+
+    #[test]
+    fn cases_carry_the_binary_id() -> TestResult {
+        let real = include_str!("../../../tests/fixtures/ac-trace/slow-shard-junit.xml");
+        assert_eq!(
+            cases(real)?,
+            [Case {
+                binary_id: "theos-maps::maps".to_owned(),
+                name: "recipes::slow_hearth_valley_omega_writes_the_omega_layer".to_owned(),
+                result: CaseResult::Passed,
+            }]
+        );
+        let all = cases(REPORT)?;
+        let find = |binary_id: &str, name: &str| {
+            all.iter()
+                .find(|case| case.binary_id == binary_id && case.name == name)
+                .map(|case| case.result)
+        };
+        assert_eq!(all.len(), 9);
+        assert_eq!(find("xtask", "shared::name"), Some(CaseResult::Passed));
+        assert_eq!(
+            find("xtask::ac_trace", "shared::name"),
+            Some(CaseResult::Failed)
+        );
+        assert_eq!(
+            find("xtask", "umbrella::tests::ignored"),
+            Some(CaseResult::Skipped)
+        );
+        assert_eq!(
+            find("xtask", "umbrella::tests::times_out"),
+            Some(CaseResult::Failed)
+        );
+        // Without `classname`, the binary id is the name of the enclosing `testsuite`.
+        let bare = "<testsuites><testsuite name=\"m::maps\">\
+            <testcase name=\"a\"><skipped/><failure/></testcase></testsuite></testsuites>";
+        assert_eq!(
+            cases(bare)?,
+            [Case {
+                binary_id: "m::maps".to_owned(),
+                name: "a".to_owned(),
+                result: CaseResult::Failed,
+            }]
+        );
+        Ok(())
     }
 }

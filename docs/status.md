@@ -48,7 +48,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P49 | Releases and the check action | theos-editor | spec-pr | | |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
 | P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
-| P52 | Fast slow tests | theos-editor | spec-approved | #94 | |
+| P52 | Fast slow tests | theos-editor | pr-open | #94 | |
 | P53 | PR watch | theos-editor | pr-open | #96 | #106 |
 | P54 | Platforms on every pull request | theos-editor | todo | | |
 | P55 | Coverage without a cold baseline | theos-editor | spec-pr | #100 | |
@@ -69,6 +69,10 @@ version 12. Row P55 comes from umbrella version 13.
     refuses until the whole run has ended (spec §5.1, §5.4); a draft pull request prints
     `PENDING · … · draft: mark it ready for review`; the Windows rule to stop the watch before a
     local xtask rebuild.
+- P52 (build PR, 1 Dec 2026):
+  - Add `slow-tests` to the required status checks of the live `main` ruleset when approving the
+    build PR (`cargo xtask github apply`, or the repository settings); until then the `settings`
+    check reports the difference.
 - P07 (merged in #90, 1 Dec 2026): its spec errata wait for Jann in
   `docs(spec): agent sessions, review, mcp propose as built (docs)`.
   - #90's `platforms` runs (1 Dec 2026): Windows passed; macOS failed on three checks that fail
