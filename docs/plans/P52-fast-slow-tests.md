@@ -686,3 +686,8 @@ pub fn decide(inputs: &Inputs, here: &Marker) -> Outcome;
 - [ ] A second push that changes only `docs/plans/P52-fast-slow-tests.md` passes `slow-tests`
   from cache in under 2 minutes.
 - [ ] Record slow-build, the longest shard, total wall time and the cache-hit run in the PR.
+
+Measured on #102, run 46688568272 (1 Dec 2026): slow-plan 0.8 min, slow-build 5.3 min, 13 shards
+(longest: parity of `hearth-valley`, 7.8 min), `slow-tests` 0.8 min; push to verdict 14.9 min,
+against 42 min before. All four golden parts and all parity and resolution tests passed with the
+`-p` build. The golden parts compare every output hash, so their pass shows that the outputs did not change.
