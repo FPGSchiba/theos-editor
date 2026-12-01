@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "things/synthetic-html.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "5d1d53b82a54726755e5d7530951db70d372e0db675656e7d883552d224f7558",
+    "front": {
+      "from": 0,
+      "to": 197
+    },
+    "text": "---\n# synthetic fixture (P11), not canon: HTML in a title and a body shows as text\nid: synthetic-html\nkind: thing\ntitle: \"<img src=x onerror=alert(1)> <script>alert(2)</script>\"\ntype: synthetic\n---\nSynthetic text with <img src=x onerror=alert(3)> and <script>alert(4)</script> inside.\n\n<script>alert(5)</script>\n\n<img src=x onerror=alert(6)>\n\nA synthetic [synthetic site](https://example.invalid/x) and a synthetic image\n![synthetic image](https://example.invalid/y.png), shown as text.\n",
+    "was_crlf": false
+  }
+}

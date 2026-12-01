@@ -1,0 +1,322 @@
+{
+  "args": {
+    "path": "lore/clues/C-032.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: C-032\nkind: clue\ntitle: Synthetic clue C-032\nstatus: draft\nreveals: T-012\nmoves_to: hinted\nwhere: [fates-shrine]\ngate: T1\nafter: [C-031]\nvector: synthetic vector\n---\nSynthetic text.\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Synthetic text.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 50
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "C-032"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 51,
+          "to": 61
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "clue"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 62,
+          "to": 89
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic clue C-032"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status",
+        "range": {
+          "from": 90,
+          "to": 103
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "draft"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "truth"
+          ],
+          "type": "link"
+        },
+        "key": "reveals",
+        "range": {
+          "from": 104,
+          "to": 118
+        },
+        "required": true,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "T-012",
+            "shown": null,
+            "target": {
+              "id": "T-012",
+              "kind": "truth",
+              "locked": [],
+              "never": false,
+              "path": "lore/truths/T-012.md",
+              "status": "draft",
+              "title": "Synthetic truth T-012"
+            }
+          }
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "hinted",
+            "suspected",
+            "confirmed"
+          ]
+        },
+        "key": "moves_to",
+        "range": {
+          "from": 119,
+          "to": 135
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "hinted"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "band",
+            "floor",
+            "location"
+          ],
+          "type": "links"
+        },
+        "key": "where",
+        "range": {
+          "from": 136,
+          "to": 157
+        },
+        "required": true,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "fates-shrine",
+                "shown": null,
+                "target": {
+                  "id": "fates-shrine",
+                  "kind": "location",
+                  "locked": [],
+                  "never": false,
+                  "path": "world/hearth/f04-choir-hall/fates-shrine.md",
+                  "status": null,
+                  "title": "The Fates' shrine"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "T1",
+            "T2",
+            "T3"
+          ]
+        },
+        "key": "gate",
+        "range": {
+          "from": 158,
+          "to": 166
+        },
+        "required": true,
+        "value": {
+          "type": "tier",
+          "value": "T1"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "clue"
+          ],
+          "type": "links"
+        },
+        "key": "after",
+        "range": {
+          "from": 167,
+          "to": 181
+        },
+        "required": false,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "C-031",
+                "shown": null,
+                "target": {
+                  "id": "C-031",
+                  "kind": "clue",
+                  "locked": [],
+                  "never": false,
+                  "path": "lore/clues/C-031.md",
+                  "status": "draft",
+                  "title": "A spirit murmurs a word in a dead tongue"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "vector",
+        "range": {
+          "from": 182,
+          "to": 206
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "synthetic vector"
+        }
+      }
+    ],
+    "findings": [],
+    "front": {
+      "from": 0,
+      "to": 210
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "T-012",
+        "range": {
+          "from": 113,
+          "to": 118
+        },
+        "shown": null,
+        "slot": "`reveals`",
+        "target": {
+          "id": "T-012",
+          "kind": "truth",
+          "locked": [],
+          "never": false,
+          "path": "lore/truths/T-012.md",
+          "status": "draft",
+          "title": "Synthetic truth T-012"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "fates-shrine",
+        "range": {
+          "from": 144,
+          "to": 156
+        },
+        "shown": null,
+        "slot": "`where`",
+        "target": {
+          "id": "fates-shrine",
+          "kind": "location",
+          "locked": [],
+          "never": false,
+          "path": "world/hearth/f04-choir-hall/fates-shrine.md",
+          "status": null,
+          "title": "The Fates' shrine"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "C-031",
+        "range": {
+          "from": 175,
+          "to": 180
+        },
+        "shown": null,
+        "slot": "`after`",
+        "target": {
+          "id": "C-031",
+          "kind": "clue",
+          "locked": [],
+          "never": false,
+          "path": "lore/clues/C-031.md",
+          "status": "draft",
+          "title": "A spirit murmurs a word in a dead tongue"
+        }
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      }
+    ]
+  }
+}

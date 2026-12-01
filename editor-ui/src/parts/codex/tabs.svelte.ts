@@ -8,6 +8,7 @@ import { commands, type TreeTab } from '../../lib/ipc/bindings';
 import { recordKey, type RecordTarget } from '../../lib/record-key';
 import type { RecordTabTitle, TabSelection } from '../layout';
 import { loadKinds, treeTabOf } from './kinds.svelte';
+import { closeSession, sessionOf } from './editor/session.svelte';
 import { forgetPage, pages, storePage } from './pages.svelte';
 import { expandTo, loadTree, tree } from './tree.svelte';
 
@@ -98,7 +99,7 @@ export async function openRecord(target: RecordTarget): Promise<void> {
     [page] = await Promise.all([call(commands.recordView(id, target.path)), loadKinds()]);
   } catch (failure) {
     if (ticket === latest) {
-      pages.error = `${id} could not be opened: ${failureText(failure)}`;
+      pages.error = { key: null, text: `${id} could not be opened: ${failureText(failure)}` };
     }
     return;
   }
@@ -138,14 +139,6 @@ export function previousTab(): void {
   moveTab(-1);
 }
 
-/** Closes the active record tab; the tab after it, else before it, becomes active. */
-export function closeTab(): void {
-  const key = activeKey();
-  if (key !== null) {
-    closeRecordTab(key);
-  }
-}
-
 /**
  * Closes the tab of the file `key` (`recordKey`), if one is open. The active tab stays active;
  * when it is the one closed, the tab after it, else before it, becomes active.
@@ -162,6 +155,7 @@ export function closeRecordTab(key: string): void {
     codexTabs.active = Math.min(codexTabs.active, codexTabs.records.length - 1);
   }
   forgetPage(key);
+  closeSession(key);
 }
 
 /** The tree window's tab selection, which the window draws and sets. */
@@ -189,11 +183,19 @@ export const recordSelection: TabSelection = {
   },
 };
 
-/** The record window's tab titles: a glyph and id per open file, else the window's title. */
+/**
+ * The record window's tab titles: a glyph and id per open file, and whether it has unsaved
+ * changes, else the window's title.
+ */
 export function recordTabTitles(): readonly (RecordTabTitle | string)[] {
   return codexTabs.records.length === 0
     ? ['Record']
-    : codexTabs.records.map((tab) => ({ title: tab.id, kind: tab.kind, key: tab.key }));
+    : codexTabs.records.map((tab) => ({
+        title: tab.id,
+        kind: tab.kind,
+        key: tab.key,
+        dirty: sessionOf(tab.key)?.dirty === true,
+      }));
 }
 
 /** The side window's active tab: 0 for Front matter, 1 for Links in. */

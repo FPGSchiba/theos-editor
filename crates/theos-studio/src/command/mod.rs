@@ -46,6 +46,7 @@ pub use rename::Rename;
 pub use route::{Applied, HumanRoute, Route};
 pub use write::Write;
 
+pub(crate) use journal::Side;
 pub(crate) use path::{normal_path, project_path};
 
 /// A change to a project, planned before anything is written.

@@ -95,34 +95,49 @@ test('every key shown comes from the keymap', () => {
 
 // AC: CE-84.2
 test('a command whose phase is not built is disabled and names its phase', () => {
-  const resolved = resolve(menus, 'windows', projectWith(RAIL)).flatMap((menu) =>
-    resolvedCommands(menu.items),
-  );
-  // A rail entry's phase is a hint: the placeholder opens from every path.
-  const fixed = resolved.filter((entry) => !entry.id.startsWith('rail.'));
-  const phased = fixed.filter((entry) => commands[entry.id].phase !== undefined);
-  expect(phased.length).toBeGreaterThan(0);
-  for (const entry of phased) {
-    expect(entry.enabled, entry.id).toBe(false);
-    expect(entry.phase, entry.id).toBe(commands[entry.id].phase);
-  }
-  for (const entry of fixed.filter((e) => e.phase !== undefined)) {
-    expect(entry.enabled, entry.id).toBe(false);
+  // P12 built the last menu command that waited for its phase; a stand-in keeps the rule tested.
+  const built = commands['help.about'];
+  commands['help.about'] = {
+    label: 'About',
+    run: () => undefined,
+    enabled: () => false,
+    phase: 'P99',
+  };
+  try {
+    const resolved = resolve(menus, 'windows', projectWith(RAIL)).flatMap((menu) =>
+      resolvedCommands(menu.items),
+    );
+    // A rail entry's phase is a hint: the placeholder opens from every path.
+    const fixed = resolved.filter((entry) => !entry.id.startsWith('rail.'));
+    const phased = fixed.filter((entry) => commands[entry.id].phase !== undefined);
+    expect(phased.map((entry) => entry.id)).toEqual(['help.about']);
+    for (const entry of phased) {
+      expect(entry.enabled, entry.id).toBe(false);
+      expect(entry.phase, entry.id).toBe(commands[entry.id].phase);
+    }
+    for (const entry of fixed.filter((e) => e.phase !== undefined)) {
+      expect(entry.enabled, entry.id).toBe(false);
+    }
+  } finally {
+    commands['help.about'] = built;
   }
 });
 
 // AC: CE-84.2
-test('Edit holds five disabled commands for P12 without keys', () => {
+test('Edit holds the five edit commands with their keys, disabled without a record', () => {
   const edit = resolve(menus, 'windows', NO_PROJECT).find((menu) => menu.id === 'edit');
   const entries = resolvedCommands(edit?.items ?? []);
-  expect(entries.map((entry) => entry.id).sort()).toEqual(
-    ['edit.copy', 'edit.cut', 'edit.paste', 'edit.redo', 'edit.undo'].sort(),
-  );
+  expect(entries.map((entry) => [entry.id, entry.keys])).toEqual([
+    ['edit.undo', 'Ctrl+Z'],
+    ['edit.redo', 'Ctrl+Shift+Z'],
+    ['edit.cut', 'Ctrl+X'],
+    ['edit.copy', 'Ctrl+C'],
+    ['edit.paste', 'Ctrl+V'],
+  ]);
   for (const entry of entries) {
     expect(entry.enabled, entry.id).toBe(false);
-    expect(entry.phase, entry.id).toBe('P12');
-    expect(entry.keys, entry.id).toBe('');
-    expect(keysOf(entry.id), entry.id).toEqual([]);
+    expect(entry.phase, entry.id).toBeUndefined();
+    expect(entry.accelerator, entry.id).toBe(acceleratorOf(entry.id));
   }
 });
 
@@ -197,9 +212,11 @@ test('every row takes enabled and phase from the command table', () => {
 
 // AC: CE-84.2
 test('every accelerator is one Tauri accepts, with no Mod left', () => {
-  // muda 0.20 (accelerator/mod.rs): modifiers CmdOrCtrl, Ctrl, Alt, Shift; keys A-Z, 0-9, Tab.
+  // muda 0.20 (accelerator/mod.rs): modifiers CmdOrCtrl, Ctrl, Alt, Shift; keys A-Z, 0-9, Tab,
+  // Enter.
   const MODIFIERS = new Set(['CmdOrCtrl', 'Ctrl', 'Alt', 'Shift']);
-  const KEY = /^([A-Z]|[0-9]|Tab)$/;
+  // `,` is Code::Comma in muda's accelerator parser (accelerator/mod.rs: "COMMA" | ",").
+  const KEY = /^([A-Z]|[0-9]|Tab|Enter|,)$/;
   for (const { command } of keymap) {
     const written = acceleratorOf(command);
     expect(written, command).not.toBeNull();
@@ -233,4 +250,24 @@ test('without a project the Layout submenu is empty and disabled', () => {
     false,
     0,
   ]);
+});
+
+// AC: CE-38.2
+test('New project, Close project and Settings are commands in the File menu, each once', () => {
+  const file = menus.find((menu) => menu.id === 'file');
+  const inFile = commandIds(file?.items ?? []);
+  for (const id of ['project.new', 'project.close', 'settings.open'] as const) {
+    expect(commands[id], id).toBeDefined();
+    expect(inFile.filter((found) => found === id), id).toHaveLength(1);
+    expect(allIds.filter((found) => found === id), id).toHaveLength(1);
+  }
+  // New project follows Open; Close project follows Reload; Settings is the last row before Quit.
+  expect(inFile.indexOf('project.new')).toBe(inFile.indexOf('project.open') + 1);
+  expect(inFile.indexOf('project.close')).toBe(inFile.indexOf('project.reload') + 1);
+  expect(inFile.indexOf('settings.open')).toBe(inFile.indexOf('app.quit') - 1);
+  expect(keyLabel('project.new', 'windows')).toBe('Ctrl+Shift+N');
+  expect(keyLabel('project.new', 'macos')).toBe('⇧⌘N');
+  expect(keyLabel('settings.open', 'windows')).toBe('Ctrl+,');
+  expect(keyLabel('settings.open', 'macos')).toBe('⌘,');
+  expect(keysOf('project.close')).toEqual([]);
 });

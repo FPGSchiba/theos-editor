@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "world/hearth/f04-choir-hall/fates-shrine.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "8cf57c45de434e18f7057561f2a005eb75ab825dfbc3b5e6aff29f7c35502bb4",
+    "front": {
+      "from": 0,
+      "to": 137
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: fates-shrine\nkind: location\ntitle: The Fates' shrine\nparent: f04-choir-hall\ntype: shrine\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}

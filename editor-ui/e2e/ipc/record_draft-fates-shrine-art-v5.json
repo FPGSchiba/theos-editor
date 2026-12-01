@@ -1,0 +1,295 @@
+{
+  "args": {
+    "path": "concepts/fates-shrine-art/fates-shrine-art-v5.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: fates-shrine-art-v5\nkind: concept-version\ntitle: Fates' shrine, synthetic version 5\nconcept: fates-shrine-art\ngenerator: comfyui@0.4\nrecipe: finish-i2i\nseed: 1101\ninputs:\n  model: z-image-turbo\n  steps: 8\n  strength: 0.4\noutputs:\n  image: concepts/fates-shrine-art/v5.png@sha256:0000000000000000000000000000000000000000000000000000000000000000\nrating: unrated\n---\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 64
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "fates-shrine-art-v5"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 65,
+          "to": 86
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "concept-version"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 87,
+          "to": 128
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Fates' shrine, synthetic version 5"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "concept"
+          ],
+          "type": "link"
+        },
+        "key": "concept",
+        "range": {
+          "from": 129,
+          "to": 154
+        },
+        "required": true,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "fates-shrine-art",
+            "shown": null,
+            "target": {
+              "id": "fates-shrine-art",
+              "kind": "concept",
+              "locked": [],
+              "never": false,
+              "path": "concepts/fates-shrine-art.md",
+              "status": null,
+              "title": "Fates' shrine"
+            }
+          }
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "generator",
+        "range": {
+          "from": 155,
+          "to": 177
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "comfyui@0.4"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "recipe",
+        "range": {
+          "from": 178,
+          "to": 196
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "finish-i2i"
+        }
+      },
+      {
+        "editor": {
+          "max": 2147483647,
+          "min": -2147483648,
+          "type": "integer"
+        },
+        "key": "seed",
+        "range": {
+          "from": 197,
+          "to": 207
+        },
+        "required": false,
+        "value": {
+          "type": "text",
+          "value": "1101"
+        }
+      },
+      {
+        "editor": {
+          "type": "entries"
+        },
+        "key": "inputs",
+        "range": {
+          "from": 208,
+          "to": 265
+        },
+        "required": false,
+        "value": {
+          "type": "map",
+          "value": [
+            {
+              "key": "model",
+              "value": {
+                "type": "text",
+                "value": "z-image-turbo"
+              }
+            },
+            {
+              "key": "steps",
+              "value": {
+                "type": "text",
+                "value": "8"
+              }
+            },
+            {
+              "key": "strength",
+              "value": {
+                "type": "text",
+                "value": "0.4"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "outputs",
+        "range": {
+          "from": 266,
+          "to": 388
+        },
+        "required": true,
+        "value": {
+          "type": "map",
+          "value": [
+            {
+              "key": "image",
+              "value": {
+                "type": "text",
+                "value": "concepts/fates-shrine-art/v5.png@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "unrated",
+            "keep",
+            "kill",
+            "mix"
+          ]
+        },
+        "key": "rating",
+        "range": {
+          "from": 389,
+          "to": 404
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "unrated"
+        }
+      }
+    ],
+    "findings": [],
+    "front": {
+      "from": 0,
+      "to": 408
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "fates-shrine-art",
+        "range": {
+          "from": 138,
+          "to": 154
+        },
+        "shown": null,
+        "slot": "`concept`",
+        "target": {
+          "id": "fates-shrine-art",
+          "kind": "concept",
+          "locked": [],
+          "never": false,
+          "path": "concepts/fates-shrine-art.md",
+          "status": null,
+          "title": "Fates' shrine"
+        }
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "concept-version"
+          ],
+          "type": "link"
+        },
+        "key": "from"
+      },
+      {
+        "editor": {
+          "type": "entries"
+        },
+        "key": "results"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "addresses"
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "T1",
+            "T3"
+          ]
+        },
+        "key": "state"
+      }
+    ]
+  }
+}

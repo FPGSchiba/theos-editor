@@ -39,10 +39,13 @@ export const menus: ReadonlyArray<Menu> = [
     accessKey: 'F',
     items: [
       command('project.open'),
+      command('project.new'),
       command('project.reload'),
+      command('project.close'),
       command('file.save'),
       separator,
       command('tab.close'),
+      command('settings.open'),
       separator,
       command('app.quit'),
     ],
@@ -74,6 +77,9 @@ export const menus: ReadonlyArray<Menu> = [
       command('tree.who'),
       command('tree.lore'),
       command('tree.things'),
+      separator,
+      command('mode.write'),
+      command('mode.source'),
     ],
   },
   {

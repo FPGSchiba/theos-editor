@@ -1,0 +1,10 @@
+# Synthetic fixture: project settings with comments and unknown keys.
+unknown_top = 7   # not ours
+
+[validation]
+# severity of broken links
+broken_link = "error"   # trailing note
+orphan = "warning"
+
+[custom]
+note = "keep me"

@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "concepts/f04-choir-hall-art.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "aec40cd40d0d0c40d45ef8c8d3e92a7855a93a1401c8615ff9b34d57903866a6",
+    "front": {
+      "from": 0,
+      "to": 140
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: f04-choir-hall-art\nkind: concept\ntitle: Choir-Hall, synthetic concept\nfor: [f04-choir-hall]\n---\nSynthetic brief of the concept, with no pick.\n",
+    "was_crlf": false
+  }
+}

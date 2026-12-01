@@ -14,9 +14,11 @@
     preset: string | null;
     /** The notice, or `null`. */
     notice?: string | null;
+    /** What the shown screen adds after the counts (Settings: how many values are changed). */
+    extra?: string | null;
   }
 
-  let { version, view, preset, notice = null }: Props = $props();
+  let { version, view, preset, notice = null, extra = null }: Props = $props();
   const where = $derived(
     [version === '' ? null : `v${version}`, preset === null ? null : `${preset} layout`]
       .filter((part) => part !== null)
@@ -35,6 +37,7 @@
       <span class="held">index in memory: another program holds the cache</span>
     {/if}
   {/if}
+  {#if extra !== null}<span data-status-extra>{extra}</span>{/if}
   {#if notice !== null}<span class="notice" role="status">{notice}</span>{/if}
 </footer>
 

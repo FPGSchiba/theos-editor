@@ -5,7 +5,7 @@
   import type { RecordTarget } from '../../lib/record-key';
   import type { ViewInline, ViewNode } from '../../lib/ipc/bindings';
   import Body from './Body.svelte';
-  import Inline from './Inline.svelte';
+  import CalloutHead from './CalloutHead.svelte';
 
   interface Props {
     /** The callout's type in lower case, such as `design` or `note`. */
@@ -21,15 +21,10 @@
   }
 
   let { name, title = [], state = null, nodes, onopen }: Props = $props();
-  const label = $derived(name === 'design' ? 'Design note' : name);
 </script>
 
 <aside class="callout" data-callout={name}>
-  <div class="head">
-    <span class="tu-label tu-label--xs">{label}</span>
-    {#if title.length > 0}<span class="title"><Inline inlines={title} {onopen} /></span>{/if}
-    {#if state !== null}<span class="tu-status" data-status={state}>{state}</span>{/if}
-  </div>
+  <CalloutHead {name} {title} {state} {onopen} />
   <div class="tu-note"><Body {nodes} {onopen} /></div>
 </aside>
 
@@ -41,16 +36,6 @@
     padding: var(--sp-8) var(--sp-12);
     border: 1px dashed var(--border);
     background: var(--panel);
-  }
-
-  .head {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-8);
-  }
-
-  .title {
-    color: var(--text);
   }
 
   .tu-note > :global(*) {

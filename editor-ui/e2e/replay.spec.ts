@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { expect, test, type Page } from '@playwright/test';
 
-import { loadRecordings, replay, type Os } from './support/replay';
+import { loadRecordings, NOT_RECORDED, replay, type Os } from './support/replay';
 
 /** The part of Tauri's page internals that `invoke` of `@tauri-apps/api/core` calls. */
 interface TauriInternals {
@@ -30,12 +30,12 @@ function invoke(page: Page, cmd: string, args?: unknown): Promise<unknown> {
 const recording = (name: string): unknown =>
   loadRecordings().find((r) => r.name === name)?.value;
 
-/** The recording the app's start needs here: no last project, so it opens nothing. */
-const START = ['project_last-none'];
+/** The recordings the app's start needs here: no last project, so Start shows and reads its lists. */
+const START = ['project_last-none', 'start_view'];
 
 /** Waits until the app has made its start calls (`app_info`, `project_last`). */
 async function started(page: Page): Promise<void> {
-  await expect(page.locator('.tu-shell__work')).toContainText('Open a content project');
+  await expect(page.getByRole('button', { name: /^Open folder…/ })).toBeVisible();
   await expect(page.locator('.tu-statusbar')).toContainText('v<version>');
 }
 
@@ -135,4 +135,56 @@ test('an ambiguous call fails the test', async ({ page }) => {
   await page.goto('/');
   await started(page);
   await invoke(page, 'project_sync', { reason: 'focus' });
+});
+
+test('a tolerated command without a recording rejects as not recorded', async ({ page }) => {
+  const r = await replay(page, { os: 'linux', use: START, tolerate: ['record_draft'] });
+  await page.goto('/');
+  await started(page);
+  const args = { path: 'nowhere.md', text: 'typed' };
+  expect(await invoke(page, 'record_draft', args)).toEqual({ rejected: NOT_RECORDED });
+  expect(r.calls.at(-1)).toEqual({ cmd: 'record_draft', args });
+});
+
+test('tolerate leaves other commands strict', async ({ page }) => {
+  test.fail(true, 'only the commands named in `tolerate` may go unrecorded');
+  await replay(page, { os: 'linux', use: START, tolerate: ['record_draft'] });
+  await page.goto('/');
+  await started(page);
+  await invoke(page, 'codex_tree', { tab: 'nowhere' });
+});
+
+test('the first settings_theme call is answered by the default, not the recording', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as unknown as { __THEOS_THEME__?: string }).__THEOS_THEME__ = 'grid-noir';
+  });
+  const r = await replay(page, { os: 'linux', use: START });
+  await page.goto('/');
+  await started(page);
+  await expect.poll(() => r.calls.filter((c) => c.cmd === 'settings_theme').length).toBe(1);
+  // The recording says grid-light; the default says what the init script left.
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'grid-noir');
+});
+
+test('a second settings_theme call without a recording fails the test', async ({ page }, testInfo) => {
+  test.fail(true, 'only the first settings_theme call has a default; the second needs a recording');
+  const dir = testInfo.outputPath('ipc');
+  mkdirSync(dir, { recursive: true });
+  const shipped = join(import.meta.dirname, 'ipc');
+  for (const name of ['app_info-linux', 'project_argument-none', ...START]) {
+    copyFileSync(join(shipped, `${name}.json`), join(dir, `${name}.json`));
+  }
+  const r = await replay(page, { os: 'linux', use: START, dir });
+  await page.goto('/');
+  await started(page);
+  await expect.poll(() => r.calls.filter((c) => c.cmd === 'settings_theme').length).toBe(1);
+  await invoke(page, 'settings_theme');
+});
+
+test('a recording named later still answers settings_view', async ({ page }) => {
+  const r = await replay(page, { os: 'linux', use: START });
+  await page.goto('/');
+  await started(page);
+  r.use('settings_view');
+  expect(await invoke(page, 'settings_view')).toEqual(recording('settings_view'));
 });

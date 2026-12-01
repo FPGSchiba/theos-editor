@@ -94,7 +94,7 @@ fn commands_before_open_fail_with_no_project() -> TestResult {
     let (_app, window) = app()?;
     assert_eq!(
         call(&window, "project_sync", json!({ "reason": "reload" })),
-        Err(json!({ "kind": "no_project", "message": "no project is open" }))
+        Err(json!({ "kind": "no_project", "message": "no project is open", "findings": null }))
     );
     assert_eq!(call(&window, "project_last", json!({})), Ok(Value::Null));
     Ok(())
@@ -184,7 +184,8 @@ fn state_file_round_trips() -> TestResult {
     let (_app, window) = app_with(AppState::new(Some(data.clone())))?;
     assert_eq!(call(&window, "project_last", json!({})), Ok(Value::Null));
     open(&window, &root)?;
-    let last = json!(root.display().to_string());
+    // The state keeps the canonical path (8.3 names expanded on Windows, `/private/var` on macOS).
+    let last = json!(theos_editor::state::canonical(&root).display().to_string());
     assert_eq!(call(&window, "project_last", json!({})), Ok(last.clone()));
     assert!(data.join(theos_editor::state::FILE_NAME).is_file());
     let (_again, window) = app_with(AppState::new(Some(data)))?;
@@ -330,6 +331,7 @@ fn a_project_without_a_name_takes_its_folder_name() -> TestResult {
 }
 
 /// A one-menu model, as the UI would send it.
+#[cfg(not(target_os = "macos"))]
 fn menu_model() -> MenuModel {
     MenuModel {
         menus: vec![MenuView {

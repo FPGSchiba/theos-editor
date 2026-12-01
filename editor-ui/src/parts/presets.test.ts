@@ -27,7 +27,6 @@ const PLACEHOLDERS: Record<string, { windows: number; phase: string }> = {
   review: { windows: 3, phase: 'P13' },
   changes: { windows: 4, phase: 'P13' },
   code: { windows: 2, phase: 'P18' },
-  settings: { windows: 4, phase: 'P14' },
 };
 
 // AC: CE-32.1
@@ -44,8 +43,10 @@ test('every placeholder preset has its windows and names its phase', () => {
   }
 });
 
-test('the presets are the placeholders and the Codex', () => {
-  expect(Object.keys(presets).sort()).toEqual([...Object.keys(PLACEHOLDERS), 'codex'].sort());
+test('the presets are the placeholders, the Codex and Settings', () => {
+  expect(Object.keys(presets).sort()).toEqual(
+    [...Object.keys(PLACEHOLDERS), 'codex', 'settings'].sort(),
+  );
 });
 
 test('window ids are unique across all presets', () => {
