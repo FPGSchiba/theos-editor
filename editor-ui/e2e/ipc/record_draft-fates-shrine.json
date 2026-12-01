@@ -1,0 +1,162 @@
+{
+  "args": {
+    "path": "world/hearth/f04-choir-hall/fates-shrine.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: fates-shrine\nkind: location\ntitle: The Fates' shrine\nparent: f04-choir-hall\ntype: shrine\n---\nSynthetic text.\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Synthetic text.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 57
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "fates-shrine"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 58,
+          "to": 72
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "location"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 73,
+          "to": 97
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "The Fates' shrine"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "floor",
+            "location"
+          ],
+          "type": "link"
+        },
+        "key": "parent",
+        "range": {
+          "from": 98,
+          "to": 120
+        },
+        "required": true,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "f04-choir-hall",
+            "shown": null,
+            "target": {
+              "id": "f04-choir-hall",
+              "kind": "floor",
+              "locked": [],
+              "never": false,
+              "path": "world/hearth/f04-choir-hall.md",
+              "status": "draft",
+              "title": "The Choir-Hall"
+            }
+          }
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "type",
+        "range": {
+          "from": 121,
+          "to": 133
+        },
+        "required": false,
+        "value": {
+          "type": "text",
+          "value": "shrine"
+        }
+      }
+    ],
+    "findings": [],
+    "front": {
+      "from": 0,
+      "to": 137
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "f04-choir-hall",
+        "range": {
+          "from": 106,
+          "to": 120
+        },
+        "shown": null,
+        "slot": "`parent`",
+        "target": {
+          "id": "f04-choir-hall",
+          "kind": "floor",
+          "locked": [],
+          "never": false,
+          "path": "world/hearth/f04-choir-hall.md",
+          "status": "draft",
+          "title": "The Choir-Hall"
+        }
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      }
+    ]
+  }
+}

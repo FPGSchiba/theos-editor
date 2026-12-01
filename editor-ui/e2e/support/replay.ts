@@ -14,7 +14,10 @@
 // `emit(name, payload?)` sends one to the app's listeners, as the window's focus does. The window plugin's
 // commands (`plugin:window|minimize`, `toggle_maximize`, `close`, `is_maximized`) are answered
 // without a recording (`is_maximized` with `false`) and show in `calls`; `answer(cmd, value)` of
-// the replay changes an answer from then on, so a test can maximize the window.
+// the replay changes an answer from then on, so a test can maximize the window. A command named
+// in `tolerate` (`record_draft`, which runs after every pause in typing) may be called with args no
+// recording holds: such a call rejects with `{ kind: 'index', message: 'not recorded' }`, as a
+// failing command would, instead of failing the test.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -51,6 +54,8 @@ export interface ReplayOptions {
   fail?: Readonly<Record<string, unknown>>;
   /** Commands that answer with the value given, instead of a recording (plugin commands). */
   answer?: Readonly<Record<string, unknown>>;
+  /** Commands whose calls no recording answers reject with `NOT_RECORDED` instead of failing the test. */
+  tolerate?: readonly string[];
   /** The folder of the recordings; e2e/ipc/ unless a test of this helper names another. */
   dir?: string;
 }
@@ -85,6 +90,9 @@ const WINDOW_ANSWERS: Readonly<Record<string, unknown>> = {
 const APP_ANSWERS: Readonly<Record<string, unknown>> = {
   menu_set: null,
 };
+
+/** What a tolerated call that no recording answers rejects with. */
+export const NOT_RECORDED = { kind: 'index', message: 'not recorded' } as const;
 
 /**
  * The app reads the saved theme with `settings_theme` once at start (P14 §5.7). When a test names no
@@ -205,6 +213,9 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
       }
     }
     const chosen = choose(recordings, preferred, call);
+    if (typeof chosen === 'string' && options.tolerate?.includes(cmd) === true) {
+      return { result: 'error', value: NOT_RECORDED };
+    }
     if (typeof chosen === 'string') {
       expect.soft(chosen, 'every IPC call has a recording').toBe('');
       return { result: 'error', value: { kind: 'replay', message: chosen } };

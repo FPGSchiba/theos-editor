@@ -1,5 +1,6 @@
 <!-- The tab bar of a window (`tu-tabbar`): one title, or tabs of which one is active. A tab that
-     names a record shows its kind glyph before its id, and is a tab even when it is the only one. -->
+     names a record shows its kind glyph before its id, and is a tab even when it is the only one;
+     a record tab with unsaved changes shows a dot after it. -->
 <script lang="ts">
   import { tabKey, tabText, type TabBadge, type TabTitle } from '../parts/layout';
   import KindGlyph from './KindGlyph.svelte';
@@ -25,6 +26,9 @@
   /** The badge of `tab`, if it has one. */
   const badgeOf = (tab: TabTitle): TabBadge | undefined =>
     typeof tab === 'string' ? undefined : tab.badge;
+
+  /** Whether `tab` has unsaved changes. */
+  const dirtyOf = (tab: TabTitle): boolean => typeof tab !== 'string' && tab.dirty === true;
 </script>
 
 {#snippet badge(value: TabBadge | undefined)}
@@ -46,11 +50,16 @@
           type="button"
           role="tab"
           aria-selected={index === active}
+          data-dirty={dirtyOf(tab) ? 'true' : undefined}
           onclick={() => onselect?.(index)}
           >{#if typeof tab !== 'string' && tab.kind !== undefined && tab.kind !== null}<KindGlyph
               kind={tab.kind}
             />{/if}{tabText(tab)}
-          {@render badge(badgeOf(tab))}</button
+          {@render badge(badgeOf(tab))}{#if dirtyOf(tab)}<span
+              class="dirty"
+              role="img"
+              aria-label="unsaved changes">•</span
+            >{/if}</button
         >
       {/each}
     </div>
@@ -69,5 +78,10 @@
   button.tu-tab.is-active {
     background: var(--panel);
     border-top-color: var(--sig-attention);
+  }
+
+  .dirty {
+    margin-left: var(--sp-4);
+    color: var(--sig-attention);
   }
 </style>

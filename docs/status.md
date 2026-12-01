@@ -18,7 +18,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P09 | Generator layer and generator tools | theos-editor | todo | | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
 | P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
-| P12 | Manuscript editor | theos-editor | spec-pr | | spec PR on `spec/P12-manuscript-editor` |
+| P12 | Manuscript editor | theos-editor | pr-open | #81 | build PR on `phase/P12-manuscript-editor` |
 | P13 | Changes and Review screens | theos-editor | todo | | |
 | P14 | Start and Settings | theos-editor | pr-open | #82 | build PR on `phase/P14-start-and-settings` |
 | P15 | Lenses, Scripts, Graph | theos-editor | todo | | |
@@ -84,6 +84,36 @@ umbrella version 9.
   - New record (P06 `Create`) has no phase. Jann left it out of P12 (P12 spec §4.1), and P11's
     toolbar button still names P12. Proposed: a small phase of its own, or P14 beside the Start
     screen's "new content project". Jann decides; P12 relabels the button to say "not built yet".
+- P12 (build PR, 30 Nov 2026):
+  - Manual checks the build cannot run here (spec §5.12 and the rulings):
+    - Windows (WebView2), in the built app: spelling marks and suggestions in prose, none on links
+      or attribute lines; Swiss German dead keys and the Japanese IME, also right after a chip and
+      inside a typed `[[query`. WebView2's spelling language follows the Windows UI language.
+    - macOS: spell check on; no smart quotes or dashes when typing `"` and `--`; Cmd+Z right after
+      a save runs the command undo (WKWebView may disable the native Undo item when WebKit's own
+      stack is empty); menu Paste into the editor.
+    - Linux: one start with spell check (the webview test only proves there is no panic).
+  - Design additions proposed for Theos UI (built from tokens in the app, not patched into
+    `design/`): the inline developer-word mark `cm-theos-devword`; the merge bar and the compare
+    view (`merge-bar`, `merge-compare`); the link popover's empty row and kind filter
+    (`LinkPopover.svelte`, local classes `empty` and `kinds` beside `tu-pop`).
+  - Known limits left for later phases: the callout head widget shows no note title (the draft has
+    no title inlines); the voice caption is unstyled in Write mode; beat rows are display-only
+    (the beat editor is P15); a line typed inside a callout gets its look with the next draft
+    (about 300 ms).
+  - Spec errata for P12 (a docs PR after the merge):
+    - §5.8 says the sync after a save reports the saved file as changed. It does not: P06's `run`
+      reindexes the file it writes, so the sync sees no change (pinned by
+      `a_sync_after_record_save_does_not_list_the_saved_file`). The build reloads the tab's page
+      after a save or command undo instead.
+    - §5.13 names three mode commands; the build has two (Mod+E toggles Read and Write,
+      Mod+Shift+E opens Source), and the mode rows sit at the end of the View menu.
+    - §5.3 says a beat row edit is one transaction on its line; P11's beat row has no editor, so
+      beat lines are edited raw under the caret until P15.
+    - §5.6: front-matter link fields find their hits with `codex_search` per allowed kind, and
+      every activated record tab opens its editing session, so the panel is editable in Read mode.
+    - The draft check's budget is p95 under 300 ms in release (173 ms measured on 256 KB) and under
+      5 s in debug builds, which CI's slow tests run.
 - P34 is merged (#69). Its spec erratum, `docs(spec): interiors as built (docs)`, waits for Jann:
   the drop check holds the start room's and the drop room's keys (§5.9 item 4, ruling 7; R54),
   `locked` is set for every room behind a lock (§5.4; R55), the leaf rule reads "non-locked"

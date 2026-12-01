@@ -1,0 +1,152 @@
+{
+  "args": {
+    "path": "lore/truths/T-013.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: T-013\nkind: truth\ntitle: Synthetic truth T-013, never revealed\nstatus: draft\ntarget: never\n---\nSynthetic text.\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Synthetic text.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 50
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "T-013"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 51,
+          "to": 62
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "truth"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 63,
+          "to": 107
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic truth T-013, never revealed"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status",
+        "range": {
+          "from": 108,
+          "to": 121
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "draft"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "hinted",
+            "suspected",
+            "confirmed",
+            "never"
+          ]
+        },
+        "key": "target",
+        "range": {
+          "from": 122,
+          "to": 135
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "never"
+        }
+      }
+    ],
+    "findings": [],
+    "front": {
+      "from": 0,
+      "to": 139
+    },
+    "links": [],
+    "missing": [
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "truth"
+          ],
+          "type": "links"
+        },
+        "key": "requires"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "topic"
+          ],
+          "type": "link"
+        },
+        "key": "topic"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "equation"
+          ],
+          "type": "links"
+        },
+        "key": "cites"
+      }
+    ]
+  }
+}

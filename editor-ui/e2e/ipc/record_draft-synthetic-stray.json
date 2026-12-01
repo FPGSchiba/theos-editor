@@ -1,0 +1,147 @@
+{
+  "args": {
+    "path": "world/synthetic-stray.md",
+    "text": "---\n# synthetic fixture (P11), not canon: its parent names no record\nid: synthetic-stray\nkind: location\ntitle: Synthetic stray\nparent: synthetic-missing\n---\nSynthetic text.\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Synthetic text.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 69,
+          "to": 88
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "synthetic-stray"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 89,
+          "to": 103
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "location"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 104,
+          "to": 126
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic stray"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "floor",
+            "location"
+          ],
+          "type": "link"
+        },
+        "key": "parent",
+        "range": {
+          "from": 127,
+          "to": 152
+        },
+        "required": true,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "synthetic-missing",
+            "shown": null,
+            "target": null
+          }
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "`synthetic-missing` names no record",
+        "range": {
+          "from": 135,
+          "to": 152
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 156
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "synthetic-missing",
+        "range": {
+          "from": 135,
+          "to": 152
+        },
+        "shown": null,
+        "slot": "`parent`",
+        "target": null
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "type"
+      }
+    ]
+  }
+}

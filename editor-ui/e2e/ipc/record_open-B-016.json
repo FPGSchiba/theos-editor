@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "lore/beliefs/B-016.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "edecdafe1db6e7ee6530ccf8e4d9a72b3859db022755731cd1685eef777f4551",
+    "front": {
+      "from": 0,
+      "to": 179
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: B-016\nkind: belief\ntitle: The Fates spin for those who climb\nstatus: draft\nheld_by: [fates-cult]\ndistorts: T-012\naccuracy: partial\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}

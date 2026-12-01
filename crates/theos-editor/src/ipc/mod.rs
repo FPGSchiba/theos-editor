@@ -11,6 +11,8 @@ pub mod error;
 pub mod menu;
 pub mod new_project;
 pub mod project;
+pub mod record;
+pub mod record_views;
 pub mod settings;
 pub mod start;
 pub mod sync_files;

@@ -1,0 +1,122 @@
+{
+  "args": {
+    "path": "things/synthetic-no-final-newline.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: synthetic-no-final-newline\nkind: thing\ntitle: Synthetic file without a final newline\ntype: document\n---\nThe last line has no newline at the end of the file."
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "The last line has no newline at the end of the file.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 71
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "synthetic-no-final-newline"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 72,
+          "to": 83
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "thing"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 84,
+          "to": 129
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic file without a final newline"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "type",
+        "range": {
+          "from": 130,
+          "to": 144
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "document"
+        }
+      }
+    ],
+    "findings": [],
+    "front": {
+      "from": 0,
+      "to": 148
+    },
+    "links": [],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "band",
+            "floor",
+            "location"
+          ],
+          "type": "links"
+        },
+        "key": "where"
+      }
+    ]
+  }
+}

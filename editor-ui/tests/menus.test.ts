@@ -95,34 +95,49 @@ test('every key shown comes from the keymap', () => {
 
 // AC: CE-84.2
 test('a command whose phase is not built is disabled and names its phase', () => {
-  const resolved = resolve(menus, 'windows', projectWith(RAIL)).flatMap((menu) =>
-    resolvedCommands(menu.items),
-  );
-  // A rail entry's phase is a hint: the placeholder opens from every path.
-  const fixed = resolved.filter((entry) => !entry.id.startsWith('rail.'));
-  const phased = fixed.filter((entry) => commands[entry.id].phase !== undefined);
-  expect(phased.length).toBeGreaterThan(0);
-  for (const entry of phased) {
-    expect(entry.enabled, entry.id).toBe(false);
-    expect(entry.phase, entry.id).toBe(commands[entry.id].phase);
-  }
-  for (const entry of fixed.filter((e) => e.phase !== undefined)) {
-    expect(entry.enabled, entry.id).toBe(false);
+  // P12 built the last menu command that waited for its phase; a stand-in keeps the rule tested.
+  const built = commands['help.about'];
+  commands['help.about'] = {
+    label: 'About',
+    run: () => undefined,
+    enabled: () => false,
+    phase: 'P99',
+  };
+  try {
+    const resolved = resolve(menus, 'windows', projectWith(RAIL)).flatMap((menu) =>
+      resolvedCommands(menu.items),
+    );
+    // A rail entry's phase is a hint: the placeholder opens from every path.
+    const fixed = resolved.filter((entry) => !entry.id.startsWith('rail.'));
+    const phased = fixed.filter((entry) => commands[entry.id].phase !== undefined);
+    expect(phased.map((entry) => entry.id)).toEqual(['help.about']);
+    for (const entry of phased) {
+      expect(entry.enabled, entry.id).toBe(false);
+      expect(entry.phase, entry.id).toBe(commands[entry.id].phase);
+    }
+    for (const entry of fixed.filter((e) => e.phase !== undefined)) {
+      expect(entry.enabled, entry.id).toBe(false);
+    }
+  } finally {
+    commands['help.about'] = built;
   }
 });
 
 // AC: CE-84.2
-test('Edit holds five disabled commands for P12 without keys', () => {
+test('Edit holds the five edit commands with their keys, disabled without a record', () => {
   const edit = resolve(menus, 'windows', NO_PROJECT).find((menu) => menu.id === 'edit');
   const entries = resolvedCommands(edit?.items ?? []);
-  expect(entries.map((entry) => entry.id).sort()).toEqual(
-    ['edit.copy', 'edit.cut', 'edit.paste', 'edit.redo', 'edit.undo'].sort(),
-  );
+  expect(entries.map((entry) => [entry.id, entry.keys])).toEqual([
+    ['edit.undo', 'Ctrl+Z'],
+    ['edit.redo', 'Ctrl+Shift+Z'],
+    ['edit.cut', 'Ctrl+X'],
+    ['edit.copy', 'Ctrl+C'],
+    ['edit.paste', 'Ctrl+V'],
+  ]);
   for (const entry of entries) {
     expect(entry.enabled, entry.id).toBe(false);
-    expect(entry.phase, entry.id).toBe('P12');
-    expect(entry.keys, entry.id).toBe('');
-    expect(keysOf(entry.id), entry.id).toEqual([]);
+    expect(entry.phase, entry.id).toBeUndefined();
+    expect(entry.accelerator, entry.id).toBe(acceleratorOf(entry.id));
   }
 });
 
@@ -197,10 +212,11 @@ test('every row takes enabled and phase from the command table', () => {
 
 // AC: CE-84.2
 test('every accelerator is one Tauri accepts, with no Mod left', () => {
-  // muda 0.20 (accelerator/mod.rs): modifiers CmdOrCtrl, Ctrl, Alt, Shift; keys A-Z, 0-9, Tab.
+  // muda 0.20 (accelerator/mod.rs): modifiers CmdOrCtrl, Ctrl, Alt, Shift; keys A-Z, 0-9, Tab,
+  // Enter.
   const MODIFIERS = new Set(['CmdOrCtrl', 'Ctrl', 'Alt', 'Shift']);
   // `,` is Code::Comma in muda's accelerator parser (accelerator/mod.rs: "COMMA" | ",").
-  const KEY = /^([A-Z]|[0-9]|Tab|,)$/;
+  const KEY = /^([A-Z]|[0-9]|Tab|Enter|,)$/;
   for (const { command } of keymap) {
     const written = acceleratorOf(command);
     expect(written, command).not.toBeNull();

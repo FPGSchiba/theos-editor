@@ -1,0 +1,214 @@
+{
+  "args": {
+    "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: mother-ilse\nkind: npc\ntitle: Mother Ilse\nparent: fates-cult\nhome: fates-shrine\nrole: keeper of the Fates' shrine\nlens:\n  speaks_to: children and newcomers; calls the player \"stair-child\"\n---\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 56
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "mother-ilse"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 57,
+          "to": 66
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "npc"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 67,
+          "to": 85
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Mother Ilse"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "faction",
+            "people"
+          ],
+          "type": "link"
+        },
+        "key": "parent",
+        "range": {
+          "from": 86,
+          "to": 104
+        },
+        "required": true,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "fates-cult",
+            "shown": null,
+            "target": null
+          }
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "location",
+            "floor"
+          ],
+          "type": "link"
+        },
+        "key": "home",
+        "range": {
+          "from": 105,
+          "to": 123
+        },
+        "required": false,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "fates-shrine",
+            "shown": null,
+            "target": null
+          }
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "role",
+        "range": {
+          "from": 124,
+          "to": 157
+        },
+        "required": false,
+        "value": {
+          "type": "text",
+          "value": "keeper of the Fates' shrine"
+        }
+      },
+      {
+        "editor": {
+          "type": "entries"
+        },
+        "key": "lens",
+        "range": {
+          "from": 158,
+          "to": 231
+        },
+        "required": false,
+        "value": {
+          "type": "map",
+          "value": [
+            {
+              "key": "speaks_to",
+              "value": {
+                "type": "text",
+                "value": "children and newcomers; calls the player \"stair-child\""
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "`fates-cult` names no record",
+        "range": {
+          "from": 94,
+          "to": 104
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`fates-shrine` names no record",
+        "range": {
+          "from": 111,
+          "to": 123
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 235
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "fates-cult",
+        "range": {
+          "from": 94,
+          "to": 104
+        },
+        "shown": null,
+        "slot": "`parent`",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "fates-shrine",
+        "range": {
+          "from": 111,
+          "to": 123
+        },
+        "shown": null,
+        "slot": "`home`",
+        "target": null
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      }
+    ]
+  }
+}

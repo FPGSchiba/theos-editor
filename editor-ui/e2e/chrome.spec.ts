@@ -177,7 +177,7 @@ for (const os of ['windows', 'linux'] as const) {
       'New project…Ctrl+Shift+N',
       'Reload projectCtrl+R',
       'Close project',
-      'Savearrives with P12Ctrl+S',
+      'SaveCtrl+S',
       'Close tabCtrl+W',
       'Settings…Ctrl+,',
       'QuitCtrl+Q',
@@ -185,7 +185,8 @@ for (const os of ['windows', 'linux'] as const) {
     const save = file.getByRole('menuitem', { name: /^Save/ });
     await expect(save).toHaveAttribute('aria-disabled', 'true');
     await expect(save).toHaveClass(/is-disabled/);
-    await expect(save.locator('.tu-menu__phase')).toHaveText('arrives with P12');
+    // Save is built (P12) and disabled while no record has unsaved changes: no phase to name.
+    await expect(save.locator('.tu-menu__phase')).toHaveCount(0);
     // A disabled row does nothing, and the menu stays open (Playwright treats aria-disabled as
     // not actionable, so the click is forced).
     await save.click({ force: true });
@@ -409,12 +410,13 @@ for (const os of ['windows', 'linux'] as const) {
     await open(page, os);
     await page.keyboard.press('Control+k');
     const rows = page.getByRole('option');
-    await expect(rows).toHaveCount(31);
-    for (const name of ['Quit', 'About Theos Editor', 'Undo', 'Redo', 'Cut', 'Copy', 'Paste']) {
+    await expect(rows).toHaveCount(34);
+    for (const name of ['Quit', 'About Theos Editor', 'Undo', 'Redo', 'Cut', 'Copy', 'Paste', 'Write mode', 'Source mode', 'Open link at caret', 'New project', 'Close project', 'Settings']) {
       await expect(rows.filter({ hasText: new RegExp(`^${name}`) })).toHaveCount(1);
     }
     await expect(rows.filter({ hasText: /^Quit/ })).toContainText('Ctrl+Q');
-    await expect(rows.filter({ hasText: /^Undo/ })).toContainText('arrives with P12');
+    await expect(rows.filter({ hasText: /^Undo/ })).toContainText('Ctrl+Z');
+    await expect(rows.filter({ hasText: /^Undo/ })).not.toContainText('arrives with');
   });
 }
 

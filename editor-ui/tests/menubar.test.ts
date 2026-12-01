@@ -208,7 +208,7 @@ test('Alt with a key the keymap owns runs that command and does not focus the me
 // AC: CE-84.2
 test('a disabled item stays focusable and does nothing', () => {
   const open = run(focusBar(), 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown').state;
-  expect(open.row).toBe(4); // Save: disabled until P12
+  expect(open.row).toBe(4); // Save: disabled while no record has unsaved changes
   for (const key of ['Enter', ' ']) {
     const outcome = press(resolved, open, key);
     expect(outcome.run, key).toBeUndefined();

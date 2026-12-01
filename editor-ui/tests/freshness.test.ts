@@ -3,6 +3,8 @@
 // bar says so; the next sync that closes no tab clears the notice. A moved file's tab follows it;
 // a changed open file loads its page again, from that file only.
 
+import { EditorState, type TransactionSpec } from '@codemirror/state';
+import type { EditorView } from '@codemirror/view';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 import type { RecordFile, RecordPage, SyncView } from '../src/lib/ipc/bindings';
@@ -31,10 +33,17 @@ const ipc = vi.hoisted(() => ({
   views: [] as Array<{ id: string; path: string | null }>,
   /** The file a record_view answers instead of the one asked for, by asked path. */
   answers: new Map<string, string>(),
+  /** The record_draft calls. */
+  drafts: 0,
 }));
 
 vi.mock('../src/lib/ipc/bindings', () => ({
   commands: {
+    recordDraft: () => {
+      ipc.drafts += 1;
+      // Skipped (the workspace was busy): the draft client keeps its old draft.
+      return Promise.resolve({ status: 'ok', data: null });
+    },
     recordView: (id: string, path: string | null) => {
       ipc.views.push({ id, path });
       const asked = path ?? `${id}.md`;
@@ -47,6 +56,7 @@ const { notice } = await import('../src/lib/state/notice.svelte');
 const { deletedText, refreshRecords } = await import('../src/parts/codex/freshness');
 const { pages, storePage } = await import('../src/parts/codex/pages.svelte');
 const { codexTabs, openRecordTab } = await import('../src/parts/codex/tabs.svelte');
+const { DRAFT_DELAY_MS, startDrafts } = await import('../src/parts/codex/editor/draft.svelte');
 
 /** The file `path` carrying `id`. */
 const file = (id: string, path: string): RecordFile => ({ id, path });
@@ -78,6 +88,7 @@ beforeEach(() => {
   notice.text = null;
   ipc.views = [];
   ipc.answers.clear();
+  ipc.drafts = 0;
 });
 
 test('a removed open file closes its tab and the notice clears on the next sync', async () => {
@@ -162,4 +173,35 @@ test('a changed file reloads only its own tab, not every tab with its id', async
   expect(ipc.views).toEqual([{ id: 'twin', path: 'world/twin.md' }]);
   expect(keys()).toEqual(['world/twin.md', 'world/copy/twin.md']);
   expect(notice.text).toBeNull();
+});
+
+/** A view without a DOM: a state and a dispatch. */
+function fakeView(text: string): EditorView {
+  const view = {
+    state: EditorState.create({ doc: text }),
+    dispatch(spec: TransactionSpec): void {
+      view.state = view.state.update(spec).state;
+    },
+  };
+  return view as unknown as EditorView;
+}
+
+// AC: CE-35.2
+test('a_sync_that_lists_only_a_relinked_open_file_asks_its_draft_again', async () => {
+  vi.useFakeTimers();
+  try {
+    open('hearth', 'world/hearth.md');
+    // Synthetic text, not canon.
+    const view = fakeView('Synthetic.\n');
+    const stop = startDrafts({ key: 'world/hearth.md', path: 'world/hearth.md', view });
+    await vi.advanceTimersByTimeAsync(0);
+    const asked = ipc.drafts;
+    // Another file now carries the link's target: the open file is listed, its bytes unchanged.
+    await refreshRecords(synced({ changed: [file('hearth', 'world/hearth.md')] }));
+    await vi.advanceTimersByTimeAsync(DRAFT_DELAY_MS);
+    expect(ipc.drafts).toBe(asked + 1);
+    stop();
+  } finally {
+    vi.useRealTimers();
+  }
 });

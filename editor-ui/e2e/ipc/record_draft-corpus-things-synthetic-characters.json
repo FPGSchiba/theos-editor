@@ -1,0 +1,158 @@
+{
+  "args": {
+    "path": "things/synthetic-characters.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: synthetic-characters\nkind: thing\ntitle: Synthetic characters\ntype: document\n---\nDashes and dots: an em dash — inside a sentence, and a middle dot · between two words.\n\nCurly quotes: “double” and ‘single’ and an apostrophe in don’t.\n\nPrecomposed: café. Decomposed: café.\n\nA non-breaking space joins 5 km into one unit.\n\nAn emoji, which is a surrogate pair in UTF-16: 🙂\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Dashes and dots: an em dash — inside a sentence, and a middle dot · between two words.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Curly quotes: “double” and ‘single’ and an apostrophe in don’t.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Precomposed: café. Decomposed: café.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "A non-breaking space joins 5 km into one unit.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "An emoji, which is a surrogate pair in UTF-16: 🙂",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 65
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "synthetic-characters"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 66,
+          "to": 77
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "thing"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 78,
+          "to": 105
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic characters"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "type",
+        "range": {
+          "from": 106,
+          "to": 120
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "document"
+        }
+      }
+    ],
+    "findings": [],
+    "front": {
+      "from": 0,
+      "to": 124
+    },
+    "links": [],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "band",
+            "floor",
+            "location"
+          ],
+          "type": "links"
+        },
+        "key": "where"
+      }
+    ]
+  }
+}

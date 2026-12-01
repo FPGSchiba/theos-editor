@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use theos_content::{IndexError, KindRegistry, ProjectError, ReadError, RegistryError};
+use theos_content::{IndexError, KindRegistry, PatchError, ProjectError, ReadError, RegistryError};
 
 use crate::CommandError;
 use crate::create::CreateError;
@@ -49,6 +49,14 @@ pub enum StudioError {
         #[source]
         source: GitError,
     },
+    /// The file watcher could not start.
+    #[error("cannot watch `{}`: {message}", root.display())]
+    Watch {
+        /// The watched folder.
+        root: PathBuf,
+        /// What went wrong.
+        message: String,
+    },
     /// The user settings file is not valid.
     #[error("{}: {message}", path.display())]
     UserSettings {
@@ -78,6 +86,20 @@ pub enum StudioError {
         path: PathBuf,
         /// What went wrong.
         source: ReadError,
+    },
+    /// A patch of a draft was refused.
+    #[error("{path}: {source}")]
+    Patch {
+        /// The record's project path.
+        path: String,
+        /// Why the patcher refused.
+        source: PatchError,
+    },
+    /// A UTF-16 offset is past the end of the text or inside a surrogate pair.
+    #[error("offset {offset} is not a position of the text")]
+    Offset {
+        /// The offset, in UTF-16 code units.
+        offset: u32,
     },
     /// A filter of a read tool is not valid.
     #[error("{message}")]

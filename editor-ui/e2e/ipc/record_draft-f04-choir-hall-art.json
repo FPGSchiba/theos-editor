@@ -1,0 +1,167 @@
+{
+  "args": {
+    "path": "concepts/f04-choir-hall-art.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: f04-choir-hall-art\nkind: concept\ntitle: Choir-Hall, synthetic concept\nfor: [f04-choir-hall]\n---\nSynthetic brief of the concept, with no pick.\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Synthetic brief of the concept, with no pick.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 63
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "f04-choir-hall-art"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 64,
+          "to": 77
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "concept"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 78,
+          "to": 114
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Choir-Hall, synthetic concept"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "tower",
+            "band",
+            "floor",
+            "location",
+            "people",
+            "faction",
+            "npc",
+            "thing"
+          ],
+          "type": "links"
+        },
+        "key": "for",
+        "range": {
+          "from": 115,
+          "to": 136
+        },
+        "required": true,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "f04-choir-hall",
+                "shown": null,
+                "target": {
+                  "id": "f04-choir-hall",
+                  "kind": "floor",
+                  "locked": [],
+                  "never": false,
+                  "path": "world/hearth/f04-choir-hall.md",
+                  "status": "draft",
+                  "title": "The Choir-Hall"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "findings": [],
+    "front": {
+      "from": 0,
+      "to": 140
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "f04-choir-hall",
+        "range": {
+          "from": 121,
+          "to": 135
+        },
+        "shown": null,
+        "slot": "`for`",
+        "target": {
+          "id": "f04-choir-hall",
+          "kind": "floor",
+          "locked": [],
+          "never": false,
+          "path": "world/hearth/f04-choir-hall.md",
+          "status": "draft",
+          "title": "The Choir-Hall"
+        }
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "concept-version"
+          ],
+          "type": "links"
+        },
+        "key": "picked"
+      }
+    ]
+  }
+}

@@ -46,6 +46,7 @@ cargo_metadata = "0.23"
 clap = { version = "4.6", features = ["derive"] }
 dbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust"] }
 dirs = "7.0"
+dunce = "1.0.5"
 flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
 geojson = { version = "1.0", default-features = false }
 git-conventional = "0.12"
@@ -58,6 +59,9 @@ keyring-core = "1.1"
 libm = "0.2.16"
 # Unix: stops git's process group on a cancel (P46 §5.3).
 nix = { version = "0.31", default-features = false, features = ["signal"] }
+# Newest releases at least 14 days old on 29 Nov 2026: notify 8.2.2 (8 Nov), debouncer 0.7.0 (23 Jan).
+notify = "8.2.2"
+notify-debouncer-full = "0.7.0"
 png = { version = "0.18.1", default-features = false }
 proc-macro2 = { version = "1.0", features = ["span-locations"] }
 proptest = { version = "1.12", default-features = false, features = ["std"] }
@@ -65,6 +69,8 @@ pulldown-cmark = { version = "0.13", default-features = false }
 regex = "1.13"
 rmcp = { version = "3.12", default-features = false, features = ["server", "transport-io", "macros"] }
 rusqlite = { version = "0.41", features = ["bundled"] }
+# Same version as Tauri's: the spell-check and substitution defaults of the webview (P12 task 8).
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSUserDefaults"] }
 quick-xml = "0.41"
 open = "5.4"
 rand_core = "0.10"
@@ -106,6 +112,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-normalization = "0.1"
 url = "2.5"
+# Same version as wry's: the spell checker of the Linux webview's context (P12 task 8).
+webkit2gtk = "=2.0.2"
 which = "8.0"
 # Windows: a job with kill-on-close stops git's process tree on a cancel (P46 §4.2, §9 R2).
 win32job = "=2.0.3"

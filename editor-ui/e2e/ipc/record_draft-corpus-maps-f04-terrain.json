@@ -1,0 +1,297 @@
+{
+  "args": {
+    "path": "maps/f04-terrain.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: f04-terrain\nkind: map\ntitle: Choir-Hall terrain\nfor: [f04-choir-hall]\ntype: terrain\npicked: [f04-terrain-v1]\n---\nA grassland valley around a half-buried choir-hall; one extraction run crosses it.\n\n## Notes\n\n> [!note] n1 · [[f04-terrain-v2]] · open\n> Too much relief for the Hearth; keep the floor walkable.\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "A grassland valley around a half-buried choir-hall; one extraction run crosses it.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Notes",
+            "type": "text"
+          }
+        ],
+        "level": 2,
+        "type": "heading"
+      },
+      {
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "Too much relief for the Hearth; keep the floor walkable.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "state": "open",
+        "title": [
+          {
+            "text": "n1 · ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "f04-terrain-v2",
+            "shown": null,
+            "target": null,
+            "type": "link"
+          }
+        ],
+        "type": "note"
+      }
+    ],
+    "callouts": [
+      {
+        "head": {
+          "from": 252,
+          "to": 292
+        },
+        "name": "note",
+        "range": {
+          "from": 252,
+          "to": 351
+        },
+        "state": "open",
+        "voice": null
+      }
+    ],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 56
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "f04-terrain"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 57,
+          "to": 66
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "map"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 67,
+          "to": 92
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Choir-Hall terrain"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "band",
+            "floor",
+            "location"
+          ],
+          "type": "links"
+        },
+        "key": "for",
+        "range": {
+          "from": 93,
+          "to": 114
+        },
+        "required": true,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "f04-choir-hall",
+                "shown": null,
+                "target": {
+                  "id": "f04-choir-hall",
+                  "kind": "floor",
+                  "locked": [],
+                  "never": false,
+                  "path": "world/hearth/f04-choir-hall.md",
+                  "status": "draft",
+                  "title": "The Choir-Hall"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "type",
+        "range": {
+          "from": 115,
+          "to": 128
+        },
+        "required": false,
+        "value": {
+          "type": "text",
+          "value": "terrain"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "map-version"
+          ],
+          "type": "links"
+        },
+        "key": "picked",
+        "range": {
+          "from": 129,
+          "to": 153
+        },
+        "required": false,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "f04-terrain-v1",
+                "shown": null,
+                "target": {
+                  "id": "f04-terrain-v1",
+                  "kind": "map-version",
+                  "locked": [],
+                  "never": false,
+                  "path": "maps/f04-terrain/f04-terrain-v1.md",
+                  "status": null,
+                  "title": "Choir-Hall terrain, seed 1"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "`f04-terrain-v2` names no record",
+        "range": {
+          "from": 267,
+          "to": 285
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 157
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "f04-choir-hall",
+        "range": {
+          "from": 99,
+          "to": 113
+        },
+        "shown": null,
+        "slot": "`for`",
+        "target": {
+          "id": "f04-choir-hall",
+          "kind": "floor",
+          "locked": [],
+          "never": false,
+          "path": "world/hearth/f04-choir-hall.md",
+          "status": "draft",
+          "title": "The Choir-Hall"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "f04-terrain-v1",
+        "range": {
+          "from": 138,
+          "to": 152
+        },
+        "shown": null,
+        "slot": "`picked`",
+        "target": {
+          "id": "f04-terrain-v1",
+          "kind": "map-version",
+          "locked": [],
+          "never": false,
+          "path": "maps/f04-terrain/f04-terrain-v1.md",
+          "status": null,
+          "title": "Choir-Hall terrain, seed 1"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "f04-terrain-v2",
+        "range": {
+          "from": 267,
+          "to": 285
+        },
+        "shown": null,
+        "slot": "a note version",
+        "target": null
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      }
+    ]
+  }
+}

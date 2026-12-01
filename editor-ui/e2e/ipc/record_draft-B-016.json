@@ -1,0 +1,241 @@
+{
+  "args": {
+    "path": "lore/beliefs/B-016.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: B-016\nkind: belief\ntitle: The Fates spin for those who climb\nstatus: draft\nheld_by: [fates-cult]\ndistorts: T-012\naccuracy: partial\n---\nSynthetic text.\n"
+  },
+  "cmd": "record_draft",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "Synthetic text.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 50
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "B-016"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 51,
+          "to": 63
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "belief"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 64,
+          "to": 105
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "The Fates spin for those who climb"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status",
+        "range": {
+          "from": 106,
+          "to": 119
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "draft"
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "people",
+            "faction",
+            "npc"
+          ],
+          "type": "links"
+        },
+        "key": "held_by",
+        "range": {
+          "from": 120,
+          "to": 141
+        },
+        "required": true,
+        "value": {
+          "type": "list",
+          "value": [
+            {
+              "type": "link",
+              "value": {
+                "fragment": null,
+                "id": "fates-cult",
+                "shown": null,
+                "target": {
+                  "id": "fates-cult",
+                  "kind": "faction",
+                  "locked": [],
+                  "never": false,
+                  "path": "people/hearth-folk/fates-cult.md",
+                  "status": null,
+                  "title": "Fates cult"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "editor": {
+          "kinds": [
+            "truth"
+          ],
+          "type": "link"
+        },
+        "key": "distorts",
+        "range": {
+          "from": 142,
+          "to": 157
+        },
+        "required": false,
+        "value": {
+          "type": "link",
+          "value": {
+            "fragment": null,
+            "id": "T-012",
+            "shown": null,
+            "target": {
+              "id": "T-012",
+              "kind": "truth",
+              "locked": [],
+              "never": false,
+              "path": "lore/truths/T-012.md",
+              "status": "draft",
+              "title": "Synthetic truth T-012"
+            }
+          }
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "false",
+            "partial",
+            "close"
+          ]
+        },
+        "key": "accuracy",
+        "range": {
+          "from": 158,
+          "to": 175
+        },
+        "required": false,
+        "value": {
+          "type": "text",
+          "value": "partial"
+        }
+      }
+    ],
+    "findings": [],
+    "front": {
+      "from": 0,
+      "to": 179
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "fates-cult",
+        "range": {
+          "from": 130,
+          "to": 140
+        },
+        "shown": null,
+        "slot": "`held_by`",
+        "target": {
+          "id": "fates-cult",
+          "kind": "faction",
+          "locked": [],
+          "never": false,
+          "path": "people/hearth-folk/fates-cult.md",
+          "status": null,
+          "title": "Fates cult"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "T-012",
+        "range": {
+          "from": 152,
+          "to": 157
+        },
+        "shown": null,
+        "slot": "`distorts`",
+        "target": {
+          "id": "T-012",
+          "kind": "truth",
+          "locked": [],
+          "never": false,
+          "path": "lore/truths/T-012.md",
+          "status": "draft",
+          "title": "Synthetic truth T-012"
+        }
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "topic"
+          ],
+          "type": "link"
+        },
+        "key": "topic"
+      }
+    ]
+  }
+}
