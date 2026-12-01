@@ -187,6 +187,16 @@ mod tests {
         Ok(())
     }
 
+    /// On every OS, with or without a usable store (Linux CI has no Secret Service): the answer
+    /// says whether a default store is now set.
+    #[test]
+    fn install_reports_whether_a_store_was_set() {
+        let _turn = exclusive();
+        keyring_core::unset_default_store();
+        let installed = super::install();
+        assert_eq!(installed, keyring_core::get_default_store().is_some());
+    }
+
     // AC: CE-39.3
     #[cfg(any(windows, target_os = "macos"))]
     #[test]
