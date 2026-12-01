@@ -64,10 +64,10 @@ version 12. Row P55 comes from umbrella version 13.
 ## Needs Jann
 
 - P54 (build PR, 1 Dec 2026):
-  - From the merge on, `windows` and `macos` run on every pull request that touches code. macOS is
-    red on `main` (the P07 entry below), so every code pull request shows a red `macos` until those
-    failures are fixed; sessions list it here once and do not fix it in unrelated pull requests
-    (`CLAUDE.md`, "CI and pull requests").
+  - From the merge on, `windows` and `macos` run on every pull request that touches code. While
+    any macOS failure of the P07 entry below survives #103, every code pull request shows a red
+    `macos`; sessions do not fix it in unrelated pull requests (`CLAUDE.md`, "CI and pull
+    requests"). This PR's own `macos` run shows what is left.
 - P52 (build PR, 1 Dec 2026):
   - Add `slow-tests` to the required status checks of the live `main` ruleset when approving the
     build PR (`cargo xtask github apply`, or the repository settings); until then the `settings`
