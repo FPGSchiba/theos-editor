@@ -1,7 +1,8 @@
 // Closing with unsaved changes (spec §5.7): a dirty tab asks "Save F-04 before closing?" with
 // Save, Don't save and Cancel in the app's own dialog before it closes, and the window asks the
-// same for every dirty record before it closes (Tauri's close-requested event), and so does
-// opening another project, which closes every tab. Save closes only what saved; a save that does
+// same for every dirty record before it closes (Tauri's close-requested event), and so do
+// opening another project and closing the project (which New project does first), which close
+// every tab. Save closes only what saved; a save that does
 // not go through keeps the tab, the window, or the project open.
 
 import { ask } from '../../../lib/state/dialog.svelte';
@@ -89,4 +90,12 @@ export function mayCloseWindow(): Promise<boolean> {
  */
 export function mayOpenAnotherProject(): Promise<boolean> {
   return maySaveAllBefore('opening another project');
+}
+
+/**
+ * Whether the open project may close, which closes every record tab: asked like closing the
+ * window (spec §5.7). Cancel or a save that does not go through keeps the project open.
+ */
+export function mayCloseProject(): Promise<boolean> {
+  return maySaveAllBefore('closing the project');
 }

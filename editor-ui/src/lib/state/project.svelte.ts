@@ -3,7 +3,7 @@
 // command line, else the last project, or from the folder dialog; it syncs on Reload, when the
 // window gets the focus back, and when the watcher says files changed on disk (P12 §5.8).
 
-import { mayOpenAnotherProject } from '../../parts/codex/editor/closing';
+import { mayCloseProject, mayOpenAnotherProject } from '../../parts/codex/editor/closing';
 import { closeAllRecords, refreshRecords } from '../../parts/codex/freshness';
 import { pickFolder } from '../ipc/dialog';
 import { call, failureText } from '../ipc/client';
@@ -209,8 +209,14 @@ function differs(view: ProjectView): boolean {
   return JSON.stringify(view) !== JSON.stringify(project.view);
 }
 
-/** Closes the open project, which shows Start. A failure keeps the project and is kept in `error`. */
+/**
+ * Closes the open project, which shows Start. Unsaved records are asked about first (P12 §5.7);
+ * Cancel keeps the project. A failure keeps the project and is kept in `error`.
+ */
 export async function closeProject(): Promise<void> {
+  if (!(await mayCloseProject())) {
+    return;
+  }
   try {
     await commands.projectClose();
   } catch (failure) {

@@ -231,6 +231,45 @@ test('opening_another_project_asks_about_unsaved_changes', async ({ page }) => {
   expect(callsOf(mock, 'record_save')).toEqual([]);
 });
 
+/** Clicks `item` in the File menu. */
+async function fileMenu(page: Page, item: string | RegExp): Promise<void> {
+  await page.getByRole('menubar', { name: 'Main menu' }).getByRole('menuitem', { name: 'File' }).click();
+  await page.getByRole('menu', { name: 'File' }).getByRole('menuitem', { name: item }).click();
+}
+
+// AC: CE-34.3
+test('closing_the_project_asks_about_unsaved_changes', async ({ page }) => {
+  const mock = await openFloor(page, {
+    use: ['project_last', 'codex_tree-who', 'start_view', 'project_close'],
+  });
+  const closes = (): number => callsOf(mock, 'project_close').length;
+  await caretAtWord(page);
+  await page.keyboard.type(WORD);
+  const dialog = page.getByRole('dialog', {
+    name: 'Save f04-choir-hall before closing the project?',
+  });
+  // Close project and New project (which closes the project first) both ask; Cancel keeps the
+  // project and the unsaved text.
+  for (const item of ['Close project', /^New project/]) {
+    await fileMenu(page, item);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button')).toHaveText(['Save', "Don't save", 'Cancel']);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(closes()).toBe(0);
+    await expect(tab(page)).toHaveAttribute('data-dirty', 'true');
+    expect(await sourceText(page)).toBe(save().args.text);
+  }
+
+  // Don't save closes the project without a save, and Start shows.
+  await fileMenu(page, 'Close project');
+  await dialog.getByRole('button', { name: "Don't save" }).click();
+  await expect.poll(closes).toBe(1);
+  await expect(page.getByRole('button', { name: /^Open folder…/ })).toBeVisible();
+  await expect(tab(page)).toHaveCount(0);
+  expect(callsOf(mock, 'record_save')).toEqual([]);
+});
+
 // AC: CE-34.1
 test('the_first_save_of_a_crlf_record_says_lf', async ({ page }) => {
   const opening = recording<Record<string, unknown>>('record_open-f04-choir-hall').value;
