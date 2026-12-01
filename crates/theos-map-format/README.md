@@ -6,6 +6,8 @@ writes it; the terrain generator (`theos-maps`) and the engine side use it, nobo
 the bytes.
 
 - `manifest`: the manifest types (`Manifest`, `Frame`, `LayerEntry`, `DType`, `Level`, `Parent`).
+  A child map (a settlement or an interior) carries `frame.origin_m` and `frame.parent`, the
+  parent package's SHA-256 and the feature it details.
 - `layer`: `LayerData` (`f32`, `u8`, `u16` rasters), `LayerKey` and their on-disk encoding.
 - `package`: `Package`, the manifest plus layers plus features, with `validate`.
 - `write`: `write` and `write_cancellable`. The ZIP has fixed headers, so equal packages give

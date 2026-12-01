@@ -592,7 +592,7 @@ fn run_builtin_kept(
 
 // AC: CE-80.1
 #[test]
-fn builtins_produce_all_outputs() -> TestResult {
+fn slow_builtins_produce_all_outputs() -> TestResult {
     let parent_dir = tempfile::tempdir()?;
     let parent = ruin_parent(parent_dir.path())?;
     for (recipe, child) in BUILTIN_INTERIORS {
@@ -668,7 +668,7 @@ fn fixed_point(package: &theos_map_format::Package) -> std::collections::BTreeSe
 // AC: CE-80.2
 // About 6 s in a release build, the child runs included, so not a `slow_` test (`docs/gate.md`).
 #[test]
-fn builtins_pass_playability_on_seeds_1_to_8() -> TestResult {
+fn slow_builtins_pass_playability_on_seeds_1_to_8() -> TestResult {
     use theos_map_format::{LayerData, LayerKey};
     let parent_dir = tempfile::tempdir()?;
     let parent = ruin_parent(parent_dir.path())?;

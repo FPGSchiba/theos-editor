@@ -1,4 +1,5 @@
-//! Dijkstra's shortest paths over a grid, from one or many sources.
+//! Dijkstra's shortest paths over a grid, from one or many sources, or from one source to the
+//! nearest cell of a target set (plan ruling L16: the search stops there).
 //!
 //! The queue is a binary heap ordered by `(total_cmp(distance), cell index)`, so cells at equal
 //! distance pop in index order. A relaxation updates a cell only on a strictly smaller distance,
@@ -52,52 +53,105 @@ pub fn shortest_paths(
     extra: &mut dyn FnMut(usize) -> Vec<(usize, f64)>,
     cancel: &dyn Fn() -> bool,
 ) -> Result<PathTree, KernelError> {
-    let n = rows * cols;
-    u32::try_from(n).map_err(|_| KernelError::TooMany { len: n })?;
-    let table: &[(isize, isize)] = match dirs {
-        Directions::Eight => &D8,
-        Directions::Sixteen => &D16,
-    };
-    let shape = Grid::filled(rows, cols, ());
-    let mut dist = vec![f64::INFINITY; n];
-    let mut prev = vec![u32::MAX; n];
-    let mut heap: BinaryHeap<Reverse<(OrdF64, usize)>> = BinaryHeap::new();
-    for &s in sources.iter().filter(|&&s| s < n) {
-        if dist[s] > 0.0 {
-            dist[s] = 0.0;
-            heap.push(Reverse((OrdF64(0.0), s)));
-        }
-    }
-    let mut pops = 0_usize;
-    while let Some(Reverse((OrdF64(d), i))) = heap.pop() {
-        pops += 1;
-        cancel_point(pops, cancel)?;
-        if d > dist[i] {
-            continue;
-        }
-        let from = to_u32(i);
-        let mut relax = |j: usize, step: f64| {
-            let nd = key(d + step);
-            if nd < dist[j] {
-                dist[j] = nd;
-                prev[j] = from;
-                heap.push(Reverse((OrdF64(nd), j)));
-            }
+    let search = Search { rows, cols, dirs };
+    Ok(search.run(sources, cost, extra, &|_| false, cancel)?.0)
+}
+
+/// The least-cost path from `source` to the first cell of `is_target` reached, both included;
+/// `None` when none is reachable. Same costs, ties and cancel points as [`shortest_paths`]: the
+/// search is the same, stopped when it pops the first target, so the path equals the one
+/// [`path_to`] gives on the full tree to that cell. A `source` in the target set is its own
+/// path; a `source` off the grid reaches nothing.
+///
+/// # Errors
+/// As [`shortest_paths`].
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the arguments of shortest_paths plus the target set (plan ruling L16)"
+)]
+pub fn path_to_nearest(
+    rows: usize,
+    cols: usize,
+    source: usize,
+    dirs: Directions,
+    cost: &mut dyn FnMut(usize, usize) -> Option<f64>,
+    extra: &mut dyn FnMut(usize) -> Vec<(usize, f64)>,
+    is_target: &dyn Fn(usize) -> bool,
+    cancel: &dyn Fn() -> bool,
+) -> Result<Option<Vec<usize>>, KernelError> {
+    let search = Search { rows, cols, dirs };
+    let (tree, hit) = search.run(&[source], cost, extra, is_target, cancel)?;
+    Ok(hit.and_then(|cell| path_to(&tree, cell)))
+}
+
+/// The grid a search walks.
+struct Search {
+    rows: usize,
+    cols: usize,
+    dirs: Directions,
+}
+
+impl Search {
+    /// Dijkstra from `sources` until the queue is empty or a popped cell is in `stop`; returns
+    /// the tree so far and the cell it stopped at.
+    fn run(
+        &self,
+        sources: &[usize],
+        cost: &mut dyn FnMut(usize, usize) -> Option<f64>,
+        extra: &mut dyn FnMut(usize) -> Vec<(usize, f64)>,
+        stop: &dyn Fn(usize) -> bool,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<(PathTree, Option<usize>), KernelError> {
+        let n = self.rows * self.cols;
+        u32::try_from(n).map_err(|_| KernelError::TooMany { len: n })?;
+        let table: &[(isize, isize)] = match self.dirs {
+            Directions::Eight => &D8,
+            Directions::Sixteen => &D16,
         };
-        for &offset in table {
-            if let Some(j) = shape.neighbour(i, offset)
-                && let Some(step) = cost(i, j)
-            {
-                relax(j, step);
+        let shape = Grid::filled(self.rows, self.cols, ());
+        let mut dist = vec![f64::INFINITY; n];
+        let mut prev = vec![u32::MAX; n];
+        let mut heap: BinaryHeap<Reverse<(OrdF64, usize)>> = BinaryHeap::new();
+        for &s in sources.iter().filter(|&&s| s < n) {
+            if dist[s] > 0.0 {
+                dist[s] = 0.0;
+                heap.push(Reverse((OrdF64(0.0), s)));
             }
         }
-        for (j, step) in extra(i) {
-            if j < n {
-                relax(j, step);
+        let mut pops = 0_usize;
+        while let Some(Reverse((OrdF64(d), i))) = heap.pop() {
+            pops += 1;
+            cancel_point(pops, cancel)?;
+            if d > dist[i] {
+                continue;
+            }
+            if stop(i) {
+                return Ok((PathTree { dist, prev }, Some(i)));
+            }
+            let from = to_u32(i);
+            let mut relax = |j: usize, step: f64| {
+                let nd = key(d + step);
+                if nd < dist[j] {
+                    dist[j] = nd;
+                    prev[j] = from;
+                    heap.push(Reverse((OrdF64(nd), j)));
+                }
+            };
+            for &offset in table {
+                if let Some(j) = shape.neighbour(i, offset)
+                    && let Some(step) = cost(i, j)
+                {
+                    relax(j, step);
+                }
+            }
+            for (j, step) in extra(i) {
+                if j < n {
+                    relax(j, step);
+                }
             }
         }
+        Ok((PathTree { dist, prev }, None))
     }
-    Ok(PathTree { dist, prev })
 }
 
 /// The cells from a source to `target`, both included; `None` when `target` is off the grid or
@@ -309,6 +363,103 @@ mod tests {
         .unwrap();
         assert!((tree.dist[3] - 1.5).abs() < 1e-12);
         assert_eq!(path_to(&tree, 3).unwrap(), vec![0, 1, 3]);
+    }
+
+    #[test]
+    fn path_to_nearest_stops_at_the_first_target() {
+        // A 1 x 12 corridor from cell 5: targets at 1 (distance 4) and 8 (distance 3); 11 is
+        // never popped, so the search stops before the far end.
+        let popped = Cell::new(0_usize);
+        let mut cost = |_: usize, b: usize| {
+            popped.set(popped.get().max(b));
+            Some(1.0)
+        };
+        let path = path_to_nearest(
+            1,
+            12,
+            5,
+            Directions::Eight,
+            &mut cost,
+            &mut no_extra,
+            &|c| c == 1 || c == 8,
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(path, Some(vec![5, 6, 7, 8]));
+        assert!(popped.get() <= 9, "explored up to {}", popped.get());
+        // The same path as the full tree gives, ties included.
+        let mut grid_cost = |_: usize, _: usize| Some(1.0);
+        let tree = shortest_paths(
+            5,
+            5,
+            &[0],
+            Directions::Eight,
+            &mut grid_cost,
+            &mut no_extra,
+            &|| false,
+        )
+        .unwrap();
+        let near = path_to_nearest(
+            5,
+            5,
+            0,
+            Directions::Eight,
+            &mut grid_cost,
+            &mut no_extra,
+            &|c| c == 14,
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(near, path_to(&tree, 14));
+        // A source in the target set is its own path; no reachable target is `None`.
+        let mut wall = |_: usize, b: usize| if b == 3 { None } else { Some(1.0) };
+        let at_source = path_to_nearest(
+            1,
+            6,
+            2,
+            Directions::Eight,
+            &mut wall,
+            &mut no_extra,
+            &|c| c == 2,
+            &|| false,
+        );
+        assert_eq!(at_source.unwrap(), Some(vec![2]));
+        let blocked = path_to_nearest(
+            1,
+            6,
+            0,
+            Directions::Eight,
+            &mut wall,
+            &mut no_extra,
+            &|c| c == 5,
+            &|| false,
+        );
+        assert_eq!(blocked.unwrap(), None);
+        // Extra edges count, and cancel stops the search.
+        let mut bridge = |i: usize| if i == 2 { vec![(4, 1.0)] } else { Vec::new() };
+        let over = path_to_nearest(
+            1,
+            6,
+            0,
+            Directions::Eight,
+            &mut wall,
+            &mut bridge,
+            &|c| c == 5,
+            &|| false,
+        );
+        assert_eq!(over.unwrap(), Some(vec![0, 1, 2, 4, 5]));
+        let mut free = |_: usize, _: usize| Some(1.0);
+        let stopped = path_to_nearest(
+            1,
+            8192,
+            0,
+            Directions::Eight,
+            &mut free,
+            &mut no_extra,
+            &|c| c == 8191,
+            &|| true,
+        );
+        assert_eq!(stopped, Err(KernelError::Cancelled));
     }
 
     #[test]

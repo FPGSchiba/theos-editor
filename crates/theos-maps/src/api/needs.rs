@@ -127,13 +127,20 @@ mod tests {
                 crate::recipe::Planning::Standalone,
             )?;
             let result = check(&plan);
-            if id == "evolution-384" {
+            // `evolution-384` stops before `water_surface`; `site-small` is a standalone site
+            // with no streets, so its package layers are refused (P29 Task 29).
+            let refused_at = match id.as_str() {
+                "evolution-384" => Some("water_surface"),
+                "site-small" => Some("streets"),
+                _ => None,
+            };
+            if let Some(expected) = refused_at {
                 match result {
                     Err(RecipeError::Invalid {
                         layer: Some(layer),
                         stage: None,
                         ..
-                    }) => assert_eq!(layer, "water_surface"),
+                    }) => assert_eq!(layer, expected),
                     other => return Err(format!("{id}: expected a refusal, got {other:?}").into()),
                 }
             } else {

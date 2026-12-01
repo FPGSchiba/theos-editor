@@ -158,7 +158,7 @@ impl RoadsParams {
     ///
     /// # Errors
     /// [`ParamError`] of `stage` naming the first value out of range.
-    pub(super) fn check(&self, stage: &str) -> Result<(), ParamError> {
+    pub(crate) fn check(&self, stage: &str) -> Result<(), ParamError> {
         let check = Check::of(stage);
         check.positive("comfort_grade", self.comfort_grade)?;
         check.in_open_closed("merge_discount", self.merge_discount, 0.0, 1.0)?;

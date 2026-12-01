@@ -3,11 +3,9 @@
 //! that touch the window (`parent.features`), the chosen feature (`parent.feature`) and, for
 //! settlements, the class table entry (`class_frame`, L10).
 
-use std::any::Any;
-
 use serde::Serialize;
 use serde_json::{Map, Value};
-use theos_map_format::{FormatError, LayerData, LayerEntry};
+use theos_map_format::{LayerData, LayerEntry};
 
 use super::{ChildError, ParentContext, ParentFeature};
 use crate::error::RunError;
@@ -19,7 +17,7 @@ use crate::kernels::resample::{ChildGrid, Sampling, resample};
 use crate::progress::CancelToken;
 use crate::recipe::Plan;
 use crate::stages::settlement::class::ClassFrame;
-use crate::world::{Layer, ValueType, WorldValue};
+use crate::world::{Layer, world_value};
 
 /// The world name of [`ParentFeatureValue`].
 pub const PARENT_FEATURE: &str = "parent.feature";
@@ -58,6 +56,9 @@ pub struct ParentFeatureValue {
 pub struct ParentFeatures {
     /// The features in the parent file's order.
     pub features: Vec<ParentFeatureValue>,
+    /// How many `road` features the whole parent has, in the window or not: a stage that needs
+    /// roads can tell a parent without any from a window that holds none.
+    pub roads_in_parent: usize,
 }
 
 /// The class table entry a settlement map follows (L10).
@@ -67,29 +68,6 @@ pub struct ClassFrameValue {
     pub class: String,
     /// Its window, cell and built-up radius after the recipe's overrides.
     pub frame: ClassFrame,
-}
-
-/// Makes `$ty` a world value named `$name` whose JSON is its serialisation.
-macro_rules! world_value {
-    ($ty:ty, $name:literal) => {
-        impl WorldValue for $ty {
-            fn type_name(&self) -> &'static str {
-                Self::NAME
-            }
-            fn canonical_json(&self) -> Result<Value, FormatError> {
-                theos_map_format::json::to_checked_value(self)
-            }
-            fn as_any(&self) -> &dyn Any {
-                self
-            }
-            fn as_any_mut(&mut self) -> &mut dyn Any {
-                self
-            }
-        }
-        impl ValueType for $ty {
-            const NAME: &'static str = $name;
-        }
-    };
 }
 
 world_value!(ParentFeatureValue, "parent_feature");
@@ -116,13 +94,17 @@ pub(crate) fn parent_value(
         )))),
         PARENT_FEATURES => {
             let size = plan.frame.size_m();
-            let features = parent
-                .features()
+            let all = parent.features();
+            let roads_in_parent = all.iter().filter(|f| f.kind == "road").count();
+            let features = all
                 .iter()
                 .filter(|f| touches(&f.geometry, origin, size))
                 .map(|f| feature_value(parent, f, origin))
                 .collect();
-            Ok(Layer::Value(Box::new(ParentFeatures { features })))
+            Ok(Layer::Value(Box::new(ParentFeatures {
+                features,
+                roads_in_parent,
+            })))
         }
         _ => {
             let layer = name.strip_prefix(PARENT_PREFIX).unwrap_or(name);

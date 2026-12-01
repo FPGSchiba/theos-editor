@@ -230,8 +230,10 @@ to it is made in both, in agreement between the two phases.
 3. **`from`.** `RunRequest.from` is the path of the parent package (`.theosmap`). The run reads it
    with `theos_map_format::read` (hashes and `requires` are checked) and takes the SHA-256 of the
    file's bytes as `frame.parent.package_sha256`. A recipe that declares an input of type
-   `feature` is a child recipe: without `from` it is refused before the run, and a recipe without
-   such an input given `from` is refused too.
+   `feature` is a child recipe: without `from` it is refused before the run, unless the recipe has
+   a stage that runs only without a parent (`Runs::Standalone`, such as P29's `site_terrain`); it
+   then runs standalone and its `feature` input must be absent. A recipe without such an input
+   given `from` is refused too.
 4. **Child frame.** One function per kind, `child_frame(kind, recipe, parent, feature) ->
    ChildFrame { origin_m, rows, cols, cell_m }`, places the child in the parent's frame:
    axis-aligned (`docs/map-package.md` §2), centred on the feature's point (a Polygon's
@@ -242,8 +244,9 @@ to it is made in both, in agreement between the two phases.
 5. **Parent layers in the world.** Before the first stage the runner puts into the world only the
    parent values that some stage of the plan `reads`:
    - `parent.<layer>`: a parent package layer resampled into the child frame by a new kernel,
-     `kernels::resample` (bicubic, Catmull-Rom, every sample point clamped to the parent's grid,
-     so cells past the parent's edge read the nearest edge cell);
+     `kernels::resample` (bicubic, Catmull-Rom, for measured layers; by nearest cell for a layer
+     with a legend, a class layer such as `water`; every sample point clamped to the parent's
+     grid, so cells past the parent's edge read the nearest edge cell);
    - `parent.features`: the parent's features that touch the window, in the child's frame;
    - `parent.feature`: the chosen feature (id, kind, type, geometry, properties, in the child's
      frame) with the parent's frame (`size_m`, `cell_m`, `grid`) and `package_sha256`.
@@ -266,7 +269,7 @@ to it is made in both, in agreement between the two phases.
    Each phase adds its runs under a new `VERSION`: the first to merge raises it to 1.1.0 and
    records `1.1.0.toml`; the second merges `main`, raises it to 1.2.0 and records `1.2.0.toml`.
 10. **Integer lattice.** Geometry that later code compares or splits is snapped to a lattice of
-    1/16 m and compared with i64 predicates, in `kernels::geometry`. Whoever needs it first
+    1/16 m and compared with i128 predicates, in `kernels::geometry`. Whoever needs it first
     builds it.
 11. **Format 1.1.** Format 1.1 holds the settlement and interior additions;
     `theos-map-format` writes 1.1 from the first build that adds them.
