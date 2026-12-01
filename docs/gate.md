@@ -149,8 +149,8 @@ run them.
 A change to the rest of the gate, to `xtask/` or to the workflows does not count, and `Cargo.toml`
 and `Cargo.lock` do not count by changing alone: a new member, or a dependency that no member with
 slow tests reaches, leaves the slow tests out. Otherwise `slow-tests` is reported as not needed,
-with the reason, without building anything. The job `gate` runs and reports on every pull
-request either way, so the required check is never missing. A push to `main`, a manual run and
+with the reason, without building anything. The job `slow-tests` runs and reports on every pull
+request either way (`if: always()`), so the required check is never missing. A push to `main`, a manual run and
 the `platforms` schedule always run the slow tests; so does `cargo xtask gate` outside CI, unless
 the change touches no code (the rule below). Inside a CI job, `cargo xtask gate` hands
 `slow-tests` the event, so on a pull request, a `platforms` run started by a label included, the

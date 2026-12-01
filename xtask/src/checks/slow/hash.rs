@@ -22,7 +22,6 @@
 //! in CI both are the commit under test.
 
 use std::collections::BTreeSet;
-use std::fmt::Write;
 use std::io::ErrorKind;
 use std::path::Path;
 
@@ -80,13 +79,7 @@ pub fn hash_of(lines: &[String]) -> String {
     let mut sorted: Vec<&str> = lines.iter().map(String::as_str).collect();
     sorted.sort_unstable();
     let digest = Sha256::digest(sorted.join("\n").as_bytes());
-    digest
-        .iter()
-        .fold(String::with_capacity(64), |mut hex, byte| {
-            // Writing to a `String` cannot fail.
-            let _ = write!(hex, "{byte:02x}");
-            hex
-        })
+    hex::encode(digest)
 }
 
 /// The input hash of the slow tests: [`hash_of`] the [`input_lines`].

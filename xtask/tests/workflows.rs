@@ -816,11 +816,13 @@ fn build_hands_on_the_archive_and_the_matrix() -> TestResult {
         uploaded,
         [
             map(&[
+                ("overwrite", "true"),
                 ("name", ARCHIVE_ARTIFACT),
                 ("path", xtask::checks::slow::jobs::build::ARCHIVE),
                 ("retention-days", "1"),
             ]),
             map(&[
+                ("overwrite", "true"),
                 ("name", EXPECTED_ARTIFACT),
                 ("path", xtask::checks::slow::jobs::build::EXPECTED),
                 ("retention-days", "1"),
@@ -892,6 +894,7 @@ fn shards_run_the_matrix_to_its_end() -> TestResult {
     assert_eq!(
         string_map(&upload[0]["with"])?,
         map(&[
+            ("overwrite", "true"),
             ("name", "slow-junit-${{ matrix.id }}"),
             ("path", SHARD_JUNIT),
             ("retention-days", "1"),

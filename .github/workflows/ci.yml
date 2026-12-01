@@ -179,11 +179,13 @@ jobs:
         run: cargo xtask slow-tests build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          overwrite: true
           name: slow-archive
           path: target/slow-tests/slow.tar.zst
           retention-days: 1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          overwrite: true
           name: slow-expected
           path: target/slow-tests/expected.json
           retention-days: 1
@@ -226,6 +228,7 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          overwrite: true
           name: slow-junit-${{ matrix.id }}
           path: target/nextest/slow/junit.xml
           retention-days: 1

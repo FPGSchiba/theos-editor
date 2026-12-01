@@ -83,6 +83,11 @@ mod tests {
             &slice.args[slice.args.len() - 2..],
             ["--partition", "slice:1/2"]
         );
-        assert_eq!(slice.args[8], "not group(slow-heavy)");
+        let filter = slice
+            .args
+            .iter()
+            .position(|arg| arg == "-E")
+            .and_then(|at| slice.args.get(at + 1));
+        assert_eq!(filter.map(String::as_str), Some("not group(slow-heavy)"));
     }
 }
