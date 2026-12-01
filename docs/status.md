@@ -80,8 +80,8 @@ version 12. Row P55 comes from umbrella version 13.
     `fix/p12-macos-e2e-keys`: the page tests' browser reported the Mac host's `navigator.platform`,
     so CodeMirror and the app's first OS took Ctrl for macOS's Control key while the tests replayed
     Windows or Linux. The replay now sets `navigator.platform` to the replayed OS; the find field's
-    native undo is tested with the host's key. Proven on Windows with a simulated Mac host; the
-    `macos` label's run is the proof on a Mac.
+    native undo is tested with the host's key. Proven on Windows with a simulated Mac host and on
+    macOS by #110's `macos` run (its `ui` step passed).
 - P31 is merged (#95). A settlement or ruin near the rim or the Bore can have its child map
   refused, because P31 has no void inside settlement and interior maps (spec §5.12, ruling 8);
   the Hem's ring town needs that later work. Ruling 11 reads the umbrella's "`void` and the
@@ -309,15 +309,12 @@ version 12. Row P55 comes from umbrella version 13.
   - If Jann prefers silencing the zbus advisories in `deny.toml` instead, the zbus store and
     `tauri-plugin-opener` can come back in a small follow-up.
 
-- macOS CI (1 Dec 2026): Playwright tests fail on macOS only. They need a look on a Mac.
-  - Since P11/P51 (main's weekly run 46443030319): `chrome.spec.ts`
-    `windows_sends_no_native_menu_model` and `shell.spec.ts`
-    `a_failing_app_info_keeps_the_defaults_and_says_so`.
-  - Since P12 (#91; seen on #103's `macos` run 46687565338): `bytes.spec.ts`
-    `edit_matches_the_oracle` (58 cases), `save.spec.ts` `mod_z_in_the_find_field_stays_native`
-    and `editor.spec.ts` `select_all_and_type_never_touches_front_matter`.
-  - The macOS clippy and `theos-mcp` path failures of the same runs are fixed in #103; with it,
-    macOS clippy, tests, lints and ac-trace pass.
+- macOS CI (1 Dec 2026): the macOS-only Playwright failures (P11/P51's `chrome.spec.ts`
+  `windows_sends_no_native_menu_model` and `shell.spec.ts`
+  `a_failing_app_info_keeps_the_defaults_and_says_so`; P12's `bytes.spec.ts`
+  `edit_matches_the_oracle`, `save.spec.ts` `mod_z_in_the_find_field_stays_native` and
+  `editor.spec.ts` `select_all_and_type_never_touches_front_matter`) are fixed by #110; the macOS
+  clippy and `theos-mcp` path failures by #103.
 
 ## Needs a private session (Confluence, Jira, plugin)
 
