@@ -13,6 +13,8 @@ mod graph;
 mod links;
 mod skin;
 #[cfg(test)]
+mod stacked_tests;
+#[cfg(test)]
 mod tests;
 
 use tiny_skia::{Color, Pixmap};

@@ -1,5 +1,5 @@
 //! Rule `lift` (spec §5.8): a lattice column free on `span` consecutive levels next to existing
-//! rooms gets one `lift` room per level, joined level to level by lift links; each lift room
+//! rooms gets one `lift-car` room per level, joined level to level by lift links; each lift room
 //! also gets an open door to a flat neighbour where one exists.
 //!
 //! The column must have a flat neighbour on some level, or the lift would hang off nothing and
@@ -20,7 +20,7 @@ use crate::stages::interior::mission_core::{
 pub struct Lift;
 
 /// The room type of a lift room; the program may name it, else the room is a generic `path`.
-const LIFT: &str = "lift";
+const LIFT: &str = "lift-car";
 
 /// The default of [`Params::span`].
 fn two() -> u8 {
@@ -137,7 +137,7 @@ mod tests {
     };
 
     fn lift_program() -> Vec<ProgramRoom> {
-        let mut lift = program_room("lift", Role::Path, (1, 1), false);
+        let mut lift = program_room("lift-car", Role::Path, (1, 1), false);
         lift.count = CountSpec::Fixed(3);
         program(&[lift])
     }
@@ -163,7 +163,11 @@ mod tests {
         assert_eq!((r.applied, r.short), (1, 0));
         let lifts = &s.graph.rooms[2..];
         assert_eq!(lifts.len(), 3);
-        assert!(lifts.iter().all(|r| r.ty == "lift" && r.role == Role::Path));
+        assert!(
+            lifts
+                .iter()
+                .all(|r| r.ty == "lift-car" && r.role == Role::Path)
+        );
         let levels: Vec<u8> = lifts.iter().map(|r| r.cells[0].level).collect();
         assert_eq!(levels, [0, 1, 2]);
         assert_eq!(lifts[0].cells[0].row, lifts[2].cells[0].row);

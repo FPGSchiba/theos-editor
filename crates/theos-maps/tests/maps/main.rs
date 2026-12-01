@@ -5,6 +5,7 @@ mod determinism;
 mod fixture_pairs;
 mod golden;
 mod interiors;
+mod levels;
 mod parity;
 mod recipes;
 mod resolution;

@@ -11,7 +11,7 @@ use theos_maps::{CancelToken, RunError, RunRequest, describe, run};
 use crate::support::{TestResult, request};
 
 /// The ids of the recipes built into the crate, in the catalog's order.
-const BUILT_IN: [&str; 9] = [
+const BUILT_IN: [&str; 10] = [
     "choir-hall-ruin",
     "fixture-small",
     "grid-town",
@@ -19,6 +19,7 @@ const BUILT_IN: [&str; 9] = [
     "hearth-valley-omega",
     "market-town",
     "ruin-undercroft",
+    "stacked-works",
     "village",
     "works-halls",
 ];
@@ -27,7 +28,12 @@ const BUILT_IN: [&str; 9] = [
 const TERRAIN: [&str; 3] = ["fixture-small", "hearth-valley", "hearth-valley-omega"];
 
 /// The built-in interior recipes; their first stage is `envelope`, a terrain's is `grid`.
-const INTERIORS: [&str; 3] = ["choir-hall-ruin", "ruin-undercroft", "works-halls"];
+const INTERIORS: [&str; 4] = [
+    "choir-hall-ruin",
+    "ruin-undercroft",
+    "stacked-works",
+    "works-halls",
+];
 
 const GRID: &str = "\n[[stage]]\nid = \"grid\"\nedges = [\"south\"]\n";
 const TECTONICS: &str = "\n[[stage]]\nid = \"tectonics\"\n";

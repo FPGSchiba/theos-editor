@@ -269,7 +269,7 @@ impl ProgramQueue {
     }
 
     /// Takes the next room of `role` and type `ty` (a room type the program names, such as
-    /// `lift`), else a generic room of `role`.
+    /// `lift-car`), else a generic room of `role`.
     pub fn take_typed(&mut self, role: Role, ty: &str) -> Room {
         match self.take_first(role, |room| room.ty == ty) {
             Some(room) => room,

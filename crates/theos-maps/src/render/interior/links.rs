@@ -58,24 +58,31 @@ pub(super) fn draw(
             (r + f64::from(row) + 0.5, c + f64::from(col) + 0.5)
         });
         let at = place.px([row / n, col / n]);
-        let (above, other) = if x.lower.0 == level {
-            (false, x.upper.0)
-        } else {
-            (true, x.lower.0)
-        };
         let name = kind_name(c.kind);
         present.insert(name);
+        let (above, label) = caption(c.kind, x, level, input.world.levels());
         symbol(pixmap, c.kind, above, at, ink);
-        let target = input
-            .world
-            .levels()
-            .get(usize::from(other))
-            .map_or("", |l| l.id.as_str());
-        let label = label(c.kind, above, target);
         let origin = [to_f32(at[0] + HALF_PX + 2.0), to_f32(at[1] + 3.0)];
         text::draw(pixmap, face, &label, NAME_PX, origin, ink.label)?;
     }
     Ok(present)
+}
+
+/// Whether `x` is seen from its upper end on `level`, and the words beside its symbol there:
+/// the id of the level at its other end.
+pub(super) fn caption(
+    kind: Passage,
+    x: &Crossing,
+    level: u8,
+    levels: &[theos_map_format::Level],
+) -> (bool, String) {
+    let (above, other) = if x.lower.0 == level {
+        (false, x.upper.0)
+    } else {
+        (true, x.lower.0)
+    };
+    let target = levels.get(usize::from(other)).map_or("", |l| l.id.as_str());
+    (above, label(kind, above, target))
 }
 
 /// The words beside a symbol: the level it leads to, or for a drop's landing the level it falls
@@ -89,7 +96,7 @@ pub(super) fn label(kind: Passage, above: bool, target: &str) -> String {
 }
 
 /// One symbol at `at`; `above` for the upper end of a link.
-fn symbol(pixmap: &mut Pixmap, kind: Passage, above: bool, at: [f64; 2], ink: &Ink) {
+pub(super) fn symbol(pixmap: &mut Pixmap, kind: Passage, above: bool, at: [f64; 2], ink: &Ink) {
     let line = |colour| LineStyle {
         width_px: LINE_PX,
         colour,
