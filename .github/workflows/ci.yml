@@ -20,8 +20,10 @@ on:
 permissions:
   contents: read
 
+# A push has its own group per commit, so runs of `main` start at once and never cancel each
+# other; a pull request keeps one group per number and cancels its older run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Every job reads history: every job reads the changed paths since the merge base to decide
