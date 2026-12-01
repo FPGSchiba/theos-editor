@@ -282,6 +282,23 @@ pub(crate) fn names(kind: MapKind, role: Role) -> impl Iterator<Item = &'static 
         .map(|r| r.name)
 }
 
+/// The renders a recipe draws: the standard ones of `kind`, then each known name of `extras` in
+/// its order, each once. The plan check and the run both use this list.
+pub(crate) fn drawn<'a>(
+    kind: MapKind,
+    extras: impl IntoIterator<Item = &'a str>,
+) -> Vec<&'static str> {
+    let mut drawn: Vec<&'static str> = names(kind, Role::Standard).collect();
+    for extra in extras {
+        if let Some(known) = names(kind, Role::Extra).find(|e| *e == extra)
+            && !drawn.contains(&known)
+        {
+            drawn.push(known);
+        }
+    }
+    drawn
+}
+
 /// The render `name` of `kind`, if there is one.
 pub(crate) fn render(kind: MapKind, name: &str) -> Option<RenderFn> {
     let renders = kind::table(kind).renders;

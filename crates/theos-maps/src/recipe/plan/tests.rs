@@ -536,6 +536,21 @@ renders = [\"blueprint-ruin\"]
 
     // AC: CE-79.1
     #[test]
+    fn a_repeated_extra_render_still_plans() {
+        let text = interior_text(&levels_text(&[]), &[]).replacen(
+            "kind = \"interior\"
+",
+            "kind = \"interior\"
+renders = [\"blueprint-ruin\", \"blueprint-ruin\"]
+",
+            1,
+        );
+        assert!(text.contains("blueprint-ruin\", \"blueprint-ruin"));
+        plan_text(&text).unwrap();
+    }
+
+    // AC: CE-79.1
+    #[test]
     fn levels_parse_into_the_plan() {
         let planned = interior(&THREE, &[]).unwrap();
         let ids: Vec<&str> = planned.levels.iter().map(|l| l.id.as_str()).collect();

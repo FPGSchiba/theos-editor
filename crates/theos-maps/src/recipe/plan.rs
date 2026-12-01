@@ -311,9 +311,7 @@ fn check_renders(recipe: &LoadedRecipe) -> Result<(), RecipeError> {
 fn check_picture_names(recipe: &LoadedRecipe) -> Result<(), RecipeError> {
     let r = &recipe.recipe;
     let mut seen = std::collections::BTreeSet::new();
-    let standard: Vec<&str> = render::names(r.kind, Role::Standard).collect();
-    let extras = r.renders.iter().map(String::as_str);
-    for name in standard.into_iter().chain(extras) {
+    for name in render::drawn(r.kind, r.renders.iter().map(String::as_str)) {
         for (picture, _) in render::pictures(r.kind, name, &r.levels) {
             if !seen.insert(picture.clone()) {
                 return Err(invalid(
