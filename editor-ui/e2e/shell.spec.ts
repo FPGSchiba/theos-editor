@@ -112,7 +112,10 @@ test('a_failing_project_last_shows_its_error', async ({ page }) => {
 
 test('a_failing_app_info_keeps_the_defaults_and_says_so', async ({ page }) => {
   const fail = { app_info: { kind: 'io', message: 'no answer' } };
-  await replay(page, { os: 'macos', use: ['project_last-none', 'start_view'], fail });
+  // The defaults are the webview's OS (Windows here); macOS, which `app_info` would say, never
+  // arrives.
+  const use = ['project_last-none', 'start_view'];
+  await replay(page, { os: 'macos', browser: 'windows', use, fail });
   await page.goto('/');
   const work = page.locator('.tu-shell__work');
   await expect(work.getByRole('button', { name: /^Open folder…/ })).toContainText('Ctrl+O');

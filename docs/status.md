@@ -74,6 +74,14 @@ version 12. Row P55 comes from umbrella version 13.
     `theos-editor`'s `app` test is never used on macOS, P51), `ui` (Playwright
     `chrome-windows-sends-no-native-menu-model` and `shell-a-failing-app-info-keeps-the-defaults-and-says-so`,
     P51/P11), and `test` (`theos-mcp` `project_info_over_stdio`, the P48 follow-up below).
+  - The macOS Playwright failures (these two, and P12's `bytes.spec.ts` `edit_matches_the_oracle`,
+    `save.spec.ts` `mod_z_in_the_find_field_stays_native` and `editor.spec.ts`
+    `select_all_and_type_never_touches_front_matter`, seen on #103's run 46687565338) are fixed on
+    `fix/p12-macos-e2e-keys`: the page tests' browser reported the Mac host's `navigator.platform`,
+    so CodeMirror and the app's first OS took Ctrl for macOS's Control key while the tests replayed
+    Windows or Linux. The replay now sets `navigator.platform` to the replayed OS; the find field's
+    native undo is tested with the host's key. Proven on Windows with a simulated Mac host; the
+    `macos` label's run is the proof on a Mac.
 - P31 is merged (#95). A settlement or ruin near the rim or the Bore can have its child map
   refused, because P31 has no void inside settlement and interior maps (spec §5.12, ruling 8);
   the Hem's ring town needs that later work. Ruling 11 reads the umbrella's "`void` and the

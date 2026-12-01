@@ -188,3 +188,24 @@ test('a recording named later still answers settings_view', async ({ page }) => 
   r.use('settings_view');
   expect(await invoke(page, 'settings_view')).toEqual(recording('settings_view'));
 });
+
+for (const [os, platform] of [
+  ['windows', 'Win32'],
+  ['macos', 'MacIntel'],
+  ['linux', 'Linux x86_64'],
+] satisfies [Os, string][]) {
+  test(`the browser reports ${os} as the webview there does`, async ({ page }) => {
+    await replay(page, { os, use: START });
+    await page.goto('/');
+    await started(page);
+    expect(await page.evaluate(() => navigator.platform)).toBe(platform);
+  });
+}
+
+test('browser names another os than app_info', async ({ page }) => {
+  await replay(page, { os: 'macos', browser: 'linux', use: START });
+  await page.goto('/');
+  await started(page);
+  expect(await page.evaluate(() => navigator.platform)).toBe('Linux x86_64');
+  await expect(page.getByRole('button', { name: /^Open folder…/ })).toContainText('⌘O');
+});
