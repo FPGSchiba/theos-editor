@@ -236,3 +236,33 @@ fn find_command(menus: &[MenuView], id: &str) -> Option<PlanItem> {
     }
     menus.iter().find_map(|menu| search(&menu.items, id))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: &str) -> MenuItemView {
+        MenuItemView::Command {
+            id: id.to_owned(),
+            label: id.to_owned(),
+            accelerator: None,
+            enabled: true,
+        }
+    }
+
+    // AC: CE-39.1
+    #[test]
+    fn a_separator_never_starts_doubles_or_ends_a_run() {
+        let items = [
+            MenuItemView::Separator,
+            item("file.open"),
+            MenuItemView::Separator,
+            MenuItemView::Separator,
+            item("file.close"),
+            MenuItemView::Separator,
+        ];
+        let planned = convert(&items);
+        assert_eq!(planned.len(), 3, "{planned:?}");
+        assert_eq!(planned[1], PlanItem::Separator);
+    }
+}

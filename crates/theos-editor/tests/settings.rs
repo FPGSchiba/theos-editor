@@ -182,3 +182,141 @@ fn settings_theme_answers_the_user_choice_without_the_view() -> TestResult {
     assert_eq!(theme, json!("grid-light"));
     Ok(())
 }
+
+// AC: CE-39.2
+#[test]
+fn without_a_config_folder_the_user_file_is_refused() -> TestResult {
+    let (_app, window) = app_with(AppState::new(None).with_config_folder(None))?;
+    for (cmd, args) in [
+        (
+            "settings_set",
+            json!({ "scope": "user", "key": "appearance.theme", "value": "grid-light" }),
+        ),
+        ("settings_open_file", json!({ "scope": "user" })),
+    ] {
+        let error = call(&window, cmd, args).err().ok_or("it was not refused")?;
+        assert_eq!(error["kind"], "setting", "{cmd}: {error}");
+    }
+    Ok(())
+}
+
+// AC: CE-39.2
+#[test]
+fn a_user_file_that_cannot_be_made_is_an_io_error_and_nothing_is_opened() -> TestResult {
+    let blocker = tempfile::tempdir()?;
+    // The config "folder" is a file, so the user file cannot be created below it.
+    let config = blocker.path().join("config");
+    std::fs::write(&config, "")?;
+    let (_app, window) = config_app(&config)?;
+    let error = call(&window, "settings_open_file", json!({ "scope": "user" }))
+        .err()
+        .ok_or("a file below a file was created")?;
+    assert_eq!(error["kind"], "io", "{error}");
+    Ok(())
+}
+
+// AC: CE-39.3
+#[test]
+fn a_secret_without_a_credential_store_is_a_secret_error() -> TestResult {
+    let config = tempfile::tempdir()?;
+    let (_app, window) =
+        app_with(AppState::new(None).with_config_folder(Some(config.path().to_path_buf())))?;
+    keyring_core::unset_default_store();
+    for (cmd, args) in [
+        ("secret_set", json!({ "key": "llm.api_key", "value": "x" })),
+        ("secret_clear", json!({ "key": "llm.api_key" })),
+    ] {
+        let error = call(&window, cmd, args).err().ok_or("it was not refused")?;
+        assert_eq!(error["kind"], "secret", "{cmd}: {error}");
+    }
+    let view = call(&window, "settings_view", json!({})).map_err(|e| e.to_string())?;
+    assert_eq!(
+        row(&view, "llm.api_key").map(|r| &r["secret_set"]),
+        Some(&Value::Null)
+    );
+    Ok(())
+}
+
+// AC: CE-39.2
+#[test]
+fn a_rule_severity_is_set_reset_and_a_guardrail_is_refused() -> TestResult {
+    let config = tempfile::tempdir()?;
+    let (_app, window) = config_app(config.path())?;
+    let error = call(&window, "settings_rule_reset", json!({ "rule": "x" }))
+        .err()
+        .ok_or("a rule was reset without a project")?;
+    assert_eq!(error["kind"], "no_project");
+
+    let project = tempfile::tempdir()?;
+    copy_fixture("editor-codex", project.path())?;
+    call(&window, "project_open", json!({ "path": project.path() })).map_err(|e| e.to_string())?;
+    let view = call(&window, "settings_view", json!({})).map_err(|e| e.to_string())?;
+    let rule_of = |class: &str| {
+        view["pages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|page| page["rows"].as_array().into_iter().flatten())
+            .find(|row| row["kind"] == "rule" && row["class"] == class)
+            .and_then(|row| row["id"].as_str().map(str::to_owned))
+    };
+    let configurable = rule_of("configurable").ok_or("no configurable rule")?;
+    let guardrail = rule_of("guardrail").ok_or("no guardrail")?;
+    call(
+        &window,
+        "settings_rule",
+        json!({ "rule": configurable, "severity": "warning" }),
+    )
+    .map_err(|e| e.to_string())?;
+    call(
+        &window,
+        "settings_rule_reset",
+        json!({ "rule": configurable }),
+    )
+    .map_err(|e| e.to_string())?;
+    let error = call(&window, "settings_rule_reset", json!({ "rule": guardrail }))
+        .err()
+        .ok_or("a guardrail was reset")?;
+    assert_eq!(error["kind"], "setting", "{error}");
+    Ok(())
+}
+
+// AC: CE-39.1
+#[test]
+fn the_view_shows_every_kind_of_generator_state() -> TestResult {
+    let config = tempfile::tempdir()?;
+    let (_app, window) = config_app(config.path())?;
+    let project = tempfile::tempdir()?;
+    copy_fixture("editor-codex", project.path())?;
+    std::fs::create_dir_all(project.path().join(".theos"))?;
+    std::fs::write(
+        project.path().join(".theos/settings.toml"),
+        r#"[generators.a]
+adapter = "builtin"
+generator = "no-such-builtin"
+produces = ["image"]
+[generators.b]
+adapter = "process"
+command = ["no-such-program-theos"]
+produces = ["image"]
+[generators.c]
+adapter = "comfyui"
+url = "http://127.0.0.1:8188"
+produces = ["image"]
+[generators.d]
+adapter = "nope"
+"#,
+    )?;
+    call(&window, "project_open", json!({ "path": project.path() })).map_err(|e| e.to_string())?;
+    let view = call(&window, "settings_view", json!({})).map_err(|e| e.to_string())?;
+    let text = view.to_string();
+    for state in [
+        "unknown_builtin",
+        "command_not_found",
+        "configured",
+        "invalid",
+    ] {
+        assert!(text.contains(state), "{state} missing in {text}");
+    }
+    Ok(())
+}

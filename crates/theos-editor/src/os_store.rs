@@ -86,15 +86,114 @@ pub fn install() -> bool {
     }
 }
 
-#[cfg(all(test, any(windows, target_os = "macos")))]
+#[cfg(test)]
 mod tests {
-    use keyring_core::{Entry, Error};
+    use std::collections::HashMap;
+    use std::sync::{Arc, Mutex, MutexGuard};
+
+    use keyring_core::api::CredentialStoreApi;
+    use keyring_core::{CredentialStore, Entry, Error};
+
+    /// The default store is process-wide; tests that set it take turns.
+    static STORE: Mutex<()> = Mutex::new(());
+
+    fn exclusive() -> MutexGuard<'static, ()> {
+        STORE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// A store that names itself as the macOS keychain store and answers searches: found or not.
+    #[derive(Debug)]
+    struct Keychain {
+        inner: Arc<CredentialStore>,
+        found: bool,
+    }
+
+    impl CredentialStoreApi for Keychain {
+        fn vendor(&self) -> String {
+            format!("{} (synthetic)", super::KEYCHAIN_VENDOR)
+        }
+
+        fn id(&self) -> String {
+            "synthetic keychain".to_owned()
+        }
+
+        fn build(
+            &self,
+            service: &str,
+            user: &str,
+            modifiers: Option<&HashMap<&str, &str>>,
+        ) -> keyring_core::Result<Entry> {
+            self.inner.build(service, user, modifiers)
+        }
+
+        fn search(&self, _spec: &HashMap<&str, &str>) -> keyring_core::Result<Vec<Entry>> {
+            let found = self
+                .found
+                .then(|| self.inner.build("service", "user", None));
+            found.into_iter().collect()
+        }
+
+        fn as_any(&self) -> &dyn std::any::Any {
+            self
+        }
+    }
 
     // AC: CE-39.3
     #[test]
+    fn presence_is_unknown_without_a_store() {
+        let _turn = exclusive();
+        keyring_core::unset_default_store();
+        assert_eq!(super::exists("theos-editor-test", "none"), None);
+    }
+
+    // AC: CE-39.3
+    #[test]
+    fn presence_in_the_mock_store() -> Result<(), Box<dyn std::error::Error>> {
+        let _turn = exclusive();
+        keyring_core::set_default_store(keyring_core::mock::Store::new()?);
+        let present = || super::exists("theos-editor-test", "mock");
+        assert_eq!(present(), Some(false));
+        let entry = keyring_core::Entry::new("theos-editor-test", "mock")?;
+        entry.set_password("synthetic")?;
+        assert_eq!(present(), Some(true));
+        let credential = entry.get_credential()?;
+        let mock = credential
+            .as_any()
+            .downcast_ref::<keyring_core::mock::Cred>()
+            .ok_or("not a mock credential")?;
+        mock.set_error(Error::PlatformFailure("synthetic".into()));
+        assert_eq!(present(), None);
+        Ok(())
+    }
+
+    // AC: CE-39.3
+    #[test]
+    fn the_keychain_store_is_asked_by_search() -> Result<(), Box<dyn std::error::Error>> {
+        let _turn = exclusive();
+        for found in [false, true] {
+            keyring_core::set_default_store(Arc::new(Keychain {
+                inner: keyring_core::mock::Store::new()?,
+                found,
+            }));
+            assert_eq!(super::exists("theos-editor-test", "keychain"), Some(found));
+        }
+        let store = keyring_core::get_default_store().ok_or("no store")?;
+        assert!(store.vendor().starts_with(super::KEYCHAIN_VENDOR));
+        assert!(store.id().contains("keychain"));
+        assert!(store.as_any().is::<Keychain>());
+        keyring_core::Entry::new("theos-editor-test", "built")?;
+        Ok(())
+    }
+
+    // AC: CE-39.3
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
     fn real_store_round_trip() {
+        let _turn = exclusive();
         assert!(super::install());
-        let entry = Entry::new("theos-editor-test", "round-trip").unwrap();
+        let entry = keyring_core::Entry::new("theos-editor-test", "round-trip").unwrap();
         let present = || super::exists("theos-editor-test", "round-trip");
         assert_eq!(present(), Some(false));
         // Made at run time: a literal here reads as a leaked password to secret scanners.

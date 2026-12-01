@@ -724,3 +724,89 @@ fn file_of(state: &AppState, scope: Scope) -> Result<PathBuf, IpcError> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // AC: CE-39.1
+    #[test]
+    fn layers_map_one_to_one() {
+        assert_eq!(LayersView::from(Layers::UserOnly), LayersView::UserOnly);
+        assert_eq!(
+            LayersView::from(Layers::ProjectOnly),
+            LayersView::ProjectOnly
+        );
+        assert_eq!(LayersView::from(Layers::Both), LayersView::Both);
+        assert_eq!(LayerView::from(Layer::Default), LayerView::Default);
+        assert_eq!(LayerView::from(Layer::User), LayerView::User);
+        assert_eq!(LayerView::from(Layer::Project), LayerView::Project);
+    }
+
+    // AC: CE-39.1
+    #[test]
+    fn values_cross_the_wire_as_bare_json() {
+        use serde_json::Value;
+        assert_eq!(
+            SettingValue::from(Value::Bool(true)),
+            SettingValue::Bool(true)
+        );
+        assert_eq!(
+            SettingValue::from(Value::String("x".to_owned())),
+            SettingValue::Text("x".to_owned())
+        );
+        assert_eq!(
+            SettingValue::from(serde_json::json!(2.5)),
+            SettingValue::Number(2.5)
+        );
+        assert_eq!(
+            SettingValue::from(Value::Null),
+            SettingValue::Text("null".to_owned())
+        );
+        assert_eq!(Value::from(SettingValue::Bool(false)), Value::Bool(false));
+        assert_eq!(
+            Value::from(SettingValue::Text("x".to_owned())),
+            Value::String("x".to_owned())
+        );
+        assert_eq!(
+            Value::from(SettingValue::Number(2.5)),
+            serde_json::json!(2.5)
+        );
+        assert_eq!(Value::from(SettingValue::Number(f64::NAN)), Value::Null);
+    }
+
+    // AC: CE-39.1
+    #[test]
+    fn value_types_and_folder_states_map_one_to_one() {
+        assert_eq!(
+            SettingType::from(studio::ValueTypeView::Bool),
+            SettingType::Bool
+        );
+        assert_eq!(FolderView::from(FolderState::Exists), FolderView::Exists);
+        assert_eq!(FolderView::from(FolderState::Missing), FolderView::Missing);
+        assert_eq!(FolderView::from(FolderState::NotSet), FolderView::NotSet);
+    }
+
+    // AC: CE-39.1
+    #[test]
+    fn generator_states_map_one_to_one() {
+        use GeneratorStatus as Status;
+        assert_eq!(
+            GeneratorState::from(Status::UnknownBuiltin),
+            GeneratorState::UnknownBuiltin
+        );
+        assert_eq!(GeneratorState::from(Status::Ready), GeneratorState::Ready);
+        assert_eq!(
+            GeneratorState::from(Status::CommandNotFound("sd".to_owned())),
+            GeneratorState::CommandNotFound("sd".to_owned())
+        );
+        assert_eq!(
+            GeneratorState::from(Status::Configured),
+            GeneratorState::Configured
+        );
+        assert_eq!(
+            GeneratorState::from(Status::Invalid("why".to_owned())),
+            GeneratorState::Invalid("why".to_owned())
+        );
+    }
+}

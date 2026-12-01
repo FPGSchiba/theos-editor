@@ -464,4 +464,61 @@ mod tests {
         });
         assert!(matches!(error, IpcError::Index { .. }), "{error:?}");
     }
+
+    // AC: CE-39.2
+    #[test]
+    fn settings_errors_keep_their_kind_and_key() {
+        use theos_studio::settings::Layer;
+        let stale = SettingsError::Command(CommandError::Stale {
+            path: "settings.toml".to_owned(),
+        });
+        assert_eq!(
+            IpcError::from(stale),
+            IpcError::Stale {
+                path: "settings.toml".to_owned()
+            }
+        );
+        let store = SettingsError::Store {
+            message: "locked".to_owned(),
+        };
+        assert!(matches!(IpcError::from(store), IpcError::Secret { .. }));
+        let keyed = [
+            SettingsError::NotAllowed {
+                key: "k".to_owned(),
+                layer: Layer::User,
+            },
+            SettingsError::Type {
+                key: "k".to_owned(),
+                expected: "a switch".to_owned(),
+            },
+            SettingsError::Unknown {
+                key: "k".to_owned(),
+            },
+            SettingsError::Rule {
+                key: "k".to_owned(),
+                reason: "no".to_owned(),
+            },
+        ];
+        for error in keyed {
+            assert!(matches!(IpcError::from(error), IpcError::Setting { key, .. } if key == "k"),);
+        }
+        let unkeyed = [
+            SettingsError::Toml {
+                path: PathBuf::new(),
+                message: "bad".to_owned(),
+            },
+            SettingsError::Io {
+                path: PathBuf::from("settings.toml"),
+                source: std::io::Error::other("synthetic"),
+            },
+            SettingsError::Command(CommandError::NotFound {
+                what: "x".to_owned(),
+            }),
+        ];
+        for error in unkeyed {
+            assert!(
+                matches!(IpcError::from(error), IpcError::Setting { key, .. } if key.is_empty()),
+            );
+        }
+    }
 }

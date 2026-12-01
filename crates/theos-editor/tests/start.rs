@@ -248,3 +248,26 @@ fn start_view_lists_every_part_of_the_content_build_in_order() -> TestResult {
     assert_eq!(mcp.map(|part| &part["label"]), Some(&json!("MCP server")));
     Ok(())
 }
+
+// AC: CE-38.1
+#[test]
+fn the_machine_names_the_comfyui_of_the_project_settings() -> TestResult {
+    let config = tempfile::tempdir()?;
+    let temp = tempfile::tempdir()?;
+    let project = temp.path().join("project");
+    copy_fixture("editor-codex", &project)?;
+    std::fs::create_dir_all(project.join(".theos"))?;
+    std::fs::write(
+        project.join(".theos/settings.toml"),
+        "[generators.local]\nadapter = \"comfyui\"\nurl = \"http://127.0.0.1:8188\"\nproduces = [\"image\"]\n",
+    )?;
+    let (_app, window) =
+        app_with(AppState::new(None).with_config_folder(Some(config.path().to_path_buf())))?;
+    call(&window, "project_open", json!({ "path": project })).map_err(|e| format!("{e}"))?;
+    let view = call(&window, "start_view", json!({})).map_err(|e| format!("{e}"))?;
+    assert_eq!(
+        view["machine"]["comfyui"], "http://127.0.0.1:8188",
+        "{view}"
+    );
+    Ok(())
+}
