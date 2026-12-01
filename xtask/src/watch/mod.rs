@@ -6,6 +6,7 @@
 //! - [`mod@events`]: the diff of two states.
 //! - [`lines`]: the exact lines that are printed.
 
+pub mod after_merge;
 pub mod digest;
 pub mod events;
 pub mod lines;
@@ -70,6 +71,8 @@ pub enum Outcome {
     Ended,
     /// The pull request or the `gh` login is missing; the reason line.
     NotFound(String),
+    /// `--after-merge` found the pull request still open; the line that says so.
+    NotMerged(String),
 }
 
 /// The default time between two polls.
@@ -98,11 +101,10 @@ pub fn watch(
     let logs = DigestCache::new(github);
     let mut previous: Option<Snapshot> = None;
     let mut previous_state: Option<State> = None;
-    let mut errors = 0_u32;
+    let mut retries = Retries::default();
     loop {
-        match poll(github, pr) {
-            Ok(snapshot) => {
-                errors = 0;
+        match retries.poll(github, pr, out)? {
+            Step::Snapshot(snapshot) => {
                 let mut state = classify(&snapshot, previous.as_ref());
                 let known_head = previous_state
                     .as_ref()
@@ -121,27 +123,64 @@ pub fn watch(
                         write_line(out, &line)?;
                     }
                 }
-                let ended = matches!(state.kind, Kind::Merged | Kind::Closed);
+                let ended = matches!(state.kind, Kind::Merged { .. } | Kind::Closed);
                 previous = Some(snapshot);
                 previous_state = Some(state);
                 if ended {
                     return Ok(Outcome::Ended);
                 }
             }
-            Err(Error::Missing { what }) => {
-                return Ok(Outcome::NotFound(format!(
-                    "pr #{pr} · cannot watch: missing {what}"
-                )));
+            Step::Missing(reason) => return Ok(Outcome::NotFound(reason)),
+            Step::Reported => previous_state = None,
+            Step::Retry => {}
+        }
+        sleeper.sleep(options.interval);
+    }
+}
+
+/// What one poll of [`Retries`] came to.
+enum Step {
+    /// The pull request was read.
+    Snapshot(Snapshot),
+    /// The pull request is missing; the reason line.
+    Missing(String),
+    /// GitHub failed and the failure was just reported; what the loop knows may be stale.
+    Reported,
+    /// GitHub failed; try again at the next poll.
+    Retry,
+}
+
+/// Counts the failed polls in a row: reports the [`ERRORS_BEFORE_REPORT`]th and retries the rest.
+#[derive(Default)]
+struct Retries {
+    errors: u32,
+}
+
+impl Retries {
+    /// One poll. A missing pull request is a [`Step::Missing`]; any other GitHub error is counted.
+    ///
+    /// # Errors
+    ///
+    /// Fails only when `out` cannot be written to.
+    fn poll(&mut self, github: &dyn PullRequests, pr: u64, out: &mut dyn Write) -> Result<Step> {
+        match poll(github, pr) {
+            Ok(snapshot) => {
+                self.errors = 0;
+                Ok(Step::Snapshot(snapshot))
             }
+            Err(Error::Missing { what }) => Ok(Step::Missing(format!(
+                "pr #{pr} · cannot watch: missing {what}"
+            ))),
             Err(error) => {
-                errors += 1;
-                if errors == ERRORS_BEFORE_REPORT {
-                    write_line(out, &github_error(pr, errors, &error.to_string()))?;
-                    previous_state = None;
+                self.errors += 1;
+                if self.errors == ERRORS_BEFORE_REPORT {
+                    write_line(out, &github_error(pr, self.errors, &error.to_string()))?;
+                    Ok(Step::Reported)
+                } else {
+                    Ok(Step::Retry)
                 }
             }
         }
-        sleeper.sleep(options.interval);
     }
 }
 

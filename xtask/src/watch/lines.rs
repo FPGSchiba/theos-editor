@@ -10,13 +10,17 @@ use super::state::{Behind, Kind, State};
 use crate::github::CheckState;
 
 const MERGE_MAIN: &str = "git merge origin/main, push";
+/// What to do about a failed check of an open pull request.
+const FIX_ACTION: &str = "fix, check locally, push";
+/// What to do about a failed check of a merged pull request.
+pub const FIX_AFTER_MERGE_ACTION: &str = "fix on a new branch from main";
 
 /// The lines of one event. `digest` gives the digest lines of a failed check.
 #[must_use]
 pub fn render(pr: u64, event: &Event, digest: &dyn Fn(&CheckState) -> Vec<String>) -> Vec<String> {
     match event {
         Event::State(state) => state_lines(pr, state, digest),
-        Event::NewFailures(checks) => fail_lines(pr, checks, digest),
+        Event::NewFailures(checks) => fail_lines(pr, checks, FIX_ACTION, digest),
         Event::NewHead { short, state } => {
             if let Kind::Pending { done, all, draft } = &state.kind {
                 vec![line(
@@ -50,7 +54,16 @@ fn line(pr: u64, text: &str) -> String {
 
 fn state_lines(pr: u64, state: &State, digest: &dyn Fn(&CheckState) -> Vec<String>) -> Vec<String> {
     match &state.kind {
-        Kind::Merged => vec![line(pr, "MERGED · stop watching; clean up the worktree")],
+        Kind::Merged { running } if running.is_empty() => {
+            vec![line(pr, "MERGED · stop watching; clean up the worktree")]
+        }
+        Kind::Merged { running } => vec![line(
+            pr,
+            &format!(
+                "MERGED · still running: {} · watch them: cargo xtask pr-watch {pr} --after-merge",
+                running.join(", ")
+            ),
+        )],
         Kind::Closed => vec![line(pr, "CLOSED · stop watching")],
         Kind::Conflict { files } => {
             let action = "git merge origin/main, resolve, push";
@@ -65,7 +78,7 @@ fn state_lines(pr: u64, state: &State, digest: &dyn Fn(&CheckState) -> Vec<Strin
             }
         }
         Kind::Fail { failed, behind } => {
-            let mut lines = fail_lines(pr, failed, digest);
+            let mut lines = fail_lines(pr, failed, FIX_ACTION, digest);
             match behind {
                 Behind::No => {}
                 Behind::Act => lines.push(line(pr, &format!("also: BEHIND main · {MERGE_MAIN}"))),
@@ -111,25 +124,56 @@ fn also_behind_note(pr: u64) -> String {
     )
 }
 
-fn fail_lines(
+/// The name of a check as the lines show it: `<workflow> / <name>`, the name alone when the check
+/// has no workflow.
+#[must_use]
+pub fn check_name(check: &CheckState) -> String {
+    if check.workflow.is_empty() {
+        check.name.clone()
+    } else {
+        format!("{} / {}", check.workflow, check.name)
+    }
+}
+
+/// The `FAIL` line of each check, with `action` as what to do, and its digest lines below it.
+#[must_use]
+pub fn fail_lines(
     pr: u64,
     checks: &[CheckState],
+    action: &str,
     digest: &dyn Fn(&CheckState) -> Vec<String>,
 ) -> Vec<String> {
     let mut lines = Vec::new();
     for check in checks {
-        let name = if check.workflow.is_empty() {
-            check.name.clone()
-        } else {
-            format!("{} / {}", check.workflow, check.name)
-        };
         lines.push(line(
             pr,
-            &format!("FAIL {name} · {} · fix, check locally, push", check.link),
+            &format!("FAIL {} · {} · {action}", check_name(check), check.link),
         ));
         lines.extend(digest(check).into_iter().map(|d| format!("    {d}")));
     }
     lines
+}
+
+/// The progress line of `--after-merge`.
+#[must_use]
+pub fn after_merge_progress(pr: u64, done: usize, all: usize) -> String {
+    line(pr, &format!("PENDING · {done}/{all} checks"))
+}
+
+/// The last line of `--after-merge`: `failed` checks failed out of `all`.
+#[must_use]
+pub fn after_merge_end(pr: u64, all: usize, failed: usize) -> String {
+    if failed == 0 {
+        line(pr, &format!("AFTER MERGE · all {all} checks passed"))
+    } else {
+        line(pr, &format!("AFTER MERGE · {failed} failed"))
+    }
+}
+
+/// The line of `--after-merge` for a pull request that is still open.
+#[must_use]
+pub fn not_merged(pr: u64) -> String {
+    line(pr, &format!("not merged · use cargo xtask pr-watch {pr}"))
 }
 
 #[cfg(test)]
@@ -173,7 +217,7 @@ mod tests {
     #[test]
     fn merged_and_closed_lines() {
         assert_eq!(
-            lines(Kind::Merged),
+            lines(Kind::Merged { running: vec![] }),
             ["pr #7 · MERGED · stop watching; clean up the worktree"]
         );
         assert_eq!(lines(Kind::Closed), ["pr #7 · CLOSED · stop watching"]);
@@ -349,7 +393,7 @@ mod tests {
             short: "abcdef0".to_string(),
             state: State {
                 head: "abcdef0123".to_string(),
-                kind: Kind::Merged,
+                kind: Kind::Merged { running: vec![] },
             },
         };
         assert_eq!(
@@ -358,6 +402,43 @@ mod tests {
                 "pr #7 · new head abcdef0",
                 "pr #7 · MERGED · stop watching; clean up the worktree"
             ]
+        );
+    }
+
+    // AC: CE-08P.1
+    #[test]
+    fn a_merge_with_running_checks_names_them_and_the_follow_up() {
+        let running = vec![
+            "platforms / windows".to_string(),
+            "platforms result / macos".to_string(),
+        ];
+        assert_eq!(
+            lines(Kind::Merged { running }),
+            [
+                "pr #7 · MERGED · still running: platforms / windows, platforms result / macos · watch them: cargo xtask pr-watch 7 --after-merge"
+            ]
+        );
+    }
+
+    // AC: CE-08P.1
+    #[test]
+    fn the_after_merge_lines() {
+        assert_eq!(
+            after_merge_progress(7, 1, 3),
+            "pr #7 · PENDING · 1/3 checks"
+        );
+        assert_eq!(
+            after_merge_end(7, 3, 0),
+            "pr #7 · AFTER MERGE · all 3 checks passed"
+        );
+        assert_eq!(after_merge_end(7, 3, 2), "pr #7 · AFTER MERGE · 2 failed");
+        assert_eq!(
+            not_merged(7),
+            "pr #7 · not merged · use cargo xtask pr-watch 7"
+        );
+        assert_eq!(
+            fail_lines(7, &[check("", "t")], FIX_AFTER_MERGE_ACTION, &no_digest),
+            ["pr #7 · FAIL t · https://example.test/t · fix on a new branch from main"]
         );
     }
 
@@ -375,7 +456,7 @@ mod tests {
     fn every_line_starts_with_the_pull_request() {
         let digest = |_: &CheckState| vec!["x".to_string()];
         let kinds = [
-            Kind::Merged,
+            Kind::Merged { running: vec![] },
             Kind::Closed,
             Kind::Conflict {
                 files: vec!["a".into()],
