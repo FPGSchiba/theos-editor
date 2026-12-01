@@ -343,7 +343,7 @@ impl Index {
             .into_iter()
             .map(|record| record.path)
             .collect();
-        let held_by = Slot::Field("held_by".to_owned());
+        let held_by = Slot::Field(crate::lore::BELIEF_HELD_BY.to_owned());
         let mut held = Vec::new();
         for layer in chain {
             let mut through: Vec<HeldBelief> = self

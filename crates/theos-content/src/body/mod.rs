@@ -8,7 +8,7 @@ mod links;
 mod malformed;
 pub mod tree;
 
-pub use beat::{Attribute, AttributeValue, Beat};
+pub use beat::{Attribute, AttributeValue, Beat, BeatDraft, RenderError, render_beats};
 pub use callout::{Callout, CalloutTitle, Design, Fold, Note, NoteState, Token, Voice};
 pub use design_note::{DesignNote, DesignNoteForm};
 pub use links::Link;

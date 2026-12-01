@@ -1,18 +1,23 @@
-//! The `theos` command line: `check`, `ledger`, `schema`, `formalism`, `new` and `hook install`.
+//! The `theos` command line: `check`, `ledger`, `schema`, `formalism`, `new`, `review`, `session`
+//! and `hook install`.
 //!
 //! The binary only parses arguments, calls `theos-studio` and prints. A finding is one line,
 //! `path:line:column: severity rule: message` (`path: severity rule: message` when it has no
 //! position), which P49's problem matcher reads. Exit codes: 0 when the
 //! command ran without error findings, 1 when `check` found errors, 2 when it could not run or
-//! `new` refused.
+//! `new` refused, 3 when `review approve` waits for uncommitted edits.
 
 mod check;
+mod diff_text;
 mod formalism;
 mod hook;
 mod ledger;
 mod new;
 mod output;
+mod review;
 mod schema;
+mod session;
+mod word_lines;
 
 use std::io::Write;
 use std::path::PathBuf;
@@ -81,6 +86,22 @@ enum Command {
         #[arg(long)]
         project: Option<PathBuf>,
     },
+    /// Review the proposals of agent sessions.
+    Review {
+        #[command(subcommand)]
+        action: review::Action,
+        /// The project folder; the project above the current folder by default.
+        #[arg(long, global = true)]
+        project: Option<PathBuf>,
+    },
+    /// List, pause, resume or close agent sessions.
+    Session {
+        #[command(subcommand)]
+        action: session::Action,
+        /// The project folder; the project above the current folder by default.
+        #[arg(long, global = true)]
+        project: Option<PathBuf>,
+    },
     /// Install or manage git's hooks for the project.
     Hook {
         #[command(subcommand)]
@@ -110,6 +131,8 @@ enum Exit {
     Errors,
     /// It could not run.
     Refused,
+    /// `review approve` waits for the human's uncommitted edits.
+    Waiting,
 }
 
 impl From<Exit> for ExitCode {
@@ -118,6 +141,7 @@ impl From<Exit> for ExitCode {
             Exit::Ok => ExitCode::SUCCESS,
             Exit::Errors => ExitCode::from(1),
             Exit::Refused => ExitCode::from(2),
+            Exit::Waiting => ExitCode::from(3),
         }
     }
 }
@@ -167,6 +191,12 @@ fn run(cli: Cli, out: &mut impl Write, err: &mut impl Write) -> anyhow::Result<E
             out,
             err,
         ),
+        Command::Review { action, project } => {
+            review::run(action, project.as_deref(), json, out, err)
+        }
+        Command::Session { action, project } => {
+            session::run(action, project.as_deref(), json, out, err)
+        }
         Command::Hook {
             action: HookAction::Install { folder, force },
         } => hook::run(folder.as_deref(), force, json, out),

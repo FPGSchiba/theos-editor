@@ -60,6 +60,27 @@ fn has_unmerged(git: &Git, top: &Path) -> Result<bool, GitError> {
     Ok(!out.is_empty())
 }
 
+/// The paths with unmerged entries in the index (git's bytes, relative to `top`), each once, in
+/// git's order.
+///
+/// # Errors
+///
+/// The errors of [`Git::run`].
+pub fn unmerged_paths(git: &Git, top: &Path) -> Result<Vec<Vec<u8>>, GitError> {
+    let args = read_args(
+        "diff",
+        &["--name-only", "--diff-filter=U", "-z", "--no-renames", "--"],
+    );
+    let out = git.run(&args, top, None, &[])?;
+    let mut paths: Vec<Vec<u8>> = Vec::new();
+    for path in out.split(|byte| *byte == 0).filter(|path| !path.is_empty()) {
+        if !paths.iter().any(|seen| seen == path) {
+            paths.push(path.to_vec());
+        }
+    }
+    Ok(paths)
+}
+
 /// The error for a state none of the outcomes of a command describes.
 fn unexpected(command: &str, flags: &[&str], message: &str) -> GitError {
     GitError::Output {
@@ -78,8 +99,30 @@ fn unexpected(command: &str, flags: &[&str], message: &str) -> GitError {
 /// [`Merged`] (an unknown revision, local changes a merge would overwrite, unrelated histories),
 /// and the errors of [`Git::output`].
 pub fn merge(git: &Git, top: &Path, upstream: &str) -> Result<Merged, GitError> {
+    merge_with(git, top, &[], upstream)
+}
+
+/// [`merge`] with git's `ours` strategy: `upstream` joins the history, and the tree stays the
+/// current branch's (a fast-forward when the current branch is an ancestor of `upstream`). For a
+/// commit whose change the branch already holds in another commit.
+///
+/// # Errors
+///
+/// As [`merge`].
+pub fn merge_ours(git: &Git, top: &Path, upstream: &str) -> Result<Merged, GitError> {
+    merge_with(git, top, &["-s", "ours"], upstream)
+}
+
+/// [`merge`] with `strategy` (git's `-s <name>` flags, or none) before the other flags.
+fn merge_with(
+    git: &Git,
+    top: &Path,
+    strategy: &[&str],
+    upstream: &str,
+) -> Result<Merged, GitError> {
     let before = repo::head(git, top)?;
-    let flags = [
+    let mut flags: Vec<&str> = strategy.to_vec();
+    flags.extend([
         "--ff",
         "--no-commit",
         "--no-edit",
@@ -87,7 +130,7 @@ pub fn merge(git: &Git, top: &Path, upstream: &str) -> Result<Merged, GitError> 
         "--no-squash",
         "--end-of-options",
         upstream,
-    ];
+    ]);
     let out = write(git, top, "merge", &flags, None, &Cancel::new())?;
     let pending = resolve(git, top, "MERGE_HEAD")?.is_some();
     match out.code {

@@ -13,7 +13,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P04 | Validation, lore rules, ledger, formalism mirror | theos-editor | done | #21 | #28 |
 | P05 | CLI and hook | theos-editor | done | #35, #41 | #42 |
 | P06 | Command layer and repo lock | theos-editor | done | #36 | #39 |
-| P07 | Agent sessions, review, MCP propose | theos-editor | spec-pr | #84 | |
+| P07 | Agent sessions, review, MCP propose | theos-editor | pr-open | #84 | #90 |
 | P08 | Map format and terrain generator | theos-editor | done | #27 | #44 |
 | P09 | Generator layer and generator tools | theos-editor | todo | | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
@@ -37,7 +37,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P28 | Workflow catalogue and asset guide | tower-of-theos | todo | | |
 | P29 | Settlements and child maps | theos-editor | done | #54 | #79 |
 | P30 | Levels in the generator | theos-editor | spec-approved | #80 | |
-| P31 | Floor frame and places | theos-editor | pr-open | #83 | build PR on `phase/P31-floor-frame-and-places` |
+| P31 | Floor frame and places | theos-editor | pr-open | #83 | #93 |
 | P32 | Recipe families | theos-editor | todo | | |
 | P33 | Map metrics and batch tool | theos-editor | todo | | |
 | P34 | Interiors | theos-editor | done | #55 | #69 |
@@ -58,6 +58,17 @@ umbrella version 9.
 
 ## Needs Jann
 
+- P07 (build PR, 30 Nov 2026):
+  - Spec errata for P07, as a docs PR after the merge (rulings R14, R20, R22, R26 in the PR):
+    session ids also count a high-water mark (`ids.json` key `s`), so removed sessions never
+    give their id back; a closed session with no entries or only approved ones is removed at
+    close; an entry is a commit whose `Proposal:` names its own session and that has no
+    `Approved-by:`; add/add and delete/modify approvals give `Conflict`; agent operations wait
+    60 s for the repo lock; `script_propose` is built after catch-up and refuses non-scripts;
+    projects in a repository subfolder work; §5.5's `Behind` clears by rejecting the entry
+    (approvals are absorbed into the session); approved entries of removed sessions leave
+    `review list --all` (git log keeps them).
+  - The two-process session tests take 38–47 s under a full workspace run.
 - P31 (build PR on `phase/P31-floor-frame-and-places`):
   - A settlement or ruin near the rim or the Bore can have its child map refused, because P31 has
     no void inside settlement and interior maps (spec §5.12, ruling 8). The Hem's ring town needs
@@ -72,12 +83,6 @@ umbrella version 9.
 - P29 (settlements) build PR: the CI `slow-tests` job runs in debug, so the 10 s budget of a
   1,600 m town (spec §7; measured 1.6 s in release) is asserted only by a manual release run
   (`slow_town_400_stays_within_the_speed_budget`). A release slow job would be a gate PR.
-- P29 spec errata, for a docs PR after the build PR, in both the P29 and P34 specs where shared:
-  class layers (with a legend) resample by nearest cell (§5.2 item 5, ruling L11); a child
-  recipe runs without `from` only when it has a standalone stage (§5.2 item 3, ruling L5);
-  `market-town` uses `access_m` 12 m, since 8 m is below a 4 m grid's resolution (§5.13);
-  `organic_streets` also reads `centre` (§5.3 table); joins are not checked against degenerate
-  discs (§5.7).
 - P29 known limit: the `village` recipe fails on 1 of 8 seeds of `fixture-small` `village-1`
   (seed 6: a track entry cannot reach the square within its road class's grade). No AC run
   uses it; a later tuning or a grade fallback in `main_streets` would close it.

@@ -18,9 +18,29 @@ pub struct Params {
     id: Option<String>,
     /// The project-relative path of the record. Give this or `id`.
     path: Option<String>,
+    /// `project` (default): the project as the human has it. `session`: this process's own
+    /// session, which holds your proposals, approved or not.
+    from: Option<String>,
+}
+
+/// Where `codex_read` reads from.
+enum From {
+    Project,
+    Session,
 }
 
 impl Params {
+    /// Where to read from.
+    fn source(&self) -> Result<From, String> {
+        match self.from.as_deref() {
+            None | Some("project") => Ok(From::Project),
+            Some("session") => Ok(From::Session),
+            Some(other) => Err(format!(
+                "invalid: `from` is `{other}`; use `project` or `session`"
+            )),
+        }
+    }
+
     /// What to read; exactly one of `id` and `path` must be given.
     fn target(self) -> Result<ReadTarget, String> {
         match (self.id, self.path) {
@@ -37,11 +57,23 @@ impl Server {
     #[tool(
         name = "codex_read",
         input_schema = super::input_schema::<Params>(),
-        description = concat!("Read one record by id or path: its full text, links, backlinks, children, findings, effective lens with beliefs and, for a truth, its reveal ledger. ", marks_note!(), " ", read_only_note!()),
+        description = concat!("Read one record by id or path (from the project, or with `from: \"session\"` as this session's worktree holds it): its full text, links, backlinks, children, findings, effective lens with beliefs and, for a truth, its reveal ledger. ", marks_note!(), " ", read_only_note!()),
         annotations(read_only_hint = true)
     )]
     fn codex_read(&self, Parameters(params): Parameters<Params>) -> Result<Json<ReadView>, String> {
+        let source = params.source()?;
         let target = params.target()?;
-        run(self, |ws| codex::read(ws, &target))
+        match source {
+            From::Project => run(self, |ws| codex::read(ws, &target)),
+            From::Session => {
+                let mut state = self
+                    .state
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                state
+                    .with_open_session(|ws| codex::read(ws, &target))
+                    .map(Json)
+            }
+        }
     }
 }

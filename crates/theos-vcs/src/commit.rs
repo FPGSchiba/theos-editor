@@ -13,7 +13,7 @@ const COMMENT_CHARS: [char; 10] = ['#', ';', '@', '!', '$', '%', '^', '&', '|', 
 
 /// Settings that keep a user's `trailer.*` configuration from moving the trailers: they are added
 /// last, and a repeated neighbour is not added twice.
-const TRAILER_SETTINGS: [&str; 3] = [
+pub(crate) const TRAILER_SETTINGS: [&str; 3] = [
     "trailer.where=end",
     "trailer.ifexists=addIfDifferentNeighbor",
     "trailer.ifmissing=add",
@@ -50,7 +50,7 @@ pub(crate) fn comment_char(message: &str) -> Option<char> {
         .find(|c| !message.lines().any(|line| line.starts_with(*c)))
 }
 
-fn check_trailer(trailer: &Trailer) -> Result<(), CommitRefused> {
+pub(crate) fn check_trailer(trailer: &Trailer) -> Result<(), CommitRefused> {
     let key_ok = !trailer.key.is_empty()
         && trailer
             .key
