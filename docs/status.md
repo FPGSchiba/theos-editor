@@ -13,12 +13,12 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P04 | Validation, lore rules, ledger, formalism mirror | theos-editor | done | #21 | #28 |
 | P05 | CLI and hook | theos-editor | done | #35, #41 | #42 |
 | P06 | Command layer and repo lock | theos-editor | done | #36 | #39 |
-| P07 | Agent sessions, review, MCP propose | theos-editor | pr-open | #84 | #90 |
+| P07 | Agent sessions, review, MCP propose | theos-editor | done | #84 | #90 |
 | P08 | Map format and terrain generator | theos-editor | done | #27 | #44 |
 | P09 | Generator layer and generator tools | theos-editor | todo | | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
 | P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
-| P12 | Manuscript editor | theos-editor | pr-open | #81 | build PR on `phase/P12-manuscript-editor` |
+| P12 | Manuscript editor | theos-editor | done | #81 | #91 |
 | P13 | Changes and Review screens | theos-editor | todo | | |
 | P14 | Start and Settings | theos-editor | pr-open | #82 | build PR on `phase/P14-start-and-settings` |
 | P15 | Lenses, Scripts, Graph | theos-editor | todo | | |
@@ -37,7 +37,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P28 | Workflow catalogue and asset guide | tower-of-theos | todo | | |
 | P29 | Settlements and child maps | theos-editor | done | #54 | #79 |
 | P30 | Levels in the generator | theos-editor | spec-approved | #80 | |
-| P31 | Floor frame and places | theos-editor | spec-pr | #83 | |
+| P31 | Floor frame and places | theos-editor | pr-open | #83 | #95 |
 | P32 | Recipe families | theos-editor | todo | | |
 | P33 | Map metrics and batch tool | theos-editor | todo | | |
 | P34 | Interiors | theos-editor | done | #55 | #69 |
@@ -49,8 +49,9 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
 | P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
 | P52 | Fast slow tests | theos-editor | spec-approved | #94 | |
-| P53 | PR watch | theos-editor | pr-open | #96 | |
+| P53 | PR watch | theos-editor | pr-open | #96 | #106 |
 | P54 | Platforms on every pull request | theos-editor | todo | | |
+| P55 | Coverage without a cold baseline | theos-editor | spec-pr | #100 | |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
 (decision 0003, #24). Rows P31–P34 and P45, and the new P29 and P30, come from umbrella version 4
@@ -58,7 +59,7 @@ Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and 
 P06, #33). Rows P48 and P49 and the new P05 come from umbrella version 6 (the split of P05,
 #34). Row P50 comes from umbrella version 7 (#45), amended by version 8. Row P51 comes from
 umbrella version 9. Row P52 comes from umbrella version 11. Rows P53 and P54 come from umbrella
-version 12.
+version 12. Row P55 comes from umbrella version 13.
 
 ## Needs Jann
 
@@ -68,22 +69,24 @@ version 12.
     refuses until the whole run has ended (spec §5.1, §5.4); a draft pull request prints
     `PENDING · … · draft: mark it ready for review`; the Windows rule to stop the watch before a
     local xtask rebuild.
-- P07 (build PR, 30 Nov 2026):
-  - Spec errata for P07, as a docs PR after the merge (rulings R14, R20, R22, R26 in the PR):
-    session ids also count a high-water mark (`ids.json` key `s`), so removed sessions never
-    give their id back; a closed session with no entries or only approved ones is removed at
-    close; an entry is a commit whose `Proposal:` names its own session and that has no
-    `Approved-by:`; add/add and delete/modify approvals give `Conflict`; agent operations wait
-    60 s for the repo lock; `script_propose` is built after catch-up and refuses non-scripts;
-    projects in a repository subfolder work; §5.5's `Behind` clears by rejecting the entry
-    (approvals are absorbed into the session); approved entries of removed sessions leave
-    `review list --all` (git log keeps them).
-  - The two-process session tests take 38–47 s under a full workspace run.
-- P31 spec (`docs/specs/phases/P31-floor-frame-and-places.md`): a settlement or ruin near the rim
-  or the Bore can have its child map refused, because P31 has no void inside settlement and
-  interior maps (§5.12, ruling 8). The Hem's ring town needs that later work. Ruling 11 reads
-  the umbrella's "`void` and the frame's edges come as a format capability" as one capability,
-  `void`, listed only by packages with void cells.
+- P07 (merged in #90, 1 Dec 2026): its spec errata wait for Jann in
+  `docs(spec): agent sessions, review, mcp propose as built (docs)`.
+  - #90's `platforms` runs (1 Dec 2026): Windows passed; macOS failed on three checks that fail
+    on `main` too (weekly run, 30 Nov) and are not P07's code: `clippy` (`menu_model` in
+    `theos-editor`'s `app` test is never used on macOS, P51), `ui` (Playwright
+    `chrome-windows-sends-no-native-menu-model` and `shell-a-failing-app-info-keeps-the-defaults-and-says-so`,
+    P51/P11), and `test` (`theos-mcp` `project_info_over_stdio`, the P48 follow-up below).
+- P31 (build PR #95):
+  - A settlement or ruin near the rim or the Bore can have its child map refused, because P31 has
+    no void inside settlement and interior maps (spec §5.12, ruling 8). The Hem's ring town needs
+    that later work. Ruling 11 reads the umbrella's "`void` and the frame's edges come as a format
+    capability" as one capability, `void`, listed only by packages with void cells.
+  - Docs erratum for a docs PR: `docs/map-package.md` §4.4's `flow_dir` row names only cells that
+    drain off the map; P31 also gives 0 to cells that drain into the void (spec §5.4, plan
+    ruling L17), so the row should add "and cells that drain into the void (1.3)".
+  - The spec's version swap (§5.9) is not done: the crate writes format "1.3" whichever of P30
+    and P31 merges first, so `docs/map-package.md` stays as merged (plan ruling L9, agreed with
+    the P30 session; P30 takes `theos-maps` 1.4.0).
 - P29 (settlements) build PR: the CI `slow-tests` job runs in debug, so the 10 s budget of a
   1,600 m town (spec §7; measured 1.6 s in release) is asserted only by a manual release run
   (`slow_town_400_stays_within_the_speed_budget`). A release slow job would be a gate PR.
@@ -94,7 +97,7 @@ version 12.
   - New record (P06 `Create`) has no phase. Jann left it out of P12 (P12 spec §4.1), and P11's
     toolbar button still names P12. Proposed: a small phase of its own, or P14 beside the Start
     screen's "new content project". Jann decides; P12 relabels the button to say "not built yet".
-- P12 (build PR, 30 Nov 2026):
+- P12 (merged #91, 1 Dec 2026):
   - Manual checks the build cannot run here (spec §5.12 and the rulings):
     - Windows (WebView2), in the built app: spelling marks and suggestions in prose, none on links
       or attribute lines; Swiss German dead keys and the Japanese IME, also right after a chip and
@@ -111,19 +114,7 @@ version 12.
     no title inlines); the voice caption is unstyled in Write mode; beat rows are display-only
     (the beat editor is P15); a line typed inside a callout gets its look with the next draft
     (about 300 ms).
-  - Spec errata for P12 (a docs PR after the merge):
-    - §5.8 says the sync after a save reports the saved file as changed. It does not: P06's `run`
-      reindexes the file it writes, so the sync sees no change (pinned by
-      `a_sync_after_record_save_does_not_list_the_saved_file`). The build reloads the tab's page
-      after a save or command undo instead.
-    - §5.13 names three mode commands; the build has two (Mod+E toggles Read and Write,
-      Mod+Shift+E opens Source), and the mode rows sit at the end of the View menu.
-    - §5.3 says a beat row edit is one transaction on its line; P11's beat row has no editor, so
-      beat lines are edited raw under the caret until P15.
-    - §5.6: front-matter link fields find their hits with `codex_search` per allowed kind, and
-      every activated record tab opens its editing session, so the panel is editable in Read mode.
-    - The draft check's budget is p95 under 300 ms in release (173 ms measured on 256 KB) and under
-      5 s in debug builds, which CI's slow tests run.
+  - Spec errata for P12: in `docs(spec): manuscript editor as built (docs)`, which waits for Jann.
 - P34 is merged (#69). Its spec erratum, `docs(spec): interiors as built (docs)`, waits for Jann:
   the drop check holds the start room's and the drop room's keys (§5.9 item 4, ruling 7; R54),
   `locked` is set for every room behind a lock (§5.4; R55), the leaf rule reads "non-locked"
@@ -310,25 +301,10 @@ version 12.
   - The Linux credential store (Secret Service) has no CI test: CI has no Secret Service. A
     manual start on Linux that sets and clears the LLM API key closes it.
 - P14 (build PR, 30 Nov 2026):
-  - Spec errata for a follow-up docs PR after the merge (the build follows the code; the spec
-    text still says otherwise):
-    - §5.1: the secrets module is `settings/os_store.rs` (a permission rule denies paths under
-      `secrets/` and `credentials/`; Jann chose the rename). The Linux store is
-      `dbus-secret-service-keyring-store` (crypto-rust), not the zbus one: zbus 5 carries the
-      unmaintained advisories RUSTSEC-2026-0370/0371/0372 and `deny.toml` is protected.
-    - §5.10: "Open settings.toml" uses the `open` crate, not `tauri-plugin-opener` (same zbus
-      advisories on Linux).
-    - §5.7: the window reads the theme once more after mount through a new command
-      `settings_theme` (user layer only), so a reload or a later window gets the current theme
-      without touching the credential store.
-    - §5.2/§5.5: an empty or whitespace-only text or folder value is no value (writing one
-      resets the key); a relative binaries folder shows as missing with "use an absolute
-      folder"; "changed" means "differs from the default", while reset shows for any value set
-      in a writable layer.
-    - §5.4: whether a secret is set is checked per OS without reading it (macOS: a keychain
-      search that loads attributes only; keyring-core's default `get_attributes` reads it).
-  - The macOS credential-store test (`real_store_round_trip`) and the macOS keychain arm run
-    only on the `macos`-labelled CI run of the PR.
+  - The spec is amended as built in `docs(spec): start and settings as built (docs)`, which
+    waits for Jann.
+  - The macOS keychain arm and `real_store_round_trip` passed on #89's `macos` run
+    (46631007339: all 130 `theos-editor` tests).
   - If Jann prefers silencing the zbus advisories in `deny.toml` instead, the zbus store and
     `tauri-plugin-opener` can come back in a small follow-up.
 

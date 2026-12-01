@@ -10,7 +10,7 @@ size_km = [24.0, 24.0]
 
 [[stage]]
 id    = "grid"
-edges = ["south"]
+sides = { north = "wall", east = "wall", south = "open", west = "wall" }
 
 [[stage]]
 id                   = "tectonics"

@@ -425,3 +425,81 @@ fn every_render_stops_on_cancel() {
         assert!(matches!(result, Err(RenderError::Cancelled)), "{name}");
     }
 }
+
+/// The pixel `(x, y)` of the map area in the render `name`: `truth` has a margin above it.
+fn map_px(name: &str, y: usize) -> usize {
+    if name == "truth" {
+        y + px(TRUTH_TOP_PX)
+    } else {
+        y
+    }
+}
+
+#[test]
+fn renders_paint_void() -> TestResult {
+    let mut w = world();
+    w.void(10..20, 12..30);
+    for name in every_render() {
+        let image = decode(&canvas::encode_png(&w.draw_with(name, None, "")?)?);
+        for y in 20..40 {
+            for x in 24..60 {
+                assert_eq!(
+                    image.rgb(x, map_px(name, y)),
+                    super::palette::VOID,
+                    "{name} at ({x}, {y})"
+                );
+            }
+        }
+        // A pixel of the floor beside the void is not void.
+        assert_ne!(
+            image.rgb(10, map_px(name, 30)),
+            super::palette::VOID,
+            "{name}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn truth_draws_rim_and_wall_sides() -> TestResult {
+    use theos_map_format::SideKind::{Open, Rim, Wall};
+    let mut w = world();
+    w.sides([Rim, Wall, Open, Open]);
+    let image = decode(&canvas::encode_png(&w.draw_with("truth", None, "")?)?);
+    let top = px(TRUTH_TOP_PX);
+    let (width, height) = (px(FRAME_PX.0), px(FRAME_PX.1));
+    assert_eq!(image.rgb(width / 2, top), styles::RIM.colour, "north");
+    assert_eq!(
+        image.rgb(width - 1, top + height / 2),
+        styles::WALL.colour,
+        "east"
+    );
+    for (x, y, side) in [
+        (width / 2, top + height - 1, "south"),
+        (0, top + height / 2, "west"),
+    ] {
+        let c = image.rgb(x, y);
+        assert!(
+            c != styles::RIM.colour && c != styles::WALL.colour,
+            "{side}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn base_stays_frame_exact() -> TestResult {
+    use theos_map_format::SideKind::{Rim, Wall};
+    let mut w = world();
+    w.sides([Rim, Wall, Rim, Wall]);
+    w.void(0..4, 0..4);
+    let pixmap = w.draw_with("base", None, "title")?;
+    assert_eq!((pixmap.width(), pixmap.height()), FRAME_PX);
+    let image = decode(&canvas::encode_png(&pixmap)?);
+    let width = px(FRAME_PX.0);
+    for c in [image.rgb(width / 2, 0), image.rgb(width - 1, 40)] {
+        assert!(c != styles::RIM.colour && c != styles::WALL.colour);
+    }
+    assert_eq!(image.rgb(2, 2), super::palette::VOID);
+    Ok(())
+}

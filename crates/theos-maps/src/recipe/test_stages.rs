@@ -66,6 +66,42 @@ impl TypedStage for M {
     }
 }
 
+/// Parameters of [`I`].
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(default)]
+pub(crate) struct Range {
+    lo: f64,
+    hi: f64,
+}
+
+impl Default for Range {
+    fn default() -> Self {
+        Self { lo: 1.0, hi: 3.0 }
+    }
+}
+
+/// Implies `stages.m.hits = [lo, hi]`.
+pub(crate) struct I;
+
+impl TypedStage for I {
+    type Params = Range;
+    const ID: &'static str = "i";
+    const SUMMARY: &'static str = "Implies a constraint.";
+    const KINDS: &'static [MapKind] = &[MapKind::Terrain];
+    fn reads(&self, _: &Range) -> Vec<LayerSpec> {
+        vec![]
+    }
+    fn writes(&self, _: &Range) -> Vec<LayerSpec> {
+        vec![]
+    }
+    fn implied_constraints(&self, params: &Range) -> Vec<(String, [f64; 2])> {
+        vec![("stages.m.hits".to_owned(), [params.lo, params.hi])]
+    }
+    fn run(&self, _: &mut StageContext<'_>, _: &Range) -> Result<StageReport, StageError> {
+        Ok(StageReport::default())
+    }
+}
+
 pub(crate) struct Ord;
 
 impl TypedStage for Ord {
@@ -106,6 +142,7 @@ pub(crate) fn registry() -> Registry {
     registry.add(Box::new(U));
     registry.add(Box::new(Travel));
     registry.add(Box::new(M));
+    registry.add(Box::new(I));
     registry
 }
 

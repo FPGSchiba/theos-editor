@@ -111,7 +111,7 @@ fn run_reports_progress_and_returns_outputs_and_results() -> TestResult {
         manifest.frame.size_m.map(f64::to_bits),
         [6400.0_f64.to_bits(); 2]
     );
-    assert_eq!(manifest.generator, "theos-maps@1.2.0");
+    assert_eq!(manifest.generator, "theos-maps@1.3.0");
     assert_eq!((manifest.recipe.as_str(), manifest.seed), ("api-small", 1));
     for step in [
         "landscape_evolution",
@@ -152,10 +152,18 @@ fn check_constraint_results(manifest: &RunManifest) -> TestResult {
         .and_then(toml::Value::as_table)
         .ok_or("api-small has constraints")?;
     assert_eq!(constraints.len(), 3, "the test covers every constraint");
+    // The recipe's three, and what `pois` implies for the gates it asks for.
+    let mut expected: Vec<(String, toml::Value)> = constraints
+        .iter()
+        .map(|(path, range)| (path.clone(), range.clone()))
+        .collect();
+    for ty in ["features.gate-down", "features.gate-up"] {
+        expected.push((ty.to_owned(), vec![1.0, 1.0].into()));
+    }
     let results = &manifest.results;
     let mut keys = BTreeSet::from(["pass".to_owned()]);
     let mut all = true;
-    for (path, range) in constraints {
+    for (path, range) in &expected {
         let [min, max]: [f64; 2] = range.clone().try_into()?;
         let key = result_key(path);
         let value = results[&key].as_f64().ok_or(format!("{key} is a number"))?;

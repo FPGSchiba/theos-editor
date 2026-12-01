@@ -140,6 +140,19 @@ pub(crate) fn road_style(class: RoadClass) -> RoadStyle {
 /// The edge's extra width over the line, pixels.
 pub(crate) const ROAD_EDGE_EXTRA_PX: f64 = 2.0;
 
+/// A side of kind `rim` on `truth`: a solid orange line along the frame border.
+pub(crate) const RIM: LineStyle = LineStyle {
+    width_px: 3.0,
+    colour: [0xd9, 0x5f, 0x0e],
+    dash: None,
+};
+/// A side of kind `wall` on `truth`: a wide dark line along the frame border.
+pub(crate) const WALL: LineStyle = LineStyle {
+    width_px: 4.0,
+    colour: [0x3b, 0x2f, 0x4f],
+    dash: None,
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
