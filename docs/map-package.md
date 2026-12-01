@@ -195,7 +195,7 @@ ignore layers they do not know.
 |---|---|---|---|
 | terrain | `height` | f32 | Height, m |
 | terrain | `water_surface` | f32 | The lake level where there is a lake, else the ground height, m |
-| terrain | `flow_dir` | u8 | The D8 code of the steepest downhill neighbour on the depression-filled surface, so every cell points along its path to an outlet; 0 for cells that drain off the map and for the lowest cell of a terminal lake (legend) |
+| terrain | `flow_dir` | u8 | The D8 code of the steepest downhill neighbour on the depression-filled surface, so every cell points along its path to an outlet; 0 for cells that drain off the map, for cells that drain into a void cell (1.3) and for the lowest cell of a terminal lake (legend) |
 | terrain | `drainage_area` | f32 | Upstream area draining through the cell over multiple flow directions, m², not weighted by runoff |
 | terrain | `erosion`, `deposition` | f32 | Thickness removed and thickness added by all processes over the whole run, each cumulative and non-negative, m |
 | terrain | `discharge` | f32 | River discharge, m3/s |
