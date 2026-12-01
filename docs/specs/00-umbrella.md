@@ -1,6 +1,6 @@
 # Theos content editor — umbrella spec
 
-Status: accepted when this file is merged by Jann · version 10 · 29 Nov 2026 (version 1: 31 Oct 2026;
+Status: accepted when this file is merged by Jann · version 12 · 1 Dec 2026 (version 1: 31 Oct 2026;
 version 2, 5 Nov 2026, adds the world atlas, quests and art from lore: G19, P20–P28, slices S8 and
 S9; version 3, 10 Nov 2026, moves the map generator to Rust in this repo, decision 0003: G1, G4,
 G11, G20, P08 rewritten, P09 (with `theos gen`), P22 and P23 adjusted, P29, P30 and slice S10;
@@ -18,7 +18,9 @@ minutes ran out, and rewords G2, CE-08.3 and CE-08R.6 for it; version 8, the sam
 P50's checks in three parallel jobs so CI reports as fast as before: CE-08C.1, CE-08C.2,
 CE-08C.5 and CE-08.3 reworded; version 9, 28 Nov 2026, adds P51 Window chrome (CE-84): the
 editor's own title bar and menu bar instead of the OS bar, and a page that never scrolls;
-version 10, 29 Nov 2026, adds CE-39.5, the theme switch, to P14)
+version 10, 29 Nov 2026, adds CE-39.5, the theme switch, to P14; version 12, 1 Dec 2026,
+adds P53 PR watch (CE-08W), a watcher of a pull request's checks and mergeability with the
+working rules of a public repository, and P54 Platforms on every pull request (CE-08P))
 Owner of architecture: Jann · Built by: Claude Code with superpowers
 
 This spec defines the whole build as phases. Each phase runs one superpowers cycle:
@@ -135,6 +137,8 @@ Slices say what Jann can do once their phases are merged; Jira tracks slices.
 | P49 | Releases and the check action | theos-editor | S2 | P05, P48 |
 | P50 | Leaner CI | theos-editor | S2 | P00 |
 | P51 | Window chrome | theos-editor | S5 | P11 |
+| P53 | PR watch | theos-editor | S2 | P50 |
+| P54 | Platforms on every pull request | theos-editor | S2 | P53 |
 
 Core track runs in order P00 → P02 → … → P07; the git phases P46 (after P05) and P47 (after P06
 and P46) and the MCP read phase P48 (after P05) belong to it and come before P07. P49 can run
@@ -143,10 +147,10 @@ own worktrees. UI phases start after P06. P20, P23, P29 and P34 can also run in 
 sessions once their dependencies are merged. P28 runs in a session linked to Jann's PC, where
 ComfyUI runs. The map phases of version 4 run P31 → P32 → P33 after P08 and P09 (decision
 0004). Phase numbers P35–P44 are held by proposals of the map generation research
-(`research/map-generation/09-proposed-phases.md`) that are not phases yet (§5). P50 changes only
-the gate and can run beside any phase.
+(`research/map-generation/09-proposed-phases.md`) that are not phases yet (§5). P50, P53 and P54
+change only the gate and can run beside any phase.
 
-Slices: **S1** write lore now (P01, P10) · **S2** canon checks (P00, P02–P05, P48–P50) · **S3**
+Slices: **S1** write lore now (P01, P10) · **S2** canon checks (P00, P02–P05, P48–P50, P53, P54) · **S3**
 propose and review (P06, P07, P46, P47) · **S4** maps (P08, P09) · **S5** core UI (P11–P13,
 P19, P51) · **S6** complete UI (P14, P15) · **S7** pictures and places (P16–P18) · **S8** the
 world on the map (P20–P25, P29, P34) · **S9** art from lore (P26–P28) · **S10** indoor floors
@@ -1023,6 +1027,56 @@ own PR, then builds it. Depends on P11.
   made smaller than its minimum size.
 - CE-84.5 `design/theos-ui/` and `docs/ui/` describe the title bar, the menu bar, the window
   controls and the scrollbars in both themes, and the build uses only what they describe.
+
+### P53 · PR watch
+
+A watcher that tells a session when its pull request needs it, and the working rules of a public
+repository. Sessions push and then lose track: nothing tells them that a check failed, that a
+check which is not required (such as `platforms`) is red, or that their pull request fell behind
+`main` or conflicts with it because another session merged first. The repository is public since
+November 2026, so runner minutes no longer cost money and the rules written to save them
+(`CLAUDE.md` "CI minutes", `CONTRIBUTING.md` §1, the theos-phase skill) slow the work down for
+nothing. Settled with Jann on 1 Dec 2026: one command, `cargo xtask pr-watch`, watches both the
+checks and the mergeability of one pull request and prints a line only when something changes;
+a rule makes every session run it under Claude Code's Monitor after opening or pushing to a pull
+request, with a table of which command to use for what. This phase changes protected paths, so
+its PR waits for Jann.
+
+**CE-08W PR watch**
+- CE-08W.1 `cargo xtask pr-watch [<pr>]` (without a number, the pull request of the current
+  branch) prints the state of the pull request once when it starts and then one line each time
+  the state changes: the checks of the head commit (every check run and commit status, required
+  or not) together with its mergeability; it ends when the pull request is merged or closed.
+- CE-08W.2 Every line names the state and the next action: a failed check (with its link and the
+  failing gate verdicts or tests and their first message lines), behind `main`, a conflict with
+  `main` (with the conflicting files), waiting for Jann (`approval` red on a pull request labelled
+  `needs-jann` and not `approved`, which is not a failure), green, merged or closed. A
+  mergeability that GitHub has not computed yet and a check that has not started are pending,
+  never a verdict.
+- CE-08W.3 A new head commit starts the checks afresh; a call to GitHub that fails is retried, and
+  only a failure that persists is printed, without ending the watch.
+- CE-08W.4 `CLAUDE.md`, `CONTRIBUTING.md` and the theos-phase skill say that runner minutes are
+  free, drop the rules that only saved minutes, and say: after opening or pushing to a pull
+  request a session watches it with `cargo xtask pr-watch` under Monitor until it is merged or
+  closed; it reports a pull request as finished only when the watch says green, waiting for Jann
+  or merged; it
+  merges `origin/main` into the branch when the watch says behind or conflict; with a table of
+  which command to use for what. `docs/gate.md` no longer gives runner prices as a reason.
+
+### P54 · Platforms on every pull request
+
+Windows and macOS on Apple silicon checked on every pull request that touches code, now that
+their runners are free on a public repository. The checks stay not required, so a slow Windows
+run never holds a merge; P53's watch reports them, so a red OS check is seen. Depends on P53.
+This phase changes protected paths, so its PR waits for Jann.
+
+**CE-08P Platforms on every pull request**
+- CE-08P.1 `platforms` runs its `windows` and `macos` jobs on every push to a pull request that
+  touches code (the scope rule of CE-08C.2), besides the weekly, label and manual runs; a newer
+  push cancels the older run of the same pull request and OS; the Intel macOS tests stay on
+  demand and before releases.
+- CE-08P.2 G2 and `docs/gate.md` §1 say that Windows and macOS on Apple silicon are checked on
+  every pull request that touches code, not as required checks.
 
 ---
 
