@@ -6363,6 +6363,7 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "anstream",
  "anyhow",
  "cargo_metadata 0.23.1",
  "clap",

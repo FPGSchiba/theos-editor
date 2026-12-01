@@ -33,23 +33,39 @@ repo column in the umbrella's phase table names it, and for reading fixtures.
 - Parallel PRs touch `docs/status.md` at the same time. When a rebase conflicts there, keep the
   newest state of every row and every list entry from both sides.
 
-## CI minutes
+## CI and pull requests
 
-- GitHub Actions minutes are paid (private repository); every push to a pull request starts its
-  jobs.
-- Push once when a task or a review round is finished and checked locally (`cargo xtask gate` or
-  the task's checks), never after every commit. Never re-run CI on a commit that did not change,
-  unless its run did not finish (refused, cancelled, a runner failure).
+- Runner minutes are free (the repository is public), so push whenever CI feedback helps. Run
+  cheap, targeted checks locally; there is no need for a full `cargo xtask gate` before every push.
   Subagents never push.
-- Do not push a commit only to write a PR number into `docs/status.md`; add it with the next
-  change that touches the file.
-- Write a pull request's description completely before opening it, and edit it at most once more,
-  at the end: every edit starts `pr` and `approval`.
+- After opening or pushing to a pull request, watch it with `cargo xtask pr-watch <n>` under the
+  Monitor tool (`timeout_ms` at its maximum, 1800000). Re-arm the Monitor when it expires, until
+  the watch ends.
+- On Windows a running watch locks the xtask binary of its worktree: stop the Monitor before a
+  local `cargo xtask` command that rebuilds xtask (after changing xtask or merging `origin/main`)
+  and re-arm it afterwards.
+- Report a pull request as finished only when the watch says `GREEN`, `WAITING FOR JANN` or
+  `MERGED`. Keep the watch armed until the pull request is merged or closed, also while it waits
+  for Jann.
+- On `CONFLICT` (always) and on `BEHIND` (never shown for a pull request that waits for Jann):
+  `git merge origin/main`, resolve, push. Never rebase a pushed branch. A behind pull request that
+  waits for Jann is updated by Jann's "Update branch" when he approves.
 - Do not add `needs-jann` to a pull request: `approval` adds it to one that touches a protected
-  path without starting another run, and a review loop that hits its cap is no reason to add it.
-- Merge `main` into a pull request branch only when it is next to merge (`CONTRIBUTING.md`).
+  path, and a review loop that hits its cap is no reason to add it.
 - Never start `platforms` by hand unless Jann asks. OS checks on a pull request go through the
-  labels `windows` and `macos`, and only for the OS whose code the change touches.
+  labels `windows` and `macos`, and only for the OS whose code the change touches (until P54).
+
+Which command for what:
+
+| When | Command |
+|---|---|
+| Before a push | the checks of the task, or `cargo xtask gate --only <checks>` |
+| After opening or pushing to a pull request | Monitor: `cargo xtask pr-watch <n>` |
+| `FAIL` | read the digest, `gh run view --job <id> --log-failed` if more is needed, fix, push |
+| `BEHIND` / `CONFLICT` | `git fetch origin && git merge origin/main`, resolve, push |
+| `PENDING` for a long time | nothing; a stuck run shows as `FAIL` (cancelled or timed out) |
+| `WAITING FOR JANN` | report it; keep the watch armed; act only on a later `CONFLICT` or `FAIL` |
+| `GREEN` / `MERGED` | finish: status, memory, clean-up |
 
 ## Hard rules — the gate
 
@@ -108,6 +124,7 @@ GitHub cannot enforce them; breaking one is never acceptable, also not to unbloc
 ```text
 cargo xtask gate                 # every local check of docs/gate.md, same verdicts as CI
 cargo xtask ac-trace --phase P02 # ACs of a phase and their tests
+cargo xtask pr-watch <n>         # watch a pull request (under Monitor) until merged or closed
 cargo nextest run --workspace
 cargo xtask generator-check -- <command…>
 ```
@@ -147,7 +164,7 @@ every subagent; put them in subagent briefs.
   in files we write, Ctrl in the UI (Cmd on macOS), processes stopped as whole trees. Code paths
   that differ per OS get a test on each OS. Per PR, CI runs on Linux only; Windows and macOS are
   tested by the weekly `platforms` workflow. A PR with OS-specific code gets the label `windows`
-  or `macos` for the OS whose code it touches and links its run (see "CI minutes"), and
+  or `macos` for the OS whose code it touches and links its run (see "CI and pull requests"), and
   `cargo xtask gate` runs on Windows before any phase is claimed done.
 - Branches, commits, PR titles, versions and tags follow `CONTRIBUTING.md`: Conventional
   Commits with the `Refs:` and `Phase:` footers and the Claude trailers; PR titles like

@@ -43,6 +43,7 @@ anyhow = "1.0"
 # The per-OS credential stores of `theos-editor`; `keyring-core` is the API (P14 §5.4).
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 cargo_metadata = "0.23"
+anstream = { version = "1.0", default-features = false }
 clap = { version = "4.6", features = ["derive"] }
 dbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust"] }
 dirs = "7.0"

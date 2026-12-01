@@ -177,29 +177,27 @@ the change touches no code (the rule below). Inside a CI job, `cargo xtask gate`
 `slow-tests` the event, so on a pull request, a `platforms` run started by a label included, the
 rule above decides.
 
-**Windows and macOS** are not in the per-PR checks, because their runner minutes cost about 1.7
-and about 10 times as much as Linux on a private repository (GitHub's prices of November 2026:
-$0.010 and $0.062 against $0.006 a minute). Instead the workflow `platforms` has one job per OS,
-so each runner is set up and built once. The jobs `windows` (`windows-latest`) and `macos`
+**Windows and macOS** are not in the per-PR checks, because their runs take longer and need a build
+of their own per OS (until P54 changes the trigger). Instead the workflow `platforms` has one job
+per OS, so each runner is set up and built once. The jobs `windows` (`windows-latest`) and `macos`
 (`macos-latest`, Apple silicon) run `clippy`, `test`, `slow-tests`, `lints`, `ac-trace` and (from
 P11) `ui`. The job `macos-intel` (`macos-15-intel`) runs `test` and `slow-tests` only, and only on
 demand. The triggers: Monday 04:00 UTC for `windows` and `macos`; the label `windows` or `macos`
-added to a PR (each label runs its own OS); a manual run with the inputs `windows` and `macos`
-(on by default) and `macos_intel` (off). A job `select` runs `cargo xtask platforms`
-(`xtask/src/platforms.rs`, the table `PLATFORMS` with each OS's runner, checks and browsers
-folder) and the matrix job `platform` creates one job per selected OS. A run started by one label
-therefore has no skipped job of the other OS; such a job would show as skipped under the same
-name and cover the real check of the other run on the PR. Any other label skips `select` and
-costs nothing. The rule for pull requests that change no code (below) does not apply there: a
-label or a manual run is a deliberate request. The PR page shows the jobs of one `platforms` run per
-commit, and every label starts a run, so each OS job also writes its result as the commit status
-`platforms result / <os>` on the PR's head commit; that way no OS's result is hidden. The full test
-suite is `test` and `slow-tests` together; `release.yml` runs both on all four runners before every
-release (`docs/release.md`).
-These runs are not required checks. A red run is fixed before the next release; it is listed in
-`docs/status.md` under "Needs Jann" until then. `lints` and `ac-trace` run there too because
-they read what the compiler builds on the machine they run on, and code behind `#[cfg(windows)]`
-or `#[cfg(target_os = "macos")]` is only built there.
+added to a PR (each label runs its own OS); a manual run with the inputs `windows` and `macos` (on
+by default) and `macos_intel` (off). A job `select` runs `cargo xtask platforms`
+(`xtask/src/platforms.rs`, the table `PLATFORMS` with each OS's runner, checks and browsers folder)
+and the matrix job `platform` creates one job per selected OS. A run started by one label therefore
+has no skipped job of the other OS; such a job would show as skipped under the same name and cover
+the real check of the other run on the PR. Any other label skips `select` and costs nothing. The
+rule for pull requests that change no code (below) does not apply there: a label or a manual run is
+a deliberate request. The PR page shows the jobs of one `platforms` run per commit, and every label
+starts a run, so each OS job also writes its result as the commit status `platforms result / <os>`
+on the PR's head commit; that way no OS's result is hidden. The full test suite is `test` and
+`slow-tests` together; `release.yml` runs both on all four runners before every release
+(`docs/release.md`). These runs are not required checks. A red run is fixed before the next release;
+it is listed in `docs/status.md` under "Needs Jann" until then. `lints` and `ac-trace` run there too
+because they read what the compiler builds on the machine they run on, and code behind
+`#[cfg(windows)]` or `#[cfg(target_os = "macos")]` is only built there.
 
 `cargo xtask gate` runs every check except `pr-body`, `pr-title` and `approval` locally, on
 Windows and Linux, with the same results as CI (`commit-msg` checks the commits since `main`).
