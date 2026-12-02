@@ -25,6 +25,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+env:
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+
 permissions:
   contents: read
 
@@ -55,9 +59,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: gate
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
           gui-packages: clippy,docs,lints,ac-trace
-          save-xtask: ${{ github.ref == 'refs/heads/main' }}
+          save-xtask: true
       - run: cargo xtask gate --skip test,coverage,ui,slow-tests
 
   test:
@@ -72,7 +75,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: test
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
           gui-packages: test
       - run: cargo xtask gate --only test
 
@@ -90,7 +92,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: coverage
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
           gui-packages: coverage
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -124,7 +125,7 @@ jobs:
       - if: steps.needs.outputs.needed == 'true' && hashFiles('editor-ui/package.json') != ''
         uses: ./.github/actions/ui
         with:
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
+          save-cache: true
           browser-deps: true
       - run: target/xtask-bin/debug/xtask --root . ui
 
@@ -176,7 +177,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: slow
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - id: build
         run: cargo xtask slow-tests build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

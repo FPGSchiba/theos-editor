@@ -22,6 +22,19 @@ type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 /// The workflows whose jobs are the required status checks of `main`.
 const PR_WORKFLOWS: [&str; 3] = ["ci.yml", "pr.yml", "approval.yml"];
 
+/// The condition under which a run may save a cache: a push to `main` or the schedule, never a
+/// pull request. The one text of it, spelled as a macro so that `concat!` can build the
+/// conditions of the actions from it.
+macro_rules! saves {
+    () => {
+        "(github.event_name == 'push' && github.ref == 'refs/heads/main') || \
+         github.event_name == 'schedule'"
+    };
+}
+
+/// [`saves!`] as a constant.
+const SAVES: &str = saves!();
+
 /// Every workflow file.
 const ALL_WORKFLOWS: [&str; 5] = [
     "ci.yml",
@@ -311,7 +324,11 @@ const UI_EXISTS_IF: &str =
 /// libraries, and the save of the caches after a miss when the job saves.
 const UI_DEPS_IF: &str = "inputs.browser-deps == 'true'";
 const UI_NO_DEPS_IF: &str = "inputs.browser-deps != 'true'";
-const UI_SAVE_IF: &str = "inputs.save-cache == 'true' && steps.cache.outputs.cache-hit != 'true'";
+const UI_SAVE_IF: &str = concat!(
+    "inputs.save-cache == 'true' && (",
+    saves!(),
+    ") && steps.cache.outputs.cache-hit != 'true'"
+);
 
 /// The step that asks xtask whether the run needs `ui`, and leaves the answer as the step output
 /// `needed`. The `ui` job asks the cached binary; the platform jobs have built xtask already.
@@ -322,10 +339,6 @@ const NEEDS_UI_CARGO: &str = "cargo xtask needs ui";
 /// because `gate` always runs `tools` first, which fails in a job that installed none of the
 /// pinned Rust tools, and `cargo xtask` would rebuild xtask on a toolchain the job never set up.
 const UI_CACHED: &str = "target/xtask-bin/debug/xtask --root . ui";
-
-/// The expression that is true on the schedule only: the one case where `platforms` saves a build
-/// cache.
-const ON_SCHEDULE: &str = "${{ github.event_name == 'schedule' }}";
 
 /// The runner of a job of `file`.
 fn runner_for(file: &str, name: &str) -> &'static str {
@@ -1245,7 +1258,8 @@ fn the_matrix_carries_every_property_of_a_platform() -> TestResult {
     let steps = platform_work_steps(&job)?;
     let setup = &steps[1]["with"];
     assert_eq!(setup["cache-key"].as_str(), Some(PLATFORM_NAME));
-    assert_eq!(setup["save-cache"].as_str(), Some(ON_SCHEDULE));
+    // No `save-cache`: the action saves on the schedule and on `main` only (`SAVES`).
+    assert!(setup["save-cache"].is_badvalue());
     // A UI step on an OS without `ui` would install Node and a browser for nothing.
     assert_eq!(steps[2]["if"].as_str(), Some("matrix.ui"));
     assert_eq!(steps[3]["if"].as_str(), Some(PLATFORM_UI_IF));
@@ -1610,9 +1624,9 @@ fn every_job_runs_only_its_command_on_its_runner() -> TestResult {
     Ok(())
 }
 
-/// What the workflow files may spell at their top level. A `defaults:` or an `env:` there would
-/// change every command below it.
-const WORKFLOW_KEYS: [&str; 5] = ["name", "on", "permissions", "concurrency", "jobs"];
+/// What the workflow files may spell at their top level. A `defaults:` there would change every
+/// command below it; the `env:` is pinned by `ci_builds_carry_line_tables`.
+const WORKFLOW_KEYS: [&str; 6] = ["name", "on", "env", "permissions", "concurrency", "jobs"];
 
 /// What a job may spell. Left out on purpose: `continue-on-error` (a failed check passes),
 /// `defaults` (another shell or folder), `strategy` and `needs` (a job that is skipped or
@@ -1679,7 +1693,7 @@ fn step_has_shell(file: &str, job: &str, position: usize) -> bool {
 const SETUP_STEP_KEYS: [&str; 8] = ["name", "id", "uses", "with", "run", "shell", "if", "env"];
 
 /// The condition of the step of the setup action that saves the built xtask.
-const SAVE_XTASK_IF: &str = "inputs.save-xtask == 'true'";
+const SAVE_XTASK_IF: &str = concat!("inputs.save-xtask == 'true' && (", saves!(), ")");
 
 /// The condition of the step of the setup action that asks whether the run needs the packages:
 /// the job passes the checks that build.
@@ -1689,11 +1703,14 @@ const ASK_IF: &str = "inputs.gui-packages != 'false'";
 /// job asks for them and `xtask needs` says the run needs its checks.
 const GUI_IF: &str = "inputs.gui-packages != 'false' && steps.needs.outputs.needed == 'true'";
 
-/// The condition of the step that saves the packages: the job saves its build cache, and the
-/// restore found nothing.
-const GUI_SAVE_IF: &str = "inputs.gui-packages != 'false' && steps.needs.outputs.needed == 'true' \
-                           && inputs.save-cache == 'true' && steps.packages.outputs.cache-hit != \
-                           'true'";
+/// The condition of the step that saves the packages: the job saves its build cache, the run is a
+/// push to `main` or the schedule, and the restore found nothing.
+const GUI_SAVE_IF: &str = concat!(
+    "inputs.gui-packages != 'false' && steps.needs.outputs.needed == 'true' && \
+     inputs.save-cache == 'true' && (",
+    saves!(),
+    ") && steps.packages.outputs.cache-hit != 'true'"
+);
 
 /// The condition of the checkout of the head of the pull request in `approval`, which runs only
 /// while the base commit has no xtask.
@@ -2505,8 +2522,8 @@ fn setup_action_installs_the_toolchain_the_cache_and_the_pinned_tools() -> TestR
 
 /// The inputs of the setup action: the key of jobs that build the same thing and share one cache,
 /// and whether the job saves the cache, reach rust-cache and nothing else; `save-xtask` reaches
-/// only the step that saves the xtask binary. Their defaults keep rust-cache's own behaviour, a
-/// cache per job that every run saves, and save no xtask.
+/// only the step that saves the xtask binary. Both also need `SAVES` (CE-08T.1); the defaults
+/// save the build cache, on `main` and the schedule, and save no xtask.
 #[test]
 fn setup_action_passes_the_cache_inputs_to_rust_cache() -> TestResult {
     let action = parse(SETUP_ACTION)?;
@@ -2515,8 +2532,11 @@ fn setup_action_passes_the_cache_inputs_to_rust_cache() -> TestResult {
         keys(inputs)?,
         set(&["cache-key", "save-cache", "save-xtask", "gui-packages"])
     );
+    // The cache key is required and has no default: a job that forgot it would share a cache by
+    // accident.
+    assert_eq!(inputs["cache-key"]["required"].as_bool(), Some(true));
+    assert!(inputs["cache-key"]["default"].is_badvalue());
     for (input, default) in [
-        ("cache-key", ""),
         ("save-cache", "true"),
         ("save-xtask", "false"),
         ("gui-packages", "false"),
@@ -2532,15 +2552,15 @@ fn setup_action_passes_the_cache_inputs_to_rust_cache() -> TestResult {
         string_map(&action["runs"]["steps"][1]["with"])?,
         map(&[
             ("shared-key", "${{ inputs.cache-key }}"),
-            ("save-if", "${{ inputs.save-cache }}"),
+            (
+                "save-if",
+                concat!("${{ inputs.save-cache == 'true' && (", saves!(), ") }}")
+            ),
         ]),
         "the rust-cache step"
     );
     Ok(())
 }
-
-/// The expression that is true on `main` only.
-const ON_MAIN: &str = "${{ github.ref == 'refs/heads/main' }}";
 
 /// The inputs a job passes to its setup step, or `None` when the job has no setup step (the jobs
 /// that run the xtask action).
@@ -2581,33 +2601,195 @@ fn pull_request_jobs() -> TestResult<Vec<(&'static str, Job)>> {
     Ok(found)
 }
 
-// AC: CE-08C.5
+// AC: CE-08C.5, CE-08T.1
 #[test]
 fn no_pull_request_job_saves_a_build_cache() -> TestResult {
-    // A pull request is searched first, so a cache it saved would win over the one of `main`.
+    // A job passes no condition of its own: the actions decide with `SAVES`. What a job may pass
+    // is a literal, so no expression can make a pull request save.
     for (file, job) in pull_request_jobs()? {
         let Some(inputs) = setup_inputs(&job)? else {
             continue;
         };
-        // `platforms` runs on a label as well as on the schedule: it saves on the schedule only.
-        let cache_ok = if file == "platforms.yml" {
-            ON_SCHEDULE
-        } else {
-            ON_MAIN
-        };
-        let value = setup_input(&inputs, "save-cache")?;
+        for input in ["save-cache", "save-xtask"] {
+            let value = setup_input(&inputs, input)?;
+            assert!(
+                value == "false" || value == "true",
+                "{file}: job {} passes {input}: {value}, an expression",
+                job.name
+            );
+        }
+    }
+    Ok(())
+}
+
+// AC: CE-08T.1
+#[test]
+fn every_save_waits_for_main_or_the_schedule() -> TestResult {
+    // rust-cache, the xtask binary, the Linux packages and the UI caches save only on a push to
+    // `main` or the schedule, whatever a job passes.
+    let setup = parse(SETUP_ACTION)?;
+    let steps = setup["runs"]["steps"].as_vec().ok_or("no steps")?;
+    assert_eq!(
+        steps[1]["with"]["save-if"].as_str(),
+        Some(concat!(
+            "${{ inputs.save-cache == 'true' && (",
+            saves!(),
+            ") }}"
+        ))
+    );
+    assert_eq!(
+        steps[4]["if"].as_str(),
+        Some(concat!("inputs.save-xtask == 'true' && (", saves!(), ")"))
+    );
+    let ui = parse(UI_ACTION)?;
+    for (name, step) in [("setup", &steps[10]), ("ui", &ui["runs"]["steps"][7])] {
+        let condition = step["if"].as_str().ok_or("no condition")?;
         assert!(
-            value == cache_ok || (value == "false" && file != "platforms.yml"),
-            "{file}: job {} saves with save-cache: {value}, which a pull request does",
-            job.name
-        );
-        let value = setup_input(&inputs, "save-xtask")?;
-        assert!(
-            value == "false" || value == ON_MAIN,
-            "{file}: job {} saves with save-xtask: {value}, which a pull request does",
-            job.name
+            condition.contains(&format!("({SAVES})")),
+            "the {name} action's save does not wait for `SAVES`: {condition}"
         );
     }
+    // No workflow passes an expression to `save-cache` or `save-xtask`.
+    for (file, job) in all_jobs()? {
+        for step in job.steps()? {
+            for input in ["save-cache", "save-xtask"] {
+                if let Some(value) = scalar(&step["with"][input]) {
+                    assert!(
+                        value == "true" || value == "false",
+                        "{file}: job {}: {input}: {value}",
+                        job.name
+                    );
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Every `uses: ./.github/actions/setup` step of the workflows and of the xtask action, with the
+/// place it is in (file and job, or the action).
+fn setup_steps() -> TestResult<Vec<(String, Yaml)>> {
+    let mut found = Vec::new();
+    let mut files: Vec<String> = ALL_WORKFLOWS
+        .iter()
+        .map(|file| workflow_path(file))
+        .collect();
+    let os_checks = workflow_path("os-checks.yml");
+    if root()?.join(&os_checks).exists() {
+        files.push(os_checks);
+    }
+    for file in files {
+        for job in jobs(&parse(&file)?)? {
+            for step in job.steps()? {
+                if step["uses"].as_str() == Some(SETUP_USES) {
+                    found.push((format!("{file}: job {}", job.name), step.clone()));
+                }
+            }
+        }
+    }
+    for step in xtask_action_steps()? {
+        if step["uses"].as_str() == Some(SETUP_USES) {
+            found.push((XTASK_ACTION.to_owned(), step));
+        }
+    }
+    Ok(found)
+}
+
+// AC: CE-08T.1
+#[test]
+fn every_setup_names_its_cache_key() -> TestResult {
+    let action = parse(SETUP_ACTION)?;
+    assert_eq!(
+        action["inputs"]["cache-key"]["required"].as_bool(),
+        Some(true)
+    );
+    assert!(action["inputs"]["cache-key"]["default"].is_badvalue());
+    let mut keys_by_place = BTreeMap::new();
+    for (place, step) in setup_steps()? {
+        let key = scalar(&step["with"]["cache-key"])
+            .ok_or_else(|| format!("{place}: the setup step names no cache-key"))?;
+        keys_by_place.insert(place, key);
+    }
+    let keys_in = |prefix: &str| -> Vec<String> {
+        let mut found: Vec<String> = keys_by_place
+            .iter()
+            .filter(|(place, _)| place.starts_with(prefix))
+            .map(|(_, key)| key.clone())
+            .collect();
+        found.sort();
+        found
+    };
+    assert_eq!(
+        keys_in(&workflow_path("ci.yml")),
+        ["coverage", "gate", "slow", "test"]
+    );
+    let os_checks = workflow_path("os-checks.yml");
+    if root()?.join(&os_checks).exists() {
+        assert_eq!(
+            keys_in(&os_checks),
+            [
+                "${{ fromJSON(inputs.platform).name }}-build",
+                "${{ fromJSON(inputs.platform).name }}-checks"
+            ]
+        );
+    }
+    Ok(())
+}
+
+/// What every workflow that builds sets: line tables are enough for a backtrace, and the debug
+/// information of the dev and test profiles is what makes the build cache large and slow.
+const LINE_TABLES: [(&str, &str); 2] = [
+    ("CARGO_PROFILE_DEV_DEBUG", "line-tables-only"),
+    ("CARGO_PROFILE_TEST_DEBUG", "line-tables-only"),
+];
+
+// AC: CE-08T.1
+#[test]
+fn ci_builds_carry_line_tables() -> TestResult {
+    let mut files = vec!["ci.yml", "platforms.yml", "pr.yml", "approval.yml"];
+    if root()?.join(workflow_path("os-checks.yml")).exists() {
+        files.push("os-checks.yml");
+    }
+    for file in files {
+        assert_eq!(
+            string_map(&workflow(file)?["env"])?,
+            map(&LINE_TABLES),
+            "{file}: the top-level env"
+        );
+    }
+    Ok(())
+}
+
+/// The dotted paths of every `debug` key in a TOML table, nested tables included.
+fn debug_keys(path: &str, table: &toml::Table) -> Vec<String> {
+    let mut found = Vec::new();
+    for (key, value) in table {
+        let here = format!("{path}.{key}");
+        if key == "debug" {
+            found.push(here.clone());
+        }
+        if let Some(inner) = value.as_table() {
+            found.extend(debug_keys(&here, inner));
+        }
+    }
+    found
+}
+
+// AC: CE-08T.1
+#[test]
+fn cargo_profiles_set_no_debug() -> TestResult {
+    let manifest: toml::Table = read("Cargo.toml")?.parse()?;
+    let profile = manifest["profile"].as_table().ok_or("no profile table")?;
+    assert_eq!(
+        debug_keys("profile", profile),
+        Vec::<String>::new(),
+        "a Cargo profile sets `debug`; CI sets it in the workflows"
+    );
+    let dev = manifest["profile"]["dev"]["package"]
+        .as_table()
+        .ok_or("no dev package profiles")?;
+    assert_eq!(dev["*"]["opt-level"].as_integer(), Some(1));
+    assert_eq!(dev["theos-maps"]["opt-level"].as_integer(), Some(2));
     Ok(())
 }
 
@@ -2626,7 +2808,7 @@ fn only_gate_on_main_saves_the_cached_xtask() -> TestResult {
             job.name
         );
         if saves {
-            assert_eq!(inputs["save-xtask"], ON_MAIN);
+            assert_eq!(inputs["save-xtask"], "true");
         }
     }
     Ok(())
@@ -2638,15 +2820,15 @@ fn only_gate_on_main_saves_the_cached_xtask() -> TestResult {
 #[test]
 fn setup_inputs_of_every_job() -> TestResult {
     let long = |key: &str| {
-        let mut with = map(&[("cache-key", key), ("save-cache", ON_MAIN)]);
+        let mut with = map(&[("cache-key", key)]);
         if let Some(checks) = gui_packages_of(key) {
             with.insert("gui-packages".to_owned(), checks.to_owned());
         }
         with
     };
     let mut gate = long("gate");
-    gate.insert("save-xtask".to_owned(), ON_MAIN.to_owned());
-    let platform = map(&[("cache-key", PLATFORM_NAME), ("save-cache", ON_SCHEDULE)]);
+    gate.insert("save-xtask".to_owned(), "true".to_owned());
+    let platform = map(&[("cache-key", PLATFORM_NAME)]);
     let shared = [
         ("ci.yml", "gate", gate),
         ("ci.yml", "test", long("test")),
@@ -2911,14 +3093,14 @@ fn the_ui_action_installs_pnpm_node_and_the_browser_and_caches_them_without_savi
 fn ui_caches_are_saved_on_main_or_the_schedule_only() -> TestResult {
     let ci = ci_named("ui")?;
     let step = step_of_uses(&ci, UI_USES)?;
-    assert_eq!(step["with"]["save-cache"].as_str(), Some(ON_MAIN));
+    assert_eq!(scalar(&step["with"]["save-cache"]).as_deref(), Some("true"));
     assert_eq!(
         scalar(&step["with"]["browser-deps"]).as_deref(),
         Some("true")
     );
     let job = platform_workflow_job("platform")?;
     let step = step_of_uses(&job, UI_USES)?;
-    assert_eq!(step["with"]["save-cache"].as_str(), Some(ON_SCHEDULE));
+    assert_eq!(scalar(&step["with"]["save-cache"]).as_deref(), Some("true"));
     assert_eq!(
         step["with"]["browsers-path"].as_str(),
         Some("${{ matrix.browsers-path }}")

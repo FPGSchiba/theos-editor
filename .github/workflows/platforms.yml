@@ -64,6 +64,10 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
 
+env:
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+
 permissions:
   contents: read
 
@@ -118,14 +122,13 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: ${{ matrix.name }}
-          save-cache: ${{ github.event_name == 'schedule' }}
       - id: needs
         if: matrix.ui
         run: cargo xtask needs ui
       - if: matrix.ui && steps.needs.outputs.needed == 'true' && hashFiles('editor-ui/package.json') != ''
         uses: ./.github/actions/ui
         with:
-          save-cache: ${{ github.event_name == 'schedule' }}
+          save-cache: true
           browsers-path: ${{ matrix.browsers-path }}
       - shell: bash
         env:
