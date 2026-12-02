@@ -43,7 +43,7 @@ concurrency:
 # request, and `coverage` the merge base. The other links of the slow-test chain fetch only the
 # commit. A pull request saves no build cache and no xtask: it
 # is searched first, so one it saved would win over the cache of `main`. Only the coverage
-# baseline, keyed by the base commit, is saved by whichever run measured it.
+# baseline, keyed by commit, is saved by the push to `main` that measured it.
 jobs:
   # `gate` also saves the xtask binary on `main`, which the jobs that only need xtask restore
   # instead of building it.
@@ -93,12 +93,22 @@ jobs:
         with:
           cache-key: coverage
           gui-packages: coverage
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Restored by prefix: a pull request whose merge base has no entry finds the entries of
+      # earlier commits of `main`, and the check uses the nearest ancestor. The key has the
+      # toolchain and tools hash, so a prefix restore never crosses toolchains.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/xtask/coverage/cache
-          key: coverage-${{ github.event.pull_request.base.sha || github.sha }}-${{ hashFiles('rust-toolchain.toml', 'gate/tools.toml') }}
-          restore-keys: coverage-
+          key: coverage-${{ hashFiles('rust-toolchain.toml', 'gate/tools.toml') }}-${{ github.event.pull_request.base.sha || github.sha }}
+          restore-keys: |
+            coverage-${{ hashFiles('rust-toolchain.toml', 'gate/tools.toml') }}-
       - run: cargo xtask gate --only coverage
+      # Only a push to `main` saves: its entry and the restored ones, pruned by xtask.
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/xtask/coverage/cache
+          key: coverage-${{ hashFiles('rust-toolchain.toml', 'gate/tools.toml') }}-${{ github.event.pull_request.base.sha || github.sha }}
 
   # The cached xtask, like `pr` and `approval`. It first asks `xtask needs ui`, which decides as
   # `gate` does: a pull request that changes no code, or a repository without `editor-ui/`, needs

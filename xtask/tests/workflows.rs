@@ -1584,7 +1584,7 @@ fn every_job_runs_only_its_command_on_its_runner() -> TestResult {
             (_, "pr" | "settings" | "caches") | ("platforms.yml", SELECT_NAME) => {
                 &["checkout", "xtask", "run"]
             }
-            ("ci.yml", "coverage") => &["checkout", "setup", "cache", "run"],
+            ("ci.yml", "coverage") => &["checkout", "setup", "cache-restore", "run", "cache-save"],
             // The question whether `ui` is needed, then the set-up of the UI, then the check.
             ("ci.yml", "ui") => &["checkout", "xtask", "run", "ui", "run"],
             // The toolchain for `cargo metadata`, the plan, then the lookup of a cached pass.
@@ -1753,6 +1753,9 @@ const APPROVAL_XTASK_IF: &str = "hashFiles('.github/actions/xtask/action.yml') !
 /// instead: bases older than P50 have no cached-xtask action.
 const APPROVAL_BUILD_IF: &str = "hashFiles('.github/actions/xtask/action.yml') == ''";
 
+/// The condition of the step that saves the coverage baseline cache.
+const COVERAGE_SAVE_IF: &str = "github.event_name == 'push' && github.ref == 'refs/heads/main'";
+
 /// The conditions of the steps of the workflows that have an `if:`, by the position of the step.
 /// Two kinds of step may carry one: the head checkout of `approval` and its two ways to get
 /// xtask; and the step that sets up the UI in the jobs that run `ui`, which waits for the answer
@@ -1768,6 +1771,8 @@ fn step_condition(file: &str, job: &str, position: usize) -> Option<&'static str
         // The set-up of the UI after the question. The check step of the `ui` job has no
         // condition: it always runs and reports its verdict.
         ("ci.yml", "ui", 3) => Some(UI_EXISTS_IF),
+        // The baseline cache of `coverage` is saved by a push to `main` only.
+        ("ci.yml", "coverage", 4) => Some(COVERAGE_SAVE_IF),
         // The slow-test chain: the lookup only when the plan asks for one; the report of a shard
         // also after a failed run; the marker on a hit, what the build left only after a build,
         // and the store only when the verdict stores and the hash is known.
@@ -2382,34 +2387,46 @@ fn history_is_fetched_where_commits_or_the_merge_base_are_read() -> TestResult {
     Ok(())
 }
 
+// AC: CE-08T.3
 #[test]
-fn coverage_restores_and_saves_the_baseline_cache() -> TestResult {
+fn coverage_restores_by_prefix_and_only_main_saves() -> TestResult {
     let ci = jobs(&workflow("ci.yml")?)?;
     let coverage = &ci[index_of(&ci, "coverage")?];
-    let cache = coverage
-        .steps()?
+    let steps = coverage.steps()?;
+    let uses = |step: &Yaml, name: &str| {
+        step["uses"]
+            .as_str()
+            .is_some_and(|uses| uses.starts_with(name))
+    };
+    let restore = steps
         .iter()
-        .find(|step| {
-            step["uses"]
-                .as_str()
-                .is_some_and(|uses| uses.starts_with("actions/cache@"))
-        })
-        .ok_or("coverage has no cache step")?;
+        .find(|step| uses(step, "actions/cache/restore@"))
+        .ok_or("coverage has no cache restore step")?;
+    let save = steps
+        .iter()
+        .find(|step| uses(step, "actions/cache/save@"))
+        .ok_or("coverage has no cache save step")?;
+    let key = "coverage-${{ hashFiles('rust-toolchain.toml', 'gate/tools.toml') }}-${{ github.event.pull_request.base.sha || github.sha }}";
+    for step in [restore, save] {
+        assert_eq!(
+            step["with"]["path"].as_str(),
+            Some("target/xtask/coverage/cache")
+        );
+        assert_eq!(step["with"]["key"].as_str(), Some(key));
+    }
     assert_eq!(
-        cache["with"]["path"].as_str(),
-        Some("target/xtask/coverage/cache")
+        restore["with"]["restore-keys"].as_str().map(str::trim),
+        Some("coverage-${{ hashFiles('rust-toolchain.toml', 'gate/tools.toml') }}-")
     );
-    assert_eq!(
-        cache["with"]["key"].as_str(),
-        Some(
-            "coverage-${{ github.event.pull_request.base.sha || github.sha }}-${{ \
-             hashFiles('rust-toolchain.toml', 'gate/tools.toml') }}"
-        )
-    );
-    assert_eq!(
-        cache["with"]["restore-keys"].as_str().map(str::trim),
-        Some("coverage-")
-    );
+    assert_eq!(save["if"].as_str(), Some(COVERAGE_SAVE_IF));
+    let position = |wanted: &Yaml| steps.iter().position(|step| std::ptr::eq(step, wanted));
+    let gate = steps
+        .iter()
+        .position(|step| step["run"].as_str() == Some("cargo xtask gate --only coverage"))
+        .ok_or("coverage has no gate step")?;
+    assert!(position(restore) < Some(gate));
+    assert!(position(save) > Some(gate));
+    assert!(steps.iter().all(|step| !uses(step, "actions/cache@")));
     Ok(())
 }
 
