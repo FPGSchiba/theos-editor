@@ -4840,7 +4840,7 @@ dependencies = [
 
 [[package]]
 name = "theos"
-version = "0.0.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -4857,7 +4857,7 @@ dependencies = [
 
 [[package]]
 name = "theos-content"
-version = "0.0.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "ignore",
  "proptest",
@@ -4878,7 +4878,7 @@ dependencies = [
 
 [[package]]
 name = "theos-editor"
-version = "0.0.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "apple-native-keyring-store",
  "cargo_metadata 0.23.1",
@@ -4911,7 +4911,7 @@ dependencies = [
 
 [[package]]
 name = "theos-map-format"
-version = "0.0.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "cargo_metadata 0.23.1",
  "flate2",
@@ -4926,7 +4926,7 @@ dependencies = [
 
 [[package]]
 name = "theos-maps"
-version = "0.0.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -4953,7 +4953,7 @@ dependencies = [
 
 [[package]]
 name = "theos-mcp"
-version = "0.0.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -4972,7 +4972,7 @@ dependencies = [
 
 [[package]]
 name = "theos-studio"
-version = "0.0.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "dirs",
  "dunce",
@@ -5001,7 +5001,7 @@ dependencies = [
 
 [[package]]
 name = "theos-vcs"
-version = "0.0.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "nix",
  "tempfile",
@@ -6363,7 +6363,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.0.0"
+version = "0.1.0-rc.1"
 dependencies = [
  "anstream",
  "anyhow",
