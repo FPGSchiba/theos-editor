@@ -2642,7 +2642,14 @@ fn every_save_waits_for_main_or_the_schedule() -> TestResult {
         Some(concat!("inputs.save-xtask == 'true' && (", saves!(), ")"))
     );
     let ui = parse(UI_ACTION)?;
-    for (name, step) in [("setup", &steps[10]), ("ui", &ui["runs"]["steps"][7])] {
+    let ui_steps = ui["runs"]["steps"].as_vec().ok_or("no ui steps")?;
+    for (name, step) in [
+        ("setup", step_named(steps, "Save the Linux packages")?),
+        (
+            "ui",
+            step_named(ui_steps, "Save the pnpm store and the browsers")?,
+        ),
+    ] {
         let condition = step["if"].as_str().ok_or("no condition")?;
         assert!(
             condition.contains(&format!("({SAVES})")),
@@ -2743,6 +2750,14 @@ const LINE_TABLES: [(&str, &str); 2] = [
     ("CARGO_PROFILE_TEST_DEBUG", "line-tables-only"),
 ];
 
+/// The step of an action with this `name`.
+fn step_named<'a>(steps: &'a [Yaml], name: &str) -> TestResult<&'a Yaml> {
+    steps
+        .iter()
+        .find(|step| step["name"].as_str() == Some(name))
+        .ok_or_else(|| format!("no step named {name}").into())
+}
+
 // AC: CE-08T.1
 #[test]
 fn ci_builds_carry_line_tables() -> TestResult {
@@ -2750,11 +2765,18 @@ fn ci_builds_carry_line_tables() -> TestResult {
     if root()?.join(workflow_path("os-checks.yml")).exists() {
         files.push("os-checks.yml");
     }
-    for file in files {
+    for file in &files {
         assert_eq!(
             string_map(&workflow(file)?["env"])?,
             map(&LINE_TABLES),
             "{file}: the top-level env"
+        );
+    }
+    // `env` is allowed at the top only where it is pinned above.
+    for file in ALL_WORKFLOWS.iter().filter(|file| !files.contains(file)) {
+        assert!(
+            workflow(file)?["env"].is_badvalue(),
+            "{file}: a top-level env that no test pins"
         );
     }
     Ok(())
