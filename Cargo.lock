@@ -4844,6 +4844,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "clap",
+ "regex",
  "serde",
  "serde_json",
  "tempfile",
@@ -4851,6 +4852,7 @@ dependencies = [
  "theos-studio",
  "theos-vcs",
  "toml 1.1.8+spec-1.1.0",
+ "yaml-rust2",
 ]
 
 [[package]]

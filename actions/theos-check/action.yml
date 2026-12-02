@@ -1,0 +1,144 @@
+name: theos check
+description: >-
+  Runs the released `theos check` of the release tag this action is used at on a content project
+  and shows its findings as annotations (P49 spec §5.10). It downloads the archive of the runner's
+  OS from the GitHub Release of that tag, checks it against SHA256SUMS, unpacks it and runs the
+  check with a problem matcher. Exit code 0 passes, 1 fails the job on error findings, 2 fails it
+  when the check could not run.
+
+inputs:
+  token:
+    description: >-
+      A token that can read the releases of the action's repository. The default, the workflow's
+      own token, reads a public repository; a private fork passes a token of its own.
+    required: false
+    default: ${{ github.token }}
+  project:
+    description: The project folder, relative to the workspace.
+    required: false
+    default: .
+  args:
+    description: Extra arguments for `theos check`, such as `--binaries <folder>`.
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # `github.action_ref` and `github.action_repository` are unreliable inside a composite action
+    # (empty, or the caller's); when either is empty the path of the action gives both:
+    # `…/_actions/<owner>/<repo>/<ref>/actions/theos-check`.
+    - name: Find the release of the action
+      id: release
+      shell: bash
+      env:
+        ACTION_REF: ${{ github.action_ref }}
+        ACTION_REPOSITORY: ${{ github.action_repository }}
+      run: |
+        ref="$ACTION_REF"
+        repo="$ACTION_REPOSITORY"
+        if [ -z "$ref" ] || [ -z "$repo" ]; then
+          ref=""
+          repo=""
+          path="${GITHUB_ACTION_PATH//\\//}"
+          rest="${path%/actions/theos-check}"
+          if [ "$rest" != "$path" ] && [[ "$rest" == */_actions/* ]]; then
+            IFS=/ read -r owner name tag extra <<< "${rest##*/_actions/}"
+            if [ -n "$owner" ] && [ -n "$name" ] && [ -n "$tag" ] && [ -z "$extra" ]; then
+              ref="$tag"
+              repo="$owner/$name"
+            fi
+          fi
+        fi
+        if [ -z "$repo" ] || [[ "$ref" != v* ]]; then
+          echo "::error::theos-check runs the release of the tag it is used at, but it is used at '${ref:-nothing}' of '${repo:-nothing}'. Use it at a release tag of FPGSchiba/theos-editor, such as FPGSchiba/theos-editor/actions/theos-check@v0.1.0-rc.1."
+          exit 2
+        fi
+        echo "tag=$ref" >> "$GITHUB_OUTPUT"
+        echo "repo=$repo" >> "$GITHUB_OUTPUT"
+
+    # The archive names of docs/release.md §3; `<version>` is the tag without `v`.
+    - name: Pick the archive of the runner
+      id: archive
+      shell: bash
+      env:
+        TAG: ${{ steps.release.outputs.tag }}
+        OS: ${{ runner.os }}
+        ARCH: ${{ runner.arch }}
+      run: |
+        version="${TAG#v}"
+        case "$OS/$ARCH" in
+          Windows/*) archive="theos-${version}-x86_64-pc-windows-msvc.zip" ;;
+          Linux/X64) archive="theos-${version}-x86_64-unknown-linux-gnu.tar.gz" ;;
+          macOS/*) archive="theos-${version}-universal-apple-darwin.tar.gz" ;;
+          *)
+            echo "::error::theos-check has no theos for $OS on $ARCH: the releases build Windows, Linux on X64 and macOS."
+            exit 2
+            ;;
+        esac
+        echo "name=$archive" >> "$GITHUB_OUTPUT"
+
+    - name: Download the archive and SHA256SUMS
+      id: download
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TAG: ${{ steps.release.outputs.tag }}
+        REPO: ${{ steps.release.outputs.repo }}
+        ARCHIVE: ${{ steps.archive.outputs.name }}
+      run: |
+        dir="$RUNNER_TEMP/theos-check"
+        rm -rf "$dir"
+        mkdir -p "$dir"
+        gh release download "$TAG" -R "$REPO" -p "$ARCHIVE" -p SHA256SUMS -D "$dir"
+        echo "dir=$dir" >> "$GITHUB_OUTPUT"
+
+    # Only the archive's own line of SHA256SUMS is checked: the other archives are not here.
+    - name: Check the archive and unpack it
+      id: unpack
+      shell: bash
+      env:
+        DIR: ${{ steps.download.outputs.dir }}
+        ARCHIVE: ${{ steps.archive.outputs.name }}
+        OS: ${{ runner.os }}
+      run: |
+        cd "$DIR"
+        line="$(awk -v file="$ARCHIVE" '$2 == file || $2 == "*" file' SHA256SUMS)"
+        if [ -z "$line" ]; then
+          echo "::error::SHA256SUMS of the release has no line for $ARCHIVE."
+          exit 2
+        fi
+        if [ "$OS" = macOS ]; then
+          printf '%s\n' "$line" | shasum -a 256 -c -
+        else
+          printf '%s\n' "$line" | sha256sum -c -
+        fi
+        mkdir -p bin
+        case "$ARCHIVE" in
+          *.zip)
+            unzip -q -o "$ARCHIVE" -d bin
+            echo "theos=$DIR/bin/theos.exe" >> "$GITHUB_OUTPUT"
+            ;;
+          *)
+            tar -xzf "$ARCHIVE" -C bin
+            echo "theos=$DIR/bin/theos" >> "$GITHUB_OUTPUT"
+            ;;
+        esac
+
+    # The step runs with `bash -e`: the exit code of the check is kept so that the matchers are
+    # removed before the step ends with it.
+    - name: Run theos check
+      shell: bash
+      env:
+        THEOS: ${{ steps.unpack.outputs.theos }}
+        PROJECT: ${{ inputs.project }}
+        ARGS: ${{ inputs.args }}
+      run: |
+        theos="$THEOS"
+        read -r -a extra <<< "$ARGS"
+        echo "::add-matcher::$GITHUB_ACTION_PATH/theos-check.json"
+        code=0
+        "$theos" check "$PROJECT" "${extra[@]}" || code=$?
+        echo "::remove-matcher owner=theos-check-position::"
+        echo "::remove-matcher owner=theos-check::"
+        exit "$code"
