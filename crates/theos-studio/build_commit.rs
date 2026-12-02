@@ -29,6 +29,10 @@ fn cargo_line(line: &str) {
 }
 
 fn rerun_if_changed(path: &Path) {
+    // A missing watched path is always dirty to cargo; only watch what exists.
+    if !path.exists() {
+        return;
+    }
     cargo_line(&format!("cargo:rerun-if-changed={}", path.display()));
 }
 
