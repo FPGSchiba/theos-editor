@@ -203,6 +203,7 @@ mod tests {
             profile: "slow".to_owned(),
             filter: String::new(),
             partition: String::new(),
+            toolchain: false,
         };
         Plan {
             suites: BTreeMap::from([(SLOW.to_owned(), names.iter().map(|n| id(n)).collect())]),

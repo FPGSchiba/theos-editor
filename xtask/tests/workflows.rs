@@ -1165,6 +1165,7 @@ fn shards_run_the_matrix_to_its_end() -> TestResult {
         profile: String::new(),
         filter: String::new(),
         partition: String::new(),
+        toolchain: false,
     })?;
     let fields: BTreeSet<String> = entry
         .as_object()
@@ -1172,18 +1173,23 @@ fn shards_run_the_matrix_to_its_end() -> TestResult {
         .keys()
         .cloned()
         .collect();
-    let text = read(&workflow_path("ci.yml"))?;
-    for field in after_marker(&text, "matrix.", |c| {
-        !(c.is_ascii_alphanumeric() || c == '-')
-    }) {
-        if field.is_empty() {
-            continue;
+    // The same entries are the shard matrix of the called workflow, which also reads `suite` and
+    // `toolchain`.
+    for file in ["ci.yml", CALLED_WORKFLOW] {
+        let text = read(&workflow_path(file))?;
+        for field in after_marker(&text, "matrix.", |c| {
+            !(c.is_ascii_alphanumeric() || c == '-')
+        }) {
+            if field.is_empty() {
+                continue;
+            }
+            assert!(
+                fields.contains(&field),
+                "{file} reads matrix.{field}, which no matrix entry has"
+            );
         }
-        assert!(
-            fields.contains(&field),
-            "ci.yml reads matrix.{field}, which no matrix entry has"
-        );
     }
+    assert!(fields.contains("toolchain") && fields.contains("suite"));
     // The shard needs nextest at its pin, the archive, and leaves its report.
     let tools = step_with_id(&shard, "tools")?;
     assert_eq!(tools["run"].as_str(), Some(SHARD_TOOLS));
@@ -2830,9 +2836,9 @@ fn history_is_fetched_where_commits_or_the_merge_base_are_read() -> TestResult {
         Some(0),
         "platforms.yml: select reads history"
     );
-    // The called workflow's jobs that run the gate or the shards read it (`slow-tests` reads the
-    // commits since the merge base, and every platform runs it); the verdict fetches the commit
-    // only.
+    // The called workflow's jobs that run the gate read it (`slow-tests` reads the commits since
+    // the merge base, and every platform runs it); the verdict fetches the commit only, and a
+    // shard only for the suites whose tests run cargo (`os_checks.rs` pins why).
     for job in jobs(&workflow(CALLED_WORKFLOW)?)? {
         let checkout = job
             .steps()?
@@ -2842,6 +2848,12 @@ fn history_is_fetched_where_commits_or_the_merge_base_are_read() -> TestResult {
         let depth = &checkout["with"]["fetch-depth"];
         if job.id == "verdict" {
             assert_eq!(*depth, Yaml::BadValue, "{CALLED_WORKFLOW}: the verdict");
+        } else if job.id == "shard" {
+            assert_eq!(
+                depth.as_str(),
+                Some("${{ matrix.toolchain && '0' || '1' }}"),
+                "{CALLED_WORKFLOW}: a shard"
+            );
         } else {
             assert_eq!(
                 depth.as_i64(),

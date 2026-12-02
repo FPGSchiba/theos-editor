@@ -291,6 +291,7 @@ mod tests {
             profile: "ci".to_owned(),
             filter: String::new(),
             partition: String::new(),
+            toolchain: false,
         }
     }
 

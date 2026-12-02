@@ -18,7 +18,7 @@ use crate::ci::{CiEvent, PullRequestEvent};
 use crate::github_output::append_output;
 use crate::process::{CargoCommand, capture_cargo_showing_stderr, run_cargo};
 use crate::scope::{self, Scope};
-use crate::shards::commands::{archive, list};
+use crate::shards::commands::{archive, list_built};
 use crate::shards::list::{TestId, listed};
 use crate::shards::matrix::{SuiteRun, matrix};
 use crate::shards::plan::{self, Plan};
@@ -63,31 +63,67 @@ pub struct Listed {
     pub heavy: Vec<TestId>,
 }
 
-/// `cargo nextest archive --locked <packages> --archive-file target/platform/tests.tar.zst`:
+/// What the tests archive and its lists select: `--workspace` for [`Packages::Workspace`],
+/// `-p xtask` for [`Packages::Gate`].
+fn tests_selection(packages: Packages) -> &'static [&'static str] {
+    match packages {
+        Packages::Workspace => &["--workspace"],
+        Packages::Gate => &["-p", GATE_PACKAGE],
+    }
+}
+
+/// What the engine archive and its list select: the workspace with `--features
+/// theos-editor/engine` (the feature across the workspace, so nothing shared is built twice),
+/// filtered to [`ENGINE_FILTER`].
+const ENGINE_SELECTION: [&str; 5] = [
+    "--workspace",
+    "--features",
+    "theos-editor/engine",
+    "-E",
+    ENGINE_FILTER,
+];
+
+/// `cargo nextest archive --locked <packages> --archive-file target/platform/tests.tar.zst`, with
 /// `--workspace` for [`Packages::Workspace`], `-p xtask` for [`Packages::Gate`].
 #[must_use]
 pub fn tests_archive_command(packages: Packages) -> CargoCommand {
-    let selection: &[&str] = match packages {
-        Packages::Workspace => &["--workspace"],
-        Packages::Gate => &["-p", GATE_PACKAGE],
-    };
-    archive(selection, TESTS_ARCHIVE)
+    archive(tests_selection(packages), TESTS_ARCHIVE)
 }
 
 /// The archive of the engine run: the workspace with `--features theos-editor/engine`, filtered
-/// to [`ENGINE_FILTER`] (the feature across the workspace, so nothing shared is built twice).
+/// to [`ENGINE_FILTER`].
 #[must_use]
 pub fn engine_archive_command() -> CargoCommand {
-    archive(
-        &[
-            "--workspace",
-            "--features",
-            "theos-editor/engine",
-            "-E",
-            ENGINE_FILTER,
-        ],
-        ENGINE_ARCHIVE,
-    )
+    archive(&ENGINE_SELECTION, ENGINE_ARCHIVE)
+}
+
+/// The lists of a run. Each reads the build that its archive just made (the same selection and
+/// features, so cargo builds nothing), so no archive is extracted to be listed.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ListCommands {
+    /// The tests of the tests archive.
+    pub tests: CargoCommand,
+    /// The slow and the heavy tests of the tests archive, when the slow tests are needed.
+    pub slow: Option<(CargoCommand, CargoCommand)>,
+    /// The tests of the engine archive, for the whole workspace.
+    pub engine: Option<CargoCommand>,
+}
+
+/// The [`ListCommands`] of a run of `packages`.
+#[must_use]
+pub fn list_commands(packages: Packages, slow: &SlowNeed) -> ListCommands {
+    let tests = tests_selection(packages);
+    ListCommands {
+        tests: list_built(tests, CI_PROFILE, false),
+        slow: (*slow == SlowNeed::Needed).then(|| {
+            (
+                list_built(tests, SLOW_PROFILE, false),
+                list_built(tests, SLOW_PROFILE, true),
+            )
+        }),
+        engine: (packages == Packages::Workspace)
+            .then(|| list_built(&ENGINE_SELECTION, CI_PROFILE, false)),
+    }
 }
 
 /// Whether the slow tests are part of the run under `scope`, in this order: not when the scope
@@ -122,39 +158,15 @@ pub fn slow_need(
 }
 
 /// The plan of a run: the suites it runs with their tests, the matrix over them, and for the
-/// checks it does not run the reason. `test` runs the suites [`TESTS`] and, for the whole
-/// workspace, [`ENGINE`]; `slow-tests` the suite [`SLOW`] when `slow` says so. Pure.
+/// checks it does not run the reason. `slow-tests` runs the suite [`SLOW`] when `slow` says so,
+/// first in the matrix; `test` the suites [`TESTS`] and, for the whole workspace, [`ENGINE`],
+/// whose tests run cargo and so need the toolchain. Pure.
 #[must_use]
 pub fn plan(scope: &Scope, slow: &SlowNeed, listed: &Listed) -> Plan {
     let mut plan = Plan::default();
     let mut runs = Vec::new();
-    if scope::runs(scope, Check::Test) {
-        plan.suites.insert(TESTS.to_owned(), listed.tests.clone());
-        runs.push(SuiteRun {
-            suite: TESTS,
-            archive: TESTS_ARCHIVE,
-            profile: CI_PROFILE,
-            all: &listed.tests,
-            heavy: &[],
-            slices: SLICES,
-        });
-        if scope::test_packages(scope) == Packages::Workspace {
-            plan.suites.insert(ENGINE.to_owned(), listed.engine.clone());
-            runs.push(SuiteRun {
-                suite: ENGINE,
-                archive: ENGINE_ARCHIVE,
-                profile: CI_PROFILE,
-                all: &listed.engine,
-                heavy: &[],
-                slices: 1,
-            });
-        }
-    } else {
-        plan.not_needed.insert(
-            Check::Test.name().to_owned(),
-            scope::not_needed_reason(scope).to_owned(),
-        );
-    }
+    // The slow suite first, its heavy tests at its head: GitHub starts the matrix in order,
+    // `max-parallel` at a time, so the longest jobs start in the first wave.
     match slow {
         SlowNeed::Needed => {
             plan.suites.insert(SLOW.to_owned(), listed.slow.clone());
@@ -165,12 +177,42 @@ pub fn plan(scope: &Scope, slow: &SlowNeed, listed: &Listed) -> Plan {
                 all: &listed.slow,
                 heavy: &listed.heavy,
                 slices: SLICES,
+                toolchain: false,
             });
         }
         SlowNeed::NotNeeded(reason) => {
             plan.not_needed
                 .insert(Check::SlowTests.name().to_owned(), reason.clone());
         }
+    }
+    if scope::runs(scope, Check::Test) {
+        plan.suites.insert(TESTS.to_owned(), listed.tests.clone());
+        runs.push(SuiteRun {
+            suite: TESTS,
+            archive: TESTS_ARCHIVE,
+            profile: CI_PROFILE,
+            all: &listed.tests,
+            heavy: &[],
+            slices: SLICES,
+            toolchain: true,
+        });
+        if scope::test_packages(scope) == Packages::Workspace {
+            plan.suites.insert(ENGINE.to_owned(), listed.engine.clone());
+            runs.push(SuiteRun {
+                suite: ENGINE,
+                archive: ENGINE_ARCHIVE,
+                profile: CI_PROFILE,
+                all: &listed.engine,
+                heavy: &[],
+                slices: 1,
+                toolchain: true,
+            });
+        }
+    } else {
+        plan.not_needed.insert(
+            Check::Test.name().to_owned(),
+            scope::not_needed_reason(scope).to_owned(),
+        );
     }
     plan.entries = matrix(&runs);
     plan
@@ -184,14 +226,17 @@ fn build_and_list(root: &Path, scope: &Scope, slow: &SlowNeed) -> Result<Listed>
     }
     let packages = scope::test_packages(scope);
     build(root, &tests_archive_command(packages))?;
-    found.tests = list_of(root, TESTS_ARCHIVE, CI_PROFILE, false)?;
-    if packages == Packages::Workspace {
-        build(root, &engine_archive_command())?;
-        found.engine = list_of(root, ENGINE_ARCHIVE, CI_PROFILE, false)?;
+    // The tests archive's lists before the engine build, whose features would make cargo build
+    // the workspace again for them.
+    let lists = list_commands(packages, slow);
+    found.tests = list_of(root, &lists.tests)?;
+    if let Some((slow, heavy)) = &lists.slow {
+        found.slow = list_of(root, slow)?;
+        found.heavy = list_of(root, heavy)?;
     }
-    if *slow == SlowNeed::Needed {
-        found.slow = list_of(root, TESTS_ARCHIVE, SLOW_PROFILE, false)?;
-        found.heavy = list_of(root, TESTS_ARCHIVE, SLOW_PROFILE, true)?;
+    if let Some(engine) = &lists.engine {
+        build(root, &engine_archive_command())?;
+        found.engine = list_of(root, engine)?;
     }
     Ok(found)
 }
@@ -204,9 +249,8 @@ fn build(root: &Path, command: &CargoCommand) -> Result<()> {
     }
 }
 
-fn list_of(root: &Path, archive: &str, profile: &str, heavy: bool) -> Result<Vec<TestId>> {
-    let command = list(archive, profile, heavy);
-    let json = capture_cargo_showing_stderr(root, &command)?.ok_or_else(|| failed(&command))?;
+fn list_of(root: &Path, command: &CargoCommand) -> Result<Vec<TestId>> {
+    let json = capture_cargo_showing_stderr(root, command)?.ok_or_else(|| failed(command))?;
     listed(&json)
 }
 
@@ -357,15 +401,16 @@ mod tests {
         assert_eq!(need, SlowNeed::Needed);
         let plan = plan(&every(), &need, &found());
         assert_eq!(suites(&plan), ["engine", "slow", "tests"]);
+        // The longest tests first: GitHub starts the matrix in order, `max-parallel` at a time.
         assert_eq!(
             ids(&plan),
             [
-                "tests-1",
-                "tests-2",
-                "engine",
                 "slow-heavy-1",
                 "slow-1",
-                "slow-2"
+                "slow-2",
+                "tests-1",
+                "tests-2",
+                "engine"
             ]
         );
         assert!(plan.not_needed.is_empty());
@@ -376,6 +421,24 @@ mod tests {
         let engine = by_id("engine").ok_or("no engine")?;
         assert_eq!(engine.archive, ENGINE_ARCHIVE);
         assert_eq!(engine.profile, "ci");
+        // The workspace's tests run cargo (`cargo metadata`, test workspaces), so their jobs install
+        // the toolchain; the slow tests of `theos-maps` run from the archive alone.
+        let toolchain: Vec<(&str, bool)> = plan
+            .entries
+            .iter()
+            .map(|entry| (entry.id.as_str(), entry.toolchain))
+            .collect();
+        assert_eq!(
+            toolchain,
+            [
+                ("slow-heavy-1", false),
+                ("slow-1", false),
+                ("slow-2", false),
+                ("tests-1", true),
+                ("tests-2", true),
+                ("engine", true)
+            ]
+        );
         Ok(())
     }
 
@@ -414,15 +477,16 @@ mod tests {
         })?;
         assert_eq!(need, SlowNeed::Needed);
         let plan = plan(&scope, &need, &found());
+        // The longest tests first: GitHub starts the matrix in order, `max-parallel` at a time.
         assert_eq!(
             ids(&plan),
             [
-                "tests-1",
-                "tests-2",
-                "engine",
                 "slow-heavy-1",
                 "slow-1",
-                "slow-2"
+                "slow-2",
+                "tests-1",
+                "tests-2",
+                "engine"
             ]
         );
         Ok(())
@@ -545,6 +609,33 @@ mod tests {
         assert!(plan.entries.is_empty() && plan.suites.is_empty());
         assert!(plan.not_needed.contains_key("test"));
         assert!(plan.not_needed.contains_key("slow-tests"));
+    }
+
+    // AC: CE-08T.2
+    #[test]
+    fn the_lists_read_the_build_of_their_archive() -> TestResult {
+        let lists = list_commands(Packages::Workspace, &SlowNeed::Needed);
+        assert_eq!(lists.tests, list_built(&["--workspace"], "ci", false));
+        assert_eq!(
+            lists.slow,
+            Some((
+                list_built(&["--workspace"], "slow", false),
+                list_built(&["--workspace"], "slow", true)
+            ))
+        );
+        // The engine list selects exactly what its archive selects, features included.
+        let engine = lists.engine.ok_or("no engine list")?;
+        let archive = engine_archive_command().args;
+        let selection: Vec<&str> = archive[3..archive.len() - 2]
+            .iter()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(engine, list_built(&selection, "ci", false));
+        assert!(selection.contains(&"theos-editor/engine"));
+        let gate = list_commands(Packages::Gate, &SlowNeed::NotNeeded("x".to_owned()));
+        assert_eq!(gate.tests, list_built(&["-p", "xtask"], "ci", false));
+        assert_eq!((gate.slow, gate.engine), (None, None));
+        Ok(())
     }
 
     // AC: CE-08T.2

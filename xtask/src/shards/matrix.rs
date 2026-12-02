@@ -23,6 +23,9 @@ pub struct Entry {
     pub filter: String,
     /// The nextest partition (`--partition`), empty for none.
     pub partition: String,
+    /// Whether the tests of the job run cargo or rustc themselves (`cargo metadata`, a test
+    /// workspace), so the job installs the Rust toolchain; nextest runs the archive without one.
+    pub toolchain: bool,
 }
 
 /// One suite of a run: what its archive lists.
@@ -40,6 +43,8 @@ pub struct SuiteRun<'a> {
     pub heavy: &'a [TestId],
     /// How many jobs share the tests that are not heavy.
     pub slices: usize,
+    /// Whether the suite's tests need the Rust toolchain at run time ([`Entry::toolchain`]).
+    pub toolchain: bool,
 }
 
 /// The entries of every run, suite after suite. Per suite: `<suite>-heavy-<n>` one per heavy test
@@ -64,6 +69,7 @@ fn suite_entries(run: &SuiteRun<'_>) -> Vec<Entry> {
         profile: run.profile.to_owned(),
         filter,
         partition,
+        toolchain: run.toolchain,
     };
     let mut entries: Vec<Entry> = heavy
         .iter()
@@ -131,6 +137,7 @@ mod tests {
             all,
             heavy,
             slices,
+            toolchain: suite != SLOW,
         }
     }
 
@@ -229,6 +236,9 @@ mod tests {
         assert_eq!(entries[2].suite, SLOW);
         assert_eq!(entries[2].profile, "slow");
         assert_eq!(entries[3].filter, "not group(slow-heavy)");
+        // Every entry carries the toolchain need of its suite.
+        assert!(entries[..2].iter().all(|entry| entry.toolchain));
+        assert!(entries[2..].iter().all(|entry| !entry.toolchain));
     }
 
     // AC: CE-08T.2

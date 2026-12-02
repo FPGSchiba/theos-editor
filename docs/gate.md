@@ -240,12 +240,17 @@ release workflow (P49) calls the same workflow for each of its OSes with the inp
 call has five jobs, shown as `platforms / <os> / …`:
 
 - `build` builds the tests once on the runner: one nextest archive of the tests and the slow tests,
-  one of the engine tests, and the xtask binary. It plans the shards (the code of the slow chain,
-  `xtask/src/shards/`) and hands the archives and the plan on as artifacts.
+  one of the engine tests, and the xtask binary. It lists the tests from the build it just made
+  (no archive is extracted to be listed), plans the shards (the code of the slow chain,
+  `xtask/src/shards/`) and hands the archives and the plan on as artifacts, the engine archive
+  apart.
 - `shard (<entry>)` runs one slice of the archive, from the path it was built in, with at most
   `shards` of them at once per OS (`max-parallel`, the field of `PLATFORMS` in
-  `xtask/src/platforms/mod.rs`). An entry is a slice of `test`, the engine tests, a heavy slow test
-  alone or a slice of the other slow tests. A shard builds nothing and has no build cache.
+  `xtask/src/platforms/mod.rs`). An entry is a heavy slow test alone, a slice of the other slow
+  tests, a slice of `test` or the engine tests, in this order, so the longest jobs start first. A
+  shard builds nothing, has no build cache and installs only nextest at its pin; the entries whose
+  tests run cargo (`test` and the engine tests) also get the toolchain and the history, and only
+  the engine's shard downloads the engine archive.
 - `checks` runs the checks that read what the compiler builds on the machine, `clippy`, `lints` and
   `ac-trace` (`gate-checks`), and the doc tests; the Intel runner has none.
 - `ui` runs the `ui` check where the platform has it (from P11).

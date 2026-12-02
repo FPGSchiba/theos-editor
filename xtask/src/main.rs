@@ -59,7 +59,8 @@ enum Command {
         /// tools of the gate, or `release`, the release tools.
         #[arg(long, requires = "print_install_spec", default_value = "tools", value_parser = ["tools", "release"])]
         table: String,
-        /// With `--table release`: print only the pin of this release tool, such as `git-cliff`.
+        /// Print only the pin of this tool of the table, such as `cargo-nextest` or, with
+        /// `--table release`, `git-cliff`.
         #[arg(long, requires = "print_install_spec")]
         tool: Option<String>,
     },
@@ -588,10 +589,8 @@ fn print_install_spec(
 ) -> anyhow::Result<bool> {
     let pins = if table == "release" {
         release::config::release_tool_pins(root, tool)?
-    } else if let Some(tool) = tool {
-        anyhow::bail!("--tool {tool} needs --table release");
     } else {
-        tools::load_pins(root)?
+        tools::tool_pins(root, tool)?
     };
     writeln!(out, "{}", tools::install_spec(&pins))?;
     Ok(true)

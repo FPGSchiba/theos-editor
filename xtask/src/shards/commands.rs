@@ -67,6 +67,22 @@ pub fn list(archive: &str, profile: &str, heavy: bool) -> CargoCommand {
     cargo(&args)
 }
 
+/// `cargo nextest list --locked <selection…> --profile <profile> --message-format json`, with
+/// `-E 'group(slow-heavy)'` when `heavy`: the tests of a build that is already done, read from the
+/// target folder without extracting an archive. The selection and the features must be the ones
+/// of the build, or cargo builds again.
+#[must_use]
+pub fn list_built(selection: &[&str], profile: &str, heavy: bool) -> CargoCommand {
+    let group = format!("group({HEAVY_GROUP})");
+    let mut args = vec!["nextest", "list", "--locked"];
+    args.extend(selection);
+    args.extend(["--profile", profile, "--message-format", "json"]);
+    if heavy {
+        args.extend(["-E", group.as_str()]);
+    }
+    cargo(&args)
+}
+
 /// `cargo-nextest nextest run --archive-file <a> --profile <p> --no-tests=warn`, with `-E
 /// <filter>` and `--partition <partition>` when they are not empty. It is started directly, not
 /// through `cargo`, so rustup does not install the pinned toolchain on a job that needs none.
@@ -175,6 +191,29 @@ mod tests {
             &slice.args[slice.args.len() - 2..],
             ["--partition", "slice:2/2"]
         );
+    }
+
+    // AC: CE-08T.2
+    #[test]
+    fn the_built_list_reads_the_selection_without_an_archive() {
+        assert_eq!(
+            list_built(&["--workspace"], "slow", true).args,
+            [
+                "nextest",
+                "list",
+                "--locked",
+                "--workspace",
+                "--profile",
+                "slow",
+                "--message-format",
+                "json",
+                "-E",
+                "group(slow-heavy)"
+            ]
+        );
+        let tests = list_built(&["-p", "xtask"], "ci", false).args;
+        assert!(!tests.contains(&"-E".to_owned()));
+        assert!(!tests.iter().any(|arg| arg.contains("archive")));
     }
 
     // AC: CE-08S.2

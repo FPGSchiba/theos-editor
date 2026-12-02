@@ -65,6 +65,7 @@ pub fn run(root: &Path, output: &Path, out: &mut dyn Write) -> Result<()> {
         all: &all,
         heavy: &heavy,
         slices: SLICES,
+        toolchain: false,
     }]);
     let expected = Plan {
         suites: BTreeMap::from([(SLOW.to_owned(), all.clone())]),
@@ -145,6 +146,7 @@ mod tests {
             all: &all,
             heavy: &[],
             slices: SLICES,
+            toolchain: false,
         }]);
         let json = to_json(&entries)?;
         assert!(!json.contains('\n'));

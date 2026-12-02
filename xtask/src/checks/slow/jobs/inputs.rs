@@ -116,7 +116,7 @@ mod tests {
         write(
             &root.join(EXPECTED),
             r#"{"suites":{"slow":[{"binary_id":"theos-maps::maps","name":"recipes::slow_hearth_valley_omega_writes_the_omega_layer"}]},
-"entries":[{"id":"slow-heavy-1","name":"n","suite":"slow","archive":"a","profile":"slow","filter":"","partition":""}],
+"entries":[{"id":"slow-heavy-1","name":"n","suite":"slow","archive":"a","profile":"slow","filter":"","partition":"","toolchain":false}],
 "not_needed":{}}"#,
         )?;
         write(

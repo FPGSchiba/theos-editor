@@ -290,28 +290,131 @@ fn platform_calls_os_checks_per_selected_os() -> TestResult {
 
 // AC: CE-08T.2
 #[test]
-fn shards_run_from_the_build_s_archive_at_the_same_path() -> TestResult {
+fn the_build_uploads_the_engine_archive_apart() -> TestResult {
     let build = job(OS_CHECKS, "build")?;
-    let shard = job(OS_CHECKS, "shard")?;
-    let upload = step_using(&build, "actions/upload-artifact@")?;
+    // Two artifacts: the engine archive apart, so only the engine's shard downloads it.
+    let uploads: Vec<&Yaml> = steps(&build)?
+        .iter()
+        .filter(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|uses| uses.starts_with("actions/upload-artifact@"))
+        })
+        .collect();
     assert_eq!(
-        string_map(&upload["with"])?,
+        uploads.len(),
+        3,
+        "the build, the plan and the engine archive"
+    );
+    assert_eq!(
+        string_map(&uploads[0]["with"])?,
         map(&[
             ("name", &format!("${{{{ {PLATFORM}.name }}}}-build")),
-            ("path", "target/platform/"),
+            (
+                "path",
+                "target/platform/\n!target/platform/engine.tar.zst\n"
+            ),
             ("retention-days", "1"),
             ("compression-level", "0"),
             ("overwrite", "true"),
         ])
     );
-    let download = step_using(&shard, "actions/download-artifact@")?;
     assert_eq!(
-        string_map(&download["with"])?,
+        string_map(&uploads[2]["with"])?,
+        map(&[
+            ("name", &format!("${{{{ {PLATFORM}.name }}}}-engine")),
+            ("path", "target/platform/engine.tar.zst"),
+            ("retention-days", "1"),
+            ("compression-level", "0"),
+            ("overwrite", "true"),
+            // A run that builds only the gate package has no engine archive.
+            ("if-no-files-found", "ignore"),
+        ])
+    );
+    Ok(())
+}
+
+// AC: CE-08T.2
+#[test]
+fn a_shard_sets_up_only_what_its_entry_needs() -> TestResult {
+    let shard = job(OS_CHECKS, "shard")?;
+    let shard_steps = steps(&shard)?;
+    // A shard sets up only what its entry needs: the history and the toolchain for the suites
+    // whose tests run cargo, nextest alone at its pin, the engine archive for the engine's shard.
+    let kinds: Vec<String> = steps(&shard)?
+        .iter()
+        .map(|step| {
+            step["uses"].as_str().map_or_else(
+                || "run".to_owned(),
+                |uses| uses.split('@').next().unwrap_or(uses).to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            "actions/checkout",
+            "actions/download-artifact",
+            "actions/download-artifact",
+            "run",
+            "run",
+            "run",
+            "run",
+            "taiki-e/install-action",
+            "run",
+            "actions/upload-artifact",
+        ]
+    );
+    assert_eq!(
+        string_map(&shard_steps[0]["with"])?,
+        map(&[
+            ("fetch-depth", "${{ matrix.toolchain && '0' || '1' }}"),
+            ("persist-credentials", "false"),
+        ])
+    );
+    assert!(shard_steps[1]["if"].is_badvalue());
+    assert_eq!(
+        string_map(&shard_steps[1]["with"])?,
         map(&[
             ("name", &format!("${{{{ {PLATFORM}.name }}}}-build")),
             ("path", "target/platform"),
         ])
     );
+    assert_eq!(
+        shard_steps[2]["if"].as_str(),
+        Some("matrix.suite == 'engine'")
+    );
+    assert_eq!(
+        string_map(&shard_steps[2]["with"])?,
+        map(&[
+            ("name", &format!("${{{{ {PLATFORM}.name }}}}-engine")),
+            ("path", "target/platform"),
+        ])
+    );
+    assert_eq!(shard_steps[5]["if"].as_str(), Some("matrix.toolchain"));
+    assert_eq!(
+        shard_steps[5]["run"].as_str(),
+        Some("rustup toolchain install")
+    );
+    assert_eq!(
+        shard_steps[6]["run"].as_str(),
+        Some(
+            "spec=\"$(target/platform/xtask --root . tools --print-install-spec --tool \
+             cargo-nextest)\"\necho \"spec=${spec}\" >> \"$GITHUB_OUTPUT\"\n"
+        )
+    );
+    assert_eq!(shard_steps[6]["id"].as_str(), Some("tools"));
+    assert_eq!(
+        string_map(&shard_steps[7]["with"])?,
+        map(&[("tool", "${{ steps.tools.outputs.spec }}")])
+    );
+    Ok(())
+}
+
+// AC: CE-08T.2
+#[test]
+fn shards_run_from_the_build_s_archive_at_the_same_path() -> TestResult {
+    let shard = job(OS_CHECKS, "shard")?;
     let found = commands(&shard)?;
     assert!(found.iter().any(|c| c == "chmod +x target/platform/xtask*"));
     // The same checkout path as the build, so the archive's paths resolve: no remap, no
@@ -338,13 +441,6 @@ fn shards_run_from_the_build_s_archive_at_the_same_path() -> TestResult {
             ("SHARD_PARTITION", "${{ matrix.partition }}"),
         ])
     );
-    let tools = steps(&shard)?
-        .iter()
-        .find(|step| step["id"].as_str() == Some("tools"))
-        .ok_or("no tools step")?;
-    assert!(tools["run"].as_str().is_some_and(|run| {
-        run.contains("target/platform/xtask --root . tools --print-install-spec")
-    }));
     // The test binaries of Linux load the GUI libraries.
     let apt = steps(&shard)?
         .iter()

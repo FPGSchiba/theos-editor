@@ -83,7 +83,9 @@ jobs:
         with:
           overwrite: true
           name: ${{ fromJSON(inputs.platform).name }}-build
-          path: target/platform/
+          path: |
+            target/platform/
+            !target/platform/engine.tar.zst
           retention-days: 1
           compression-level: 0
       # The plan alone, for the verdict: the archives of the artifact above are large.
@@ -93,11 +95,24 @@ jobs:
           name: ${{ fromJSON(inputs.platform).name }}-plan
           path: target/platform/expected.json
           retention-days: 1
+      # The engine archive apart: only the engine's shard downloads it. A run that builds only the
+      # gate package has none.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          overwrite: true
+          name: ${{ fromJSON(inputs.platform).name }}-engine
+          path: target/platform/engine.tar.zst
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: ignore
 
   # One job per entry of the matrix of `build`: a heavy test alone, or a slice of the rest. It
-  # needs no build cache: nextest at its pin of gate/tools.toml runs the archive with the xtask the
-  # build copied into it. Every entry runs to its end, and its JUnit is uploaded also when it
-  # failed, so the verdict can name the failed tests.
+  # needs no build cache: nextest at its pin of gate/tools.toml, and no other tool, runs the
+  # archive with the xtask the build copied into it. Every entry runs to its end, and its JUnit is
+  # uploaded also when it failed, so the verdict can name the failed tests. An entry sets up only
+  # what it needs: the suites whose tests run cargo (`toolchain`: `tests` and `engine`, with
+  # `cargo metadata` and test workspaces) get the toolchain and the history, the slow tests of
+  # `theos-maps` neither (as `ci`'s `slow-shard`); only the engine's shard downloads its archive.
   shard:
     name: shard (${{ matrix.name }})
     needs: build
@@ -114,11 +129,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          fetch-depth: ${{ matrix.toolchain && '0' || '1' }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ fromJSON(inputs.platform).name }}-build
+          path: target/platform
+      - if: matrix.suite == 'engine'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ fromJSON(inputs.platform).name }}-engine
           path: target/platform
       # An artifact loses the mode bit.
       - shell: bash
@@ -127,13 +147,14 @@ jobs:
       - if: runner.os == 'Linux'
         shell: bash
         run: sudo apt-get update && xargs -a gate/linux-packages.txt sudo apt-get install -y
-      - shell: bash
+      - if: matrix.toolchain
+        shell: bash
         run: rustup toolchain install
-      # The line is `name@version,...` for every tool of gate/tools.toml, as in the setup action.
+      # The line is `cargo-nextest@<version>` from gate/tools.toml.
       - id: tools
         shell: bash
         run: |
-          spec="$(target/platform/xtask --root . tools --print-install-spec)"
+          spec="$(target/platform/xtask --root . tools --print-install-spec --tool cargo-nextest)"
           echo "spec=${spec}" >> "$GITHUB_OUTPUT"
       - uses: taiki-e/install-action@68a389c788b2cd04016ce8c80ee23b80d2ab3d68 # v2.88.1
         with:
