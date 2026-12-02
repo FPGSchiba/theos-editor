@@ -15,3 +15,4 @@ mod review_list;
 mod schema_walk;
 mod search;
 mod startup;
+mod version;

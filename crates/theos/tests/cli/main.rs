@@ -13,3 +13,4 @@ mod review;
 mod schema;
 mod session;
 mod studio_commit;
+mod version;

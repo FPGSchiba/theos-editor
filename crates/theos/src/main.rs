@@ -22,13 +22,21 @@ mod word_lines;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::LazyLock;
 
 use clap::{Parser, Subcommand};
 use theos_studio::report;
 
+/// The text of `--version` after the binary's name: version, commit, schema version and
+/// generator protocol.
+static LONG_VERSION: LazyLock<String> = LazyLock::new(|| {
+    theos_studio::build_info("theos", env!("CARGO_PKG_VERSION"), env!("THEOS_COMMIT"))
+        .long_version()
+});
+
 /// The `theos` command line.
 #[derive(Parser)]
-#[command(version, about)]
+#[command(version, long_version = LONG_VERSION.as_str(), about)]
 struct Cli {
     /// Print one JSON document on stdout instead of text.
     #[arg(long, global = true)]

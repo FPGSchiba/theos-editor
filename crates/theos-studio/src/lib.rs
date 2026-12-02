@@ -28,6 +28,7 @@
 //! the editor's Codex screen on top of them ([`codex_view`]): the tree tabs, the record page and
 //! the search prefixes. The rest arrives in P07 and later phases.
 
+pub mod build_info;
 pub mod changes;
 pub mod check;
 pub mod codex;
@@ -64,6 +65,7 @@ pub mod views;
 pub mod watch;
 pub mod workspace;
 
+pub use build_info::{BuildInfo, GENERATOR_PROTOCOL, build_info};
 pub use changes::{Changes, RecordChange, changes};
 pub use check::{Binaries, BinariesFolder, Check, binaries_folder, check};
 pub use command::*;

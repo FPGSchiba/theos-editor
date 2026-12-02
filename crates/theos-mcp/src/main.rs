@@ -12,6 +12,7 @@ mod tools;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::LazyLock;
 
 use clap::Parser;
 use rmcp::ServiceExt;
@@ -22,9 +23,16 @@ use tracing_subscriber::EnvFilter;
 use crate::server::Server;
 use crate::state::{Locator, State};
 
+/// The text of `--version` after the binary's name: version, commit, schema version and
+/// generator protocol.
+static LONG_VERSION: LazyLock<String> = LazyLock::new(|| {
+    theos_studio::build_info("theos-mcp", env!("CARGO_PKG_VERSION"), env!("THEOS_COMMIT"))
+        .long_version()
+});
+
 /// The read tools of a Theos content project, as an MCP server over stdio.
 #[derive(Parser)]
-#[command(about)]
+#[command(version, long_version = LONG_VERSION.as_str(), about)]
 struct Args {
     /// The project folder. It must hold `theos.toml` and is never searched upward. Without it,
     /// the nearest folder at or above the current one that holds `theos.toml` is used.
