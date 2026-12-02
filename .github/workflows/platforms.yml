@@ -142,3 +142,24 @@ jobs:
           STATE: ${{ job.status }}
           GH_TOKEN: ${{ github.token }}
         run: case "$STATE" in cancelled) STATE=error ;; esac; gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$STATE" -f context="platforms result / $NAME" -f description="finished with $STATE" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
+  # The last job of the schedule run: the same pruning as the one of `ci`, for the caches the OS
+  # jobs saved (`xtask prune-caches`). A pull request or manual run saves nothing, so it prunes
+  # nothing.
+  caches:
+    name: caches
+    needs: platform
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/xtask
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: target/xtask-bin/debug/xtask --root . prune-caches

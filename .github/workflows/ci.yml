@@ -282,3 +282,25 @@ jobs:
         with:
           path: target/slow-tests/pass.json
           key: slow-pass-${{ needs.slow-plan.outputs.hash }}
+
+  # The last job of a run on `main`: of every family of caches the run may have saved, the newest
+  # entry stays and the older ones go (`xtask prune-caches`), so a save deletes the entry of the
+  # same job and OS it replaces. It waits for every job that saves a cache and runs whatever they
+  # did. Only `main` saves, so only `main` prunes; the caches of pull requests are not touched.
+  caches:
+    name: caches
+    needs: [gate, test, coverage, ui, slow-build]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/xtask
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: target/xtask-bin/debug/xtask --root . prune-caches

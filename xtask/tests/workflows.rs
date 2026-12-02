@@ -343,7 +343,7 @@ const UI_CACHED: &str = "target/xtask-bin/debug/xtask --root . ui";
 /// The runner of a job of `file`.
 fn runner_for(file: &str, name: &str) -> &'static str {
     if file == "platforms.yml" {
-        if name == SELECT_NAME {
+        if name == SELECT_NAME || name == "caches" {
             "ubuntu-latest"
         } else {
             "${{ matrix.runner }}"
@@ -366,6 +366,10 @@ const SLOW_PLAN: &str = "target/xtask-bin/debug/xtask --root . slow-tests plan";
 const SLOW_BUILD: &str = "cargo xtask slow-tests build";
 const SLOW_SHARD: &str = "target/xtask-bin/debug/xtask --root . slow-tests shard";
 const SLOW_VERDICT: &str = "target/xtask-bin/debug/xtask --root . slow-tests verdict";
+
+/// The command of the job `caches` of `ci.yml` and of `platforms.yml`: it prunes the caches the
+/// jobs before it replaced.
+const PRUNE_CACHES: &str = "target/xtask-bin/debug/xtask --root . prune-caches";
 
 /// `slow-plan` installs the toolchain of `rust-toolchain.toml`: the graph rule runs `cargo
 /// metadata`.
@@ -398,7 +402,7 @@ struct CiJob {
 /// The jobs of `ci.yml`: four side by side (the gate without the long checks, and each of those on
 /// a runner of its own), and the slow-test chain (spec §5.2): plan, build, the shards, and the
 /// verdict `slow-tests`, the required check of the chain.
-const CI_JOBS: [CiJob; 8] = [
+const CI_JOBS: [CiJob; 9] = [
     CiJob {
         id: "gate",
         name: "gate",
@@ -487,6 +491,17 @@ const CI_JOBS: [CiJob; 8] = [
         history: false,
         chained: true,
     },
+    CiJob {
+        id: "caches",
+        name: "caches",
+        runner: "ubuntu-latest",
+        command: PRUNE_CACHES,
+        prelude: &[],
+        timeout: 15,
+        required: false,
+        history: false,
+        chained: true,
+    },
 ];
 
 /// The jobs that build Rust with the Tauri crates, which need the Linux packages of
@@ -507,6 +522,12 @@ const BUILD_IF: &str =
 const SHARD_IF: &str = "needs.slow-build.outputs.matrix != '[]'";
 const ALWAYS: &str = "always()";
 
+/// The conditions of the job `caches`: after a push to `main` (`ci.yml`) and after the weekly run
+/// (`platforms.yml`), whatever the jobs before it did. Nothing else saves a cache.
+const CACHES_CI_IF: &str =
+    "always() && github.event_name == 'push' && github.ref == 'refs/heads/main'";
+const CACHES_PLATFORMS_IF: &str = "always() && github.event_name == 'schedule'";
+
 /// The condition of a job of a workflow other than `platforms.yml`: only the slow-test chain has
 /// any.
 fn job_condition(file: &str, name: &str) -> Option<&'static str> {
@@ -514,6 +535,7 @@ fn job_condition(file: &str, name: &str) -> Option<&'static str> {
         ("ci.yml", "slow-build") => Some(BUILD_IF),
         ("ci.yml", SHARD_NAME) => Some(SHARD_IF),
         ("ci.yml", "slow-tests") => Some(ALWAYS),
+        ("ci.yml", "caches") => Some(CACHES_CI_IF),
         _ => None,
     }
 }
@@ -590,6 +612,7 @@ fn commands_of(file: &str, name: &str) -> Vec<String> {
             ]
             .map(str::to_owned)
             .to_vec(),
+            "caches" => vec![PRUNE_CACHES.to_owned()],
             _ => Vec::new(),
         }
     } else {
@@ -734,7 +757,8 @@ fn ci_runs_its_jobs_side_by_side() -> TestResult {
             "slow-plan",
             "slow-build",
             "slow-shard",
-            "slow-tests"
+            "slow-tests",
+            "caches"
         ]
     );
     for job in &jobs {
@@ -1182,7 +1206,11 @@ fn platforms_runs_a_select_job_and_one_matrix_job() -> TestResult {
         .collect();
     assert_eq!(
         found,
-        [("select", SELECT_NAME), ("platform", PLATFORM_NAME)]
+        [
+            ("select", SELECT_NAME),
+            ("platform", PLATFORM_NAME),
+            ("caches", "caches")
+        ]
     );
     for job in &jobs {
         assert_eq!(
@@ -1552,7 +1580,8 @@ fn every_job_runs_only_its_command_on_its_runner() -> TestResult {
             .collect::<TestResult<Vec<_>>>()?;
         let expected: &[&str] = match (file, name.as_str()) {
             (_, "approval") => &["checkout", "checkout", "xtask", "setup", "run"],
-            (_, "pr" | "settings") | ("platforms.yml", SELECT_NAME) => {
+            // The pruning of caches runs the cached xtask, as `pr` does.
+            (_, "pr" | "settings" | "caches") | ("platforms.yml", SELECT_NAME) => {
                 &["checkout", "xtask", "run"]
             }
             ("ci.yml", "coverage") => &["checkout", "setup", "cache", "run"],
@@ -1930,7 +1959,7 @@ fn timeout_of(file: &str, name: &str) -> TestResult<i64> {
         ("pr.yml", "pr")
         | ("approval.yml", "approval")
         | ("settings.yml", "settings")
-        | ("platforms.yml", SELECT_NAME) => Some(15),
+        | ("platforms.yml", SELECT_NAME | "caches") => Some(15),
         _ => None,
     };
     known.ok_or_else(|| format!("{file}: job {name} has no expected timeout").into())
@@ -2038,6 +2067,14 @@ fn no_pull_request_target_and_least_privilege() -> TestResult {
                     map(&[("contents", "read"), ("issues", "read")]),
                     "the permissions of the settings job"
                 );
+            } else if job.name == "caches" {
+                // Deleting a cache entry needs `actions: write`; the job reads the checkout and
+                // nothing else.
+                assert_eq!(
+                    string_map(&job.node["permissions"])?,
+                    map(&[("actions", "write"), ("contents", "read")]),
+                    "{file}: the permissions of the caches job"
+                );
             } else if file == "platforms.yml" && job.name == PLATFORM_NAME {
                 // The matrix job writes its result as a commit status; `statuses: write` is the
                 // only scope it adds, and the select job keeps the top-level permissions.
@@ -2050,7 +2087,7 @@ fn no_pull_request_target_and_least_privilege() -> TestResult {
                 assert_eq!(
                     job.node["permissions"],
                     Yaml::BadValue,
-                    "{file}: job {} sets permissions, and only approval, settings and the matrix job of platforms may",
+                    "{file}: job {} sets permissions, and only approval, settings, caches and the matrix job of platforms may",
                     job.name
                 );
             }
@@ -2060,7 +2097,8 @@ fn no_pull_request_target_and_least_privilege() -> TestResult {
 }
 
 /// The step of each job that calls GitHub, the only one that gets the token.
-const TOKEN_STEPS: [(&str, &str); 2] = [
+const TOKEN_STEPS: [(&str, &str); 3] = [
+    ("caches", PRUNE_CACHES),
     ("approval", "target/xtask-bin/debug/xtask --root . approval"),
     (
         "settings",
@@ -2622,6 +2660,82 @@ fn no_pull_request_job_saves_a_build_cache() -> TestResult {
     Ok(())
 }
 
+/// The `needs` of a job as a list of job ids.
+fn needs_of(job: &Job) -> TestResult<Vec<String>> {
+    match &job.node["needs"] {
+        Yaml::String(one) => Ok(vec![one.clone()]),
+        other => strings(other),
+    }
+}
+
+// AC: CE-08T.1
+#[test]
+fn the_caches_job_prunes_after_the_savers() -> TestResult {
+    let ci = ci_job_by_id("caches")?;
+    assert_eq!(
+        needs_of(&ci)?,
+        ["gate", "test", "coverage", "ui", "slow-build"],
+        "the jobs of ci.yml that save a cache"
+    );
+    let platforms = platform_workflow_job("caches")?;
+    assert_eq!(needs_of(&platforms)?, ["platform"]);
+    assert_eq!(ci.node["if"].as_str(), Some(CACHES_CI_IF));
+    assert_eq!(platforms.node["if"].as_str(), Some(CACHES_PLATFORMS_IF));
+    for (file, job) in [("ci.yml", &ci), ("platforms.yml", &platforms)] {
+        // The last job of the workflow, which starts when the savers are done.
+        let ids: Vec<String> = jobs(&workflow(file)?)?.into_iter().map(|j| j.id).collect();
+        assert_eq!(ids.last().map(String::as_str), Some("caches"), "{file}");
+        let steps = job.steps()?;
+        assert_eq!(steps.len(), 3, "{file}: checkout, xtask, prune");
+        assert_eq!(step_kind(&steps[0])?, "checkout");
+        assert_eq!(step_kind(&steps[1])?, "xtask");
+        assert_eq!(steps[2]["run"].as_str(), Some(PRUNE_CACHES), "{file}");
+        assert_eq!(
+            string_map(&steps[2]["env"])?,
+            map(&[("GH_TOKEN", TOKEN)]),
+            "{file}"
+        );
+    }
+    Ok(())
+}
+
+// AC: CE-08T.1
+#[test]
+fn every_cache_key_has_a_family_that_is_pruned() -> TestResult {
+    // rust-cache saves `v0-rust-<cache-key>-<hash>`. A key with no family in `FAMILIES` would
+    // keep every old entry of its job and OS, and fill the repository's cache.
+    let mut keys = BTreeSet::new();
+    for (_, job) in all_jobs()? {
+        for step in job.steps()? {
+            if step["uses"].as_str() != Some(SETUP_USES) {
+                continue;
+            }
+            let key = step["with"]["cache-key"]
+                .as_str()
+                .ok_or("a setup step has no cache-key")?;
+            if key == PLATFORM_NAME {
+                keys.extend(PLATFORMS.iter().map(|platform| platform.name.to_owned()));
+            } else {
+                keys.insert(key.to_owned());
+            }
+        }
+    }
+    assert!(
+        keys.contains("gate") && keys.contains("windows"),
+        "{keys:?}"
+    );
+    for key in keys {
+        let prefix = format!("v0-rust-{key}-");
+        assert!(
+            xtask::caches::FAMILIES
+                .iter()
+                .any(|family| family.starts_with(&prefix)),
+            "the cache key {key} has no family in xtask::caches::FAMILIES"
+        );
+    }
+    Ok(())
+}
+
 // AC: CE-08T.1
 #[test]
 fn every_save_waits_for_main_or_the_schedule() -> TestResult {
@@ -2868,8 +2982,9 @@ fn setup_inputs_of_every_job() -> TestResult {
         let name = &job.name;
         let xtask_only = (cached_xtask_command(name).is_some() && name != "approval")
             || (file == "ci.yml"
-                && ["ui", "slow-plan", SHARD_NAME, "slow-tests"].contains(&name.as_str()))
-            || (file == "platforms.yml" && name == SELECT_NAME);
+                && ["ui", "slow-plan", SHARD_NAME, "slow-tests", "caches"]
+                    .contains(&name.as_str()))
+            || (file == "platforms.yml" && [SELECT_NAME, "caches"].contains(&name.as_str()));
         let expected = if xtask_only {
             None
         } else {
