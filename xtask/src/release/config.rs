@@ -132,6 +132,26 @@ mod tests {
             .map(name_of)
             .collect();
         assert_eq!(tagging, [Some("theos-editor".to_owned())]);
+        // release-plz writes a section for theos-editor only, so that it has a change to open the
+        // first release PR with (before the first tag the version does not change); git-cliff
+        // replaces that section on the PR's branch.
+        let changelogs: Vec<_> = packages
+            .iter()
+            .filter(|package| {
+                package.get("changelog_update").and_then(toml::Value::as_bool) == Some(true)
+            })
+            .map(name_of)
+            .collect();
+        assert_eq!(changelogs, [Some("theos-editor".to_owned())]);
+        let editor = packages
+            .iter()
+            .find(|package| name_of(package).as_deref() == Some("theos-editor"))
+            .ok_or("release-plz.toml has no package theos-editor")?;
+        assert_eq!(
+            editor.get("changelog_path").and_then(toml::Value::as_str),
+            Some("./CHANGELOG.md")
+        );
+        assert_eq!(text("changelog_config"), Some("cliff.toml"));
         let xtask = packages
             .iter()
             .find(|package| name_of(package).as_deref() == Some("xtask"))
