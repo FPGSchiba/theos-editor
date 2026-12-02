@@ -25,23 +25,22 @@
 # other run. A label other than `windows` or `macos` skips `select` itself and builds nothing; a
 # push that changes no code gets `[]` from `select`, so no OS job is created.
 #
-# Each OS is set up and built once and runs its checks through `cargo xtask gate --only`, not once
-# per check. The Intel macOS runner runs the tests and the slow tests, and only when asked for in
-# a manual run (`macos_intel`): its tests rarely differ from Apple silicon. A newer push or label for the same pull
-# request and OS cancels the older run. Only the schedule saves a build cache: a pull request or
-# manual run restores the one of the last scheduled run and saves nothing. The gate reads history
-# for `slow-tests`, so the checkout of the OS jobs fetches it, and so does `select`: the scope
-# reads the changed paths since the merge base.
+# Each OS is one call of `os-checks.yml`: built once, its tests run as shards, its other checks
+# through `cargo xtask gate --only`. The Intel macOS runner runs the tests and the slow tests, and
+# only when asked for in a manual run (`macos_intel`): its tests rarely differ from Apple silicon.
+# A newer push or label for the same pull request and OS cancels the older run. Only the schedule
+# saves a build cache: a pull request or manual run restores the one of the last scheduled run and
+# saves nothing. The gate reads history for `slow-tests`, so the checkouts of the OS jobs fetch it,
+# and so does `select`: the scope reads the changed paths since the merge base.
 #
 # The pull request page lists the jobs of one run of a workflow per commit, and every label starts
 # a run of its own, so the check of one OS can be hidden behind the run of another label. Each
-# `platform` job therefore also writes its result as the commit status `platforms result / <OS>`
-# of the pull request's head commit: `pending` first, then `success` or `failure` at the end, or
-# `error` for a job that was cancelled or timed out (the last step always runs). That `error`
-# cannot overwrite a newer `pending`: with `cancel-in-progress` the newer job of the same group
-# starts only after the cancelled one has finished. Schedule and manual runs have no pull request
-# and write no status, nor does a pull request from a fork. The statuses need `statuses: write`
-# on that job.
+# `platform` call therefore also writes its result as the commit status `platforms result / <OS>`
+# of the pull request's head commit: `pending` first, then `success` or `failure` from its
+# `verdict` job, or `error` when the verdict did not run to its end. A cancelled call writes
+# nothing (the newer call of the same group writes its own). Schedule and manual runs have no
+# pull request and write no status, nor does a pull request from a fork. The statuses need
+# `statuses: write` on the calling job.
 name: platforms
 
 on:
@@ -91,12 +90,16 @@ jobs:
       - id: select
         run: target/xtask-bin/debug/xtask --root . platforms
 
+  # One call of the reusable workflow `os-checks.yml` per selected OS (its header explains the
+  # jobs): its jobs show as `platforms / <os> / build`, `... / shard (<entry>)`, `... / checks`,
+  # `... / ui` and `... / verdict`. The concurrency group is the caller's, so a newer push or
+  # label cancels the older call of the same OS as a whole. The call may write the commit status
+  # `platforms result / <os>` only for a pull request of this repository (`status`): the token
+  # of a fork's pull request cannot.
   platform:
     name: ${{ matrix.name }}
     needs: select
     if: needs.select.outputs.matrix != '[]'
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 150
     permissions:
       contents: read
       statuses: write
@@ -107,41 +110,11 @@ jobs:
     concurrency:
       group: platforms-${{ github.event.pull_request.number || github.run_id }}-${{ matrix.name }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    steps:
-      - if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        shell: bash
-        env:
-          SHA: ${{ github.event.pull_request.head.sha }}
-          NAME: ${{ matrix.name }}
-          GH_TOKEN: ${{ github.token }}
-        run: gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context="platforms result / $NAME" -f description=running -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/setup
-        with:
-          cache-key: ${{ matrix.name }}
-      - id: needs
-        if: matrix.ui
-        run: cargo xtask needs ui
-      - if: matrix.ui && steps.needs.outputs.needed == 'true' && hashFiles('editor-ui/package.json') != ''
-        uses: ./.github/actions/ui
-        with:
-          save-cache: true
-          browsers-path: ${{ matrix.browsers-path }}
-      - shell: bash
-        env:
-          CHECKS: ${{ matrix.checks }}
-        run: cargo xtask gate --only "$CHECKS"
-      - if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
-        shell: bash
-        env:
-          SHA: ${{ github.event.pull_request.head.sha }}
-          NAME: ${{ matrix.name }}
-          STATE: ${{ job.status }}
-          GH_TOKEN: ${{ github.token }}
-        run: case "$STATE" in cancelled) STATE=error ;; esac; gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$STATE" -f context="platforms result / $NAME" -f description="finished with $STATE" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+    uses: ./.github/workflows/os-checks.yml
+    with:
+      platform: ${{ toJSON(matrix) }}
+      every: false
+      status: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
 
   # The last job of the schedule run: the same pruning as the one of `ci`, for the caches the OS
   # jobs saved (`xtask prune-caches`). A pull request or manual run saves nothing, so it prunes

@@ -1,0 +1,241 @@
+# The per-OS jobs, as a reusable workflow: `platforms.yml` calls it once per selected operating
+# system, and the release workflow (P49) calls it for each of its OSes with `every: true`. Each
+# call is an independent set of jobs, so no OS waits for another. GitHub names its jobs
+# `<caller job name> / <job name>`: `platforms / windows / build`, `... / shard (<entry>)`,
+# `... / checks`, `... / ui` and `... / verdict`.
+#
+# Inputs: `platform` is ONE entry of `xtask platforms` as JSON (`name`, `runner`, `checks`, `ui`,
+# `browsers-path`, `shards`, `gate-checks`), `every` runs every selected check even for a change
+# that touches no code (a release run), and `status` writes the result as the commit status
+# `platforms result / <name>` of the pull request's head commit (the caller passes it only for a
+# pull request of this repository: a fork's token cannot write a status). There are no outputs
+# and no secrets: a caller needs only the success of its job, which fails when the verdict fails.
+#
+# `build` builds the tests once (one nextest archive of the tests and the slow tests, one of the
+# engine tests), plans the shards and hands everything on as the artifact `<name>-build`; each
+# `shard` runs one slice of the archive from the same path it was built in, with at most
+# `shards` of them at once; `checks` runs the checks that read what the compiler builds and the
+# doc tests; `ui` runs Playwright where the platform has it; `verdict` judges all of them on a
+# Linux runner and always runs, also when a job before it failed or was cancelled.
+#
+# Permissions: the workflow declares none at the top and none on `build` and `verdict`, which
+# take the token of the caller; `shard`, `checks` and `ui` downgrade it to `contents: read`.
+# A called job may not ask for more than its caller grants, and the release grants only
+# `contents: read`, so no job here asks for the right to write statuses; the status steps run
+# only with `status` and use the caller's. The workflow has no `concurrency`: the callers decide what
+# cancels what, and a pull request push must never cancel a release run. Its caller's `env`
+# does not reach it, so it sets the build's debug level itself. Every cache save goes through the
+# actions, which carry the condition (a push to `main` or the schedule), never a job here.
+name: os-checks
+
+on:
+  workflow_call:
+    inputs:
+      platform:
+        description: One entry of xtask platforms, as JSON
+        type: string
+        required: true
+      every:
+        description: Run every selected check even for a change that touches no code
+        type: boolean
+        default: false
+      status:
+        description: Write the result as a commit status of the pull request's head commit
+        type: boolean
+        default: false
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+
+jobs:
+  build:
+    name: build
+    runs-on: ${{ fromJSON(inputs.platform).runner }}
+    timeout-minutes: 60
+    outputs:
+      matrix: ${{ steps.build.outputs.matrix }}
+    steps:
+      - if: inputs.status
+        shell: bash
+        env:
+          SHA: ${{ github.event.pull_request.head.sha }}
+          NAME: ${{ fromJSON(inputs.platform).name }}
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=pending -f context="platforms result / $NAME" -f description=running -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache-key: ${{ fromJSON(inputs.platform).name }}-build
+          gui-packages: ${{ runner.os == 'Linux' && 'test' || 'false' }}
+      - id: build
+        shell: bash
+        env:
+          EVERY: ${{ inputs.every }}
+        run: flag=""; if [ "$EVERY" = true ]; then flag=--every; fi; cargo xtask platforms $flag build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          overwrite: true
+          name: ${{ fromJSON(inputs.platform).name }}-build
+          path: target/platform/
+          retention-days: 1
+          compression-level: 0
+
+  # One job per entry of the matrix of `build`: a heavy test alone, or a slice of the rest. It
+  # needs no build cache: nextest at its pin of gate/tools.toml runs the archive with the xtask the
+  # build copied into it. Every entry runs to its end, and its JUnit is uploaded also when it
+  # failed, so the verdict can name the failed tests.
+  shard:
+    name: shard (${{ matrix.name }})
+    needs: build
+    if: needs.build.outputs.matrix != '[]'
+    runs-on: ${{ fromJSON(inputs.platform).runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.platform).shards }}
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ fromJSON(inputs.platform).name }}-build
+          path: target/platform
+      # An artifact loses the mode bit.
+      - shell: bash
+        run: chmod +x target/platform/xtask*
+      # The test binaries of the GUI crates load these libraries.
+      - if: runner.os == 'Linux'
+        shell: bash
+        run: sudo apt-get update && xargs -a gate/linux-packages.txt sudo apt-get install -y
+      - shell: bash
+        run: rustup toolchain install
+      # The line is `name@version,...` for every tool of gate/tools.toml, as in the setup action.
+      - id: tools
+        shell: bash
+        run: |
+          spec="$(target/platform/xtask --root . tools --print-install-spec)"
+          echo "spec=${spec}" >> "$GITHUB_OUTPUT"
+      - uses: taiki-e/install-action@68a389c788b2cd04016ce8c80ee23b80d2ab3d68 # v2.88.1
+        with:
+          tool: ${{ steps.tools.outputs.spec }}
+      - shell: bash
+        env:
+          SHARD_ARCHIVE: ${{ matrix.archive }}
+          SHARD_PROFILE: ${{ matrix.profile }}
+          SHARD_FILTER: ${{ matrix.filter }}
+          SHARD_PARTITION: ${{ matrix.partition }}
+        run: target/platform/xtask --root . platforms shard
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          overwrite: true
+          name: ${{ fromJSON(inputs.platform).name }}-junit-${{ matrix.id }}
+          path: target/nextest/${{ matrix.profile }}/junit.xml
+          retention-days: 1
+
+  # The checks that read the cfg-selected code and the doc tests, for a platform that has any.
+  checks:
+    name: checks
+    if: fromJSON(inputs.platform)['gate-checks'] != ''
+    runs-on: ${{ fromJSON(inputs.platform).runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache-key: ${{ fromJSON(inputs.platform).name }}-checks
+          gui-packages: ${{ runner.os == 'Linux' && 'test' || 'false' }}
+      - shell: bash
+        env:
+          CHECKS: ${{ fromJSON(inputs.platform)['gate-checks'] }}
+          EVERY: ${{ inputs.every }}
+        run: flag=""; if [ "$EVERY" = true ]; then flag=--every; fi; cargo xtask gate --only "$CHECKS" $flag
+      - shell: bash
+        env:
+          EVERY: ${{ inputs.every }}
+        run: flag=""; if [ "$EVERY" = true ]; then flag=--every; fi; cargo xtask platforms $flag doc-tests
+
+  ui:
+    name: ui
+    if: fromJSON(inputs.platform).ui
+    runs-on: ${{ fromJSON(inputs.platform).runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          cache-key: ${{ fromJSON(inputs.platform).name }}-checks
+          save-cache: 'false'
+      - id: needs
+        shell: bash
+        run: cargo xtask needs ui
+      - if: steps.needs.outputs.needed == 'true' && hashFiles('editor-ui/package.json') != ''
+        uses: ./.github/actions/ui
+        with:
+          save-cache: true
+          browsers-path: ${{ fromJSON(inputs.platform)['browsers-path'] }}
+          browser-deps: ${{ runner.os == 'Linux' }}
+      - shell: bash
+        run: cargo xtask ui
+
+  # One verdict for the leg, from the results of the four jobs, the plan the build left and every
+  # shard's JUnit. It always runs; its own failure fails the call. The status step writes the
+  # state of the verdict (`none` when a job was cancelled: a newer run replaced this one and
+  # writes its own), and `error` when the verdict did not run to its end.
+  verdict:
+    name: verdict
+    needs: [build, shard, checks, ui]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/xtask
+      - if: needs.build.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ fromJSON(inputs.platform).name }}-build
+          path: target/platform
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ${{ fromJSON(inputs.platform).name }}-junit-*
+          path: target/platform/reports
+      - id: verdict
+        shell: bash
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          SHARD_RESULT: ${{ needs.shard.result }}
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          UI_RESULT: ${{ needs.ui.result }}
+        run: target/xtask-bin/debug/xtask --root . platforms verdict
+      - if: ${{ always() && inputs.status && steps.verdict.outputs.status != 'none' }}
+        shell: bash
+        env:
+          SHA: ${{ github.event.pull_request.head.sha }}
+          NAME: ${{ fromJSON(inputs.platform).name }}
+          STATE: ${{ steps.verdict.outputs.status }}
+          GH_TOKEN: ${{ github.token }}
+        run: STATE="${STATE:-error}"; gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$STATE" -f context="platforms result / $NAME" -f description="finished with $STATE" -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
