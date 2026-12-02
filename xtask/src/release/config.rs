@@ -138,7 +138,10 @@ mod tests {
         let changelogs: Vec<_> = packages
             .iter()
             .filter(|package| {
-                package.get("changelog_update").and_then(toml::Value::as_bool) == Some(true)
+                package
+                    .get("changelog_update")
+                    .and_then(toml::Value::as_bool)
+                    == Some(true)
             })
             .map(name_of)
             .collect();
