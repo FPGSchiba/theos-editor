@@ -145,10 +145,17 @@ fn suites_verdict(
     suites: &[&str],
     reports: &[(String, Vec<Case>)],
 ) -> Verdict {
-    match plan.not_needed.get(check.name()) {
-        Some(reason) => Verdict::not_needed(check, reason.clone()),
-        None => Verdict::with(check, tests_findings(plan, suites, reports)),
+    if let Some(reason) = plan.not_needed.get(check.name()) {
+        return Verdict::not_needed(check, reason.clone());
     }
+    // A suite the plan expects that lists no test means the listing broke.
+    let mut findings: Vec<Finding> = suites
+        .iter()
+        .filter(|suite| plan.suites.get(**suite).is_some_and(Vec::is_empty))
+        .map(|suite| Finding::new(format!("the suite {suite} lists no test")))
+        .collect();
+    findings.extend(tests_findings(plan, suites, reports));
+    Verdict::with(check, findings)
 }
 
 /// The job summary: the result of each job, what is wrong with them, and the tables of the tests.
@@ -458,6 +465,21 @@ mod tests {
         let outcome = decide(&failed);
         assert_eq!(outcome.status, Status::Failure);
         assert!(outcome.test.passed() && !outcome.slow.passed());
+    }
+
+    // AC: CE-08T.2
+    #[test]
+    fn a_suite_that_lists_no_test_is_red() {
+        let mut broken = green(2);
+        if let Some(plan) = broken.plan.as_mut() {
+            plan.suites.insert(TESTS.to_owned(), Vec::new());
+            plan.entries.retain(|entry| entry.suite != TESTS);
+        }
+        broken.reports.retain(|(shard, _)| shard != "tests-1");
+        let outcome = decide(&broken);
+        assert_eq!(outcome.status, Status::Failure);
+        assert!(outcome.test.findings[0].message.contains("lists no test"));
+        assert!(outcome.slow.passed());
     }
 
     // AC: CE-08T.2

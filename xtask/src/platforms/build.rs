@@ -381,6 +381,66 @@ mod tests {
 
     // AC: CE-08T.2
     #[test]
+    fn a_pull_request_that_changes_code_needs_the_slow_tests() -> TestResult {
+        let dir = init_repo()?;
+        let path = dir.path();
+        std::fs::create_dir_all(path.join("gate"))?;
+        std::fs::create_dir_all(path.join("src"))?;
+        std::fs::write(
+            path.join("gate/code-paths.toml"),
+            include_str!("../../../gate/code-paths.toml"),
+        )?;
+        std::fs::write(
+            path.join("README.md"),
+            "x
+",
+        )?;
+        let initial = commit(path, "chore: initial")?;
+        git(path, &["update-ref", "refs/remotes/origin/main", &initial])?;
+        git(path, &["switch", "-q", "-c", "feat/x"])?;
+        std::fs::write(
+            path.join("src/lib.rs"),
+            "
+",
+        )?;
+        let head = commit(path, "feat: b")?;
+        let event = event("synchronize", &initial, &head, "feat/x")?;
+        let scope = scope::for_run(path, Some(&event), false);
+        assert_eq!(scope, every());
+        let narrowing = slow::narrowed_by_event(Some(&event), false);
+        assert!(narrowing.is_some());
+        let need = slow_need(&scope, &[member(true)], narrowing, |_| {
+            Ok(Some("src/lib.rs changed".to_owned()))
+        })?;
+        assert_eq!(need, SlowNeed::Needed);
+        let plan = plan(&scope, &need, &found());
+        assert_eq!(
+            ids(&plan),
+            [
+                "tests-1",
+                "tests-2",
+                "engine",
+                "slow-heavy-1",
+                "slow-1",
+                "slow-2"
+            ]
+        );
+        Ok(())
+    }
+
+    // AC: CE-08T.2
+    #[test]
+    fn the_binary_is_copied_into_the_platform_folder() -> TestResult {
+        let root = tempfile::tempdir()?;
+        std::fs::create_dir_all(root.path().join(DIR))?;
+        copy_binary(root.path())?;
+        let name = format!("xtask{}", std::env::consts::EXE_SUFFIX);
+        assert!(root.path().join(DIR).join(name).is_file());
+        Ok(())
+    }
+
+    // AC: CE-08T.2
+    #[test]
     fn a_gate_docs_change_plans_xtask_only() -> TestResult {
         let dir = init_repo()?;
         let path = dir.path();
