@@ -45,20 +45,63 @@ The downloaded `.deb` files are cached, keyed by the runner image and the list, 
 them without downloading. The setup action asks `cargo xtask needs` first, which decides as the
 gate does: a pull request that changes no code installs nothing, the job `test` of one that
 changes only gate documents installs nothing either (below), and nothing is installed until
-`Cargo.lock` names `webkit2gtk`, the package that links the libraries. Only a job that saves its
-build cache, on `main`, saves the cached files.
+`Cargo.lock` names `webkit2gtk`, the package that links the libraries. The setup action saves the
+files only for a job that saves its build cache (`save-cache`), on a push to `main` or the
+schedule, and after a miss; a pull request restores them and saves nothing.
+
+**Fifteen-minute budget.** Every check of `ci` and `platforms` of a pull request that touches code
+finishes within 15 minutes of its run's start, with the caches of `main` restored. Time spent
+waiting for a runner does not count: it depends on GitHub, not on the gate. The build pull request
+of the phase records the cold times (no cache restored) in the table below; the warm times follow
+in a docs pull request after the build has run on `main`. The budget is the aim of phase P56
+(`docs/specs/phases/P56-fifteen-minute-gate.md`); it is not a required check.
+
+| Check | Build PR, cold | Warm |
+|---|---|---|
+| `gate` | — | — |
+| `test` | — | — |
+| `coverage` | — | — |
+| `ui` | — | — |
+| `slow-tests` | — | — |
+| `platforms / windows` | — | — |
+| `platforms / macos` | — | — |
+
+**Build caches.** Every cache is restored by every run and saved only by a push to `main` and the
+schedule; a pull request writes none. The condition (`SAVES`) is written once in the actions, not
+in the jobs: the setup action saves the Rust build cache (`save-if` of `Swatinem/rust-cache`), the
+xtask binary (input `save-xtask`, passed only by the job `gate`) and the Linux packages, and the
+ui action saves the pnpm store and the browsers, so a job cannot write a cache by passing the
+wrong input. The input `cache-key` of the setup action is required. The keys are per job and OS:
+`gate`, `test`, `coverage` and `slow` on Linux, and `<os>-build` for each OS and `<os>-checks` for those
+that have checks (the job `shard` needs no build cache, and the job `ui` of an OS restores the
+cache of its `checks`). Each key is a family of caches: the same job saves under a
+new key whenever its inputs change, and the job `caches` prunes the entries it replaces (below).
+`ci`, `platforms`, `pr` and `approval` set `CARGO_PROFILE_DEV_DEBUG` and
+`CARGO_PROFILE_TEST_DEBUG` to `line-tables-only`, so a debug build carries line tables for
+backtraces but no full debug information, which makes the build and its cache smaller;
+`os-checks.yml` sets the same, because the `env` of its caller does not reach it. The root
+`Cargo.toml` is unchanged: the profiles there stay as they were, so local builds and the release
+profile are not affected.
 
 **Coverage baseline.** `coverage` compares each crate with the merge base of the pull request and
-`main`. The baseline is cached by commit, toolchain and cargo-llvm-cov version
-(`xtask/src/checks/coverage/baseline.rs`), and only a push to `main` stores its head result
-(`stores_head`, `xtask/src/checks/coverage/mod.rs:380`). When the baseline of the merge base is
-not cached, `coverage` measures it in a temporary work tree of the merge base. It does so after the
-head's export has been read (`xtask/src/checks/coverage/mod.rs:334`, `:344`), so the head's numbers
-are already in memory. It builds in the head's build directory: `CARGO_LLVM_COV_TARGET_DIR` when it
-is set, else `llvm-cov-target` in cargo's target directory (`:208`). Cargo reuses the dependencies
-the head built, so only the workspace crates are compiled again. The head's verdict and the stored
-baseline are the same as with a build directory of its own. A run that measures a missing
-baseline stores it too, so the next run finds it.
+`main`. A baseline is a cache entry per commit of `main`, with the key
+`coverage-<tools hash>-<sha>`, the hash being that of `rust-toolchain.toml` and `gate/tools.toml`.
+The job restores by the prefix `coverage-<tools hash>-`, so it finds the entries of earlier commits
+too, and never one of another toolchain. The file in the entry is named by the commit, the
+toolchain and the cargo-llvm-cov version (`xtask/src/checks/coverage/baseline.rs`) and holds its
+commit and the numbers per crate. `coverage` takes the entry of the merge base; when that is not
+cached, the entry of the nearest ancestor of the merge base that is (the fewest commits between
+them, then the smaller sha). Only when no ancestor is cached does it measure the baseline of the
+merge base in a temporary work tree. It does so after the head's export has been read
+(`xtask/src/checks/coverage/mod.rs`), so the head's numbers are already in memory, and it builds in
+the head's build directory: `CARGO_LLVM_COV_TARGET_DIR` when it is set, else `llvm-cov-target` in
+cargo's target directory. Cargo reuses the dependencies the head built, so only the workspace
+crates are compiled again. Only a push to `main` saves (`stores_head`, and the save step of the
+job): its own entry and the ones it restored, pruned to the entry of `HEAD` and its nearest
+ancestors, `KEEP` (30) entries in all. A pull request stores nothing. The verdict carries one of
+three notes: the baseline is the merge base, from the cache; it is the nearest cached ancestor,
+which the note names; or it is the merge base, measured, because neither it nor an ancestor was
+cached.
 
 **Runs of `ci`.** Each push to `main` has a concurrency group of its own, named by its commit, so
 it starts at once and never waits for or cancels a run of `main` on another commit. A manual run
@@ -66,7 +109,13 @@ also has one group per commit and cancels nothing: it never waits for a run on a
 and it shares its group with the push of the same commit, so the later of the two waits for the
 earlier. A pull request has one group per number, and a new push cancels its older run
 (`.github/workflows/ci.yml:34`). Two runs of `main` may save the same build cache at the same
-time; one save wins and the other is skipped, which is harmless.
+time; one save wins and the other is skipped, which is harmless. The last job of a run on `main` is
+`caches`: it waits for every job that saves a cache and runs whatever they did, and for each family
+of caches on `main` (`FAMILIES` in `xtask/src/caches.rs`: the Rust build caches per job and OS,
+the xtask binary, the pnpm store and browsers, the Linux packages) it keeps the newest entry and
+deletes the older ones (`cargo xtask prune-caches`), so a save removes the entry it replaces. The
+caches of pull requests are not touched. The schedule run of `platforms` has the same job for the
+caches of the OS jobs.
 
 **Slow tests** are tests that take minutes, such as the map generator's parity and golden runs
 (P08 spec §5.14). A test is slow when a segment of its name, the path nextest shows, starts with
@@ -79,19 +128,21 @@ does not wait for them (`cargo xtask gate --skip test,coverage,ui,slow-tests`):
 - `slow-plan` decides whether the run needs the slow tests (the rule below), computes their input
   hash and, on a pull request that needs them, looks up a pass of that hash in the cache.
 - `slow-build` builds the members with slow tests once into a nextest archive, lists their slow
-  tests and writes the matrix of shards and the list of expected tests. It does not run when the
-  tests are not needed or the cache has a pass.
-- `slow-shard` is a matrix job that runs one shard from the archive: each heavy test alone, and
-  `SLICES` (`xtask/src/checks/slow/jobs/matrix.rs`, now 2) slices of the rest, split by nextest's
-  `--partition`. The heavy tests are the test group `slow-heavy` in `gate/nextest.toml`: the tests
+  tests and writes a plan that holds the matrix of shards and the tests expected of each suite
+  (`xtask/src/shards/plan.rs`). It does not run when the tests are not needed or the cache has a
+  pass.
+- `slow-shard` is a matrix job that runs one shard from the archive, through the environment
+  `SHARD_ARCHIVE`, `SHARD_PROFILE`, `SHARD_FILTER` and `SHARD_PARTITION` of its matrix entry: each
+  heavy test alone, and `SLICES` (`xtask/src/shards/mod.rs`, now 2) slices of the rest, split by
+  nextest's `--partition`. `platforms` uses the same shard code for its suites (below). The heavy tests are the test group `slow-heavy` in `gate/nextest.toml`: the tests
   that take minutes, such as the map generator's parity, resolution and golden parts. A new
   multi-minute test is added to the filter of the override there. The number of shards varies
   with the tests, so `slow-shard` is not a required check.
-- `slow-tests` is the required check. It gathers the plan, the job results, the list of expected
-  tests and every shard's JUnit into one verdict: it passes when the tests are not needed, when
-  the cache has a pass, or when every expected test ran once and passed; a failed or cancelled
-  job, a missing report, or a missing or duplicate test fails it. It writes a table of every slow
-  test to the job summary.
+- `slow-tests` is the required check. It gathers the plan, the job results, the expected tests
+  and every shard's JUnit into one verdict: it passes when the tests are not needed, when the
+  cache has a pass, or when every expected test ran once and passed; a failed or cancelled job, a
+  missing report, or a missing or duplicate test fails it. It writes the table `### Tests` to the
+  job summary, one row per test with the columns Suite, Test, Shard and Result.
 
 Locally, `cargo xtask gate` runs `slow-tests` in one nextest run. The heavy group runs alone and
 takes every thread (`threads-required`), so it does not oversubscribe the machine.
@@ -164,8 +215,9 @@ request reuses its earlier passes and those of `main`; the marker is not a build
 hash cannot be computed, the tests run without a cache.
 
 The slow tests never run from the cache on a push to `main` or a manual run: they always run and
-store their hash. `platforms` and a local `cargo xtask gate` do not use `slow-plan` and always
-run them.
+store their hash. `platforms` has no `slow-plan` and no pass marker: the job `build` of an OS
+decides by the rule below and plans the slow shards itself. A local `cargo xtask gate` always runs
+them.
 
 A change to the rest of the gate, to `xtask/` or to the workflows does not count, and `Cargo.toml`
 and `Cargo.lock` do not count by changing alone: a new member, or a dependency that no member with
@@ -180,30 +232,52 @@ rule above decides.
 **Windows and macOS** are checked on every pull request that touches code (the rule of "Pull
 requests that change no code" below, decided by `cargo xtask platforms`), weekly, on a label and on
 demand. They are not required checks, so a pull request does not wait for them; the watch reports
-them before and after the merge (`cargo xtask pr-watch <n> --after-merge`). Their runs take longer
-and need a build of their own per OS, so the workflow `platforms` has one job per OS and each runner
-is set up and built once. The jobs `windows` (`windows-latest`) and `macos` (`macos-latest`, Apple
-silicon) run `clippy`, `test`, `slow-tests`, `lints`, `ac-trace` and (from P11) `ui`. The job
-`macos-intel` (`macos-15-intel`) runs `test` and `slow-tests` only, and only on demand. The
-triggers: every push to a pull request that touches code (the job `select` picks `windows` and
-`macos` when the run's scope runs any of their checks; a newer push cancels the older run of the
-same pull request and OS); Monday 04:00 UTC for `windows` and `macos`; the label `windows` or
-`macos` added to a PR (each label runs its own OS, also for a change that touches no code); a manual
-run with the inputs `windows` and `macos` (on by default) and `macos_intel` (off). A job `select`
-runs `cargo xtask platforms` (`xtask/src/platforms.rs`, the table `PLATFORMS` with each OS's runner,
-checks and browsers folder) and the matrix job `platform` creates one job per selected OS. A run
-started by one label therefore has no skipped job of the other OS; such a job would show as skipped
-under the same name and cover the real check of the other run on the PR. Any other label skips
-`select` and costs nothing. The rule for pull requests that change no code (below) does not apply
-there: a label or a manual run is a deliberate request. Pull request runs restore the build cache of
-the last scheduled run and save none. Pull requests from forks get no status. The PR page shows the
-jobs of one `platforms` run per commit, and every label starts a run, so each OS job also writes its
-result as the commit status `platforms result / <os>` on the PR's head commit; that way no OS's
-result is hidden. The full test suite is `test` and `slow-tests` together; `release.yml` runs both
-on all four runners before every release (`docs/release.md`). These runs are not required checks. A
-red run is fixed before the next release; it is listed in `docs/status.md` under "Needs Jann" until
-then. `lints` and `ac-trace` run there too because they read what the compiler builds on the machine
-they run on, and code behind `#[cfg(windows)]` or `#[cfg(target_os = "macos")]` is only built there.
+them before and after the merge (`cargo xtask pr-watch <n> --after-merge`). The runners are
+`windows-latest` and `macos-latest` (Apple silicon), and `macos-15-intel` only on demand. Each OS
+is one call of the reusable workflow `os-checks.yml` from `platforms.yml`, so no OS waits for another, and the
+release workflow (P49) calls the same workflow for each of its OSes with the input `every`. The
+call has five jobs, shown as `platforms / <os> / …`:
+
+- `build` builds the tests once on the runner: one nextest archive of the tests and the slow tests,
+  one of the engine tests, and the xtask binary. It plans the shards (the code of the slow chain,
+  `xtask/src/shards/`) and hands the archives and the plan on as artifacts.
+- `shard (<entry>)` runs one slice of the archive, from the path it was built in, with at most
+  `shards` of them at once per OS (`max-parallel`, the field of `PLATFORMS` in
+  `xtask/src/platforms/mod.rs`). An entry is a slice of `test`, the engine tests, a heavy slow test
+  alone or a slice of the other slow tests. A shard builds nothing and has no build cache.
+- `checks` runs the checks that read what the compiler builds on the machine, `clippy`, `lints` and
+  `ac-trace` (`gate-checks`), and the doc tests; the Intel runner has none.
+- `ui` runs the `ui` check where the platform has it (from P11).
+- `verdict` runs on Linux and always runs. It judges the results of the four jobs, the plan and
+  the JUnit of every shard, and writes the same `### Tests` table as `slow-tests`: it fails when a
+  job failed, or a planned test is missing, ran twice or failed.
+
+The Intel runner (`macos-intel`) runs `test` and `slow-tests` only. The triggers: every push to a pull request that
+touches code (the job `select` picks `windows` and `macos` when the run's scope runs any of their
+checks; a newer push cancels the older call of the same pull request and OS); Monday 04:00 UTC for
+`windows` and `macos`; the label `windows` or `macos` added to a PR (each label runs its own OS,
+also for a change that touches no code); a manual run with the inputs `windows` and `macos` (on by
+default) and `macos_intel` (off). A job `select` runs `cargo xtask platforms` (the table
+`PLATFORMS` with each OS's runner, checks, shards and browsers folder) and the matrix job
+`platform` makes one call per selected OS. A run started by one label therefore has no skipped job
+of the other OS; such a job would show as skipped under the same name and cover the real check of
+the other run on the PR. Any other label skips `select` and costs nothing. The rule for pull
+requests that change no code (below) does not apply there: a label or a manual run is a deliberate
+request, and the input `every` of `os-checks.yml` does the same for a release run. Only the
+schedule saves the build caches of an OS (keys `<os>-build` and `<os>-checks`, see "Build
+caches"); a pull request or manual run restores them and saves nothing. Pull requests from forks
+get no status.
+
+The PR page shows the jobs of one `platforms` run per commit, and every label starts a run, so each
+call also writes its result as the commit status `platforms result / <os>` on the PR's head commit
+(the input `status`, set only for a pull request of this repository): `pending` first, then
+`success` or `failure` from the `verdict`, or `error` when the verdict did not run to its end; a
+call that a newer one cancels writes nothing. That way no OS's result is hidden. The full test
+suite is `test` and `slow-tests` together; `release.yml` runs both on all four runners before every
+release (`docs/release.md`). These runs are not required checks. A red run is fixed before the next
+release; it is listed in `docs/status.md` under "Needs Jann" until then. `lints` and `ac-trace` run
+there too because they read what the compiler builds on the machine they run on, and code behind
+`#[cfg(windows)]` or `#[cfg(target_os = "macos")]` is only built there.
 
 `cargo xtask gate` runs every check except `pr-body`, `pr-title` and `approval` locally, on
 Windows and Linux, with the same results as CI (`commit-msg` checks the commits since `main`).

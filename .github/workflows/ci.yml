@@ -12,7 +12,10 @@
 # check: the number of `slow-shard` jobs varies with the tests, so they are not required, and
 # `slow-tests` reports for them and for every job before it. A full pass stores a small pass
 # marker in the cache under `slow-pass-<hash>`; a pull request whose hash has a pass passes from
-# that cache without building. A push to `main` and a manual run never look one up.
+# that cache without building. A push to `main` and a manual run never look one up. The last job,
+# `caches`, prunes the caches a push to `main` replaced. Every cache is restored by every run and
+# saved only by a push to `main` (the actions carry the condition); the debug level of the builds
+# is `line-tables-only`. The 15-minute budget of docs/gate.md section 1 covers this workflow.
 # Per-pull-request checks run on Linux only (D8); Windows and macOS are in platforms.yml.
 name: ci
 
@@ -43,7 +46,7 @@ concurrency:
 # request, and `coverage` the merge base. The other links of the slow-test chain fetch only the
 # commit. A pull request saves no build cache and no xtask: it
 # is searched first, so one it saved would win over the cache of `main`. Only the coverage
-# baseline, keyed by commit, is saved by the push to `main` that measured it.
+# baseline, one entry per commit of `main`, is saved by the push to `main` that measured it.
 jobs:
   # `gate` also saves the xtask binary on `main`, which the jobs that only need xtask restore
   # instead of building it.
@@ -78,8 +81,8 @@ jobs:
           gui-packages: test
       - run: cargo xtask gate --only test
 
-  # The baseline of `main` is measured at the merge base and is cached by commit: a pull request
-  # finds the result its base commit stored when it was pushed to main.
+  # The baseline of `main` is cached per commit: a pull request finds the entry of its merge base or
+  # of the nearest cached ancestor, which pushes to main stored.
   coverage:
     name: coverage
     runs-on: ubuntu-latest
