@@ -1273,10 +1273,13 @@ fn the_matrix_carries_every_property_of_a_platform() -> TestResult {
     // matrix: the runner, the cache key, the checks and the UI folders cannot be spelled in the
     // workflow, so they cannot differ from `PLATFORMS`.
     let entry = serde_json::to_value(&PLATFORMS[0])?;
+    // `shards` and `gate-checks` are read by the per-OS workflow (`os-checks.yml`, P56), not by
+    // this one yet.
     let fields: BTreeSet<String> = entry
         .as_object()
         .ok_or("a platform is not an object")?
         .keys()
+        .filter(|key| !matches!(key.as_str(), "shards" | "gate-checks"))
         .cloned()
         .collect();
     let text = read(&workflow_path("platforms.yml"))?;

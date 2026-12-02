@@ -3,13 +3,23 @@
 //! The workflow asks this command for the OS entries of its run and gets them as a JSON matrix in
 //! the step outputs, so a run lists only the jobs it runs and no skipped job covers the real job
 //! of another run on a pull request.
+//!
+//! The per-OS jobs of the reusable workflow are the subcommands of `cargo xtask platforms`, one
+//! module each: [`build`] (archives, plan and matrix), [`shard`] (one matrix entry),
+//! [`doc_tests`] and [`verdict`] (the judgement of the whole leg). They share the machinery of
+//! [`crate::shards`] with the slow-test chain.
+
+pub mod build;
+pub mod doc_tests;
+pub mod shard;
+pub mod verdict;
 
 use std::cell::{OnceCell, RefCell};
 use std::ffi::OsStr;
 use std::io::Write;
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::ci;
@@ -32,6 +42,49 @@ pub struct Platform {
     pub ui: bool,
     /// Where Playwright keeps its browsers on this OS (empty without `ui`).
     pub browsers_path: &'static str,
+    /// How many shard jobs run at the same time (the `max-parallel` of the shard matrix).
+    pub shards: usize,
+    /// The checks of the `checks` job, comma separated, run as `gate --only`; empty for no
+    /// `checks` job. The rest of `checks` is covered by the build, shard and `ui` jobs.
+    pub gate_checks: &'static str,
+}
+
+/// One platform as the workflow passes it on (`PLATFORM`, JSON): the shape of [`Platform`], owned.
+#[derive(Deserialize, Serialize, Clone, PartialEq, Eq, Default, Debug)]
+#[serde(rename_all = "kebab-case")]
+pub struct Entry {
+    /// The name of the job and of the label that asks for it.
+    pub name: String,
+    /// The GitHub runner image.
+    pub runner: String,
+    /// The checks the platform runs, comma separated.
+    pub checks: String,
+    /// Whether the platform runs the `ui` job.
+    pub ui: bool,
+    /// Where Playwright keeps its browsers on this OS.
+    pub browsers_path: String,
+    /// How many shard jobs run at the same time.
+    pub shards: usize,
+    /// The checks of the `checks` job; empty for no `checks` job.
+    pub gate_checks: String,
+}
+
+/// The environment variable with the [`Entry`] of the leg, as JSON.
+pub const PLATFORM_VAR: &str = "PLATFORM";
+
+/// The platform of this job, read from [`PLATFORM_VAR`].
+///
+/// # Errors
+///
+/// Fails when the variable is not set or is not the JSON of an [`Entry`].
+pub fn entry_from_env(var: impl Fn(&str) -> Option<String>) -> Result<Entry> {
+    let text = var(PLATFORM_VAR).ok_or_else(|| Error::Missing {
+        what: format!("environment variable {PLATFORM_VAR}"),
+    })?;
+    serde_json::from_str(&text).map_err(|error| Error::Parse {
+        what: format!("the environment variable {PLATFORM_VAR}"),
+        message: error.to_string(),
+    })
 }
 
 impl Platform {
@@ -53,6 +106,8 @@ pub const PLATFORMS: [Platform; 3] = [
         checks: "clippy,test,slow-tests,lints,ac-trace,ui",
         ui: true,
         browsers_path: "~/AppData/Local/ms-playwright",
+        shards: 4,
+        gate_checks: "clippy,lints,ac-trace",
     },
     Platform {
         name: "macos",
@@ -60,6 +115,8 @@ pub const PLATFORMS: [Platform; 3] = [
         checks: "clippy,test,slow-tests,lints,ac-trace,ui",
         ui: true,
         browsers_path: "~/Library/Caches/ms-playwright",
+        shards: 3,
+        gate_checks: "clippy,lints,ac-trace",
     },
     Platform {
         name: "macos-intel",
@@ -67,6 +124,8 @@ pub const PLATFORMS: [Platform; 3] = [
         checks: "test,slow-tests",
         ui: false,
         browsers_path: "",
+        shards: 2,
+        gate_checks: "",
     },
 ];
 
@@ -330,7 +389,7 @@ mod tests {
         };
         write(
             "gate/code-paths.toml",
-            include_str!("../../gate/code-paths.toml"),
+            include_str!("../../../gate/code-paths.toml"),
         )?;
         write("README.md", "x\n")?;
         let initial = commit(path, "chore: initial")?;
@@ -409,8 +468,58 @@ mod tests {
             json,
             json!({"name": "windows", "runner": "windows-latest",
                 "checks": "clippy,test,slow-tests,lints,ac-trace,ui", "ui": true,
-                "browsers-path": "~/AppData/Local/ms-playwright"})
+                "browsers-path": "~/AppData/Local/ms-playwright", "shards": 4,
+                "gate-checks": "clippy,lints,ac-trace"})
         );
+        Ok(())
+    }
+
+    // AC: CE-08T.2
+    #[test]
+    fn windows_and_macos_shard_counts_and_checks() {
+        let shards: Vec<usize> = PLATFORMS.iter().map(|platform| platform.shards).collect();
+        assert_eq!(shards, [4, 3, 2]);
+        for platform in &PLATFORMS {
+            let all: Vec<&str> = platform.checks.split(',').collect();
+            let gate: Vec<&str> = platform
+                .gate_checks
+                .split(',')
+                .filter(|name| !name.is_empty())
+                .collect();
+            assert!(
+                gate.iter().all(|name| all.contains(name)),
+                "{}",
+                platform.name
+            );
+            // What `checks` does not run is run by the build, shard and ui jobs.
+            for name in all
+                .iter()
+                .filter(|name| !gate.contains(name) && **name != "ui")
+            {
+                assert!(
+                    ["test", "slow-tests"].contains(name),
+                    "{}: {name}",
+                    platform.name
+                );
+            }
+        }
+        assert_eq!(PLATFORMS[2].gate_checks, "");
+    }
+
+    // AC: CE-08T.2
+    #[test]
+    fn the_entry_round_trips_through_json() -> TestResult {
+        for platform in &PLATFORMS {
+            let json = serde_json::to_string(platform)?;
+            let entry = entry_from_env(|_| Some(json.clone()))?;
+            assert_eq!(entry.name, platform.name);
+            assert_eq!(entry.shards, platform.shards);
+            assert_eq!(entry.gate_checks, platform.gate_checks);
+            assert_eq!(entry.browsers_path, platform.browsers_path);
+            assert_eq!(serde_json::to_string(&entry)?, json);
+        }
+        assert!(entry_from_env(|_| None).is_err());
+        assert!(entry_from_env(|_| Some("[]".to_owned())).is_err());
         Ok(())
     }
 

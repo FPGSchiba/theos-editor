@@ -129,7 +129,17 @@ enum Command {
     /// asks for, a label on a pull request the platform it names, and a push to a pull request
     /// `windows` and `macos` when the run's scope runs any of their checks. Under GitHub Actions the matrix is
     /// also appended to the step outputs as `matrix=[...]`.
-    Platforms,
+    ///
+    /// With a job (CI only) it is one job of the per-OS workflow instead.
+    Platforms {
+        /// Run every selected check of a job even for a change that touches only non-code paths
+        /// (a release run).
+        #[arg(long, global = true)]
+        every: bool,
+        /// A job of the per-OS workflow (CI only); without one the platforms are picked.
+        #[command(subcommand)]
+        job: Option<PlatformJob>,
+    },
     /// Check that every commit of the branch is a Conventional Commit.
     ///
     /// Under GitHub Actions the commits and the branch come from the event. Any flag here
@@ -258,13 +268,32 @@ enum SlowJob {
     /// tests into `target/slow-tests/expected.json` and append the shard `matrix` to the step
     /// outputs.
     Build,
-    /// Run one entry of the shard matrix from the archive: the tests of `SLOW_FILTER`, in the
-    /// partition `SLOW_PARTITION` when that is not empty. Fails when a test fails.
+    /// Run one entry of the shard matrix from the archive: the tests of `SHARD_FILTER`, in the
+    /// partition `SHARD_PARTITION` when that is not empty (`SHARD_ARCHIVE` and `SHARD_PROFILE` name
+    /// the archive and the profile). Fails when a test fails.
     Shard,
     /// The required check `slow-tests`: one verdict from the job results (`SLOW_*_RESULT`), the
     /// plan (`SLOW_NEEDED`, `SLOW_REASON`, `SLOW_HIT`, `SLOW_HASH`), the expected tests and every
     /// report under `target/slow-tests/reports/`. Appends the table of the slow tests to the job
     /// summary, writes the pass marker on a full pass and appends `store` to the step outputs.
+    Verdict,
+}
+
+/// The jobs of the per-OS workflow; each runs only under GitHub Actions. The platform of the leg
+/// comes from `PLATFORM` (JSON).
+#[derive(Subcommand, Clone, Copy)]
+enum PlatformJob {
+    /// Build the tests into archives under `target/platform`, write `expected.json`, copy this
+    /// binary there and append the shard `matrix` to the step outputs.
+    Build,
+    /// Run one entry of the shard matrix (`SHARD_ARCHIVE`, `SHARD_PROFILE`, `SHARD_FILTER`,
+    /// `SHARD_PARTITION`) from the archive. Fails when a test fails.
+    Shard,
+    /// Run the doc tests the scope of the run asks for.
+    DocTests,
+    /// One verdict for the leg from the job results (`BUILD_RESULT`, `SHARD_RESULT`,
+    /// `CHECKS_RESULT`, `UI_RESULT`), the plan and the reports under
+    /// `target/platform/reports/`. Appends `status=success|failure|none` to the step outputs.
     Verdict,
 }
 
@@ -365,7 +394,9 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             let package = requires_package.as_deref();
             return Ok(needs::run(&root, ci.as_ref(), checks, package, &mut out)?);
         }
-        Command::Platforms => return run_platforms(&root, &mut out),
+        Command::Platforms { job, every } => {
+            return run_platforms(&root, *job, *every, ci.as_ref(), &mut out);
+        }
         Command::CommitMsg {
             base: None,
             head: None,
@@ -504,10 +535,50 @@ fn run_slow(
     Ok(true)
 }
 
-/// `platforms` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`.
-fn run_platforms(root: &Path, out: &mut dyn Write) -> anyhow::Result<bool> {
+/// `platforms` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`; with a job,
+/// that job of the per-OS workflow.
+fn run_platforms(
+    root: &Path,
+    job: Option<PlatformJob>,
+    every: bool,
+    ci: Option<&ci::CiEvent>,
+    out: &mut dyn Write,
+) -> anyhow::Result<bool> {
+    if let Some(job) = job {
+        return run_platform_job(root, job, every, ci, out);
+    }
     let output_file = std::env::var_os(xtask::github_output::OUTPUT_FILE);
     Ok(platforms::run(root, output_file.as_deref(), out)?)
+}
+
+/// A job of the per-OS workflow (only under GitHub Actions, with the step output file).
+fn run_platform_job(
+    root: &Path,
+    job: PlatformJob,
+    every: bool,
+    ci: Option<&ci::CiEvent>,
+    out: &mut dyn Write,
+) -> anyhow::Result<bool> {
+    use xtask::platforms::{build, doc_tests, shard, verdict};
+    if ci.is_none() {
+        anyhow::bail!("the `platforms` jobs run only under GitHub Actions");
+    }
+    let output = || {
+        std::env::var_os(xtask::github_output::OUTPUT_FILE)
+            .map(PathBuf::from)
+            .ok_or_else(xtask::github_output::not_set)
+    };
+    match job {
+        PlatformJob::Build => build::run(root, ci, every, &output()?, out)?,
+        PlatformJob::Shard => return Ok(shard::run(root)?),
+        PlatformJob::DocTests => {
+            let verdict = doc_tests::run(root, ci, every, out)?;
+            report::emit(&verdict, true, out)?;
+            return Ok(verdict.passed());
+        }
+        PlatformJob::Verdict => return Ok(verdict::run(root, &output()?, out)?),
+    }
+    Ok(true)
 }
 
 /// The `ui` check with the scope of the run: the table, and under GitHub Actions the summary with

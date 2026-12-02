@@ -176,7 +176,11 @@ pub fn needed_by(root: &Path, pull_request: &PullRequestEvent) -> Result<Option<
 }
 
 /// [`needed_by`] with the members of `root` already read.
-fn needed_by_members(
+///
+/// # Errors
+///
+/// As [`needed_by`].
+pub fn needed_by_members(
     root: &Path,
     pull_request: &PullRequestEvent,
     members: &[Member],
