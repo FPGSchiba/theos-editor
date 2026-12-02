@@ -25,7 +25,9 @@ What it does:
 3. checks the archive against its own line of `SHA256SUMS`, then unpacks it;
 4. adds the problem matcher `theos-check.json`, runs `theos check <project> <args>`, removes the
    matcher and ends with the exit code of the check: 0 passes, 1 fails the job on error findings,
-   2 fails it when the check could not run (no project, a bad argument, a failed download).
+   2 fails it when the check could not run (no project, a bad argument) or the release or this
+   runner's archive could not be found; a failed download or checksum fails the step with the
+   exit code of `gh` or `sha256sum`/`shasum`.
 
 ## Inputs
 
