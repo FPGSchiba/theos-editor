@@ -37,10 +37,11 @@
 # a run of its own, so the check of one OS can be hidden behind the run of another label. Each
 # `platform` call therefore also writes its result as the commit status `platforms result / <OS>`
 # of the pull request's head commit: `pending` first, then `success` or `failure` from its
-# `verdict` job, or `error` when the verdict did not run to its end. A cancelled call writes
-# nothing (the newer call of the same group writes its own). Schedule and manual runs have no
-# pull request and write no status, nor does a pull request from a fork. The statuses need
-# `statuses: write` on the calling job.
+# `verdict` job, or `error` when the verdict did not run to its end (also when a cancellation
+# lands during the verdict: the newer call of the same group writes `pending` afterwards, so
+# the `error` is harmless; a call cancelled earlier writes nothing). Schedule and manual runs
+# have no pull request and write no status, nor does a pull request from a fork. The statuses
+# need `statuses: write` on the calling job.
 name: platforms
 
 on:

@@ -1865,6 +1865,32 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
             }
         }
     }
+    // The called workflow gets the same allow-lists, with `shell` for its steps (every `run:` of
+    // it is `bash`, pinned by `os_checks.rs`): no `continue-on-error`, `working-directory` or
+    // `defaults` anywhere in it.
+    let called = workflow(CALLED_WORKFLOW)?;
+    assert_eq!(
+        unexpected_keys(&called, &["name", "on", "env", "jobs"])?,
+        Vec::<String>::new(),
+        "{CALLED_WORKFLOW}: a key at the top of the workflow that no check needs"
+    );
+    let step_keys: Vec<&str> = STEP_KEYS.iter().copied().chain(["shell"]).collect();
+    for job in jobs(&called)? {
+        assert_eq!(
+            unexpected_keys(&job.node, &CHAIN_JOB_KEYS)?,
+            Vec::<String>::new(),
+            "{CALLED_WORKFLOW}: job {} has keys that can make it pass while xtask fails",
+            job.name
+        );
+        for (position, step) in job.steps()?.iter().enumerate() {
+            assert_eq!(
+                unexpected_keys(step, &step_keys)?,
+                Vec::<String>::new(),
+                "{CALLED_WORKFLOW}: job {}, step {position}: keys that can make the step pass                  while xtask fails",
+                job.name
+            );
+        }
+    }
     Ok(())
 }
 
@@ -2161,6 +2187,38 @@ fn token_reaches_only_the_steps_that_call_github() -> TestResult {
                     job.name
                 );
             }
+        }
+    }
+    Ok(())
+}
+
+/// The steps of the called workflow that call GitHub: the two that write the commit status. Only
+/// they get the token, and no other step or job of it names `github.token` or `GH_TOKEN`.
+#[test]
+fn the_called_workflow_gives_the_token_only_to_its_status_steps() -> TestResult {
+    for job in jobs(&workflow(CALLED_WORKFLOW)?)? {
+        assert_eq!(job.node["env"], Yaml::BadValue, "{}: a job env", job.name);
+        for (position, step) in job.steps()?.iter().enumerate() {
+            let writes_status = step["run"]
+                .as_str()
+                .is_some_and(|run| run.starts_with("gh api ") || run.contains("; gh api "));
+            let env = if step["env"].is_badvalue() {
+                BTreeMap::new()
+            } else {
+                string_map(&step["env"])?
+            };
+            assert_eq!(
+                env.get("GH_TOKEN").map(String::as_str),
+                writes_status.then_some(TOKEN),
+                "{CALLED_WORKFLOW}: job {}, step {position}: only a status step has the token",
+                job.name
+            );
+            assert!(
+                step["with"].is_badvalue()
+                    || !format!("{:?}", step["with"]).contains("github.token"),
+                "{CALLED_WORKFLOW}: job {}, step {position}: the token goes to an action",
+                job.name
+            );
         }
     }
     Ok(())

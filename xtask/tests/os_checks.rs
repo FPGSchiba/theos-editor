@@ -404,9 +404,32 @@ fn the_verdict_runs_always_on_linux() -> TestResult {
         downloads[0]["if"].as_str(),
         Some("needs.build.result == 'success'")
     );
+    // Only the small plan, not the archives of the build, at the path `platforms verdict` reads.
     assert_eq!(
-        downloads[0]["with"]["name"].as_str(),
-        Some(format!("${{{{ {PLATFORM}.name }}}}-build").as_str())
+        string_map(&downloads[0]["with"])?,
+        map(&[
+            ("name", &format!("${{{{ {PLATFORM}.name }}}}-plan")),
+            ("path", "target/platform"),
+        ])
+    );
+    let build = job(OS_CHECKS, "build")?;
+    let plan = steps(&build)?
+        .iter()
+        .filter(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|uses| uses.starts_with("actions/upload-artifact@"))
+        })
+        .nth(1)
+        .ok_or("the build uploads no plan")?;
+    assert_eq!(
+        string_map(&plan["with"])?,
+        map(&[
+            ("name", &format!("${{{{ {PLATFORM}.name }}}}-plan")),
+            ("path", "target/platform/expected.json"),
+            ("retention-days", "1"),
+            ("overwrite", "true"),
+        ])
     );
     assert_eq!(
         string_map(&downloads[1]["with"])?,

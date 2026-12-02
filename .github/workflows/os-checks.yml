@@ -22,8 +22,8 @@
 # take the token of the caller; `shard`, `checks` and `ui` downgrade it to `contents: read`.
 # A called job may not ask for more than its caller grants, and the release grants only
 # `contents: read`, so no job here asks for the right to write statuses; the status steps run
-# only with `status` and use the caller's. The workflow has no `concurrency`: the callers decide what
-# cancels what, and a pull request push must never cancel a release run. Its caller's `env`
+# only with `status` and use the caller's. The workflow has no `concurrency`: the callers decide
+# what cancels what, and a pull request push must never cancel a release run. Its caller's `env`
 # does not reach it, so it sets the build's debug level itself. Every cache save goes through the
 # actions, which carry the condition (a push to `main` or the schedule), never a job here.
 name: os-checks
@@ -83,6 +83,13 @@ jobs:
           path: target/platform/
           retention-days: 1
           compression-level: 0
+      # The plan alone, for the verdict: the archives of the artifact above are large.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          overwrite: true
+          name: ${{ fromJSON(inputs.platform).name }}-plan
+          path: target/platform/expected.json
+          retention-days: 1
 
   # One job per entry of the matrix of `build`: a heavy test alone, or a slice of the rest. It
   # needs no build cache: nextest at its pin of gate/tools.toml runs the archive with the xtask the
@@ -201,7 +208,9 @@ jobs:
   # One verdict for the leg, from the results of the four jobs, the plan the build left and every
   # shard's JUnit. It always runs; its own failure fails the call. The status step writes the
   # state of the verdict (`none` when a job was cancelled: a newer run replaced this one and
-  # writes its own), and `error` when the verdict did not run to its end.
+  # writes its own), and `error` when the verdict did not run to its end, also when a
+  # cancellation lands while the verdict job runs: the newer call of the same concurrency group
+  # writes `pending` afterwards, so that `error` does no harm.
   verdict:
     name: verdict
     needs: [build, shard, checks, ui]
@@ -216,7 +225,7 @@ jobs:
       - if: needs.build.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ fromJSON(inputs.platform).name }}-build
+          name: ${{ fromJSON(inputs.platform).name }}-plan
           path: target/platform
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
