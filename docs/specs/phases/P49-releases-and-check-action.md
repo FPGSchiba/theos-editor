@@ -9,6 +9,10 @@ push to `main` also re-runs the release PR's full PR checks, up to twice.
 Changes: 1 Dec 2026, gate PR: the creation rule has a ruleset of its own,
 `gate/ruleset-tag-creation.json` (§5.8). A bypass actor bypasses every rule of its ruleset, so the
 App on `tags` could also move and delete tags.
+Changes: 2 Dec 2026, gate PR: `theos-editor` sets `changelog_update = true` in `release-plz.toml`
+(§5.2). Without a file to change, release-plz opened no release PR before the first tag (first
+run on `main` after #88: "the repository is already up-to-date"). git-cliff still writes the
+section (§5.3).
 Source: `docs/specs/00-umbrella.md` §3 P49, version 10. Scope and acceptance criteria come from
 there, and so does the plan Jann settled on 12 Nov 2026; this spec decides how.
 

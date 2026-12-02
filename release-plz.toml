@@ -9,7 +9,8 @@ release_always = false              # release only when a release PR is merged
 features_always_increment_minor = true
 dependencies_update = false
 semver_check = false
-changelog_update = false            # git-cliff writes CHANGELOG.md
+changelog_update = false            # git-cliff writes CHANGELOG.md (but see theos-editor)
+changelog_config = "cliff.toml"     # the section release-plz writes for theos-editor
 git_release_enable = false          # release.yml creates the GitHub Release
 git_tag_enable = false
 git_tag_name = "v{{ version }}"     # every package reads the v* tags
@@ -52,6 +53,12 @@ The checks of this PR.
 [[package]]
 name = "theos-editor"               # the one package that creates the tag
 git_tag_enable = true
+# release-plz opens a release PR only when it changes a file. Before the first tag the version
+# does not change (git-only mode releases the current version), so without a changelog of its
+# own it would open no PR at all. It writes a section here, which the changelog step of
+# release-plz.yml then replaces with git-cliff's section over every commit.
+changelog_update = true
+changelog_path = "./CHANGELOG.md"
 
 [[package]]
 name = "xtask"
