@@ -170,7 +170,7 @@ pub fn run_with(
     let runs = |checks: &[Check]| {
         let decided = scope.get_or_init(|| {
             match ci::parse_event(event_name, payload_text.unwrap_or("null")) {
-                Ok(event) => Some(scope::for_run(root, Some(&event))),
+                Ok(event) => Some(scope::for_run(root, Some(&event), false)),
                 Err(error) => {
                     *failure.borrow_mut() = Some(error);
                     None

@@ -21,7 +21,8 @@
 //! manual or scheduled run always run them; so does
 //! `cargo xtask gate` outside CI, unless the change touches no code (`docs/gate.md` §1) and the
 //! gate reports every check as not needed first. Inside a CI job the gate hands this check the
-//! event, so a pull request decides as above.
+//! event, so a pull request decides as above, except that a run with `--every` (the release
+//! workflow's) runs them without asking ([`narrowed_by_event`]).
 //!
 //! Rule 1 also watches the files a member with slow tests (or one it depends on) includes by
 //! literal path, found with `syn` (`includes_of`): `include_bytes!`, `include_str!`, `include!`
@@ -92,6 +93,8 @@ pub const NO_SLOW_TESTS: &str = "no workspace member has slow tests";
 /// not needed with the reason [`NOT_NEEDED`], without running them; with no such member it
 /// reports [`NO_SLOW_TESTS`].
 ///
+/// With `every` (`--every`) a pull request is not narrowed ([`narrowed_by_event`]).
+///
 /// When they run on a pull request, `out` gets the line `slow tests needed: <reason>` first.
 /// Cargo's own output goes straight to the terminal and the caller writes the verdict.
 ///
@@ -100,13 +103,13 @@ pub const NO_SLOW_TESTS: &str = "no workspace member has slow tests";
 /// Fails when git cannot read the commits of the pull request, cargo cannot give the metadata of
 /// the workspace, a source file cannot be read, or cargo cannot be started. Failing tests are a
 /// finding, not an error.
-pub fn run(root: &Path, ci: Option<&CiEvent>, out: &mut dyn Write) -> Result<Verdict> {
+pub fn run(root: &Path, ci: Option<&CiEvent>, every: bool, out: &mut dyn Write) -> Result<Verdict> {
     let members = members(root)?;
     let packages = slow_packages(&members);
     if packages.is_empty() {
         return Ok(Verdict::not_needed(Check::SlowTests, NO_SLOW_TESTS));
     }
-    if let Some(CiEvent::PullRequest(pull_request)) = ci {
+    if let Some(pull_request) = narrowed_by_event(ci, every) {
         let Some(reason) = needed_by_members(root, pull_request, &members)? else {
             return Ok(Verdict::not_needed(Check::SlowTests, NOT_NEEDED));
         };
@@ -127,6 +130,18 @@ pub fn slow_packages(members: &[Member]) -> Vec<&str> {
         .filter(|member| member.has_slow_tests)
         .map(|member| member.package.as_str())
         .collect()
+}
+
+/// The pull request whose changes decide whether the slow tests run ([`needed_by`]), or `None`
+/// when they run without asking: outside a pull request and with `every` (`--every`, which only
+/// the release workflow sets). A run started by a label is narrowed like any other. Every uncertain
+/// case adds the slow tests, none removes them.
+#[must_use]
+pub fn narrowed_by_event(ci: Option<&CiEvent>, every: bool) -> Option<&PullRequestEvent> {
+    match ci {
+        Some(CiEvent::PullRequest(pull_request)) if !every => Some(pull_request),
+        _ => None,
+    }
 }
 
 /// Why `pull_request` can change the outcome of a slow test, or `None` when it cannot. The first
@@ -376,6 +391,38 @@ mod tests {
             includes: Vec::new(),
             has_slow_tests,
         }
+    }
+
+    fn event(action: &str) -> CiEvent {
+        CiEvent::PullRequest(PullRequestEvent {
+            action: action.to_owned(),
+            number: 1,
+            title: "docs: a".to_owned(),
+            body: None,
+            base_sha: "base".to_owned(),
+            head_sha: "head".to_owned(),
+            head_ref: "docs/x".to_owned(),
+            label: None,
+        })
+    }
+
+    #[test]
+    fn a_plain_pull_request_is_narrowed_by_its_changes() {
+        for action in ["opened", "synchronize", "reopened"] {
+            assert!(narrowed_by_event(Some(&event(action)), false).is_some());
+        }
+        assert!(narrowed_by_event(None, false).is_none());
+    }
+
+    // AC: CE-08R.6
+    #[test]
+    fn every_runs_the_slow_tests_on_a_docs_only_pull_request() {
+        assert!(narrowed_by_event(Some(&event("synchronize")), true).is_none());
+    }
+
+    #[test]
+    fn a_label_run_still_narrows_the_slow_tests() {
+        assert!(narrowed_by_event(Some(&event("labeled")), false).is_some());
     }
 
     #[test]

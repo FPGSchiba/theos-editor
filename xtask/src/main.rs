@@ -197,6 +197,10 @@ enum Command {
         /// Run every check except these, comma separated.
         #[arg(long, value_delimiter = ',', value_parser = gate::parse_selectable)]
         skip: Vec<Check>,
+        /// Run every selected check even when the change touches only non-code paths (a release
+        /// run).
+        #[arg(long)]
+        every: bool,
     },
     /// Run `pr-title` and `pr-body` and print one table.
     Pr,
@@ -375,10 +379,11 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             body_file: Some(path),
         } => check_body_file(&root, path)?,
         Command::Approval => approval::run(&root, ci.as_ref(), &mut out)?,
-        Command::Gate { only, skip } => {
+        Command::Gate { only, skip, every } => {
             let selection = gate::Selection {
                 only: only.clone(),
                 skip: skip.clone(),
+                every: *every,
             };
             let outcome = gate::run(&root, ci.as_ref(), &selection, &mut out)?;
             return finish(
@@ -462,7 +467,7 @@ fn run_slow(
     out: &mut dyn Write,
 ) -> anyhow::Result<bool> {
     let Some(job) = job else {
-        let verdict = slow::run(root, ci, out)?;
+        let verdict = slow::run(root, ci, false, out)?;
         report::emit(&verdict, ci.is_some(), out)?;
         return Ok(verdict.passed());
     };

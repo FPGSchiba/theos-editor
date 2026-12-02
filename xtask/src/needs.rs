@@ -95,7 +95,7 @@ pub fn run_with(
     output_file: Option<&std::ffi::OsStr>,
     out: &mut dyn Write,
 ) -> Result<bool> {
-    let scope = scope::for_run(root, ci);
+    let scope = scope::for_run(root, ci, false);
     let answer = match requires_package {
         None => needed_under(&scope, root, checks),
         Some(name) => {
