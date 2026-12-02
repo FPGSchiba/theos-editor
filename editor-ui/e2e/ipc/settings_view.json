@@ -1067,7 +1067,7 @@
           {
             "kind": "about",
             "label": "Version",
-            "value": "0.0.0"
+            "value": "<version>"
           },
           {
             "kind": "about",
