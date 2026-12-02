@@ -11,7 +11,10 @@ use std::collections::VecDeque;
 
 use serde_json::{Map, Value, json};
 
-use super::{CheckState, Comment, LabelSpec, PrState, PullRequests, RepoAdmin, failed};
+use super::{
+    ActionsCaches, CacheEntry, CheckState, Comment, LabelSpec, PrState, PullRequests, RepoAdmin,
+    failed,
+};
 use crate::Result;
 
 /// What a check asked of GitHub.
@@ -55,6 +58,10 @@ pub enum Call {
     RepoLabels,
     /// `upsert_label(spec)`.
     UpsertLabel(LabelSpec),
+    /// `list_caches(git_ref, prefix)`.
+    ListCaches(String, String),
+    /// `delete_cache(id)`.
+    DeleteCache(u64),
 }
 
 /// One round of the watch's polling, as a script gives it to [`FakeGitHub::with_polls`].
@@ -79,6 +86,8 @@ struct State {
     current_checks: Vec<CheckState>,
     branch_prs: Vec<(String, Option<u64>)>,
     failed_logs: Vec<(String, Result<String>)>,
+    caches: Vec<(String, CacheEntry)>,
+    undeletable: Vec<u64>,
 }
 
 /// A recording stand-in for GitHub, with one pull request's labels and comments, and a repository
@@ -169,6 +178,35 @@ impl FakeGitHub {
         self
     }
 
+    /// The repository has a cache entry on `git_ref`.
+    #[must_use]
+    pub fn with_cache(self, git_ref: &str, id: u64, key: &str, created_at: &str) -> Self {
+        let entry = CacheEntry {
+            id,
+            key: key.to_owned(),
+            created_at: created_at.to_owned(),
+        };
+        self.state
+            .borrow_mut()
+            .caches
+            .push((git_ref.to_owned(), entry));
+        self
+    }
+
+    /// Deleting the cache entry `id` fails, as it does when GitHub is down.
+    #[must_use]
+    pub fn with_undeletable_cache(self, id: u64) -> Self {
+        self.state.borrow_mut().undeletable.push(id);
+        self
+    }
+
+    /// The ids of the cache entries that are left, in the order they were given.
+    #[must_use]
+    pub fn current_cache_ids(&self) -> Vec<u64> {
+        let state = self.state.borrow();
+        state.caches.iter().map(|(_, entry)| entry.id).collect()
+    }
+
     /// Every call so far, oldest first.
     #[must_use]
     pub fn calls(&self) -> Vec<Call> {
@@ -193,6 +231,7 @@ impl FakeGitHub {
                     | Call::Ruleset(_)
                     | Call::Repo
                     | Call::RepoLabels
+                    | Call::ListCaches(..)
             )
         });
         calls
@@ -340,6 +379,36 @@ impl PullRequests for FakeGitHub {
             Some(index) => state.failed_logs.remove(index).1,
             None => Err(failed("gh api <job logs>", "no log scripted")),
         }
+    }
+}
+
+impl ActionsCaches for FakeGitHub {
+    fn list_caches(&self, git_ref: &str, prefix: &str) -> Result<Vec<CacheEntry>> {
+        let mut state = self.state.borrow_mut();
+        state
+            .calls
+            .push(Call::ListCaches(git_ref.to_owned(), prefix.to_owned()));
+        let mut found: Vec<CacheEntry> = state
+            .caches
+            .iter()
+            .filter(|(known, entry)| known == git_ref && entry.key.starts_with(prefix))
+            .map(|(_, entry)| entry.clone())
+            .collect();
+        found.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+        Ok(found)
+    }
+
+    fn delete_cache(&self, id: u64) -> Result<()> {
+        let mut state = self.state.borrow_mut();
+        state.calls.push(Call::DeleteCache(id));
+        if state.undeletable.contains(&id) {
+            return Err(failed("gh cache delete", "HTTP 503"));
+        }
+        let Some(index) = state.caches.iter().position(|(_, entry)| entry.id == id) else {
+            return Err(failed("gh cache delete", "HTTP 404"));
+        };
+        state.caches.remove(index);
+        Ok(())
     }
 }
 

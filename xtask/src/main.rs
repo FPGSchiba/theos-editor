@@ -18,6 +18,7 @@ use clap::{Args, Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::filter::LevelFilter;
 use xtask::branch::Phase;
+use xtask::caches;
 use xtask::checks::{
     ac_trace, approval,
     cargo_cmds::{self, Packages},
@@ -211,6 +212,17 @@ enum Command {
     /// request ended, 1 when there is no pull request to watch (with `--after-merge`: also when
     /// the pull request is still open).
     PrWatch(PrWatchArgs),
+    /// Delete the Actions caches of `main` that a newer save of the same job and OS replaced: of
+    /// each family of keys the newest entry stays.
+    ///
+    /// Needs `actions: write`; `gh` takes its token from `GH_TOKEN`. Exit code 1 when a delete
+    /// failed (the others still ran).
+    PruneCaches {
+        /// The repository as `owner/name`. Default: `GITHUB_REPOSITORY`, else the URL of the
+        /// remote `origin`.
+        #[arg(long, value_name = "OWNER/NAME")]
+        repo: Option<String>,
+    },
     /// Check or apply the repository settings: the rulesets, the merge settings and the labels
     /// kept in `gate/` (`docs/gate.md` §6).
     Github {
@@ -398,17 +410,20 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             return finish(&verdicts, None, ci.is_some(), &mut out);
         }
         Command::PrWatch(args) => return run_pr_watch(&root, args, &mut out),
-        Command::Github {
-            repo,
-            action: GithubAction::Check,
-        } => settings::run_check(&root, repo.as_deref())?,
-        Command::Github {
-            repo,
-            action: GithubAction::Apply,
-        } => settings::run_apply(&root, repo.as_deref())?,
+        Command::PruneCaches { repo } => return run_prune_caches(&root, repo.as_deref(), &mut out),
+        Command::Github { repo, action } => match action {
+            GithubAction::Check => settings::run_check(&root, repo.as_deref())?,
+            GithubAction::Apply => settings::run_apply(&root, repo.as_deref())?,
+        },
     };
     report::emit(&verdict, ci.is_some(), &mut out)?;
     Ok(verdict.passed())
+}
+
+/// `prune-caches`: says what it kept and deleted. Says whether every delete worked.
+fn run_prune_caches(root: &Path, repo: Option<&str>, out: &mut dyn Write) -> anyhow::Result<bool> {
+    let github = GhCli::for_checkout(root, repo)?;
+    Ok(caches::run(&github, out)?)
 }
 
 /// `pr-watch`: resolves the pull request, then polls it until it ends. Says whether it ended.

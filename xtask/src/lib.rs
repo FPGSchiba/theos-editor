@@ -20,6 +20,8 @@
 //! - [`github`]: the labels and comments of a pull request, and the rulesets, settings and labels
 //!   of the repository, through the `gh` command line; [`github::settings`] keeps the latter as
 //!   files in `gate/` and compares them with the live repository.
+//! - [`caches`]: `cargo xtask prune-caches`, which deletes the Actions caches of `main` that a newer
+//!   save replaced.
 //! - [`error`]: the one error type of the library.
 //!
 //! And the checks built on it:
@@ -49,6 +51,7 @@
 //!   order, and writes one verdict table.
 
 pub mod branch;
+pub mod caches;
 pub mod changes;
 pub mod checks;
 pub mod ci;
