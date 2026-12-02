@@ -1,9 +1,11 @@
 //! The GitHub settings as files, and the comparison with the live repository (`docs/gate.md` §1
 //! and §6; spec `docs/specs/phases/P00-foundation-and-gate.md` §5.8).
 //!
-//! Three files in `gate/` say how the repository is set up: `ruleset-main.json` (the rules of the
-//! default branch), `ruleset-tags.json` (the rules of the release tags) and `repo-settings.toml`
-//! (the merge settings and the labels). [`Desired`] reads them, [`Live`] reads the same things
+//! Four files in `gate/` say how the repository is set up: `ruleset-main.json` (the rules of the
+//! default branch), `ruleset-tags.json` (nobody moves or deletes a release tag),
+//! `ruleset-tag-creation.json` (only the release App creates one; a ruleset of its own, because a
+//! bypass actor bypasses every rule of its ruleset) and `repo-settings.toml` (the merge settings
+//! and the labels). [`Desired`] reads them, [`Live`] reads the same things
 //! from GitHub through [`RepoAdmin`], and [`compare`] says where they differ:
 //!
 //! - Rulesets are matched by `name`. Only the keys the file has are compared, so what GitHub adds
@@ -45,7 +47,11 @@ use crate::{Error, Result};
 pub const FILE: &str = "gate/repo-settings.toml";
 
 /// The files with the rulesets, relative to the repository root.
-const RULESET_FILES: [&str; 2] = ["gate/ruleset-main.json", "gate/ruleset-tags.json"];
+const RULESET_FILES: [&str; 3] = [
+    "gate/ruleset-main.json",
+    "gate/ruleset-tags.json",
+    "gate/ruleset-tag-creation.json",
+];
 
 /// The label that makes the Windows jobs of the `platforms` workflow run on a pull request. Only
 /// the workflow reads it, but the settings must have it.
@@ -63,7 +69,8 @@ const MAX_DESCRIPTION: usize = 100;
 /// How the repository should be set up: the files of `gate/`.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Desired {
-    /// The rulesets: `ruleset-main.json`, then `ruleset-tags.json`. Each is the body that GitHub
+    /// The rulesets: `ruleset-main.json`, `ruleset-tags.json`, then `ruleset-tag-creation.json`.
+    /// Each is the body that GitHub
     /// takes to create one, and has a `name`.
     pub rulesets: Vec<Value>,
     /// The settings of the repository, as GitHub names them.
@@ -80,7 +87,7 @@ struct SettingsFile {
 }
 
 impl Desired {
-    /// Reads the three files of the checkout at `root`.
+    /// Reads the four files of the checkout at `root`.
     ///
     /// # Errors
     ///
@@ -360,14 +367,36 @@ fn compare_value(prefix: &str, path: &str, want: &Value, have: &Value, found: &m
     }
 }
 
-/// Whether the two lists have the same items, in any order.
+/// Whether the two lists have the same items, in any order: as many items on each side, and each
+/// item of the file matched by its own item on GitHub. An object item matches on the keys the file
+/// gives, like any other object, so keys that GitHub adds to a bypass actor do not matter.
 fn same_items(want: &[Value], have: &[Value]) -> bool {
-    let sorted = |items: &[Value]| {
-        let mut texts: Vec<String> = items.iter().map(Value::to_string).collect();
-        texts.sort();
-        texts
-    };
-    sorted(want) == sorted(have)
+    if want.len() != have.len() {
+        return false;
+    }
+    let mut taken = vec![false; have.len()];
+    want.iter().all(|item| {
+        let found = have
+            .iter()
+            .enumerate()
+            .position(|(at, other)| !taken[at] && matches(item, other));
+        found.is_some_and(|at| {
+            taken[at] = true;
+            true
+        })
+    })
+}
+
+/// Whether the value of GitHub `have` matches the value of the file `want`: objects on the keys
+/// `want` has, lists by [`same_items`], anything else by equality.
+fn matches(want: &Value, have: &Value) -> bool {
+    match (want, have) {
+        (Value::Object(want), Value::Object(have)) => want
+            .iter()
+            .all(|(key, want)| have.get(key).is_some_and(|have| matches(want, have))),
+        (Value::Array(want), Value::Array(have)) => same_items(want, have),
+        _ => want == have,
+    }
 }
 
 /// The `type` of a rule.
@@ -663,11 +692,13 @@ mod tests {
             [
                 "created ruleset main",
                 "created ruleset tags",
+                "created ruleset tag-creation",
                 "patched 8 repo settings",
                 "set label needs-jann",
                 "set label approved",
                 "set label windows",
                 "set label macos",
+                "set label release",
             ]
         );
         let kinds: Vec<&str> = gh
@@ -684,10 +715,10 @@ mod tests {
         assert_eq!(
             kinds,
             [
-                "create", "create", "patch", "label", "label", "label", "label"
+                "create", "create", "create", "patch", "label", "label", "label", "label", "label"
             ]
         );
-        assert_eq!(gh.current_rulesets().len(), 2);
+        assert_eq!(gh.current_rulesets().len(), 3);
 
         let second = apply(&gh, root()?)?;
         assert_eq!(
@@ -695,14 +726,16 @@ mod tests {
             [
                 "updated ruleset main (id 1)",
                 "updated ruleset tags (id 2)",
+                "updated ruleset tag-creation (id 3)",
                 "patched 8 repo settings",
                 "set label needs-jann",
                 "set label approved",
                 "set label windows",
                 "set label macos",
+                "set label release",
             ]
         );
-        assert_eq!(gh.current_rulesets().len(), 2, "nothing was created again");
+        assert_eq!(gh.current_rulesets().len(), 3, "nothing was created again");
         assert_eq!(gh.current_repo_labels(), desired.labels);
 
         // The repository is now as the files say, whatever else GitHub added.
@@ -719,9 +752,10 @@ mod tests {
         let sent = gh.writes();
         assert_eq!(sent[0], Call::CreateRuleset(desired.rulesets[0].clone()));
         assert_eq!(sent[1], Call::CreateRuleset(desired.rulesets[1].clone()));
+        assert_eq!(sent[2], Call::CreateRuleset(desired.rulesets[2].clone()));
         // Booleans and strings, as JSON: a form field would send them all as strings.
-        let Call::PatchRepo(body) = &sent[2] else {
-            return Err("the third change is not a patch of the settings".into());
+        let Call::PatchRepo(body) = &sent[3] else {
+            return Err("the fourth change is not a patch of the settings".into());
         };
         assert_eq!(body["allow_squash_merge"], json!(true));
         assert_eq!(body["allow_merge_commit"], json!(false));
@@ -741,7 +775,7 @@ mod tests {
         gh.create_ruleset(&json!({"name": "other"}))?;
         apply(&gh, root()?)?;
         let names: Vec<String> = gh.rulesets()?.into_iter().map(|(_, name)| name).collect();
-        assert_eq!(names, ["other", "main", "tags"]);
+        assert_eq!(names, ["other", "main", "tags", "tag-creation"]);
         assert!(gh.current_repo_labels().contains(&other));
         Ok(())
     }
@@ -754,8 +788,8 @@ mod tests {
         wrong.color = "ffffff".to_owned();
         let gh = FakeGitHub::new().with_repo_labels(&[wrong]);
         let live = Live::read(&gh, &desired)?;
-        // Both rulesets, the spelling and the colour of the one label, and the three it lacks.
-        assert_eq!(differences(&desired, &live).len(), 7, "{live:?}");
+        // The three rulesets, the spelling and the colour of the one label, and the four it lacks.
+        assert_eq!(differences(&desired, &live).len(), 9, "{live:?}");
         apply(&gh, root()?)?;
         let live = Live::read(&gh, &desired)?;
         assert_eq!(differences(&desired, &live), Vec::<String>::new());
@@ -779,10 +813,12 @@ mod tests {
             [
                 "ruleset main: not on GitHub",
                 "ruleset tags: not on GitHub",
+                "ruleset tag-creation: not on GitHub",
                 "label needs-jann: missing",
                 "label approved: missing",
                 "label windows: missing",
                 "label macos: missing",
+                "label release: missing",
             ]
         );
         // GitHub returned no settings at all, which is what a token without access does.
@@ -863,7 +899,10 @@ mod tests {
             .into_iter()
             .map(|label| label.name)
             .collect();
-        assert_eq!(names, ["needs-jann", "approved", "windows", "macos"]);
+        assert_eq!(
+            names,
+            ["needs-jann", "approved", "windows", "macos", "release"]
+        );
         assert!(Desired::load(dir.path()).is_err(), "the ruleset is gone");
         Ok(())
     }

@@ -66,6 +66,7 @@ pub mod markdown;
 pub mod needs;
 pub mod platforms;
 pub mod process;
+pub mod release;
 pub mod repo_path;
 pub mod report;
 pub mod scope;

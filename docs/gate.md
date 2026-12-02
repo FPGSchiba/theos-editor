@@ -175,7 +175,8 @@ request either way (`if: always()`), so the required check is never missing. A p
 the `platforms` schedule always run the slow tests; so does `cargo xtask gate` outside CI, unless
 the change touches no code (the rule below). Inside a CI job, `cargo xtask gate` hands
 `slow-tests` the event, so on a pull request, a `platforms` run started by a label included, the
-rule above decides.
+rule above decides, with one exception: a run with `--every` (only `release.yml` sets it) runs
+the slow tests whatever the change touches, as it runs every check.
 
 **Windows and macOS** are checked on every pull request that touches code (the rule of "Pull
 requests that change no code" below, decided by `cargo xtask platforms`), weekly, on a label and on
@@ -204,6 +205,25 @@ on all four runners before every release (`docs/release.md`). These runs are not
 red run is fixed before the next release; it is listed in `docs/status.md` under "Needs Jann" until
 then. `lints` and `ac-trace` run there too because they read what the compiler builds on the machine
 they run on, and code behind `#[cfg(windows)]` or `#[cfg(target_os = "macos")]` is only built there.
+
+### Release workflows
+
+Two workflows build the release (`docs/release.md`). Neither is a required check.
+
+| Workflow | Triggers | Cost |
+|---|---|---|
+| `release-plz.yml` | push to `main`; push to the branch of a release PR | one short Linux job per run, but each push to `main` also re-runs the release PR's full PR checks (`ci`, `pr`, `approval`), up to twice, the first run cancelled but billed; the release PR's jobs share one concurrency group |
+| `release.yml` | tag `v*`; label `release`; manual run | the test suite on four runners, then three builds; the dry run costs the same without `publish` |
+
+The label `release` on a PR runs the dry run of `release.yml`: everything but `publish`, with the
+files kept as a workflow artifact. Any other label skips at the job `plan` and costs nothing.
+`release.yml` runs `cargo xtask gate --every` on every OS through the action `os-checks`: `--every`
+runs each selected check whatever the change touches, so the rule for pull requests that change no
+code (below) never applies there. `ac-trace` on a tag ref (`refs/tags/v*`) checks the tags
+against the umbrella without a phase, because a tag has no `phase/` branch. The release PR's body
+is written by release-plz (`pr_body` in `release-plz.toml`) with the six sections of the PR
+template, so `pr-body` passes. Only the release App creates a `v*` tag
+(`gate/ruleset-tag-creation.json`, `docs/release.md` §4).
 
 `cargo xtask gate` runs every check except `pr-body`, `pr-title` and `approval` locally, on
 Windows and Linux, with the same results as CI (`commit-msg` checks the commits since `main`).
@@ -403,7 +423,10 @@ Crate-level READMEs and rustdoc are not protected; they are reviewed in the phas
 - Claude enables auto-merge on its PRs that do not touch protected paths; the PR merges when all
   checks pass.
 - Release PRs are merged by Jann only. Tags are created only by the release pipeline
-  (`docs/release.md`); nobody creates, moves or deletes a tag by hand.
+  (`docs/release.md`); nobody creates, moves or deletes a tag by hand. Two rulesets hold this for
+  `v*` tags. `gate/ruleset-tags.json` has the rules `update` and `deletion` and no bypass actor.
+  `gate/ruleset-tag-creation.json` has the rule `creation`, and the release App is its only bypass
+  actor. They are two rulesets because a bypass actor bypasses every rule of its ruleset.
 
 ## 7. Process requirements outside CI
 

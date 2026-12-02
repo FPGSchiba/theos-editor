@@ -1,8 +1,9 @@
 # The settings of the GitHub repository that the gate depends on (`docs/gate.md` §6), as code.
 # `cargo xtask github check` compares the live repository with this file and with the rulesets
-# next to it (`ruleset-main.json`, `ruleset-tags.json`); `cargo xtask github apply` makes the
-# repository like them, and is only run after Jann has agreed. `approval` reads the labels from
-# here, from the checkout it runs in (the base commit of the pull request, spec D3).
+# next to it (`ruleset-main.json`, `ruleset-tags.json`, `ruleset-tag-creation.json`);
+# `cargo xtask github apply` makes the repository like them, and is only run after Jann has
+# agreed. `approval` reads the labels from here, from the checkout it runs in (the base commit of
+# the pull request, spec D3).
 
 # The merge settings, under the names the GitHub API gives them (`PATCH /repos/{owner}/{repo}`).
 # Squash merge only; the squash commit keeps the title of the PR and the messages of its commits,
@@ -43,3 +44,9 @@ description = "Run the Windows jobs of the platforms workflow on this pull reque
 name = "macos"
 color = "5319e7"
 description = "Run the macOS jobs of the platforms workflow on this pull request"
+
+# Makes release.yml run its dry run on a pull request.
+[[labels]]
+name = "release"
+color = "fbca04"
+description = "Run the release workflow's dry run on this pull request"

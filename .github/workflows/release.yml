@@ -1,0 +1,239 @@
+# The release (P49 spec §5.4, docs/release.md). A tag `v*` tests every OS of the platform table,
+# builds `theos` and `theos-mcp` for three targets with `--locked`, and publishes the archives,
+# SHA256SUMS and the notes in a GitHub Release (a pre-release for `-rc.N`). The label `release` on
+# a pull request and a manual run are the dry run: everything but `publish`, whose files stay as
+# the workflow artifact `release-<version>`. Every job waits for the one before it, so a failed
+# test on any OS creates no release.
+#
+# The workflow's own token only reads; `publish` alone gets `contents: write`, and only its
+# `gh release` step gets the token. No checkout keeps a credential.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  # A deliberate request, like the labels `windows` and `macos`: never a run per push.
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Per label: another label on the pull request (windows, macos, approved, needs-jann) starts a run
+# that skips at `plan`, and must not cancel a running dry run. Empty on a tag or a manual run.
+concurrency:
+  group: release-${{ github.event.pull_request.number || github.ref }}-${{ github.event.label.name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # The version, whether it is a pre-release, whether the run publishes, and the test matrix. On a
+  # tag `release plan` checks the tag against every crate, and the notes are read once so a missing
+  # changelog section fails before any test runs. On a dry run the version is the one release-plz
+  # proposes: `release-plz update` runs in the checkout first. xtask comes from the cache before
+  # that, while the checkout is untouched.
+  plan:
+    name: plan
+    if: github.event_name != 'pull_request' || github.event.label.name == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      prerelease: ${{ steps.plan.outputs.prerelease }}
+      publish: ${{ steps.plan.outputs.publish }}
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/xtask
+      # The line is `release-plz@<version>` from gate/tools.toml [release].
+      - id: tools
+        if: github.event_name != 'push'
+        run: |
+          spec="$(target/xtask-bin/debug/xtask --root . tools --print-install-spec --table release --tool release-plz)"
+          echo "spec=${spec}" >> "$GITHUB_OUTPUT"
+      - if: github.event_name != 'push'
+        uses: taiki-e/install-action@68a389c788b2cd04016ce8c80ee23b80d2ab3d68 # v2.88.1
+        with:
+          tool: ${{ steps.tools.outputs.spec }}
+      - if: github.event_name != 'push'
+        run: release-plz update
+      - id: plan
+        run: target/xtask-bin/debug/xtask --root . release plan
+      - if: steps.plan.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: target/xtask-bin/debug/xtask --root . release notes --version "$VERSION" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --commit "$GITHUB_SHA" > /dev/null
+
+  # The full test suite on every OS of the platform table (spec §5.5), each check forced to run. No
+  # job saves a build cache: `windows` and `macos` restore what the `platforms` schedule saved,
+  # `linux` restores `ci`'s `test` cache, `macos-intel` builds cold.
+  test:
+    name: test ${{ matrix.name }}
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/os-checks
+        with:
+          checks: ${{ matrix.checks }}
+          cache-key: ${{ matrix.name == 'linux' && 'test' || matrix.name }}
+          ui: ${{ matrix.ui }}
+          browsers-path: ${{ matrix.browsers-path }}
+          browser-deps: ${{ matrix.name == 'linux' }}
+          gui-packages: ${{ matrix.name == 'linux' && matrix.checks || 'false' }}
+          save-cache: 'false'
+          every-check: 'true'
+
+  # The archives of docs/release.md §3. The version in their names is the one of this checkout,
+  # which the binaries print. macOS builds both Apple targets and merges them into universal
+  # binaries, ad-hoc signed (docs/release.md §7). Every step runs bash, also on Windows.
+  build:
+    name: build ${{ matrix.target }}
+    needs: test
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            targets: x86_64-pc-windows-msvc
+          - runner: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            targets: x86_64-unknown-linux-gnu
+          - runner: macos-latest
+            target: universal-apple-darwin
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - shell: bash
+        env:
+          TARGETS: ${{ matrix.targets }}
+        run: |
+          rustup toolchain install
+          rustup target add $TARGETS
+      - id: plan
+        shell: bash
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name=="theos") | .version' | tr -d '\r')
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+      - shell: bash
+        env:
+          TARGETS: ${{ matrix.targets }}
+        run: |
+          for target in $TARGETS; do
+            cargo build --release --locked -p theos -p theos-mcp --target "$target"
+          done
+      - shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          name="theos-${VERSION}-${TARGET}"
+          mkdir -p stage dist
+          case "$TARGET" in
+            universal-apple-darwin)
+              for bin in theos theos-mcp; do
+                lipo -create -output "stage/${bin}" "target/aarch64-apple-darwin/release/${bin}" "target/x86_64-apple-darwin/release/${bin}"
+                codesign -s - --force "stage/${bin}"
+              done
+              tar czf "dist/${name}.tar.gz" -C stage theos theos-mcp
+              ;;
+            *-windows-msvc)
+              cp "target/${TARGET}/release/theos.exe" "target/${TARGET}/release/theos-mcp.exe" stage/
+              (cd stage && 7z a -tzip "../dist/${name}.zip" theos.exe theos-mcp.exe)
+              ;;
+            *)
+              cp "target/${TARGET}/release/theos" "target/${TARGET}/release/theos-mcp" stage/
+              tar czf "dist/${name}.tar.gz" -C stage theos theos-mcp
+              ;;
+          esac
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: archive-${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  # SHA256SUMS and the notes next to the archives, kept as one workflow artifact. On a dry run the
+  # changelog action writes the section of the planned version in this checkout first, on top of
+  # the checkout's own CHANGELOG.md (`main` may not have the file yet); on a tag the section is in
+  # the tagged CHANGELOG.md, which the release PR wrote.
+  assemble:
+    name: assemble
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/xtask
+      - if: needs.plan.outputs.publish != 'true'
+        uses: ./.github/actions/changelog
+        with:
+          version: ${{ needs.plan.outputs.version }}
+          base: HEAD
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: archive-*
+          path: release
+          merge-multiple: true
+      - run: cd release && sha256sum -- * > SHA256SUMS
+      - env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: target/xtask-bin/debug/xtask --root . release notes --version "$VERSION" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --commit "$GITHUB_SHA" > release/notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ needs.plan.outputs.version }}
+          path: release/
+          if-no-files-found: error
+          retention-days: ${{ needs.plan.outputs.publish == 'true' && 90 || 7 }}
+
+  # Only on a tag. A re-run after a `publish` that failed half-way finds the release and replaces
+  # its files and notes instead of creating it again.
+  publish:
+    name: publish
+    needs: [plan, assemble]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-${{ needs.plan.outputs.version }}
+          path: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          PRERELEASE: ${{ needs.plan.outputs.prerelease }}
+        run: |
+          tag="v${VERSION}"
+          prerelease=()
+          if [ "$PRERELEASE" = "true" ]; then
+            prerelease=(--prerelease)
+          fi
+          cd release
+          files=(*.zip *.tar.gz SHA256SUMS)
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$tag" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$tag" --title "$tag" --notes-file notes.md "${prerelease[@]}" --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$tag" "${files[@]}" --verify-tag --title "$tag" --notes-file notes.md "${prerelease[@]}" --repo "$GITHUB_REPOSITORY"
+          fi

@@ -4,3 +4,10 @@
 cargo-nextest = "0.9.150"
 cargo-deny = "0.20.2"
 cargo-llvm-cov = "0.9.1"
+
+# The release tools (P49). Only the release workflows install them: release-plz through
+# `release-plz/action` (its `version:` input) and git-cliff through the changelog action. The
+# `tools` check does not look at this table.
+[release]
+git-cliff = "2.14.2"
+release-plz = "0.4.3"
