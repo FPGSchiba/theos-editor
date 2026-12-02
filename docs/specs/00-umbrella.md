@@ -1,6 +1,6 @@
 # Theos content editor — umbrella spec
 
-Status: accepted when this file is merged by Jann · version 14 · 1 Dec 2026 (version 1: 31 Oct 2026;
+Status: accepted when this file is merged by Jann · version 15 · 1 Dec 2026 (version 1: 31 Oct 2026;
 version 2, 5 Nov 2026, adds the world atlas, quests and art from lore: G19, P20–P28, slices S8 and
 S9; version 3, 10 Nov 2026, moves the map generator to Rust in this repo, decision 0003: G1, G4,
 G11, G20, P08 rewritten, P09 (with `theos gen`), P22 and P23 adjusted, P29, P30 and slice S10;
@@ -24,7 +24,8 @@ when their inputs already passed; version 12, 1 Dec 2026,
 adds P53 PR watch (CE-08W), a watcher of a pull request's checks and mergeability with the
 working rules of a public repository, and P54 Platforms on every pull request (CE-08P);
 version 13, 1 Dec 2026, adds P55 Coverage without a cold baseline (CE-08V) and rewords CE-08C.2
-for it; version 14, 1 Dec 2026, rewords G2 for P54 (CE-08P.2))
+for it; version 14, 1 Dec 2026, rewords G2 for P54 (CE-08P.2); version 15, 1 Dec 2026, adds P56
+Fifteen-minute gate (CE-08T))
 Owner of architecture: Jann · Built by: Claude Code with superpowers
 
 This spec defines the whole build as phases. Each phase runs one superpowers cycle:
@@ -146,6 +147,7 @@ Slices say what Jann can do once their phases are merged; Jira tracks slices.
 | P53 | PR watch | theos-editor | S2 | P50 |
 | P54 | Platforms on every pull request | theos-editor | S2 | P53 |
 | P55 | Coverage without a cold baseline | theos-editor | S2 | P50 |
+| P56 | Fifteen-minute gate | theos-editor | S2 | P54, P55 |
 
 Core track runs in order P00 → P02 → … → P07; the git phases P46 (after P05) and P47 (after P06
 and P46) and the MCP read phase P48 (after P05) belong to it and come before P07. P49 can run
@@ -154,10 +156,10 @@ own worktrees. UI phases start after P06. P20, P23, P29 and P34 can also run in 
 sessions once their dependencies are merged. P28 runs in a session linked to Jann's PC, where
 ComfyUI runs. The map phases of version 4 run P31 → P32 → P33 after P08 and P09 (decision
 0004). Phase numbers P35–P44 are held by proposals of the map generation research
-(`research/map-generation/09-proposed-phases.md`) that are not phases yet (§5). P50, P52–P55
+(`research/map-generation/09-proposed-phases.md`) that are not phases yet (§5). P50, P52–P56
 change only the gate and can run beside any phase.
 
-Slices: **S1** write lore now (P01, P10) · **S2** canon checks (P00, P02–P05, P48–P50, P52–P55) · **S3**
+Slices: **S1** write lore now (P01, P10) · **S2** canon checks (P00, P02–P05, P48–P50, P52–P56) · **S3**
 propose and review (P06, P07, P46, P47) · **S4** maps (P08, P09) · **S5** core UI (P11–P13,
 P19, P51) · **S6** complete UI (P14, P15) · **S7** pictures and places (P16–P18) · **S8** the
 world on the map (P20–P25, P29, P34) · **S9** art from lore (P26–P28) · **S10** indoor floors
@@ -1151,6 +1153,36 @@ other. This phase changes protected paths, so its PR waits for Jann.
   same as before.
 - CE-08V.3 Runs of `ci` for pushes to `main` start at once and never wait for or cancel each
   other; runs for a pull request still cancel the older run of the same pull request.
+
+### P56 · Fifteen-minute gate
+
+Every check of a pull request in at most fifteen minutes, the Windows and macOS jobs included.
+Measured on #111, 1 Dec 2026: `coverage` 14.6 minutes, 6 of them measuring a baseline that was not
+cached yet; the slow-test chain about 15; Windows 75 and macOS 61, because both run every check
+one after another in one job, the slow tests 30 and 26 minutes of it, and build cold: the 10 GB Actions cache held 9.3 GB of
+Linux caches, many of them saved by pull request runs that no other run can restore, so the
+Windows and macOS caches were evicted. Settled with Jann on 1 Dec 2026: only `main` and the
+`platforms` schedule save build caches; CI builds carry line tables instead of full debug
+information; each OS job is split into parallel jobs built from one test archive; `coverage`
+compares against the newest cached baseline of an ancestor of the base. This phase changes
+protected paths, so its PR waits for Jann.
+
+**CE-08T Fifteen-minute gate**
+- CE-08T.1 Only runs on `main` and the `platforms` schedule save build caches, one per job and OS,
+  and a run that saves one deletes the cache of the same job and OS it replaces; pull request runs
+  restore and save nothing. CI builds set `line-tables-only` debug information through the
+  workflows; the `Cargo.toml` profiles are unchanged.
+- CE-08T.2 For each OS, `platforms` builds the tests once into a nextest archive and runs, in
+  parallel jobs, the tests and the slow tests from it in shards (each heavy test alone), `clippy`
+  with `lints` and `ac-trace`, and `ui`; one job per OS gathers the verdicts, fails when a job
+  failed or an expected test is missing or ran twice, and writes `platforms result / <os>`.
+- CE-08T.3 When the coverage baseline of the merge base is not cached, `coverage` uses the newest
+  cached baseline of a `main` commit that is an ancestor of the merge base, says which in its
+  verdict, and measures the baseline only when no such baseline is cached.
+- CE-08T.4 On a pull request that touches code, with the caches of `main`'s latest runs, every
+  check of `ci` and `platforms` finishes within 15 minutes of the start of its run, time spent
+  waiting for a runner excluded; `docs/gate.md` §1 states the budget and the times measured on
+  the build PR.
 
 ---
 
