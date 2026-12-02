@@ -64,6 +64,16 @@ version 12. Row P55 comes from umbrella version 13. Row P56 comes from umbrella 
 
 ## Needs Jann
 
+- P56 (build PR #116, 2 Dec 2026):
+  - #116 merged P49's release pipeline (#88) and did its switch (plan ruling "Merging with #88"):
+    `release.yml`'s `test` job calls `os-checks.yml` once per OS (`every: true`, `status: false`),
+    and `.github/actions/os-checks` is gone. The release's Linux leg restores `ci`'s `test` and
+    `gate` caches; Intel macOS builds cold. The first release run (or a `release` label dry run)
+    is the live proof.
+  - Follow-up after the merge: the first pull request that touches code after the next Monday
+    `platforms` schedule gives the warm times; a `docs(docs)` PR writes them into the "Warm"
+    column of `docs/gate.md` §1, and any check over 15 minutes is listed here.
+
 - P54 (build PR, 1 Dec 2026):
   - From the merge on, `windows` and `macos` run on every pull request that touches code. While
     any macOS failure of the P07 entry below survives #103, every code pull request shows a red
