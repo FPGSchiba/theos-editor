@@ -1,0 +1,70 @@
+name: Write the changelog section
+description: >-
+  Installs the git-cliff of gate/tools.toml [release] and writes CHANGELOG.md in the checkout at
+  `root`: the file as it is on the base, with the section of the given version from git-cliff on
+  top (P49 spec §5.3). On one day the same base and the same history give the same file; a run on a
+  later day changes only the date of the section. The job runs .github/actions/xtask first, in the
+  workspace, for the pin.
+
+inputs:
+  version:
+    description: The version of the section, such as `0.1.0` or `0.1.0-rc.1`, without the `v`.
+    required: true
+  base:
+    description: The commit whose CHANGELOG.md the section goes on top of.
+    required: false
+    default: origin/main
+  root:
+    description: The checkout whose CHANGELOG.md is written, relative to the workspace.
+    required: false
+    default: .
+
+runs:
+  using: composite
+  steps:
+    # The line is `git-cliff@<version>` from gate/tools.toml [release] of the workspace. It goes
+    # to the next step as a step output.
+    - name: Read the pinned git-cliff
+      id: tools
+      shell: bash
+      run: |
+        spec="$(target/xtask-bin/debug/xtask --root . tools --print-install-spec --table release --tool git-cliff)"
+        echo "spec=${spec}" >> "$GITHUB_OUTPUT"
+
+    - name: Install git-cliff
+      uses: taiki-e/install-action@68a389c788b2cd04016ce8c80ee23b80d2ab3d68 # v2.88.1
+      with:
+        tool: ${{ steps.tools.outputs.spec }}
+
+    # The sections of earlier releases come from the base, never from this branch, so a section
+    # written by an earlier run is replaced and not written twice.
+    - name: Take CHANGELOG.md from the base
+      shell: bash
+      env:
+        BASE: ${{ inputs.base }}
+        ROOT: ${{ inputs.root }}
+      run: git -C "${ROOT}" show "${BASE}:CHANGELOG.md" > "${ROOT}/CHANGELOG.md"
+
+    # cliff.toml keeps the header of the file on top and puts the section under it.
+    - name: Write the section of the version
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        ROOT: ${{ inputs.root }}
+      run: cd "${ROOT}" && git cliff --unreleased --tag "v${VERSION}" --prepend CHANGELOG.md
+
+    # A release whose commits are all of skipped types (refactor, test, build, ci, chore) gets a
+    # heading and no group from git-cliff; its release notes would be empty. A section with
+    # commits has a `### ` group heading (cliff.toml body), so the lack of one decides.
+    - name: Say so when the section has no changes
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        ROOT: ${{ inputs.root }}
+      run: |
+        cd "${ROOT}"
+        section="$(git cliff --unreleased --tag "v${VERSION}")"
+        if ! grep -qE '^### ' <<<"$section"; then
+          awk -v h="## [${VERSION}]" '!done && index($0, h) == 1 { print; print ""; print "No user-facing changes."; done = 1; next } { print }' CHANGELOG.md > CHANGELOG.md.new
+          mv CHANGELOG.md.new CHANGELOG.md
+        fi

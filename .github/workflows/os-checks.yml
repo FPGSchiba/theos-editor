@@ -25,7 +25,10 @@
 # only with `status` and use the caller's. The workflow has no `concurrency`: the callers decide
 # what cancels what, and a pull request push must never cancel a release run. Its caller's `env`
 # does not reach it, so it sets the build's debug level itself. Every cache save goes through the
-# actions, which carry the condition (a push to `main` or the schedule), never a job here.
+# actions, which carry the condition (a push to `main` or the schedule), never a job here. The
+# cache keys are `<name>-build` and `<name>-checks`, which the `platforms` schedule saves; Linux
+# runs only in the release, so it restores the caches `main` saves for the same builds instead:
+# `ci`'s `test` for `build` and `gate` for `checks` and `ui`.
 name: os-checks
 
 on:
@@ -69,7 +72,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          cache-key: ${{ fromJSON(inputs.platform).name }}-build
+          cache-key: ${{ runner.os == 'Linux' && 'test' || format('{0}-build', fromJSON(inputs.platform).name) }}
           gui-packages: ${{ runner.os == 'Linux' && 'test' || 'false' }}
       - id: build
         shell: bash
@@ -165,7 +168,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          cache-key: ${{ fromJSON(inputs.platform).name }}-checks
+          cache-key: ${{ runner.os == 'Linux' && 'gate' || format('{0}-checks', fromJSON(inputs.platform).name) }}
           gui-packages: ${{ runner.os == 'Linux' && 'test' || 'false' }}
       - shell: bash
         env:
@@ -191,7 +194,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          cache-key: ${{ fromJSON(inputs.platform).name }}-checks
+          cache-key: ${{ runner.os == 'Linux' && 'gate' || format('{0}-checks', fromJSON(inputs.platform).name) }}
           save-cache: 'false'
       - id: needs
         shell: bash

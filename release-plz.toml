@@ -1,0 +1,58 @@
+# release-plz 0.4.3: the next version, the release PR and the tag (P49 spec §5.2,
+# docs/release.md). No crate is on a registry, so versions come from the `v*` tags. git-cliff writes
+# CHANGELOG.md on the release PR's branch (cliff.toml, spec §5.3), and release.yml creates the
+# GitHub Release from the tag.
+
+[workspace]
+git_only = true                     # versions from git tags; nothing to crates.io
+release_always = false              # release only when a release PR is merged
+features_always_increment_minor = true
+dependencies_update = false
+semver_check = false
+changelog_update = false            # git-cliff writes CHANGELOG.md
+git_release_enable = false          # release.yml creates the GitHub Release
+git_tag_enable = false
+git_tag_name = "v{{ version }}"     # every package reads the v* tags
+pr_name = "chore(release): v{{ version }}"   # also the message of release-plz's commit
+pr_branch_prefix = "release-plz-"
+# The six sections of .github/pull_request_template.md, so that the `pr-body` check passes
+# (spec §5.7). Every package carries the one version of the workspace.
+pr_body = """
+## Phase
+
+Release {% for release in releases %}{% if release.package == "theos-editor" %}v{{ release.next_version }}{% endif %}{% endfor %}: the version of every crate and the `CHANGELOG.md` section of the next release (`docs/release.md`).
+
+## Acceptance criteria
+
+None: a release PR.
+
+## Final review
+
+None: a release PR.
+
+## Rulings
+
+None.
+
+## Gate
+
+The checks of this PR.
+
+## Protected paths
+
+`CHANGELOG.md`.
+
+## Release
+
+{% for release in releases %}{% if release.package == "theos-editor" %}- Version: {{ release.previous_version }} -> {{ release.next_version }}
+{% endif %}{% endfor %}- The `CHANGELOG.md` section comes from git-cliff in a second commit on this branch.
+- Merging creates the tag; edit the version or the section only just before merging, because the next push to `main` replaces a PR that has a commit of a person.
+"""
+
+[[package]]
+name = "theos-editor"               # the one package that creates the tag
+git_tag_enable = true
+
+[[package]]
+name = "xtask"
+release = false

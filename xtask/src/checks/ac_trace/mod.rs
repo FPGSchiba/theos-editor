@@ -20,7 +20,7 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
-use crate::branch::{Phase, parse_branch, phase_of};
+use crate::branch::{BranchKind, Phase, parse_branch, phase_of};
 use crate::ci::CiEvent;
 use crate::files::{extension, is_fixture, repo_files};
 use crate::git::Git;
@@ -256,18 +256,46 @@ pub fn run(
     shared: &Shared,
     out: &mut dyn Write,
 ) -> Result<Verdict> {
-    let branch = match ci {
-        Some(CiEvent::PullRequest(pull_request)) => parse_branch(&pull_request.head_ref),
+    let github_ref = std::env::var("GITHUB_REF").ok();
+    let (branch, note) = branch_for(root, ci, github_ref.as_deref())?;
+    let mut verdict = run_phase(root, phase_of(&branch), ci.is_some(), shared, out)?;
+    verdict.notes.extend(note);
+    Ok(verdict)
+}
+
+/// The tag name of a `GITHUB_REF` of the form `refs/tags/<name>`; `None` for any other ref.
+#[must_use]
+pub fn tag_of(github_ref: Option<&str>) -> Option<&str> {
+    github_ref
+        .and_then(|name| name.strip_prefix("refs/tags/"))
+        .filter(|name| !name.is_empty())
+}
+
+/// The kind of branch the run is for: the head branch of a pull request, else the checked-out
+/// branch. A detached `HEAD` at a tag (`github_ref` names it) is a run for the tag, which has no
+/// phase. Only [`run`] reads `GITHUB_REF`.
+fn branch_for(
+    root: &Path,
+    ci: Option<&CiEvent>,
+    github_ref: Option<&str>,
+) -> Result<(BranchKind, Option<String>)> {
+    match ci {
+        Some(CiEvent::PullRequest(pull_request)) => {
+            Ok((parse_branch(&pull_request.head_ref), None))
+        }
         Some(CiEvent::Push(_) | CiEvent::Other) | None => match Git::new(root).current_branch()? {
-            Some(name) => parse_branch(&name),
-            None => {
-                return Err(Error::Missing {
+            Some(name) => Ok((parse_branch(&name), None)),
+            None => match tag_of(github_ref) {
+                Some(tag) => Ok((
+                    BranchKind::Other(tag.to_owned()),
+                    Some(format!("the run is for the tag {tag}, which has no phase")),
+                )),
+                None => Err(Error::Missing {
                     what: "the branch name: HEAD is detached, so pass `--phase PNN`".to_owned(),
-                });
-            }
+                }),
+            },
         },
-    };
-    run_phase(root, phase_of(&branch), ci.is_some(), shared, out)
+    }
 }
 
 /// Runs the check on the repository at `root` for `phase`; `ci` chooses the profile of the test
@@ -899,6 +927,34 @@ version = \"0.0.0\"
                 &mut Vec::new()
             )?
             .passed()
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn tag_of_reads_only_tag_refs() {
+        assert_eq!(tag_of(Some("refs/tags/v0.1.0-rc.1")), Some("v0.1.0-rc.1"));
+        assert_eq!(tag_of(Some("refs/heads/main")), None);
+        assert_eq!(tag_of(None), None);
+        assert_eq!(tag_of(Some("refs/tags/")), None);
+    }
+
+    // AC: CE-08R.6
+    #[test]
+    fn a_detached_head_at_a_tag_checks_without_a_phase() -> TestResult {
+        let dir = repository("phase/P90-fixture")?;
+        git(dir.path(), &["switch", "-q", "--detach", "HEAD"])?;
+        let (branch, note) = branch_for(dir.path(), None, Some("refs/tags/v0.1.0"))?;
+        assert_eq!(branch, BranchKind::Other("v0.1.0".to_owned()));
+        assert_eq!(phase_of(&branch), None);
+        assert_eq!(
+            note.as_deref(),
+            Some("the run is for the tag v0.1.0, which has no phase")
+        );
+        let result = branch_for(dir.path(), None, None);
+        assert!(
+            matches!(&result, Err(Error::Missing { what }) if what.contains("HEAD is detached")),
+            "{result:?}"
         );
         Ok(())
     }

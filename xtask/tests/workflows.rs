@@ -36,12 +36,14 @@ macro_rules! saves {
 const SAVES: &str = saves!();
 
 /// Every workflow file.
-const ALL_WORKFLOWS: [&str; 5] = [
+const ALL_WORKFLOWS: [&str; 7] = [
     "ci.yml",
     "pr.yml",
     "approval.yml",
     "platforms.yml",
     "settings.yml",
+    "release-plz.yml",
+    "release.yml",
 ];
 
 const SETUP_ACTION: &str = ".github/actions/setup/action.yml";
@@ -62,6 +64,276 @@ const BUILD_ON_MISS_IF: &str = "steps.restore.outputs.cache-hit != 'true'";
 
 /// The expression that is the workflow token.
 const TOKEN: &str = "${{ github.token }}";
+
+/// The workflow of the release PR and the tag (P49 spec §5.2, §5.3).
+const RELEASE_PLZ: &str = "release-plz.yml";
+
+/// The action that writes the changelog section of a version with git-cliff.
+const CHANGELOG_ACTION: &str = ".github/actions/changelog/action.yml";
+const CHANGELOG_USES: &str = "./.github/actions/changelog";
+
+/// The token of the release App, which `release-plz.yml` makes in the step with the id `token`.
+const APP_TOKEN: &str = "${{ steps.token.outputs.token }}";
+const APP_SLUG: &str = "${{ steps.token.outputs.app-slug }}";
+
+/// The version of the changelog section: the dry run of `release plan` on the PR's branch.
+const PLAN_VERSION: &str = "${{ steps.plan.outputs.version }}";
+
+/// The steps of `release-pr` after release-plz run only when there is a release PR: without one
+/// the checkout of its branch would be `main`.
+const RELEASE_PR_EXISTS_IF: &str = "steps.release-pr.outputs.prs_created == 'true'";
+
+/// The steps of the jobs of `release-plz.yml`, as [`step_kind`] names them. Both jobs that write
+/// the changelog take xtask from the cache on the untouched workspace checkout (`release-pr`
+/// before release-plz runs), then check the PR's branch out into `pr/`, run the plan, the
+/// changelog and the push. `changelog` makes the App
+/// token only for the push, after every step that runs code of the repository.
+const RELEASE_PLZ_STEPS: [(&str, &[&str]); 3] = [
+    ("release", &["checkout", "app-token", "release-plz"]),
+    (
+        "release-pr",
+        &[
+            "checkout",
+            "xtask",
+            "app-token",
+            "release-plz",
+            "checkout",
+            "run",
+            "changelog",
+            "run",
+        ],
+    ),
+    (
+        "changelog",
+        &[
+            "checkout",
+            "xtask",
+            "checkout",
+            "run",
+            "changelog",
+            "app-token",
+            "run",
+        ],
+    ),
+];
+
+/// The folder the release PR's branch is checked out into, next to the workspace checkout whose
+/// files key the cached xtask.
+const PR_CHECKOUT: &str = "pr";
+
+/// The two commands of the jobs that write the changelog: the dry run of the plan on the PR's
+/// branch, which gives its workspace version, and the commit and push of `CHANGELOG.md` as the
+/// App's bot when it changed. The push takes the App token in its URL, which the token action
+/// masks in the log; no checkout keeps a credential.
+const RELEASE_PLAN_COMMAND: &str = "target/xtask-bin/debug/xtask --root pr release plan";
+const CHANGELOG_PUSH: &str = "if git -C pr diff --quiet -- CHANGELOG.md; then
+  echo \"CHANGELOG.md already has the section of v${VERSION}\"
+else
+  id=\"$(gh api \"/users/${APP_SLUG}[bot]\" --jq .id)\"
+  git -C pr -c user.name=\"${APP_SLUG}[bot]\" -c user.email=\"${id}+${APP_SLUG}[bot]@users.noreply.github.com\" commit -m \"chore(release): changelog of v${VERSION}\" -- CHANGELOG.md
+  git -C pr push \"https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git\" HEAD
+fi
+";
+
+/// The named exception of `token_reaches_only_the_steps_that_call_github` (spec §5.6): the steps
+/// of `release-plz.yml` that get the App token, by job and position. The release-plz steps get it
+/// as `GITHUB_TOKEN`, the steps that push the changelog commit as `GH_TOKEN` with the App's slug
+/// and the version. The token step itself takes the App's secrets through `with:`, which
+/// `release_plz_writes_with_the_app_token_on_the_release_pr_branch` pins.
+const RELEASE_PLZ_TOKEN_STEPS: [(&str, usize); 4] = [
+    ("release", 2),
+    ("release-pr", 3),
+    ("release-pr", 7),
+    ("changelog", 6),
+];
+
+/// The whole `env` of a step of [`RELEASE_PLZ_TOKEN_STEPS`].
+fn release_plz_token_env(job: &str, position: usize) -> BTreeMap<String, String> {
+    if matches!((job, position), ("release", 2) | ("release-pr", 3)) {
+        map(&[("GITHUB_TOKEN", APP_TOKEN)])
+    } else {
+        map(&[
+            ("GH_TOKEN", APP_TOKEN),
+            ("APP_SLUG", APP_SLUG),
+            ("VERSION", PLAN_VERSION),
+        ])
+    }
+}
+
+/// The workflow of the release and its dry run (P49 spec §5.4).
+const RELEASE: &str = "release.yml";
+
+/// The names of the two matrix jobs of `release.yml`: one test job per OS of the platform table,
+/// one build job per target.
+const RELEASE_TEST: &str = "test ${{ matrix.name }}";
+const RELEASE_BUILD: &str = "build ${{ matrix.target }}";
+
+/// The condition of `plan`, which every other job waits for: every event except a pull request
+/// label other than `release`.
+const RELEASE_PLAN_IF: &str =
+    "github.event_name != 'pull_request' || github.event.label.name == 'release'";
+
+/// The condition of `publish`: the plan says the run publishes, which only a push of a tag does.
+const RELEASE_PUBLISH_IF: &str = "needs.plan.outputs.publish == 'true'";
+
+/// The conditions of the steps of `release.yml` (the named exception of the step-condition
+/// invariant): the steps of `plan` that run release-plz on a dry run only (a tag is checked against
+/// the versions as they are), the pre-check of the notes on a tag only, and the changelog section
+/// of `assemble` on a dry run only (on a tag it is in the tagged `CHANGELOG.md`).
+const RELEASE_DRY_RUN_IF: &str = "github.event_name != 'push'";
+const RELEASE_ON_TAG_IF: &str = "steps.plan.outputs.publish == 'true'";
+const RELEASE_ASSEMBLE_DRY_RUN_IF: &str = "needs.plan.outputs.publish != 'true'";
+
+/// The steps of the jobs of `release.yml`, as [`step_kind`] names them.
+/// The `test` job is a call of `os-checks.yml` and has no steps: see
+/// `release_tests_every_os_before_it_builds`.
+const RELEASE_STEPS: [(&str, &[&str]); 4] = [
+    (
+        "plan",
+        &["checkout", "xtask", "run", "install", "run", "run", "run"],
+    ),
+    (
+        RELEASE_BUILD,
+        &["checkout", "run", "run", "run", "run", "upload"],
+    ),
+    (
+        "assemble",
+        &[
+            "checkout",
+            "xtask",
+            "changelog",
+            "download",
+            "run",
+            "run",
+            "upload",
+        ],
+    ),
+    ("publish", &["download", "run"]),
+];
+
+/// The commands of `plan`: the pin of release-plz, the dry run's `release-plz update`, the plan
+/// itself, and on a tag the notes once, so a missing section fails before any test runs.
+const RELEASE_PIN: &str = "spec=\"$(target/xtask-bin/debug/xtask --root . tools \
+                           --print-install-spec --table release --tool release-plz)\"\necho \
+                           \"spec=${spec}\" >> \"$GITHUB_OUTPUT\"\n";
+const RELEASE_PLZ_UPDATE: &str = "release-plz update";
+const RELEASE_PLAN: &str = "target/xtask-bin/debug/xtask --root . release plan";
+const RELEASE_NOTES_CHECK: &str = "target/xtask-bin/debug/xtask --root . release notes --version \
+                                   \"$VERSION\" --run-url \
+                                   \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/\
+                                   $GITHUB_RUN_ID\" --commit \"$GITHUB_SHA\" > /dev/null";
+
+/// The commands of a build job: the toolchain with the targets, the version of the checkout, the
+/// build, and the archive.
+const BUILD_TOOLCHAIN: &str = "rustup toolchain install\nrustup target add $TARGETS\n";
+const BUILD_PLAN: &str = r#"version=$(cargo metadata --no-deps --format-version 1 --locked | jq -r '.packages[] | select(.name=="theos") | .version' | tr -d '\r')
+echo "version=${version}" >> "$GITHUB_OUTPUT"
+"#;
+const BUILD_CARGO: &str = "for target in $TARGETS; do\n  cargo build --release --locked -p theos \
+                           -p theos-mcp --target \"$target\"\ndone\n";
+const BUILD_PACK: &str = r#"name="theos-${VERSION}-${TARGET}"
+mkdir -p stage dist
+case "$TARGET" in
+  universal-apple-darwin)
+    for bin in theos theos-mcp; do
+      lipo -create -output "stage/${bin}" "target/aarch64-apple-darwin/release/${bin}" "target/x86_64-apple-darwin/release/${bin}"
+      codesign -s - --force "stage/${bin}"
+    done
+    tar czf "dist/${name}.tar.gz" -C stage theos theos-mcp
+    ;;
+  *-windows-msvc)
+    cp "target/${TARGET}/release/theos.exe" "target/${TARGET}/release/theos-mcp.exe" stage/
+    (cd stage && 7z a -tzip "../dist/${name}.zip" theos.exe theos-mcp.exe)
+    ;;
+  *)
+    cp "target/${TARGET}/release/theos" "target/${TARGET}/release/theos-mcp" stage/
+    tar czf "dist/${name}.tar.gz" -C stage theos theos-mcp
+    ;;
+esac
+"#;
+
+/// The commands of `assemble`: the checksums of the archives and the notes of the release.
+const ASSEMBLE_SUMS: &str = "cd release && sha256sum -- * > SHA256SUMS";
+const ASSEMBLE_NOTES: &str = "target/xtask-bin/debug/xtask --root . release notes --version \
+                              \"$VERSION\" --run-url \
+                              \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/\
+                              $GITHUB_RUN_ID\" --commit \"$GITHUB_SHA\" > release/notes.md";
+
+/// The one command of `publish`: create the release, or on a re-run replace its files and notes.
+const PUBLISH_RELEASE: &str = r#"tag="v${VERSION}"
+prerelease=()
+if [ "$PRERELEASE" = "true" ]; then
+  prerelease=(--prerelease)
+fi
+cd release
+files=(*.zip *.tar.gz SHA256SUMS)
+if gh release view "$tag" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+  gh release upload "$tag" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+  gh release edit "$tag" --title "$tag" --notes-file notes.md "${prerelease[@]}" --repo "$GITHUB_REPOSITORY"
+else
+  gh release create "$tag" "${files[@]}" --verify-tag --title "$tag" --notes-file notes.md "${prerelease[@]}" --repo "$GITHUB_REPOSITORY"
+fi
+"#;
+
+/// The commands of each job of `release.yml`, in order.
+fn release_commands(name: &str) -> Vec<String> {
+    let commands: &[&str] = match name {
+        "plan" => &[
+            RELEASE_PIN,
+            RELEASE_PLZ_UPDATE,
+            RELEASE_PLAN,
+            RELEASE_NOTES_CHECK,
+        ],
+        RELEASE_BUILD => &[BUILD_TOOLCHAIN, BUILD_PLAN, BUILD_CARGO, BUILD_PACK],
+        "assemble" => &[ASSEMBLE_SUMS, ASSEMBLE_NOTES],
+        "publish" => &[PUBLISH_RELEASE],
+        _ => &[],
+    };
+    commands
+        .iter()
+        .map(|command| (*command).to_owned())
+        .collect()
+}
+
+/// The release's test job calls the per-OS workflow once per OS of its matrix, as `platforms.yml`
+/// does, with every check forced to run and no commit status (a tag has no pull request).
+const RELEASE_TEST_USES: &str = "./.github/workflows/os-checks.yml";
+
+/// The version the plan of the release writes, as the jobs after it read it.
+const RELEASE_VERSION: &str = "${{ needs.plan.outputs.version }}";
+
+/// The named exception of `token_reaches_only_the_steps_that_call_github` for `release.yml`: the
+/// whole `env` of every step of it that has one, by job and position. These hand the values of
+/// the matrix and the plan to bash, since no `run:` holds an expression; only the `gh release` step
+/// of `publish` gets the token.
+fn release_step_env(job: &str, position: usize) -> Option<BTreeMap<String, String>> {
+    let targets = || map(&[("TARGETS", "${{ matrix.targets }}")]);
+    match (job, position) {
+        ("plan", 6) => Some(map(&[("VERSION", "${{ steps.plan.outputs.version }}")])),
+        (RELEASE_BUILD, 1 | 3) => Some(targets()),
+        (RELEASE_BUILD, 4) => Some(map(&[
+            ("TARGET", "${{ matrix.target }}"),
+            ("VERSION", "${{ steps.plan.outputs.version }}"),
+        ])),
+        ("assemble", 5) => Some(map(&[("VERSION", RELEASE_VERSION)])),
+        ("publish", 1) => Some(map(&[
+            ("GH_TOKEN", TOKEN),
+            ("VERSION", RELEASE_VERSION),
+            ("PRERELEASE", "${{ needs.plan.outputs.prerelease }}"),
+        ])),
+        _ => None,
+    }
+}
+
+/// The steps of `release.yml` that have an env, by job and position.
+const RELEASE_ENV_STEPS: [(&str, usize); 6] = [
+    ("plan", 6),
+    (RELEASE_BUILD, 1),
+    (RELEASE_BUILD, 3),
+    (RELEASE_BUILD, 4),
+    ("assemble", 5),
+    ("publish", 1),
+];
 
 fn root() -> TestResult<PathBuf> {
     Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -262,7 +534,7 @@ const PLATFORM_MATRIX: &str = "${{ fromJSON(needs.select.outputs.matrix) }}";
 
 /// What `xtask::platforms::PLATFORMS` says, spelled out here so a changed runner, check list,
 /// browsers folder or UI flag is a changed test: name, runner, checks, `ui`, browsers path.
-const EXPECTED_PLATFORMS: [(&str, &str, &str, bool, &str); 3] = [
+const EXPECTED_PLATFORMS: [(&str, &str, &str, bool, &str); 4] = [
     (
         "windows",
         "windows-latest",
@@ -283,6 +555,13 @@ const EXPECTED_PLATFORMS: [(&str, &str, &str, bool, &str); 3] = [
         "test,slow-tests",
         false,
         "",
+    ),
+    (
+        "linux",
+        "ubuntu-latest",
+        "test,slow-tests,ui",
+        true,
+        "~/.cache/ms-playwright",
     ),
 ];
 
@@ -318,7 +597,13 @@ const UI_CACHED: &str = "target/xtask-bin/debug/xtask --root . ui";
 
 /// The runner of a job of `file`.
 fn runner_for(file: &str, name: &str) -> &'static str {
-    if file == "platforms.yml" {
+    if file == RELEASE {
+        if name == RELEASE_BUILD {
+            "${{ matrix.runner }}"
+        } else {
+            "ubuntu-latest"
+        }
+    } else if file == "platforms.yml" {
         // `select` and `caches`; the `platform` job is a call and has no runner.
         "ubuntu-latest"
     } else {
@@ -581,6 +866,17 @@ fn commands_of(file: &str, name: &str) -> Vec<String> {
             "caches" => vec![PRUNE_CACHES.to_owned()],
             _ => Vec::new(),
         }
+    } else if file == RELEASE {
+        release_commands(name)
+    } else if file == RELEASE_PLZ {
+        // `release` runs only actions; the other two run the plan and the push of the changelog.
+        if name == "release" {
+            Vec::new()
+        } else {
+            [RELEASE_PLAN_COMMAND, CHANGELOG_PUSH]
+                .map(str::to_owned)
+                .to_vec()
+        }
     } else {
         cached_xtask_command(name).map_or_else(Vec::new, |command| vec![command.to_owned()])
     }
@@ -667,18 +963,24 @@ fn step_kind(step: &Yaml) -> TestResult<&'static str> {
             Ok("xtask")
         } else if uses == UI_USES {
             Ok("ui")
+        } else if uses == CHANGELOG_USES {
+            Ok("changelog")
+        } else if uses.starts_with("actions/create-github-app-token@") {
+            Ok("app-token")
+        } else if uses.starts_with("release-plz/action@") {
+            Ok("release-plz")
+        } else if uses.starts_with("taiki-e/install-action@") {
+            Ok("install")
+        } else if uses.starts_with("actions/upload-artifact@") {
+            Ok("upload")
+        } else if uses.starts_with("actions/download-artifact@") {
+            Ok("download")
         } else if uses.starts_with("actions/cache@") {
             Ok("cache")
         } else if uses.starts_with("actions/cache/save@") {
             Ok("cache-save")
         } else if uses.starts_with("actions/cache/restore@") {
             Ok("cache-restore")
-        } else if uses.starts_with("actions/upload-artifact@") {
-            Ok("upload")
-        } else if uses.starts_with("actions/download-artifact@") {
-            Ok("download")
-        } else if uses.starts_with("taiki-e/install-action@") {
-            Ok("install")
         } else {
             Err(format!("a step uses {uses}, which no job needs").into())
         };
@@ -1136,7 +1438,7 @@ fn after_marker(text: &str, marker: &str, stop: fn(char) -> bool) -> Vec<String>
 
 // AC: CE-08C.6
 #[test]
-fn the_platform_table_is_windows_macos_and_intel() {
+fn the_platform_table_is_windows_macos_intel_and_linux() {
     let found: Vec<(&str, &str, &str, bool, &str)> = PLATFORMS
         .iter()
         .map(|p| (p.name, p.runner, p.checks, p.ui, p.browsers_path))
@@ -1149,7 +1451,10 @@ fn the_platform_table_is_windows_macos_and_intel() {
 fn platforms_builds_and_tests_on_windows_and_macos() -> TestResult {
     // The Windows and the Apple silicon entries build with clippy and run the tests and the slow
     // tests; the matrix job runs the checks of its entry in the one gate command.
-    for platform in PLATFORMS.iter().filter(|p| p.name != "macos-intel") {
+    for platform in PLATFORMS
+        .iter()
+        .filter(|p| !matches!(p.name, "macos-intel" | "linux"))
+    {
         let checks = platform.check_list();
         for check in [Check::Clippy, Check::Test, Check::SlowTests] {
             assert!(
@@ -1617,6 +1922,16 @@ fn every_job_runs_only_its_command_on_its_runner() -> TestResult {
                 "run",
                 "cache-save",
             ],
+            (RELEASE_PLZ, _) => RELEASE_PLZ_STEPS
+                .iter()
+                .find(|(job, _)| job == name)
+                .map(|(_, kinds)| *kinds)
+                .ok_or_else(|| format!("{file}: no job {name} is expected"))?,
+            (RELEASE, _) => RELEASE_STEPS
+                .iter()
+                .find(|(job, _)| job == name)
+                .map(|(_, kinds)| *kinds)
+                .ok_or_else(|| format!("{file}: no job {name} is expected"))?,
             _ => &["checkout", "setup", "run"],
         };
         assert_eq!(kinds, expected, "{file}: the steps of job {name}");
@@ -1714,12 +2029,63 @@ const PLATFORM_JOB_KEYS: [&str; 12] = [
     "with",
 ];
 
+/// What a job of `release-plz.yml` may spell: the keys of [`JOB_KEYS`], `needs` (the release PR
+/// after the tag) and `concurrency` (the PR jobs never write at once), which
+/// `release_plz_runs_release_then_the_release_pr_on_main` pins. Those jobs are not required
+/// checks.
+const RELEASE_PLZ_JOB_KEYS: [&str; 8] = [
+    "name",
+    "runs-on",
+    "timeout-minutes",
+    "permissions",
+    "if",
+    "steps",
+    "concurrency",
+    "needs",
+];
+
+/// What a job of `release.yml` may spell: the keys of [`JOB_KEYS`], `needs` (every job waits for
+/// the one before it), `strategy` (the matrices of `test` and `build`), `outputs` (the plan), and
+/// `uses` and `with` (the `test` job calls `os-checks.yml`), which
+/// `release_tests_every_os_before_it_builds` pins. No job of it has a `concurrency`: the
+/// workflow's own one decides. Those jobs are not required checks.
+const RELEASE_JOB_KEYS: [&str; 11] = [
+    "name",
+    "runs-on",
+    "timeout-minutes",
+    "permissions",
+    "if",
+    "steps",
+    "needs",
+    "strategy",
+    "outputs",
+    "uses",
+    "with",
+];
+
+/// The condition of a job of `release.yml`: `plan` waits for the label, `publish` for a tag;
+/// every other job follows them through `needs`.
+fn release_job_condition(job: &str) -> Option<&'static str> {
+    match job {
+        "plan" => Some(RELEASE_PLAN_IF),
+        "publish" => Some(RELEASE_PUBLISH_IF),
+        _ => None,
+    }
+}
+
 /// What a step of a job may spell. `env` is the token of the two steps that call GitHub, which
 /// `token_reaches_only_the_steps_that_call_github` pins. `id` names the step whose output the
 /// conditions of the `ui` steps read. Left out on purpose: `continue-on-error`,
-/// `working-directory`, `timeout-minutes` and `shell` (the steps of `os-checks.yml`, which runs
-/// on every OS, are all `bash`, pinned by `os_checks.rs`).
-const STEP_KEYS: [&str; 6] = ["uses", "with", "run", "if", "env", "id"];
+/// `working-directory` and `timeout-minutes`. `shell` only where [`step_has_shell`] allows it
+/// (the steps of `os-checks.yml`, which runs on every OS, are all `bash`, pinned by
+/// `os_checks.rs`).
+const STEP_KEYS: [&str; 7] = ["uses", "with", "run", "if", "env", "id", "shell"];
+
+/// Whether a step may spell `shell`: the command steps of a build job of `release.yml` run `bash`:
+/// the Windows runner's default is PowerShell, and one script packs the archive on every OS.
+fn step_has_shell(file: &str, job: &str, position: usize) -> bool {
+    (file, job) == (RELEASE, RELEASE_BUILD) && (1..=4).contains(&position)
+}
 
 /// What a step of the setup action may spell on top of the keys of a job's step. `env` hands the
 /// `gui-packages` input to the step that asks `xtask needs`, which `setup_installs_packages_from_the_list`
@@ -1786,6 +2152,12 @@ fn step_condition(file: &str, job: &str, position: usize) -> Option<&'static str
         ("ci.yml", "slow-tests", 2) => Some(HIT_IF),
         ("ci.yml", "slow-tests", 3 | 4) => Some(BUILT_IF),
         ("ci.yml", "slow-tests", 6) => Some(STORE_IF),
+        // The changelog half of `release-pr` runs only when release-plz has a release PR.
+        (RELEASE_PLZ, "release-pr", 4..=7) => Some(RELEASE_PR_EXISTS_IF),
+        // release-plz on a dry run only, the notes on a tag only, the section on a dry run only.
+        (RELEASE, "plan", 2..=4) => Some(RELEASE_DRY_RUN_IF),
+        (RELEASE, "plan", 6) => Some(RELEASE_ON_TAG_IF),
+        (RELEASE, "assemble", 2) => Some(RELEASE_ASSEMBLE_DRY_RUN_IF),
         _ => None,
     }
 }
@@ -1813,6 +2185,10 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
             let chained = file == "ci.yml" && ci_job(name).is_some_and(|known| known.chained);
             let allowed: &[&str] = if file == "platforms.yml" {
                 &PLATFORM_JOB_KEYS
+            } else if file == RELEASE_PLZ {
+                &RELEASE_PLZ_JOB_KEYS
+            } else if file == RELEASE {
+                &RELEASE_JOB_KEYS
             } else if chained {
                 &CHAIN_JOB_KEYS
             } else {
@@ -1825,18 +2201,26 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
                  somewhere else than the root of the repository"
             );
             // The only job-level conditions are the label and event conditions of the
-            // `platforms` jobs, which are not required checks, and those of the slow-test chain.
-            if file == "platforms.yml" {
+            // `platforms` jobs and the event conditions of the `release-plz` jobs, which are not
+            // required checks, and those of the slow-test chain. Of the release jobs, `plan` and
+            // `publish` have theirs.
+            if file == "platforms.yml" || file == RELEASE_PLZ {
                 assert!(
                     !job.node["if"].is_badvalue(),
-                    "{file}: job {name}: a platforms job has an `if:`"
+                    "{file}: job {name}: a platforms or release-plz job has an `if:`"
+                );
+            } else if file == RELEASE {
+                assert_eq!(
+                    job.node["if"].as_str(),
+                    release_job_condition(name),
+                    "{file}: job {name}: only plan and publish have an `if:`"
                 );
             } else {
                 assert_eq!(
                     job.node["if"].as_str(),
                     job_condition(file, name),
-                    "{file}: job {name}: only the platforms jobs and the slow-test chain have an \
-                     `if:`"
+                    "{file}: job {name}: only the platforms and release-plz jobs and the slow-test \
+                     chain have an `if:`"
                 );
             }
             // The token goes to two steps, never to a job: see the token test. A call has no
@@ -1852,8 +2236,9 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
                      xtask fails, or run it somewhere else than the root of the repository"
                 );
                 assert!(
-                    step["shell"].is_badvalue(),
-                    "{file}: job {name}, step {position}: no step has a `shell:`"
+                    step["shell"].is_badvalue() || step_has_shell(file, name, position),
+                    "{file}: job {name}, step {position}: only the command steps of a release \
+                     build have a `shell:`"
                 );
                 assert_eq!(
                     step["if"].as_str(),
@@ -1865,8 +2250,8 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
             }
         }
     }
-    // The called workflow gets the same allow-lists, with `shell` for its steps (every `run:` of
-    // it is `bash`, pinned by `os_checks.rs`): no `continue-on-error`, `working-directory` or
+    // The called workflow gets the same allow-lists, `shell` included for every step (every `run:`
+    // of it is `bash`, pinned by `os_checks.rs`): no `continue-on-error`, `working-directory` or
     // `defaults` anywhere in it.
     let called = workflow(CALLED_WORKFLOW)?;
     assert_eq!(
@@ -1874,7 +2259,6 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
         Vec::<String>::new(),
         "{CALLED_WORKFLOW}: a key at the top of the workflow that no check needs"
     );
-    let step_keys: Vec<&str> = STEP_KEYS.iter().copied().chain(["shell"]).collect();
     for job in jobs(&called)? {
         assert_eq!(
             unexpected_keys(&job.node, &CHAIN_JOB_KEYS)?,
@@ -1884,7 +2268,7 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
         );
         for (position, step) in job.steps()?.iter().enumerate() {
             assert_eq!(
-                unexpected_keys(step, &step_keys)?,
+                unexpected_keys(step, &STEP_KEYS)?,
                 Vec::<String>::new(),
                 "{CALLED_WORKFLOW}: job {}, step {position}: keys that can make the step pass                  while xtask fails",
                 job.name
@@ -1896,7 +2280,7 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
 
 /// The local actions, and the steps of each that carry a condition, by position, with that
 /// condition. Every other step of them runs always: a condition anywhere else could skip a check.
-const LOCAL_ACTIONS: [(&str, &[(usize, &str)]); 3] = [
+const LOCAL_ACTIONS: [(&str, &[(usize, &str)]); 4] = [
     (
         SETUP_ACTION,
         &[
@@ -1914,6 +2298,7 @@ const LOCAL_ACTIONS: [(&str, &[(usize, &str)]); 3] = [
         UI_ACTION,
         &[(5, UI_DEPS_IF), (6, UI_NO_DEPS_IF), (7, UI_SAVE_IF)],
     ),
+    (CHANGELOG_ACTION, &[]),
 ];
 
 // AC: CE-08.3, CE-08.4
@@ -1986,11 +2371,17 @@ fn no_step_condition_except_the_cache_ones() -> TestResult {
 fn timeout_of(file: &str, name: &str) -> TestResult<i64> {
     let known = match (file, name) {
         ("ci.yml", _) => ci_job(name).map(|job| job.timeout),
-        // These run a binary `main` cached, so a label change is checked in seconds.
+        // These run a binary `main` cached, so a label change is checked in seconds; release-plz
+        // reads `cargo metadata` and git and calls GitHub, and nothing builds. The release's plan,
+        // checksums, notes and upload take xtask from the cache too.
         ("pr.yml", "pr")
         | ("approval.yml", "approval")
         | ("settings.yml", "settings")
-        | ("platforms.yml", SELECT_NAME | "caches") => Some(15),
+        | ("platforms.yml", SELECT_NAME | "caches")
+        | (RELEASE_PLZ, "release" | "release-pr" | "changelog")
+        | (RELEASE, "plan" | "assemble" | "publish") => Some(15),
+        // A cold release build; on macOS two of them.
+        (RELEASE, RELEASE_BUILD) => Some(60),
         _ => None,
     };
     known.ok_or_else(|| format!("{file}: job {name} has no expected timeout").into())
@@ -2117,11 +2508,27 @@ fn no_pull_request_target_and_least_privilege() -> TestResult {
                     map(&[("contents", "read"), ("statuses", "write")]),
                     "the permissions of the matrix job"
                 );
+            } else if file == RELEASE && job.name == RELEASE_TEST {
+                // The calls of `os-checks.yml` run the code of the repository and only read; their
+                // jobs may not ask for more than this.
+                assert_eq!(
+                    string_map(&job.node["permissions"])?,
+                    map(&[("contents", "read")]),
+                    "the permissions of the release's test job"
+                );
+            } else if file == RELEASE && job.name == "publish" {
+                // It creates the GitHub Release, and nothing else; the jobs before it, which run
+                // the code of the repository, keep the top-level `contents: read`.
+                assert_eq!(
+                    string_map(&job.node["permissions"])?,
+                    map(&[("contents", "write")]),
+                    "the permissions of the publish job"
+                );
             } else {
                 assert_eq!(
                     job.node["permissions"],
                     Yaml::BadValue,
-                    "{file}: job {} sets permissions, and only approval, settings, caches and the matrix job of platforms may",
+                    "{file}: job {} sets permissions, and only approval, settings, caches, the matrix job of platforms and the test and publish jobs of release may",
                     job.name
                 );
             }
@@ -2150,6 +2557,30 @@ fn token_reaches_only_the_steps_that_call_github() -> TestResult {
             job.name
         );
         for (position, step) in job.steps()?.iter().enumerate() {
+            if file == RELEASE_PLZ
+                && RELEASE_PLZ_TOKEN_STEPS.contains(&(job.name.as_str(), position))
+            {
+                assert_eq!(
+                    string_map(&step["env"])?,
+                    release_plz_token_env(&job.name, position),
+                    "{file}: job {}, step {position}: the env of a step that gets the App token",
+                    job.name
+                );
+                continue;
+            }
+            if file == RELEASE {
+                let expected = release_step_env(&job.name, position);
+                assert_eq!(
+                    step["env"]
+                        .as_hash()
+                        .map(|_| string_map(&step["env"]))
+                        .transpose()?,
+                    expected,
+                    "{file}: job {}, step {position}: the env of a release step",
+                    job.name
+                );
+                continue;
+            }
             let calls_github = TOKEN_STEPS
                 .iter()
                 .any(|(name, run)| job.name == *name && step["run"].as_str() == Some(run));
@@ -2265,6 +2696,7 @@ fn uses_lines() -> TestResult<Vec<(String, String)>> {
     files.push(SETUP_ACTION.to_owned());
     files.push(XTASK_ACTION.to_owned());
     files.push(UI_ACTION.to_owned());
+    files.push(CHANGELOG_ACTION.to_owned());
     let mut found = Vec::new();
     for file in files {
         for line in read(&file)?.lines() {
@@ -2546,6 +2978,18 @@ fn triggers_and_concurrency_follow_the_spec() -> TestResult {
         Some("${{ github.workflow }}-${{ github.event.pull_request.number }}")
     );
     assert_eq!(concurrency["cancel-in-progress"].as_bool(), Some(false));
+
+    // release-plz runs on every push to `main` and on every push to a pull request, whose jobs
+    // decide by event and branch. Its concurrency is per job, never for the whole workflow: the
+    // run of the merge of a release PR must never wait behind or be replaced by another.
+    let release_plz = workflow(RELEASE_PLZ)?;
+    assert_eq!(keys(&release_plz["on"])?, set(&["push", "pull_request"]));
+    assert_eq!(strings(&release_plz["on"]["push"]["branches"])?, ["main"]);
+    assert_eq!(
+        strings(&release_plz["on"]["pull_request"]["types"])?,
+        ["synchronize"]
+    );
+    assert_eq!(release_plz["concurrency"], Yaml::BadValue);
     Ok(())
 }
 
@@ -2726,7 +3170,8 @@ fn no_pull_request_job_saves_a_build_cache() -> TestResult {
 fn needs_of(job: &Job) -> TestResult<Vec<String>> {
     match &job.node["needs"] {
         Yaml::String(one) => Ok(vec![one.clone()]),
-        other => strings(other),
+        Yaml::BadValue => Ok(Vec::new()),
+        list => strings(list),
     }
 }
 
@@ -2761,6 +3206,17 @@ fn the_caches_job_prunes_after_the_savers() -> TestResult {
     Ok(())
 }
 
+/// The cache keys of `os-checks.yml`: `<os>-build` for `build`, `<os>-checks` for `checks` and
+/// `ui`; on Linux, which only the release runs, `ci`'s `test` and `gate`, which `main` saves.
+const OS_BUILD_KEY: &str = concat!(
+    "${{ runner.os == 'Linux' && 'test' || ",
+    "format('{0}-build', fromJSON(inputs.platform).name) }}"
+);
+const OS_CHECKS_KEY: &str = concat!(
+    "${{ runner.os == 'Linux' && 'gate' || ",
+    "format('{0}-checks', fromJSON(inputs.platform).name) }}"
+);
+
 // AC: CE-08T.1
 #[test]
 fn every_cache_key_has_a_family_that_is_pruned() -> TestResult {
@@ -2775,15 +3231,22 @@ fn every_cache_key_has_a_family_that_is_pruned() -> TestResult {
             let key = step["with"]["cache-key"]
                 .as_str()
                 .ok_or("a setup step has no cache-key")?;
-            // The called workflow names the key by the entry: `<os>-build` and `<os>-checks`.
-            let entry_name = "${{ fromJSON(inputs.platform).name }}";
-            if key.contains(entry_name) {
-                keys.extend(
-                    PLATFORMS
-                        .iter()
-                        .map(|platform| key.replace(entry_name, platform.name)),
-                );
+            // The called workflow names the key by the entry: `<os>-build` and `<os>-checks`, and
+            // for the release's `linux` the keys `main` saves (`os_checks.rs` pins the spelling).
+            let per_os = [
+                (OS_BUILD_KEY, "build", "test"),
+                (OS_CHECKS_KEY, "checks", "gate"),
+            ];
+            if let Some((_, kind, linux)) = per_os.iter().find(|(spelled, ..)| *spelled == key) {
+                keys.extend(PLATFORMS.iter().map(|platform| {
+                    if platform.runner.starts_with("ubuntu") {
+                        (*linux).to_owned()
+                    } else {
+                        format!("{}-{kind}", platform.name)
+                    }
+                }));
             } else {
+                assert!(!key.contains("${{"), "a cache key no test reads: {key}");
                 keys.insert(key.to_owned());
             }
         }
@@ -2919,10 +3382,10 @@ fn every_setup_names_its_cache_key() -> TestResult {
     assert_eq!(
         keys_in(&os_checks),
         [
-            "${{ fromJSON(inputs.platform).name }}-build",
-            "${{ fromJSON(inputs.platform).name }}-checks",
+            OS_CHECKS_KEY,
             // `ui` restores the cache of `checks`.
-            "${{ fromJSON(inputs.platform).name }}-checks",
+            OS_CHECKS_KEY,
+            OS_BUILD_KEY,
         ]
     );
     Ok(())
@@ -3054,7 +3517,12 @@ fn setup_inputs_of_every_job() -> TestResult {
     ];
     for (file, job) in all_jobs()? {
         let name = &job.name;
+        // The release jobs set nothing up: `plan` and `assemble` take xtask from the cache, a build
+        // job installs only the toolchain, `publish` builds nothing, and `test` is a call of
+        // `os-checks.yml`.
         let xtask_only = (cached_xtask_command(name).is_some() && name != "approval")
+            || file == RELEASE_PLZ
+            || file == RELEASE
             || (file == "ci.yml"
                 && ["ui", "slow-plan", SHARD_NAME, "slow-tests", "caches"]
                     .contains(&name.as_str()))
@@ -3488,7 +3956,12 @@ fn platforms_run_ui_on_windows_and_macos() -> TestResult {
         );
     }
     // Windows and macOS run `ui`; Intel macOS runs the tests only.
-    let with_ui: Vec<&str> = PLATFORMS.iter().filter(|p| p.ui).map(|p| p.name).collect();
+    // `linux` belongs to the release workflow only, not to `platforms.yml`.
+    let with_ui: Vec<&str> = PLATFORMS
+        .iter()
+        .filter(|p| p.ui && p.name != "linux")
+        .map(|p| p.name)
+        .collect();
     assert_eq!(with_ui, ["windows", "macos"]);
     // The question comes before the set-up of the UI, which waits for the answer; the job is
     // skipped by a platform without `ui`.
@@ -3523,6 +3996,825 @@ fn ruleset_requires_ui() -> TestResult {
     assert!(
         checks.iter().any(|check| check["context"] == "ui"),
         "the ruleset does not require ui"
+    );
+    Ok(())
+}
+
+/// The jobs of `release-plz.yml`, by id.
+fn release_plz_job(id: &str) -> TestResult<Job> {
+    jobs(&workflow(RELEASE_PLZ)?)?
+        .into_iter()
+        .find(|job| job.id == id)
+        .ok_or_else(|| format!("{RELEASE_PLZ} has no job {id}").into())
+}
+
+/// The group of the two PR jobs: shared by real release-plz runs only, unique for any other run.
+const RELEASE_PLZ_GROUP: &str = "${{ (github.event_name == 'push' || \
+    startsWith(github.head_ref, 'release-plz-')) && 'release-plz-pr' || \
+    format('release-plz-{0}', github.run_id) }}";
+
+// AC: CE-08R.1
+// AC: CE-08R.2
+#[test]
+fn release_plz_runs_release_then_the_release_pr_on_main() -> TestResult {
+    let all = jobs(&workflow(RELEASE_PLZ)?)?;
+    let ids: Vec<&str> = all.iter().map(|job| job.id.as_str()).collect();
+    assert_eq!(ids, ["release", "release-pr", "changelog"]);
+    for job in &all {
+        assert_eq!(job.name, job.id, "the name of job {}", job.id);
+    }
+
+    // `release` first, on a push only, and without a concurrency group: a pending run of the
+    // merge of a release PR is never replaced by a later push.
+    let release = release_plz_job("release")?;
+    assert_eq!(
+        release.node["if"].as_str(),
+        Some("github.event_name == 'push'")
+    );
+    assert_eq!(release.node["needs"], Yaml::BadValue);
+    assert_eq!(release.node["concurrency"], Yaml::BadValue);
+
+    // `release-pr` after it, on a push only; it and `changelog` share one group, never cancelled.
+    let release_pr = release_plz_job("release-pr")?;
+    assert_eq!(release_pr.node["needs"].as_str(), Some("release"));
+    assert_eq!(
+        release_pr.node["if"].as_str(),
+        Some("github.event_name == 'push'")
+    );
+    let changelog = release_plz_job("changelog")?;
+    assert_eq!(changelog.node["needs"], Yaml::BadValue);
+    assert_eq!(
+        changelog.node["if"].as_str(),
+        Some(
+            "github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-plz-') \
+             && github.event.pull_request.head.repo.full_name == github.repository \
+             && endsWith(github.event.pull_request.user.login, '[bot]')"
+        )
+    );
+    for job in [&release_pr, &changelog] {
+        assert_eq!(
+            string_map(&job.node["concurrency"])?,
+            map(&[
+                ("group", RELEASE_PLZ_GROUP),
+                ("cancel-in-progress", "false")
+            ]),
+            "the concurrency of {}",
+            job.id
+        );
+    }
+    Ok(())
+}
+
+// AC: CE-08R.1
+// AC: CE-08R.2
+#[test]
+fn release_plz_writes_with_the_app_token_on_the_release_pr_branch() -> TestResult {
+    let all = jobs(&workflow(RELEASE_PLZ)?)?;
+    let release = release_plz_job("release")?;
+    let release_pr = release_plz_job("release-pr")?;
+    let changelog = release_plz_job("changelog")?;
+
+    // The release-plz steps: `release` then `release-pr`, each with the App token.
+    for (job, at, command) in [(&release, 2, "release"), (&release_pr, 3, "release-pr")] {
+        let step = &job.steps()?[at];
+        assert_eq!(step_kind(step)?, "release-plz");
+        assert_eq!(step["with"]["command"].as_str(), Some(command));
+        assert_eq!(
+            keys(&step["with"])?,
+            set(&["command", "version"]),
+            "{}",
+            job.id
+        );
+    }
+    assert_eq!(
+        release_pr.steps()?[3]["id"].as_str(),
+        Some("release-pr"),
+        "the step whose outputs name the PR"
+    );
+
+    // Every job makes the App token from the two secrets, and no other step sees a secret.
+    for job in &all {
+        for (position, step) in job.steps()?.iter().enumerate() {
+            if step_kind(step)? == "app-token" {
+                assert_eq!(step["id"].as_str(), Some("token"), "{}", job.id);
+                assert_eq!(
+                    string_map(&step["with"])?,
+                    map(&[
+                        ("app-id", "${{ secrets.RELEASE_APP_ID }}"),
+                        ("private-key", "${{ secrets.RELEASE_APP_PRIVATE_KEY }}"),
+                    ]),
+                    "{}: the token step",
+                    job.id
+                );
+            } else {
+                let mut out = String::new();
+                yaml_rust2::YamlEmitter::new(&mut out).dump(step)?;
+                assert!(
+                    !out.contains("secrets."),
+                    "{}, step {position} reads a secret",
+                    job.id
+                );
+            }
+        }
+    }
+
+    // The checkout of the branch of the release PR into `pr/`, after xtask came from the cache
+    // on the workspace checkout: release-plz's output on a push, the head branch on a pull
+    // request, with the full history and no credentials. Then the plan of that branch, whose
+    // version is the version of the changelog section written in `pr/`.
+    for (job, position, branch) in [
+        (
+            &release_pr,
+            4,
+            "${{ fromJSON(steps.release-pr.outputs.pr).head_branch }}",
+        ),
+        (&changelog, 2, "${{ github.head_ref }}"),
+    ] {
+        let steps = job.steps()?;
+        let xtask = steps
+            .iter()
+            .position(|step| step_kind(step).is_ok_and(|kind| kind == "xtask"))
+            .ok_or("no xtask step")?;
+        // xtask before the branch's checkout: its key hashes the untouched workspace checkout.
+        assert!(xtask < position, "{}", job.id);
+        let checkout = &steps[position];
+        assert_eq!(step_kind(checkout)?, "checkout");
+        assert_eq!(
+            string_map(&checkout["with"])?,
+            map(&[
+                ("ref", branch),
+                ("path", PR_CHECKOUT),
+                ("fetch-depth", "0"),
+                ("persist-credentials", "false"),
+            ]),
+            "the checkout of the branch in {}",
+            job.id
+        );
+        assert_eq!(steps[position + 1]["id"].as_str(), Some("plan"));
+        assert_eq!(
+            string_map(&steps[position + 2]["with"])?,
+            map(&[("version", PLAN_VERSION), ("root", PR_CHECKOUT)]),
+            "the changelog step of {}",
+            job.id
+        );
+    }
+    // The workspace checkouts: `main` with the whole history (release-plz reads the tags), or the
+    // base of the pull request, whose files key the cached xtask of `main`.
+    for job in [&release, &release_pr] {
+        assert_eq!(
+            string_map(&job.steps()?[0]["with"])?,
+            map(&[("fetch-depth", "0"), ("persist-credentials", "false")]),
+            "the checkout of {}",
+            job.id
+        );
+    }
+    assert_eq!(
+        string_map(&changelog.steps()?[0]["with"])?,
+        map(&[
+            ("ref", "${{ github.event.pull_request.base.sha }}"),
+            ("persist-credentials", "false"),
+        ]),
+        "the base checkout of changelog"
+    );
+    Ok(())
+}
+
+/// The steps of every workflow whose `env` and whose `with` name the App token, by job and
+/// position. Only `release-plz.yml` may have any.
+type StepSet = BTreeSet<(String, usize)>;
+
+fn app_token_steps() -> TestResult<(StepSet, StepSet)> {
+    let names = |node: &Yaml| -> TestResult<bool> {
+        Ok(node.as_hash().is_some()
+            && string_map(node)?
+                .values()
+                .any(|value| value.contains(APP_TOKEN)))
+    };
+    let mut in_env = BTreeSet::new();
+    let mut in_with = BTreeSet::new();
+    for (file, job) in all_jobs()? {
+        for (position, step) in job.steps()?.iter().enumerate() {
+            if names(&step["env"])? {
+                assert_eq!(
+                    file, RELEASE_PLZ,
+                    "{file}: job {} uses the App token",
+                    job.id
+                );
+                in_env.insert((job.id.clone(), position));
+            }
+            if names(&step["with"])? {
+                assert_eq!(
+                    file, RELEASE_PLZ,
+                    "{file}: job {} uses the App token",
+                    job.id
+                );
+                in_with.insert((job.id.clone(), position));
+            }
+        }
+    }
+    Ok((in_env, in_with))
+}
+
+fn owned(pairs: &[(&str, usize)]) -> StepSet {
+    pairs
+        .iter()
+        .map(|(job, position)| ((*job).to_owned(), *position))
+        .collect()
+}
+
+#[test]
+fn the_app_token_exception_is_exactly_the_release_plz_and_push_steps() -> TestResult {
+    let (in_env, in_with) = app_token_steps()?;
+    assert_eq!(in_env, owned(&RELEASE_PLZ_TOKEN_STEPS));
+    // No `with:` gets it: every checkout reads with the workflow token and keeps nothing.
+    assert_eq!(in_with, StepSet::new());
+    // The steps of the exception are what it says: the release-plz steps and the pushes.
+    for (job, position) in RELEASE_PLZ_TOKEN_STEPS {
+        let found = release_plz_job(job)?;
+        let step = &found.steps()?[position];
+        if step_kind(step)? == "run" {
+            assert_eq!(
+                step["run"].as_str(),
+                Some(CHANGELOG_PUSH),
+                "{job}, {position}"
+            );
+        } else {
+            assert_eq!(step_kind(step)?, "release-plz", "{job}, {position}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn the_condition_exception_is_exactly_the_changelog_half_of_release_pr() -> TestResult {
+    let release_pr = release_plz_job("release-pr")?;
+    let conditioned: Vec<usize> = release_pr
+        .steps()?
+        .iter()
+        .enumerate()
+        .filter(|(_, step)| !step["if"].is_badvalue())
+        .map(|(position, _)| position)
+        .collect();
+    // The steps after release-plz's own, to the end of the job.
+    assert_eq!(conditioned, [4, 5, 6, 7]);
+    assert_eq!(release_pr.steps()?.len(), 8);
+    for job in ["release", "changelog"] {
+        for step in release_plz_job(job)?.steps()? {
+            assert_eq!(step["if"], Yaml::BadValue, "{job}");
+        }
+    }
+    Ok(())
+}
+
+// AC: CE-08R.1
+#[test]
+fn the_changelog_action_writes_the_section_on_the_base_changelog() -> TestResult {
+    let action = parse(CHANGELOG_ACTION)?;
+    assert_eq!(action["runs"]["using"].as_str(), Some("composite"));
+    assert_eq!(keys(&action["inputs"])?, set(&["version", "base", "root"]));
+    assert_eq!(action["inputs"]["root"]["default"].as_str(), Some("."));
+    assert_eq!(
+        action["inputs"]["version"]["required"].as_bool(),
+        Some(true)
+    );
+    assert_eq!(
+        action["inputs"]["base"]["default"].as_str(),
+        Some("origin/main")
+    );
+    let steps = action["runs"]["steps"]
+        .as_vec()
+        .ok_or("the changelog action has no steps")?;
+    assert_eq!(steps.len(), 5);
+    for step in steps.iter().filter(|step| step["run"].as_str().is_some()) {
+        assert_eq!(step["shell"].as_str(), Some("bash"));
+    }
+    // git-cliff at the pin of gate/tools.toml [release], read by the xtask of the job.
+    assert_eq!(steps[0]["id"].as_str(), Some("tools"));
+    let read_pin = steps[0]["run"].as_str().ok_or("no pin step")?;
+    assert!(
+        read_pin.contains(
+            "target/xtask-bin/debug/xtask --root . tools --print-install-spec --table release \
+             --tool git-cliff"
+        ),
+        "{read_pin}"
+    );
+    assert!(read_pin.contains("$GITHUB_OUTPUT"), "{read_pin}");
+    assert_eq!(action_name(&steps[1]), Some("taiki-e/install-action"));
+    assert_eq!(
+        string_map(&steps[1]["with"])?,
+        map(&[("tool", "${{ steps.tools.outputs.spec }}")])
+    );
+    // The file of the base, then the section of the version on top, both in the checkout at
+    // `root`.
+    assert_eq!(
+        steps[2]["run"].as_str().map(str::trim),
+        Some("git -C \"${ROOT}\" show \"${BASE}:CHANGELOG.md\" > \"${ROOT}/CHANGELOG.md\"")
+    );
+    assert_eq!(
+        string_map(&steps[2]["env"])?,
+        map(&[
+            ("BASE", "${{ inputs.base }}"),
+            ("ROOT", "${{ inputs.root }}")
+        ])
+    );
+    assert_eq!(
+        steps[3]["run"].as_str().map(str::trim),
+        Some(
+            "cd \"${ROOT}\" && git cliff --unreleased --tag \"v${VERSION}\" --prepend CHANGELOG.md"
+        )
+    );
+    assert_eq!(
+        string_map(&steps[3]["env"])?,
+        map(&[
+            ("VERSION", "${{ inputs.version }}"),
+            ("ROOT", "${{ inputs.root }}")
+        ])
+    );
+    // A section git-cliff writes without a group (all commits of skipped types) gets the line
+    // `No user-facing changes.` under its heading, so the release notes are never empty.
+    let fallback = steps[4]["run"].as_str().ok_or("no fallback step")?;
+    for part in [
+        "section=\"$(git cliff --unreleased --tag \"v${VERSION}\")\"",
+        "if ! grep -qE '^### ' <<<\"$section\"; then",
+        "awk -v h=\"## [${VERSION}]\" '!done && index($0, h) == 1 { print; print \"\"; print \"No user-facing changes.\"",
+        "mv CHANGELOG.md.new CHANGELOG.md",
+    ] {
+        assert!(fallback.contains(part), "{part} in {fallback}");
+    }
+    assert_eq!(
+        string_map(&steps[4]["env"])?,
+        map(&[
+            ("VERSION", "${{ inputs.version }}"),
+            ("ROOT", "${{ inputs.root }}")
+        ])
+    );
+    Ok(())
+}
+
+/// The jobs of `release.yml` that have steps: all but `test`, which calls `os-checks.yml`.
+fn release_step_jobs() -> TestResult<Vec<Job>> {
+    Ok(jobs(&workflow(RELEASE)?)?
+        .into_iter()
+        .filter(|job| job.node["uses"].is_badvalue())
+        .collect())
+}
+
+/// The job of `release.yml` with this name.
+fn release_job(name: &str) -> TestResult<Job> {
+    jobs(&workflow(RELEASE)?)?
+        .into_iter()
+        .find(|job| job.name == name)
+        .ok_or_else(|| format!("{RELEASE} has no job {name}").into())
+}
+
+/// The step of a job at a position, with its kind checked.
+fn step_at<'a>(job: &'a Job, position: usize, kind: &str) -> TestResult<&'a Yaml> {
+    let step = job
+        .steps()?
+        .get(position)
+        .ok_or_else(|| format!("job {} has no step {position}", job.name))?;
+    assert_eq!(step_kind(step)?, kind, "job {}, step {position}", job.name);
+    Ok(step)
+}
+
+// AC: CE-08R.6
+#[test]
+fn release_tests_every_os_before_it_builds() -> TestResult {
+    let all = jobs(&workflow(RELEASE)?)?;
+    let ids: Vec<(&str, &str)> = all
+        .iter()
+        .map(|job| (job.id.as_str(), job.name.as_str()))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            ("plan", "plan"),
+            ("test", RELEASE_TEST),
+            ("build", RELEASE_BUILD),
+            ("assemble", "assemble"),
+            ("publish", "publish"),
+        ]
+    );
+
+    // The plan hands on the matrix of every OS of the platform table: `release plan` writes it
+    // from `platforms::all()`.
+    let plan = release_job("plan")?;
+    assert_eq!(plan.node["needs"], Yaml::BadValue);
+    assert_eq!(
+        string_map(&plan.node["outputs"])?,
+        map(&[
+            ("version", "${{ steps.plan.outputs.version }}"),
+            ("prerelease", "${{ steps.plan.outputs.prerelease }}"),
+            ("publish", "${{ steps.plan.outputs.publish }}"),
+            ("matrix", "${{ steps.plan.outputs.matrix }}"),
+        ])
+    );
+    let plan_step = step_at(&plan, 5, "run")?;
+    assert_eq!(plan_step["id"].as_str(), Some("plan"));
+    assert_eq!(plan_step["run"].as_str(), Some(RELEASE_PLAN));
+    let names: Vec<&str> = platforms::all().iter().map(|p| p.name).collect();
+    assert_eq!(names, ["windows", "macos", "macos-intel", "linux"]);
+
+    // One call of `os-checks.yml` per OS, as `platforms.yml` makes; none cancels the others, so
+    // every failing OS shows. The call gets the whole entry, runs every check of it (`every`) and
+    // writes no commit status; its jobs may read the code and nothing else.
+    let test = release_job(RELEASE_TEST)?;
+    assert_eq!(
+        keys(&test.node)?,
+        set(&["name", "needs", "permissions", "strategy", "uses", "with"])
+    );
+    assert_eq!(needs_of(&test)?, ["plan"]);
+    assert_eq!(test.node["uses"].as_str(), Some(RELEASE_TEST_USES));
+    assert_eq!(
+        string_map(&test.node["permissions"])?,
+        map(&[("contents", "read")])
+    );
+    let strategy = &test.node["strategy"];
+    assert_eq!(keys(strategy)?, set(&["fail-fast", "matrix"]));
+    assert_eq!(strategy["fail-fast"].as_bool(), Some(false));
+    assert_eq!(keys(&strategy["matrix"])?, set(&["include"]));
+    assert_eq!(
+        strategy["matrix"]["include"].as_str(),
+        Some("${{ fromJSON(needs.plan.outputs.matrix) }}")
+    );
+    assert_eq!(
+        string_map(&test.node["with"])?,
+        map(&[
+            ("platform", "${{ toJSON(matrix) }}"),
+            ("every", "true"),
+            ("status", "false"),
+        ])
+    );
+
+    // Then the chain: nothing is built before every test job passed, nothing is published before
+    // the files are assembled.
+    assert_eq!(needs_of(&release_job(RELEASE_BUILD)?)?, ["test"]);
+    assert_eq!(needs_of(&release_job("assemble")?)?, ["plan", "build"]);
+    assert_eq!(needs_of(&release_job("publish")?)?, ["plan", "assemble"]);
+    Ok(())
+}
+
+/// The targets of the archives of `docs/release.md` §3, read from the table through
+/// `xtask::markdown`: `theos-<version>-<target>.zip` or `.tar.gz`.
+fn release_md_targets() -> TestResult<Vec<String>> {
+    let text = read("docs/release.md")?;
+    let sections = markdown::sections(&text, 2);
+    let section = sections
+        .iter()
+        .find(|section| section.heading.text.starts_with("3."))
+        .ok_or("docs/release.md has no §3")?;
+    let tables = markdown::tables(section.body);
+    let table = tables.first().ok_or("docs/release.md §3 has no table")?;
+    Ok(table
+        .rows
+        .iter()
+        .filter_map(|row| row.first())
+        .filter_map(|cell| cell.strip_prefix("theos-<version>-"))
+        .filter_map(|rest| rest.split_whitespace().next())
+        .filter_map(|file| {
+            file.strip_suffix(".zip")
+                .or_else(|| file.strip_suffix(".tar.gz"))
+        })
+        .map(str::to_owned)
+        .collect())
+}
+
+// AC: CE-08R.3
+#[test]
+fn release_builds_both_binaries_locked_for_three_targets() -> TestResult {
+    let build = release_job(RELEASE_BUILD)?;
+    assert_eq!(build.runs_on()?, "${{ matrix.runner }}");
+
+    // Every build command builds both binaries from the lock file.
+    let builds: Vec<String> = build
+        .commands()?
+        .into_iter()
+        .filter(|command| command.contains("cargo build"))
+        .collect();
+    assert!(!builds.is_empty(), "the build job builds nothing");
+    for command in &builds {
+        assert!(
+            command.contains("cargo build --release --locked -p theos -p theos-mcp --target"),
+            "{command}"
+        );
+    }
+
+    // The three targets of docs/release.md §3, each on its runner; macOS builds both Apple
+    // targets.
+    let include = build.node["strategy"]["matrix"]["include"]
+        .as_vec()
+        .ok_or("the build matrix has no include list")?;
+    let entries: Vec<BTreeMap<String, String>> =
+        include.iter().map(string_map).collect::<TestResult<_>>()?;
+    let targets: Vec<&str> = entries
+        .iter()
+        .map(|entry| entry["target"].as_str())
+        .collect();
+    assert_eq!(targets, release_md_targets()?);
+    assert_eq!(
+        entries,
+        [
+            map(&[
+                ("runner", "windows-latest"),
+                ("target", "x86_64-pc-windows-msvc"),
+                ("targets", "x86_64-pc-windows-msvc"),
+            ]),
+            map(&[
+                ("runner", "ubuntu-latest"),
+                ("target", "x86_64-unknown-linux-gnu"),
+                ("targets", "x86_64-unknown-linux-gnu"),
+            ]),
+            map(&[
+                ("runner", "macos-latest"),
+                ("target", "universal-apple-darwin"),
+                ("targets", "aarch64-apple-darwin x86_64-apple-darwin"),
+            ]),
+        ]
+    );
+
+    // The version of the archive's name is the one of this checkout, read from `cargo metadata`.
+    let plan = step_at(&build, 2, "run")?;
+    assert_eq!(plan["id"].as_str(), Some("plan"));
+    assert_eq!(plan["run"].as_str(), Some(BUILD_PLAN));
+
+    // The archive: the two binaries merged with `lipo` and ad-hoc signed on macOS, a zip on
+    // Windows, a tar.gz elsewhere, named `theos-<version>-<target>`.
+    let pack = step_at(&build, 4, "run")?["run"]
+        .as_str()
+        .ok_or("no pack step")?;
+    for needle in [
+        "name=\"theos-${VERSION}-${TARGET}\"",
+        "lipo -create",
+        "codesign -s -",
+        "\"../dist/${name}.zip\" theos.exe theos-mcp.exe",
+        "tar czf \"dist/${name}.tar.gz\" -C stage theos theos-mcp",
+    ] {
+        assert!(pack.contains(needle), "the pack step lacks {needle}");
+    }
+    let upload = step_at(&build, 5, "upload")?;
+    assert_eq!(
+        string_map(&upload["with"])?,
+        map(&[
+            ("name", "archive-${{ matrix.target }}"),
+            ("path", "dist/"),
+            ("if-no-files-found", "error"),
+            ("retention-days", "7"),
+        ])
+    );
+    Ok(())
+}
+
+// AC: CE-08R.3
+#[test]
+fn release_publishes_the_archives_sums_and_notes_only_on_a_tag() -> TestResult {
+    // The checksums and the notes next to the archives, as one artifact.
+    let assemble = release_job("assemble")?;
+    assert_eq!(assemble.runs_on()?, "ubuntu-latest");
+    assert_eq!(
+        string_map(&step_at(&assemble, 3, "download")?["with"])?,
+        map(&[
+            ("pattern", "archive-*"),
+            ("path", "release"),
+            ("merge-multiple", "true"),
+        ])
+    );
+    assert_eq!(assemble.commands()?, [ASSEMBLE_SUMS, ASSEMBLE_NOTES]);
+    assert!(ASSEMBLE_SUMS.contains("sha256sum") && ASSEMBLE_SUMS.ends_with("> SHA256SUMS"));
+    assert!(ASSEMBLE_NOTES.contains("release notes --version \"$VERSION\" --run-url"));
+    assert_eq!(
+        string_map(&step_at(&assemble, 6, "upload")?["with"])?,
+        map(&[
+            ("name", "release-${{ needs.plan.outputs.version }}"),
+            ("path", "release/"),
+            ("if-no-files-found", "error"),
+            (
+                "retention-days",
+                "${{ needs.plan.outputs.publish == 'true' && 90 || 7 }}"
+            ),
+        ])
+    );
+    // On a dry run the section of the planned version comes from the changelog action, on top of
+    // the checkout's own file.
+    let changelog = step_at(&assemble, 2, "changelog")?;
+    assert_eq!(changelog["if"].as_str(), Some(RELEASE_ASSEMBLE_DRY_RUN_IF));
+    assert_eq!(
+        string_map(&changelog["with"])?,
+        map(&[("version", RELEASE_VERSION), ("base", "HEAD")])
+    );
+
+    // Only on a tag, with the write permission, the files of that artifact.
+    let publish = release_job("publish")?;
+    assert_eq!(condition_of(&publish)?, RELEASE_PUBLISH_IF);
+    assert_eq!(
+        string_map(&step_at(&publish, 0, "download")?["with"])?,
+        map(&[
+            ("name", "release-${{ needs.plan.outputs.version }}"),
+            ("path", "release"),
+        ])
+    );
+    assert_eq!(publish.commands()?, [PUBLISH_RELEASE]);
+    for needle in [
+        "files=(*.zip *.tar.gz SHA256SUMS)",
+        "gh release create \"$tag\" \"${files[@]}\" --verify-tag --title \"$tag\" --notes-file \
+         notes.md",
+        // A re-run after a publish that failed half-way.
+        "if gh release view \"$tag\"",
+        "gh release upload \"$tag\" \"${files[@]}\" --clobber",
+        "gh release edit \"$tag\" --title \"$tag\" --notes-file notes.md",
+    ] {
+        assert!(PUBLISH_RELEASE.contains(needle), "publish lacks {needle}");
+    }
+    // `publish` is the plan's, and the plan publishes only on a push of a tag.
+    assert_eq!(
+        xtask::release::plan::tag_from_env("push", "tag", "v0.1.0").as_deref(),
+        Some("v0.1.0")
+    );
+    for (event, ref_type) in [
+        ("pull_request", "branch"),
+        ("workflow_dispatch", "tag"),
+        ("push", "branch"),
+    ] {
+        assert_eq!(
+            xtask::release::plan::tag_from_env(event, ref_type, "v0.1.0"),
+            None,
+            "{event} {ref_type}"
+        );
+    }
+    Ok(())
+}
+
+// AC: CE-08R.4
+#[test]
+fn release_marks_an_rc_as_prerelease() -> TestResult {
+    let publish = release_job("publish")?;
+    let step = step_at(&publish, 1, "run")?;
+    assert_eq!(
+        string_map(&step["env"])?
+            .get("PRERELEASE")
+            .map(String::as_str),
+        Some("${{ needs.plan.outputs.prerelease }}")
+    );
+    // `--prerelease` is passed exactly when the plan says `true`, to the create and to the edit
+    // of a re-run.
+    assert!(PUBLISH_RELEASE.contains(
+        "prerelease=()\nif [ \"$PRERELEASE\" = \"true\" ]; then\n  prerelease=(--prerelease)\nfi\n"
+    ));
+    assert_eq!(PUBLISH_RELEASE.matches("--prerelease").count(), 1);
+    assert_eq!(PUBLISH_RELEASE.matches("\"${prerelease[@]}\"").count(), 2);
+    // The plan's `prerelease` is `true` for an `-rc.N` tag and `false` for a final one.
+    let workspace = |version: &str| -> TestResult<Vec<(String, cargo_metadata::semver::Version)>> {
+        Ok(vec![(
+            "theos".to_owned(),
+            cargo_metadata::semver::Version::parse(version)?,
+        )])
+    };
+    let rc = xtask::release::plan::plan(Some("v0.1.0-rc.1"), &workspace("0.1.0-rc.1")?)?;
+    assert!(rc.prerelease && rc.publish);
+    let fin = xtask::release::plan::plan(Some("v0.1.0"), &workspace("0.1.0")?)?;
+    assert!(!fin.prerelease && fin.publish);
+    Ok(())
+}
+
+#[test]
+fn release_runs_on_the_label_on_demand_and_on_tags() -> TestResult {
+    let release = workflow(RELEASE)?;
+    let on = &release["on"];
+    assert_eq!(
+        keys(on)?,
+        set(&["push", "pull_request", "workflow_dispatch"])
+    );
+    assert_eq!(keys(&on["push"])?, set(&["tags"]));
+    assert_eq!(strings(&on["push"]["tags"])?, ["v*"]);
+    // Only the label: no `paths`, no `synchronize`, so a push to a pull request starts nothing.
+    assert_eq!(keys(&on["pull_request"])?, set(&["types"]));
+    assert_eq!(strings(&on["pull_request"]["types"])?, ["labeled"]);
+    assert!(on["workflow_dispatch"].is_null());
+
+    let plan = release_job("plan")?;
+    let condition = condition_of(&plan)?;
+    assert_eq!(condition, RELEASE_PLAN_IF);
+    assert_eq!(
+        after_marker(condition, "github.event.label.name == '", |c| c == '\''),
+        ["release"]
+    );
+    // Every other job but `publish` follows `plan` through `needs`, with no condition of its own.
+    for job in jobs(&release)? {
+        if !matches!(job.name.as_str(), "plan" | "publish") {
+            assert_eq!(job.node["if"], Yaml::BadValue, "{}", job.name);
+            assert!(!needs_of(&job)?.is_empty(), "{}", job.name);
+        }
+    }
+
+    // A newer `release` label run of the same pull request cancels the older one; a tag run is
+    // never cancelled. The group carries the label, so another label (whose run skips at `plan`)
+    // never cancels a running dry run.
+    let group = release["concurrency"]["group"]
+        .as_str()
+        .ok_or("release.yml has no concurrency group")?;
+    assert!(
+        group.contains("${{ github.event.label.name }}"),
+        "the concurrency group of release.yml does not carry the label: {group}"
+    );
+    assert_eq!(
+        string_map(&release["concurrency"])?,
+        map(&[
+            (
+                "group",
+                "release-${{ github.event.pull_request.number || github.ref }}-${{ \
+                 github.event.label.name }}"
+            ),
+            (
+                "cancel-in-progress",
+                "${{ github.event_name == 'pull_request' }}"
+            ),
+        ])
+    );
+    Ok(())
+}
+
+#[test]
+fn the_release_condition_exception_is_exactly_the_dry_run_and_tag_steps() -> TestResult {
+    let mut conditioned = Vec::new();
+    for job in release_step_jobs()? {
+        for (position, step) in job.steps()?.iter().enumerate() {
+            if let Some(condition) = step["if"].as_str() {
+                conditioned.push((job.name.clone(), position, condition.to_owned()));
+            }
+        }
+    }
+    let expected: Vec<(String, usize, String)> = [
+        ("plan", 2, RELEASE_DRY_RUN_IF),
+        ("plan", 3, RELEASE_DRY_RUN_IF),
+        ("plan", 4, RELEASE_DRY_RUN_IF),
+        ("plan", 6, RELEASE_ON_TAG_IF),
+        ("assemble", 2, RELEASE_ASSEMBLE_DRY_RUN_IF),
+    ]
+    .iter()
+    .map(|(job, position, condition)| ((*job).to_owned(), *position, (*condition).to_owned()))
+    .collect();
+    assert_eq!(conditioned, expected);
+
+    // They are what the exception says: the pin, install and run of release-plz, the notes.
+    let plan = release_job("plan")?;
+    assert_eq!(step_at(&plan, 2, "run")?["run"].as_str(), Some(RELEASE_PIN));
+    assert_eq!(step_at(&plan, 2, "run")?["id"].as_str(), Some("tools"));
+    assert_eq!(
+        string_map(&step_at(&plan, 3, "install")?["with"])?,
+        map(&[("tool", "${{ steps.tools.outputs.spec }}")])
+    );
+    assert_eq!(
+        step_at(&plan, 4, "run")?["run"].as_str(),
+        Some(RELEASE_PLZ_UPDATE)
+    );
+    assert_eq!(
+        step_at(&plan, 6, "run")?["run"].as_str(),
+        Some(RELEASE_NOTES_CHECK)
+    );
+    Ok(())
+}
+
+#[test]
+fn the_release_env_exception_is_exactly_its_steps() -> TestResult {
+    let mut with_env = Vec::new();
+    for job in release_step_jobs()? {
+        for (position, step) in job.steps()?.iter().enumerate() {
+            if !step["env"].is_badvalue() {
+                with_env.push((job.name.clone(), position));
+            }
+            // No `with:` of any step gets a token or a secret.
+            let mut out = String::new();
+            yaml_rust2::YamlEmitter::new(&mut out).dump(step)?;
+            let token_in_env =
+                string_map(&step["env"]).is_ok_and(|env| env.values().any(|value| value == TOKEN));
+            assert_eq!(
+                out.contains("github.token"),
+                token_in_env,
+                "{}, step {position}",
+                job.name
+            );
+            assert!(!out.contains("secrets."), "{}, step {position}", job.name);
+        }
+    }
+    let expected: Vec<(String, usize)> = RELEASE_ENV_STEPS
+        .iter()
+        .map(|(job, position)| ((*job).to_owned(), *position))
+        .collect();
+    assert_eq!(with_env, expected);
+    // The token reaches only the step that runs `gh release`.
+    for (job, position) in RELEASE_ENV_STEPS {
+        let env = release_step_env(job, position).ok_or("no env")?;
+        let has_token = env.values().any(|value| value == TOKEN);
+        assert_eq!(
+            has_token,
+            (job, position) == ("publish", 1),
+            "{job}, {position}"
+        );
+    }
+    let publish = release_job("publish")?;
+    assert!(
+        step_at(&publish, 1, "run")?["run"]
+            .as_str()
+            .is_some_and(|run| run.contains("gh release"))
     );
     Ok(())
 }

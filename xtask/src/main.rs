@@ -30,7 +30,7 @@ use xtask::github::gh_cli::GhCli;
 use xtask::github::settings;
 use xtask::verdict::{Check, Verdict};
 use xtask::view::Shared;
-use xtask::{Error, ci, needs, platforms, report, tools, watch};
+use xtask::{Error, ci, needs, platforms, release, report, tools, watch};
 
 /// Gate tooling for the theos-editor workspace (`docs/gate.md`).
 #[derive(Parser)]
@@ -55,6 +55,13 @@ enum Command {
         /// else.
         #[arg(long)]
         print_install_spec: bool,
+        /// The table of `gate/tools.toml` whose pins `--print-install-spec` prints: `tools`, the
+        /// tools of the gate, or `release`, the release tools.
+        #[arg(long, requires = "print_install_spec", default_value = "tools", value_parser = ["tools", "release"])]
+        table: String,
+        /// With `--table release`: print only the pin of this release tool, such as `git-cliff`.
+        #[arg(long, requires = "print_install_spec")]
+        tool: Option<String>,
     },
     /// Check the formatting of every crate.
     Fmt,
@@ -127,11 +134,16 @@ enum Command {
     ///
     /// Decided from the event: the schedule runs `windows` and `macos`, a manual run the ones it
     /// asks for, a label on a pull request the platform it names, and a push to a pull request
-    /// `windows` and `macos` when the run's scope runs any of their checks. Under GitHub Actions the matrix is
-    /// also appended to the step outputs as `matrix=[...]`.
+    /// `windows` and `macos` when the run's scope runs any of their checks. Under GitHub Actions
+    /// the matrix is also appended to the step outputs as `matrix=[...]`. With `--all` the matrix
+    /// lists every entry of the table, `linux` included, whatever the event is (the release's
+    /// tests).
     ///
     /// With a job (CI only) it is one job of the per-OS workflow instead.
     Platforms {
+        /// List every operating system instead of the event's selection.
+        #[arg(long)]
+        all: bool,
         /// Run every selected check of a job even for a change that touches only non-code paths
         /// (a release run).
         #[arg(long, global = true)]
@@ -242,6 +254,11 @@ enum Command {
         repo: Option<String>,
         #[command(subcommand)]
         action: GithubAction,
+    },
+    /// The steps of the release workflow: `plan`, `notes`.
+    Release {
+        #[command(subcommand)]
+        command: release::Command,
     },
 }
 
@@ -358,13 +375,10 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
     let verdict: Verdict = match &cli.command {
         Command::Tools {
             print_install_spec: true,
+            table,
+            tool,
             ..
-        } => {
-            // Only the spec line goes to stdout: the setup action captures it.
-            let pins = tools::load_pins(&root)?;
-            writeln!(out, "{}", tools::install_spec(&pins))?;
-            return Ok(true);
-        }
+        } => return print_install_spec(&root, table, tool.as_deref(), &mut out),
         Command::Tools { install, .. } => {
             if *install {
                 tools::install_missing(&root)?;
@@ -394,9 +408,10 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             let package = requires_package.as_deref();
             return Ok(needs::run(&root, ci.as_ref(), checks, package, &mut out)?);
         }
-        Command::Platforms { job, every } => {
-            return run_platforms(&root, *job, *every, ci.as_ref(), &mut out);
+        Command::Platforms { all, job, every } => {
+            return run_platforms(&root, *all, *job, *every, ci.as_ref(), &mut out);
         }
+        Command::Release { command } => return run_release(command, &root, &mut out),
         Command::CommitMsg {
             base: None,
             head: None,
@@ -539,6 +554,7 @@ fn run_slow(
 /// that job of the per-OS workflow.
 fn run_platforms(
     root: &Path,
+    all: bool,
     job: Option<PlatformJob>,
     every: bool,
     ci: Option<&ci::CiEvent>,
@@ -548,7 +564,37 @@ fn run_platforms(
         return run_platform_job(root, job, every, ci, out);
     }
     let output_file = std::env::var_os(xtask::github_output::OUTPUT_FILE);
-    Ok(platforms::run(root, output_file.as_deref(), out)?)
+    Ok(platforms::run(root, all, output_file.as_deref(), out)?)
+}
+
+/// `release` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`.
+fn run_release(
+    command: &release::Command,
+    root: &Path,
+    out: &mut dyn Write,
+) -> anyhow::Result<bool> {
+    let output_file = std::env::var_os(xtask::github_output::OUTPUT_FILE);
+    Ok(release::run(command, root, output_file.as_deref(), out)?)
+}
+
+/// `tools --print-install-spec`: the pins of the gate's table `tools`, or of the table `release`,
+/// all of it or one tool of it, as one line `name@version,…`. Only that line goes to stdout: the
+/// setup and changelog actions capture it.
+fn print_install_spec(
+    root: &Path,
+    table: &str,
+    tool: Option<&str>,
+    out: &mut dyn Write,
+) -> anyhow::Result<bool> {
+    let pins = if table == "release" {
+        release::config::release_tool_pins(root, tool)?
+    } else if let Some(tool) = tool {
+        anyhow::bail!("--tool {tool} needs --table release");
+    } else {
+        tools::load_pins(root)?
+    };
+    writeln!(out, "{}", tools::install_spec(&pins))?;
+    Ok(true)
 }
 
 /// A job of the per-OS workflow (only under GitHub Actions, with the step output file).

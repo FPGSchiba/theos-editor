@@ -521,8 +521,8 @@ fn the_status_steps_follow_the_input() -> TestResult {
 fn the_release_can_call_os_checks() -> TestResult {
     let file = workflow(OS_CHECKS)?;
     let call = &file["on"]["workflow_call"];
-    // The release passes `platform` and `every`, and leaves `status` at its default: it has no
-    // pull request to write a status to.
+    // The release passes `platform`, `every: true` and `status: false`: it has no pull request
+    // to write a status to.
     assert!(call["secrets"].is_badvalue());
     assert_eq!(call["inputs"]["status"]["default"].as_bool(), Some(false));
     assert_eq!(call["inputs"]["every"]["default"].as_bool(), Some(false));
@@ -567,8 +567,19 @@ fn os_checks_saves_only_through_setup() -> TestResult {
                 continue;
             }
             let key = step["with"]["cache-key"].as_str().ok_or("no cache-key")?;
-            let kind = if id == "build" { "build" } else { "checks" };
-            assert_eq!(key, format!("${{{{ {PLATFORM}.name }}}}-{kind}"), "{id}");
+            // `<os>-build` and `<os>-checks`, which the schedule saves; the release's Linux leg
+            // restores the caches `main` saves for the same builds instead: `ci`'s `test` (the
+            // whole workspace's tests) and `gate` (xtask, for `ui`). By the runner, as every
+            // Linux need of the workflow.
+            let (kind, linux) = if id == "build" {
+                ("build", "test")
+            } else {
+                ("checks", "gate")
+            };
+            let expected = format!(
+                "${{{{ runner.os == 'Linux' && '{linux}' || format('{{0}}-{kind}', {PLATFORM}.name) }}}}"
+            );
+            assert_eq!(key, expected, "{id}");
             // A literal or nothing: no expression decides whether a job saves.
             if let Some(save) = scalar(&step["with"]["save-cache"]) {
                 assert_eq!(save, "false", "{id}");

@@ -99,7 +99,7 @@ impl Platform {
 }
 
 /// Every platform, in the order a run lists them.
-pub const PLATFORMS: [Platform; 3] = [
+pub const PLATFORMS: [Platform; 4] = [
     Platform {
         name: "windows",
         runner: "windows-latest",
@@ -127,7 +127,22 @@ pub const PLATFORMS: [Platform; 3] = [
         shards: 2,
         gate_checks: "",
     },
+    Platform {
+        name: "linux",
+        runner: "ubuntu-latest",
+        checks: "test,slow-tests,ui",
+        ui: true,
+        browsers_path: "~/.cache/ms-playwright",
+        shards: 4,
+        gate_checks: "",
+    },
 ];
+
+/// Every platform of a release, `linux` included, in the order of the table.
+#[must_use]
+pub fn all() -> Vec<&'static Platform> {
+    PLATFORMS.iter().collect()
+}
 
 /// Whether the manual-run input `name` of `payload` is true, as a JSON boolean or as the string
 /// `"true"` (inputs arrive as either).
@@ -144,6 +159,7 @@ fn input_is_true(payload: &Value, name: &str) -> bool {
 /// true; a label on a pull request the platform it names, `windows` or `macos` only; any other
 /// pull request event `windows` and `macos` when `runs` says the run's scope runs any of their
 /// checks; anything else none. `runs` is asked only for pull request events other than a label.
+/// `linux` is never selected: it runs in the release workflow only (see [`all`]).
 #[must_use]
 pub fn select(
     event_name: &str,
@@ -151,7 +167,7 @@ pub fn select(
     runs: &dyn Fn(&[Check]) -> bool,
 ) -> Vec<&'static Platform> {
     let named = |name: &str| PLATFORMS.iter().find(|platform| platform.name == name);
-    match event_name {
+    let selected: Vec<&'static Platform> = match event_name {
         "schedule" => ["windows", "macos"].into_iter().filter_map(named).collect(),
         "workflow_dispatch" => PLATFORMS
             .iter()
@@ -170,23 +186,37 @@ pub fn select(
             .filter(|platform| runs(&platform.check_list()))
             .collect(),
         _ => Vec::new(),
-    }
+    };
+    selected
+        .into_iter()
+        .filter(|platform| platform.name != "linux")
+        .collect()
 }
 
 /// Picks the platforms of the current run and writes them as compact JSON to `out` and, when
 /// there is a step output file, as `matrix=<json>` to it. The event is read from
 /// `GITHUB_EVENT_NAME` and the file at `GITHUB_EVENT_PATH`; without them (outside GitHub Actions)
 /// the selection is the schedule's. `root` is the repository the scope of a pull request is
-/// decided in. Always succeeds, so returns `true`.
+/// decided in. With `all` every platform is written and neither the event nor the scope is read.
+/// Always succeeds, so returns `true`.
 ///
 /// # Errors
 ///
 /// Fails when the event file cannot be read or parsed, when `out` or the step output file cannot
 /// be written, and under GitHub Actions when there is no step output file: the jobs that wait
 /// for the matrix would not run, and the run would end green without testing anything.
-pub fn run(root: &Path, output_file: Option<&OsStr>, out: &mut dyn Write) -> Result<bool> {
+pub fn run(
+    root: &Path,
+    all: bool,
+    output_file: Option<&OsStr>,
+    out: &mut dyn Write,
+) -> Result<bool> {
     if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") && output_file.is_none() {
         return Err(not_set());
+    }
+    if all {
+        write_matrix(&self::all(), output_file, out)?;
+        return Ok(true);
     }
     let name = std::env::var("GITHUB_EVENT_NAME").ok();
     let payload_text = match (&name, std::env::var_os("GITHUB_EVENT_PATH")) {
@@ -478,7 +508,7 @@ mod tests {
     #[test]
     fn windows_and_macos_shard_counts_and_checks() {
         let shards: Vec<usize> = PLATFORMS.iter().map(|platform| platform.shards).collect();
-        assert_eq!(shards, [4, 3, 2]);
+        assert_eq!(shards, [4, 3, 2, 4]);
         for platform in &PLATFORMS {
             let all: Vec<&str> = platform.checks.split(',').collect();
             let gate: Vec<&str> = platform
@@ -536,6 +566,52 @@ mod tests {
         assert_eq!(written, format!("matrix={printed}"));
         assert_eq!(written.lines().count(), 1);
         assert!(written.starts_with("matrix=["));
+        Ok(())
+    }
+
+    // AC: CE-08R.6
+    #[test]
+    fn all_lists_every_os_of_a_release() {
+        let listed: Vec<&str> = all().into_iter().map(|platform| platform.name).collect();
+        assert_eq!(listed, ["windows", "macos", "macos-intel", "linux"]);
+        for platform in all() {
+            for check in ["test", "slow-tests"] {
+                assert!(
+                    platform.checks.split(',').any(|c| c == check),
+                    "{} does not run {check}",
+                    platform.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn no_platforms_run_selects_linux() {
+        let everything = json!({"inputs": {"windows": true, "macos": true, "macos_intel": true,
+            "linux": true}});
+        assert!(!names("schedule", &Value::Null, ALL).contains(&"linux"));
+        assert!(!names("workflow_dispatch", &everything, ALL).contains(&"linux"));
+        let label = json!({"action": "labeled", "label": {"name": "linux"}});
+        assert!(!names("pull_request", &label, ALL).contains(&"linux"));
+        for action in ["opened", "synchronize", "reopened"] {
+            let push = json!({"action": action});
+            assert!(
+                !names("pull_request", &push, ALL).contains(&"linux"),
+                "{action}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_all_flag_writes_every_entry() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("output");
+        let mut out = Vec::new();
+        assert!(run(Path::new("."), true, Some(file.as_os_str()), &mut out)?);
+        let written = std::fs::read_to_string(&file)?;
+        let json = written.strip_prefix("matrix=").ok_or("no matrix=")?;
+        let entries: Vec<Value> = serde_json::from_str(json.trim_end())?;
+        assert_eq!(entries.len(), 4);
         Ok(())
     }
 }

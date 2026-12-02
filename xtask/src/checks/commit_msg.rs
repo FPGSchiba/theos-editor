@@ -77,7 +77,11 @@ pub fn check(
 const SHORT_SHA: usize = 7;
 
 /// Everything wrong with the commit message `text` on `branch`; one sentence for each problem.
-fn problems(text: &str, branch: &BranchKind, known_acs: &BTreeSet<String>) -> Vec<String> {
+pub(crate) fn problems(
+    text: &str,
+    branch: &BranchKind,
+    known_acs: &BTreeSet<String>,
+) -> Vec<String> {
     match parse_message(text) {
         Err(problem) => vec![problem],
         Ok(message) => {
