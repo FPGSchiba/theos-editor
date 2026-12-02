@@ -72,6 +72,7 @@ pub mod process;
 pub mod repo_path;
 pub mod report;
 pub mod scope;
+pub mod shards;
 pub mod tools;
 pub mod ui_tools;
 pub mod umbrella;

@@ -234,15 +234,17 @@ jobs:
           name: slow-archive
           path: target/slow-tests
       - env:
-          SLOW_FILTER: ${{ matrix.filter }}
-          SLOW_PARTITION: ${{ matrix.partition }}
+          SHARD_ARCHIVE: ${{ matrix.archive }}
+          SHARD_PROFILE: ${{ matrix.profile }}
+          SHARD_FILTER: ${{ matrix.filter }}
+          SHARD_PARTITION: ${{ matrix.partition }}
         run: target/xtask-bin/debug/xtask --root . slow-tests shard
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           overwrite: true
           name: slow-junit-${{ matrix.id }}
-          path: target/nextest/slow/junit.xml
+          path: target/nextest/${{ matrix.profile }}/junit.xml
           retention-days: 1
 
   # The required check of the chain. It always runs and decides in xtask from the results of the

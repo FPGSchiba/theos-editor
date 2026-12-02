@@ -557,13 +557,14 @@ const PASS_KEY: &str = "slow-pass-${{ needs.slow-plan.outputs.hash }}";
 /// The artifacts of the slow-test chain, kept one day.
 const ARCHIVE_ARTIFACT: &str = "slow-archive";
 const EXPECTED_ARTIFACT: &str = "slow-expected";
-const SHARD_JUNIT: &str = "target/nextest/slow/junit.xml";
 
 /// The `env` of the steps of the slow-test chain that read the matrix entry or the results of the
 /// jobs before them: never through `${{ }}` in `run:`.
-const SHARD_ENV: [(&str, &str); 2] = [
-    ("SLOW_FILTER", "${{ matrix.filter }}"),
-    ("SLOW_PARTITION", "${{ matrix.partition }}"),
+const SHARD_ENV: [(&str, &str); 4] = [
+    ("SHARD_ARCHIVE", "${{ matrix.archive }}"),
+    ("SHARD_PROFILE", "${{ matrix.profile }}"),
+    ("SHARD_FILTER", "${{ matrix.filter }}"),
+    ("SHARD_PARTITION", "${{ matrix.partition }}"),
 ];
 const VERDICT_ENV: [(&str, &str); 7] = [
     ("SLOW_PLAN_RESULT", "${{ needs.slow-plan.result }}"),
@@ -889,9 +890,12 @@ fn shards_run_the_matrix_to_its_end() -> TestResult {
         Some("${{ fromJSON(needs.slow-build.outputs.matrix) }}")
     );
     // The fields the jobs read are the fields of an entry xtask writes.
-    let entry = serde_json::to_value(xtask::checks::slow::jobs::matrix::Entry {
+    let entry = serde_json::to_value(xtask::shards::matrix::Entry {
         id: String::new(),
         name: String::new(),
+        suite: String::new(),
+        archive: String::new(),
+        profile: String::new(),
         filter: String::new(),
         partition: String::new(),
     })?;
@@ -931,6 +935,7 @@ fn shards_run_the_matrix_to_its_end() -> TestResult {
             ("path", xtask::checks::slow::jobs::build::DIR),
         ])
     );
+    let shard_junit = xtask::shards::junit_path("${{ matrix.profile }}");
     let upload = steps_using(&shard, "actions/upload-artifact")?;
     assert_eq!(upload.len(), 1);
     assert_eq!(
@@ -938,7 +943,7 @@ fn shards_run_the_matrix_to_its_end() -> TestResult {
         map(&[
             ("overwrite", "true"),
             ("name", "slow-junit-${{ matrix.id }}"),
-            ("path", SHARD_JUNIT),
+            ("path", shard_junit.as_str()),
             ("retention-days", "1"),
         ])
     );
