@@ -1,0 +1,40 @@
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5844322Z CE-81.2   –     crates/theos-maps/src/stages/terrain/grid/tests.rs:169 a_hole_covering_the_outline_fails_grid
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5845420Z CE-81.2   –     crates/theos-maps/src/stages/terrain/grid/tests.rs:186 sides_are_required_with_all_four_keys
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5846434Z CE-81.2   –     crates/theos-maps/src/stages/terrain/grid/tests.rs:212 circle_bounds_are_checked
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5847350Z CE-81.2   –     crates/theos-maps/src/stages/terrain/grid/tests.rs:228 the_frame_value_records_sides_and_circles_in_metres
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5848204Z CE-81.2   pass  crates/theos-maps/tests/maps/floor.rs:27 slow_maps_without_void_keep_the_previous_layers
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5849048Z CE-81.2   –     crates/theos-maps/tests/maps/floor.rs:182 frame_edges_hold_the_recipes_side_kinds
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5849845Z CE-81.3   –     crates/theos-maps/src/recipe/plan/tests.rs:512 implied_and_recipe_ranges_intersect
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5850692Z CE-81.3   –     crates/theos-maps/src/recipe/plan/tests.rs:532 disjoint_ranges_are_a_validation_error
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5851527Z CE-81.3   –     crates/theos-maps/src/recipe/plan/tests.rs:548 two_stages_implying_one_path_intersect
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5852319Z CE-81.3   –     crates/theos-maps/src/recipe/plan/tests.rs:565 an_implied_path_must_be_known
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5853106Z CE-81.3   –     crates/theos-maps/src/recipe/plan/tests.rs:577 typed_stages_forward_implied_constraints
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5853987Z CE-81.3   –     crates/theos-maps/tests/maps/floor.rs:120 a_shortfall_of_each_place_type_fails_its_constraint
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5854906Z CE-81.4   –     crates/theos-maps/src/stages/terrain/pois/tests.rs:731 a_hub_without_reach_fails_its_constraints
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5855810Z CE-81.4   –     crates/theos-maps/src/stages/terrain/settlements/tests.rs:206 exactly_one_settlement_is_the_hub
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5856812Z CE-81.4   –     crates/theos-maps/tests/maps/floor.rs:155 a_hub_with_a_chime_limit_and_travel_runs
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5857579Z CE-81.4   pass  crates/theos-maps/tests/maps/ring_floor.rs:378 slow_the_hub_chime_lies_within_the_walk
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5858143Z ==> gate
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5858374Z pass  tools
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5858591Z pass  fmt
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5858822Z pass  lints
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5859054Z pass  engine-free
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5859299Z FAIL  commit-msg
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5860021Z   - 3a5988c: the scope `plan` is not allowed; use one of content, vcs, studio, cli, mcp, editor, ui, generators, xtask, gate, spec, docs, design, release, or leave the scope out
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5861348Z   - 92326d9: the line starting "Later tasks make the Tower's B" has 320 characters; the limit for body and footer lines is 100 (a line without spaces, such as a URL, may be longer)
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5862644Z   - 68d7518: the line starting "hydrology reads the void mask:" has 259 characters; the limit for body and footer lines is 100 (a line without spaces, such as a URL, may be longer)
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5863917Z   - 9faf7bd: the line starting "The lake fixture did not make " has 248 characters; the limit for body and footer lines is 100 (a line without spaces, such as a URL, may be longer)
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5864811Z   - 6e9d613: the summary must not start with an upper-case letter
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5865320Z   - dde1d41: the summary must not start with an upper-case letter
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5865730Z pass  clippy
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5865954Z pass  docs
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5866300Z pass  deny
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5866541Z pass  slow-tests
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.5866779Z pass  ac-trace
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.8721250Z ##[error]the scope `plan` is not allowed; use one of content, vcs, studio, cli, mcp, editor, ui, generators, xtask, gate, spec, docs, design, release, or leave the scope out
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.8731348Z ##[error]the line starting "Later tasks make the Tower's B" has 320 characters; the limit for body and footer lines is 100 (a line without spaces, such as a URL, may be longer)
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.8733535Z ##[error]the line starting "hydrology reads the void mask:" has 259 characters; the limit for body and footer lines is 100 (a line without spaces, such as a URL, may be longer)
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.8735420Z ##[error]the line starting "The lake fixture did not make " has 248 characters; the limit for body and footer lines is 100 (a line without spaces, such as a URL, may be longer)
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.8736812Z ##[error]the summary must not start with an upper-case letter
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.8737768Z ##[error]the summary must not start with an upper-case letter
+gate	Run cargo xtask gate --skip test,coverage,ui	2026-12-01T12:17:37.8742196Z ##[error]Process completed with exit code 1.

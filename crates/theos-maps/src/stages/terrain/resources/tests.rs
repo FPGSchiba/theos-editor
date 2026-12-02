@@ -119,6 +119,7 @@ fn setup(elements: [f64; 5]) -> World {
     for (name, v) in ELEMENTS.into_iter().zip(elements) {
         w.insert(name, Layer::F64(field(|_, _| v))).unwrap();
     }
+    w.insert("void", mask(|_, _| false)).unwrap();
     w
 }
 
@@ -241,6 +242,35 @@ fn places_stay_off_the_margin() {
             (6..N - 6).contains(&r) && (6..N - 6).contains(&c),
             "{r},{c}"
         );
+    }
+}
+
+#[test]
+fn deposits_avoid_void() {
+    let counts = "counts = { stone = 3, timber = 3 }
+";
+    let mut w = plain();
+    run_stage(&mut w, &Resources, counts).unwrap();
+    let first = deposits(&w);
+    assert_ne!(first.len(), 0);
+    // A void block over the best cell of every deposit of the first run.
+    let cells: Vec<(usize, usize)> = first.iter().map(|f| cell_of(&w, f)).collect();
+    let in_block = |r: usize, c: usize| {
+        cells
+            .iter()
+            .any(|&(r0, c0)| r.abs_diff(r0) <= 2 && c.abs_diff(c0) <= 2)
+    };
+    let mut w = plain();
+    w.remove("void");
+    w.insert("void", mask(in_block)).unwrap();
+    run_stage(&mut w, &Resources, counts).unwrap();
+    let found = deposits(&w);
+    assert_ne!(found.len(), 0);
+    let void = w.mask("void").unwrap().clone();
+    let ok = crate::features::placeable(w.frame(), &void, 0.0125).unwrap();
+    for f in &found {
+        let (r, c) = cell_of(&w, f);
+        assert!(ok.as_slice()[r * N + c], "deposit at ({r}, {c}) near void");
     }
 }
 

@@ -19,12 +19,14 @@ The same rules apply to everyone who changes this repo: Claude in its work sessi
 
 One branch, one pull request. Delete the branch after merging (GitHub does this automatically).
 
-Every push and every merge of `main` into a branch starts a CI run, and the runs cost money:
+Runner minutes are free, so push whenever CI feedback helps. After opening or pushing to a pull
+request, watch it with `cargo xtask pr-watch <n>` until it is merged or closed.
 
-- Push when a task or a review round is finished, not after every commit.
-- Update a pull request branch from `main` only when it is ready to merge and next in line, not
-  after every merge to `main`. The branch must be up to date before it merges (`docs/gate.md` §6),
-  but a merge that another one makes obsolete a day later was paid for twice.
+- When the watch says `BEHIND` or `CONFLICT`, merge `origin/main` into the branch, resolve and
+  push. Never rebase a pushed branch. The branch must be up to date before it merges
+  (`docs/gate.md` §6).
+- A pull request that waits for Jann is kept free of conflicts by its author; when it is only
+  behind `main`, Jann updates it with GitHub's "Update branch" when he approves.
 
 ## 2. Commits
 
@@ -95,9 +97,9 @@ branch history. On `main`, the squashed pull request is the unit.
 
 - Test first (superpowers:test-driven-development). A test that proves an acceptance criterion
   carries `// AC: <id>` (`docs/gate.md` §4).
-- Tests run on Linux for every pull request, and on Windows and macOS weekly, on demand (the
-  labels `windows` and `macos`) and before every release; they need no network. Tests that need
-  ComfyUI, an LLM endpoint or another external service are marked
+- Tests run on Linux for every pull request, on Windows and macOS for every pull request that
+  touches code, weekly, on demand (the labels `windows` and `macos`) and before every release; they
+  need no network. Tests that need ComfyUI, an LLM endpoint or another external service are marked
   `#[ignore = "needs <service>"]` and run on request.
 - Fixtures live in `crates/<crate>/tests/fixtures/`; synthetic fixtures say so in their file.
 

@@ -1,0 +1,67 @@
+{
+  "args": {
+    "base": "8618f2c8fcdd4df4659c982080ec97aae113575b9dd50449910cbad6ebb62e8c",
+    "path": "world/hearth/f04-choir-hall.md",
+    "text": "---\n# synthetic fixture (P11), not canon\nid: f04-choir-hall\nkind: floor\ntitle: The Choir-Hall\nparent: hearth\nnumber: 4\nstatus: draft\n---\nA half-buried resonating chamber the Hearth folk have quietly turned into their holiest place. Below the\nhall lies [[fates-shrine]]; beside it the [[reed-marsh|marsh]].\n\n## Synthetic heading\n\n- Synthetic list item: [[C-031]]\n\n> [!voice] [[mother-ilse]] · [[B-016]] · T1\n> The Fates spin for those who climb. Hum with me, stair-child, and they will hear you.\n> — a synthetic caption on the shrine stair\n\n> [!design]\n> Synthetic design note.\n\nA synthetic link that names no record: [[synthetic-dangling]]. A synthetic link left open:\n[[fates-shrine\n\n<div>Synthetic HTML block, shown as text.</div>\n\n> [!voice] T1 · a synthetic voice title that names no speaker\n> Synthetic words under a malformed title.\n"
+  },
+  "cmd": "record_save",
+  "result": "ok",
+  "value": {
+    "base": "418113959f75a6688fbd4d184e01131939e6032cb685d73f5536ff9b685978ff",
+    "findings": [
+      {
+        "column": 9,
+        "id": "T-012",
+        "line": 7,
+        "message": "Only two clues move T-012 to hinted. The three-clue rule asks for three.",
+        "path": "lore/truths/T-012.md",
+        "rule": "lore/three-clue",
+        "severity": "warning",
+        "span": {
+          "end": 120,
+          "start": 114
+        }
+      },
+      {
+        "column": 40,
+        "id": "f04-choir-hall",
+        "line": 24,
+        "message": "`synthetic-dangling` names no record",
+        "path": "world/hearth/f04-choir-hall.md",
+        "rule": "link/dangling",
+        "severity": "error",
+        "span": {
+          "end": 643,
+          "start": 621
+        }
+      },
+      {
+        "column": 1,
+        "id": "f04-choir-hall",
+        "line": 25,
+        "message": "`[[` does not start a link",
+        "path": "world/hearth/f04-choir-hall.md",
+        "rule": "body/link-unclosed",
+        "severity": "error",
+        "span": {
+          "end": 675,
+          "start": 673
+        }
+      },
+      {
+        "column": 12,
+        "id": "f04-choir-hall",
+        "line": 29,
+        "message": "a voice title starts with the speaker",
+        "path": "world/hearth/f04-choir-hall.md",
+        "rule": "body/callout-title",
+        "severity": "error",
+        "span": {
+          "end": 751,
+          "start": 749
+        }
+      }
+    ],
+    "introduced": []
+  }
+}

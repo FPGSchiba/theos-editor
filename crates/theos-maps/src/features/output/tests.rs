@@ -565,16 +565,15 @@ fn a_road_carries_its_class() -> TestResult {
     Ok(())
 }
 
-// The ids of a ByKind table count per feature kind, and the set-only output skips the terrain
-// values.
+// The ids of a ByKind table count per feature kind.
 #[test]
 fn ids_by_kind_count_per_kind() -> TestResult {
-    let mut set = FeatureSet::default();
-    set.add(point("settlement", "town", [1.0, 1.0]));
-    set.add(point("settlement", "village", [2.0, 1.0]));
-    set.add(point("poi", "ruin", [3.0, 1.0]));
-    let world = world_with(set)?;
-    let (fc, counts) = super::build_set(&world, IdScheme::ByKind)?;
+    let features = vec![
+        point("settlement", "town", [1.0, 1.0]),
+        point("settlement", "village", [2.0, 1.0]),
+        point("poi", "ruin", [3.0, 1.0]),
+    ];
+    let (fc, counts) = assemble(&assembly(features), IdScheme::ByKind)?;
     let ids: Vec<_> = fc.features.iter().filter_map(|f| f.id.clone()).collect();
     let expected = ["settlement-1", "settlement-2", "poi-1"]
         .map(|s| geojson::feature::Id::String(s.to_owned()));
@@ -688,5 +687,42 @@ fn ids_by_kind_stay_unique_across_set_roads_and_water() -> TestResult {
     let ids = ids_of(&fc);
     let unique: std::collections::BTreeSet<_> = ids.iter().collect();
     assert_eq!(unique.len(), ids.len(), "{ids:?}");
+    Ok(())
+}
+
+fn levels() -> Vec<theos_map_format::Level> {
+    ["ground", "upper"]
+        .iter()
+        .zip([0.0, 3.0])
+        .map(|(id, elevation_m)| theos_map_format::Level {
+            id: (*id).to_owned(),
+            elevation_m,
+            name: None,
+        })
+        .collect()
+}
+
+// AC: CE-79.1
+#[test]
+fn a_feature_without_a_level_on_a_map_with_levels_is_an_error() -> TestResult {
+    let mut with = point("room", "hall", [1.0, 1.0]);
+    with.props
+        .insert("level".to_owned(), Prop::Text("upper".to_owned()));
+    let without = point("room", "cellar", [2.0, 1.0]);
+    let (ok, _) = assemble(&assembly(vec![with.clone()]), IdScheme::ByKind)?;
+    require_levels(&ok, &levels())?;
+    assert_eq!(
+        prop(&ok.features[0], "level"),
+        Some(&Value::from("upper")),
+        "an existing level passes through"
+    );
+    let (bad, _) = assemble(&assembly(vec![with, without]), IdScheme::ByKind)?;
+    let err = require_levels(&bad, &levels()).err();
+    assert!(
+        matches!(&err, Some(FeaturesError::LevelMissing { id }) if id == "room-2"),
+        "{err:?}"
+    );
+    // without levels nothing is required
+    require_levels(&bad, &[])?;
     Ok(())
 }

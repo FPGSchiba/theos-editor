@@ -58,6 +58,12 @@ pub const GOLDEN_RUNS: &[GoldenSpec] = &[
         from: None,
     },
     GoldenSpec {
+        recipe: "ring-floor",
+        seed: 1,
+        inputs: &[],
+        from: None,
+    },
+    GoldenSpec {
         recipe: "choir-hall-ruin",
         seed: 1,
         inputs: &[],
@@ -69,6 +75,32 @@ pub const GOLDEN_RUNS: &[GoldenSpec] = &[
         seed: 1,
         inputs: &[("feature", "ruin-1")],
         from: Some(("fixture-small", 1)),
+    },
+    GoldenSpec {
+        recipe: "village",
+        seed: 1,
+        inputs: &[],
+        from: None,
+    },
+    // `town-1` is the one town `fixture-small` seed 1 places; both child recipes start from it.
+    GoldenSpec {
+        recipe: "market-town",
+        seed: 1,
+        inputs: &[("feature", "town-1")],
+        from: Some(("fixture-small", 1)),
+    },
+    GoldenSpec {
+        recipe: "grid-town",
+        seed: 1,
+        inputs: &[("feature", "town-1")],
+        from: Some(("fixture-small", 1)),
+    },
+    // An indoor floor with three stacked levels (CE-79.4).
+    GoldenSpec {
+        recipe: "stacked-works",
+        seed: 1,
+        inputs: &[],
+        from: None,
     },
 ];
 

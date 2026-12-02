@@ -1,6 +1,6 @@
 use std::io::Cursor;
 
-use theos_map_format::{DType, LayerData, LayerKey, Package};
+use theos_map_format::{Circle, DType, LayerData, LayerKey, Package};
 
 use super::table::{ROADS_LEGEND, ROCK_LEGEND};
 use super::{PackageError, RunRecord, TERRAIN_LAYERS, build};
@@ -11,6 +11,7 @@ use crate::progress::CancelToken;
 use crate::recipe::{LoadedRecipe, Plan, RecipeOrigin, parse, plan};
 use crate::runner::{RunOptions, execute};
 use crate::stage::{MapKind, Registry};
+use crate::stages::terrain::grid::FrameValue;
 use crate::stages::terrain::roads::RoadClass;
 use crate::stages::terrain::rocks::Rock;
 use crate::world::{Layer, MapFrame, World};
@@ -117,6 +118,92 @@ fn the_package_holds_the_standard_terrain_layers_in_order() -> TestResult {
     Ok(())
 }
 
+/// Sets three cells of the world's `void` mask.
+fn with_void_cells(world: &mut World) -> TestResult {
+    let mut mask = world.mask("void").ok_or("no void mask")?.clone();
+    for c in 0..3 {
+        mask.set(0, c, true);
+    }
+    world.insert("void", Layer::Mask(mask))?;
+    Ok(())
+}
+
+// AC: CE-81.1
+#[test]
+fn a_package_with_void_requires_it() -> TestResult {
+    let (mut world, planned, loaded) = run(1)?;
+    with_void_cells(&mut world)?;
+    let frame = *world.value::<FrameValue>("frame").ok_or("no frame value")?;
+    let package = package_of(&world, &planned, &loaded)?;
+    assert_eq!(package.manifest.requires, ["void"]);
+    assert_eq!(package.manifest.frame.edges, Some(frame.sides));
+    let entry = package
+        .manifest
+        .layers
+        .iter()
+        .find(|l| l.name == "void")
+        .ok_or("no void entry")?;
+    assert_eq!(entry.dtype, DType::U8);
+    let mask = world.mask("void").ok_or("no void mask")?;
+    let LayerData::U8(data) = &package.layers[&key("void")] else {
+        return Err("void is not u8".into());
+    };
+    let expected: Vec<u8> = mask.as_slice().iter().map(|&on| u8::from(on)).collect();
+    assert_eq!(*data, expected);
+    assert_eq!(expected.iter().map(|&v| usize::from(v)).sum::<usize>(), 3);
+    let mut bytes = Vec::new();
+    theos_map_format::write(&package, Cursor::new(&mut bytes))?;
+    let back = theos_map_format::read(Cursor::new(bytes))?;
+    assert_eq!(back.manifest.requires, ["void"]);
+    Ok(())
+}
+
+// AC: CE-81.2
+#[test]
+fn the_manifest_carries_the_declared_circles() -> TestResult {
+    let (mut world, planned, loaded) = run(1)?;
+    let none = package_of(&world, &planned, &loaded)?;
+    assert!(none.manifest.frame.outline.is_none() && none.manifest.frame.hole.is_none());
+    let outline = Circle {
+        centre_m: [1280.5, 960.25],
+        radius_m: 900.0,
+    };
+    let hole = Circle {
+        centre_m: [640.0, 480.0],
+        radius_m: 150.5,
+    };
+    let mut value = *world.value::<FrameValue>("frame").ok_or("no frame value")?;
+    value.outline = Some(outline);
+    value.hole = Some(hole);
+    world.insert("frame", Layer::Value(Box::new(value)))?;
+    let package = package_of(&world, &planned, &loaded)?;
+    assert_eq!(package.manifest.frame.outline, Some(outline));
+    assert_eq!(package.manifest.frame.hole, Some(hole));
+    let json = serde_json::to_value(&package.manifest.frame)?;
+    assert_eq!(
+        json["outline"],
+        serde_json::json!({"centre_m": [1280.5, 960.25], "radius_m": 900.0})
+    );
+    assert_eq!(
+        json["hole"],
+        serde_json::json!({"centre_m": [640.0, 480.0], "radius_m": 150.5})
+    );
+    Ok(())
+}
+
+#[test]
+fn a_package_without_void_lists_no_capability() -> TestResult {
+    let (world, planned, loaded) = run(1)?;
+    let package = package_of(&world, &planned, &loaded)?;
+    assert_eq!(package.manifest.requires, Vec::<String>::new());
+    assert!(!names(&package).contains(&"void"));
+    assert!(package.manifest.frame.edges.is_some());
+    let mut bytes = Vec::new();
+    theos_map_format::write(&package, Cursor::new(&mut bytes))?;
+    theos_map_format::read(Cursor::new(bytes))?;
+    Ok(())
+}
+
 #[test]
 fn quantised_layers_round_trip_within_half_a_step() -> TestResult {
     let (mut world, planned, loaded) = run(1)?;
@@ -154,7 +241,7 @@ fn the_manifest_records_recipe_seed_frame_and_empty_requires() -> TestResult {
     let (world, planned, loaded) = run(1)?;
     let package = package_of(&world, &planned, &loaded)?;
     let m = &package.manifest;
-    assert_eq!(m.generator, "theos-maps@1.1.0");
+    assert_eq!(m.generator, format!("theos-maps@{}", crate::VERSION));
     assert_eq!(m.requires.len(), 0);
     assert_eq!(m.kind, "terrain");
     assert_eq!(m.recipe_id, "water-small");
@@ -320,5 +407,212 @@ fn a_recipe_number_that_is_not_finite_is_refused() -> TestResult {
         );
         assert!(err.to_string().contains("recipe"), "{err}");
     }
+    Ok(())
+}
+
+// Spec §5.3 and `docs/map-package.md` §4.4: the settlement layers in order, with their dtypes,
+// units and legends.
+#[test]
+fn settlement_packages_hold_the_five_layers_with_legends() {
+    use super::table::{Source, WATER_LEGEND};
+    let layers = crate::kind::table(MapKind::Settlement).layers;
+    let names: Vec<&str> = layers.iter().map(|l| l.name).collect();
+    assert_eq!(names, ["height", "water", "streets", "buildings", "fields"]);
+    let height = &layers[0];
+    assert_eq!(height.dtype, DType::F32);
+    assert_eq!(height.units, Some("m"));
+    assert!(height.legend.is_none());
+    assert_eq!(layers[1].legend, Some(WATER_LEGEND));
+    let legend = |i: usize| -> Vec<(&str, &str)> { layers[i].legend.unwrap_or(&[]).to_vec() };
+    assert_eq!(
+        legend(2),
+        [
+            ("0", "none"),
+            ("1", "lane"),
+            ("2", "street"),
+            ("3", "main-street")
+        ]
+    );
+    assert_eq!(legend(3), [("0", "no"), ("1", "yes")]);
+    assert_eq!(
+        legend(4),
+        [
+            ("0", "none"),
+            ("1", "field"),
+            ("2", "orchard"),
+            ("3", "pasture"),
+            ("4", "garden"),
+            ("5", "yard"),
+            ("6", "open ground"),
+            ("7", "plaza"),
+        ]
+    );
+    for layer in &layers[1..] {
+        assert_eq!(layer.dtype, DType::U8, "{}", layer.name);
+        assert_eq!(layer.scale, None, "{}", layer.name);
+    }
+    assert!(layers.iter().all(|l| l.source == Source::Raster));
+}
+
+/// Slow: a `market-town` child of `fixture-small` seed 1 `town-1` run through
+/// `theos_maps::run`: the package reads back with `theos_map_format::read` and holds exactly the
+/// five settlement layers, with their legends.
+#[test]
+fn slow_town_1_package_holds_the_five_settlement_layers() -> TestResult {
+    let run = crate::full_runs::child_run("market-town", "town-1", 1);
+    let package = theos_map_format::read(std::fs::File::open(run.output("package"))?)?;
+    assert_eq!(package.manifest.kind, "settlement");
+    assert!(package.manifest.frame.edges.is_none() && package.manifest.requires.is_empty());
+    let names: Vec<&str> = package
+        .manifest
+        .layers
+        .iter()
+        .map(|l| l.name.as_str())
+        .collect();
+    assert_eq!(names, ["height", "water", "streets", "buildings", "fields"]);
+    assert_eq!(package.layers.len(), 5);
+    for entry in &package.manifest.layers {
+        let expected = crate::kind::table(MapKind::Settlement)
+            .layers
+            .iter()
+            .find(|l| l.name == entry.name)
+            .ok_or("layer not declared")?;
+        assert_eq!(entry.dtype, expected.dtype, "{}", entry.name);
+        assert_eq!(
+            entry.legend.is_some(),
+            expected.legend.is_some(),
+            "{}",
+            entry.name
+        );
+    }
+    let water = package
+        .manifest
+        .layers
+        .iter()
+        .find(|l| l.name == "water")
+        .ok_or("water")?;
+    assert_eq!(
+        water.legend.as_ref().map(|l| l["2"].as_str()),
+        Some("river")
+    );
+    let fields = package
+        .manifest
+        .layers
+        .iter()
+        .find(|l| l.name == "fields")
+        .ok_or("fields")?;
+    assert_eq!(
+        fields.legend.as_ref().map(|l| l["7"].as_str()),
+        Some("plaza")
+    );
+    Ok(())
+}
+
+fn level(id: &str, elevation_m: f64) -> theos_map_format::Level {
+    theos_map_format::Level {
+        id: id.to_owned(),
+        elevation_m,
+        name: None,
+    }
+}
+
+// AC: CE-79.1
+#[test]
+fn package_with_levels_writes_each_layer_per_level() -> TestResult {
+    let loaded = parse(
+        include_str!("../../tests/fixtures/recipes/fixture-interior.toml"),
+        RecipeOrigin::Builtin,
+    )?;
+    let mut planned = plan(
+        &loaded,
+        &Registry::builtin(),
+        &serde_json::Map::new(),
+        crate::recipe::Planning::Standalone,
+    )?;
+    planned.levels = vec![level("ground", 0.0), level("upper", 3.0)];
+    let frame = MapFrame {
+        rows: 2,
+        cols: 3,
+        cell_m: 1.0,
+    };
+    let mut world = World::with_levels(frame, planned.levels.clone());
+    for (n, id) in ["ground", "upper"].into_iter().enumerate() {
+        let on = n == 1;
+        for name in ["walkable", "corridors", "cover", "walls"] {
+            world.insert_at(Some(id), name, Layer::Mask(Grid::filled(2, 3, on)))?;
+        }
+        world.insert_at(
+            Some(id),
+            "rooms",
+            Layer::U32(Grid::filled(2, 3, if on { 2 } else { 1 })),
+        )?;
+        world.insert_at(Some(id), "links", Layer::U8(Grid::filled(2, 3, 1)))?;
+    }
+    let package = package_of(&world, &planned, &loaded)?;
+    let levels = package
+        .manifest
+        .frame
+        .levels
+        .clone()
+        .ok_or("no frame.levels")?;
+    assert_eq!(levels, planned.levels);
+    // every layer once per level, each entry carrying its level
+    let listed: Vec<(Option<&str>, &str)> = package
+        .manifest
+        .layers
+        .iter()
+        .map(|l| (l.level.as_deref(), l.name.as_str()))
+        .collect();
+    // `links` exists only on maps with levels and follows the kind's layers
+    let per_level = ["walkable", "rooms", "corridors", "cover", "walls", "links"];
+    assert_eq!(listed.len(), 2 * per_level.len());
+    for id in ["ground", "upper"] {
+        for name in per_level {
+            assert!(listed.contains(&(Some(id), name)), "{id}/{name}");
+        }
+    }
+    // the format writes the files under `layers/<level>/` and reads them back
+    let mut bytes = Vec::new();
+    theos_map_format::write(&package, Cursor::new(&mut bytes))?;
+    let back = theos_map_format::read(Cursor::new(bytes))?;
+    assert_eq!(back.manifest.frame.levels, Some(planned.levels.clone()));
+    assert!(back.manifest.layers.iter().all(|l| {
+        l.file
+            .starts_with(&format!("layers/{}/", l.level.clone().unwrap_or_default()))
+    }));
+    let key = |id: &str, name: &str| LayerKey {
+        level: Some(id.to_owned()),
+        name: name.to_owned(),
+    };
+    assert_eq!(
+        back.layers.get(&key("ground", "walkable")),
+        Some(&LayerData::U8(vec![0; 6]))
+    );
+    assert_eq!(
+        back.layers.get(&key("upper", "walkable")),
+        Some(&LayerData::U8(vec![1; 6]))
+    );
+    assert_eq!(
+        back.layers.get(&key("upper", "rooms")),
+        Some(&LayerData::U16(vec![2; 6]))
+    );
+    let links = back
+        .manifest
+        .layers
+        .iter()
+        .find(|l| l.name == "links")
+        .ok_or("no links entry")?;
+    assert_eq!(
+        links
+            .legend
+            .as_ref()
+            .and_then(|l| l.get("5"))
+            .map(String::as_str),
+        Some("drop landing")
+    );
+    assert_eq!(
+        back.layers.get(&key("ground", "links")),
+        Some(&LayerData::U8(vec![1; 6]))
+    );
     Ok(())
 }

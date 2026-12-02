@@ -26,6 +26,18 @@ pub fn register(registry: &mut Registry) {
     registry.add(Box::new(terrain::roads::Roads));
     registry.add(Box::new(terrain::sites::Sites));
     registry.add(Box::new(terrain::travel::Travel));
+    registry.add(Box::new(settlement::local_terrain::LocalTerrain));
+    registry.add(Box::new(settlement::site_terrain::SiteTerrain));
+    registry.add(Box::new(settlement::site_plan::SitePlan));
+    registry.add(Box::new(settlement::main_streets::MainStreets));
+    registry.add(Box::new(settlement::wall::Wall));
+    registry.add(Box::new(settlement::organic::OrganicStreets));
+    registry.add(Box::new(settlement::planned::PlannedStreets));
+    registry.add(Box::new(settlement::blocks::Blocks));
+    registry.add(Box::new(settlement::parcels::Parcels));
+    registry.add(Box::new(settlement::buildings::Buildings));
+    registry.add(Box::new(settlement::fields::Fields));
+    registry.add(Box::new(settlement::metrics::SettlementMetrics));
     registry.add(Box::new(interior::envelope::Envelope));
     registry.add(Box::new(interior::mission::Mission));
     registry.add(Box::new(interior::space::Space));
@@ -40,7 +52,11 @@ mod tests {
     /// The smallest parameter table that parses, for stages with required parameters.
     fn minimal_params(id: &str) -> toml::Table {
         let text = match id {
+            "grid" => crate::stages::terrain::grid::SOUTH_OPEN,
             "hydrology" => "river_q = 0.15\nbig_river_q = 2.0",
+            "site_terrain" => {
+                "class = \"hamlet\"\nentries = [{ at = [0.0, 0.5], class = \"main\" }]"
+            }
             "envelope" => "pitch_m = 8.0",
             _ => "",
         };

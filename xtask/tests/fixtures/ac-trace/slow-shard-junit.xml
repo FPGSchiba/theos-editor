@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="1" skipped="0" failures="0" errors="0" uuid="660ee516-0b90-4ce3-ae3d-12aeeef8a447" timestamp="2026-12-01T16:07:46.201+01:00" time="107.685">
+    <testsuite name="theos-maps::maps" tests="1" skipped="0" errors="0" failures="0">
+        <testcase name="recipes::slow_hearth_valley_omega_writes_the_omega_layer" classname="theos-maps::maps" timestamp="2026-12-01T16:07:46.201+01:00" time="107.685"/>
+    </testsuite>
+</testsuites>

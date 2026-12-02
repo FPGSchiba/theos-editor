@@ -13,6 +13,7 @@ mod layer_spec;
 mod params;
 mod registry;
 mod report;
+mod scope;
 #[cfg(test)]
 mod test_support;
 mod typed;
@@ -28,7 +29,10 @@ pub use params::{Check, MAX_COUNT, MAX_MAGNITUDE, MIN_MAGNITUDE, StageParams};
 pub(crate) use params::{parse_table, too_large_count};
 pub use registry::Registry;
 pub use report::{Finding, Metrics, Severity, StageReport};
+pub use scope::{LevelRuns, Scope};
 pub use typed::TypedStage;
+
+use theos_map_format::Level;
 
 use crate::world::{MapFrame, World};
 
@@ -82,6 +86,9 @@ pub trait Stage: Send + Sync {
     /// Which runs the stage takes part in.
     fn runs(&self) -> Runs;
 
+    /// How often the stage runs in a map with levels: once for the map, or once per level.
+    fn levels(&self) -> LevelRuns;
+
     /// Parses and checks the stage's parameters from its recipe table; unknown keys are errors.
     ///
     /// # Errors
@@ -105,6 +112,16 @@ pub trait Stage: Send + Sync {
     /// [`ParamError`] naming the stage and the parameter; also, with no parameter, when `params`
     /// are the parameters of another stage.
     fn check_frame(&self, params: &dyn StageParams, frame: &MapFrame) -> Result<(), ParamError>;
+
+    /// Checks the level ids `params` name against the map's `levels` (bottom to top; empty for a
+    /// map without levels) before any stage runs. The plan calls it next to
+    /// [`Stage::check_frame`].
+    ///
+    /// # Errors
+    /// [`ParamError`] naming the stage and the parameter that names an unknown level, or a level
+    /// on a map without levels; also, with no parameter, when `params` are the parameters of
+    /// another stage.
+    fn check_levels(&self, params: &dyn StageParams, levels: &[Level]) -> Result<(), ParamError>;
 
     /// Checks the order of nested steps against the layers `available` before this stage.
     ///
@@ -135,6 +152,11 @@ pub trait Stage: Send + Sync {
 
     /// The numbers the stage reports into the summary, under the names of `metric_names`.
     fn metrics(&self, world: &World, params: &dyn StageParams, report: &StageReport) -> Metrics;
+
+    /// Constraints the stage's parameters imply: summary path → [min, max].
+    fn implied_constraints(&self, _params: &dyn StageParams) -> Vec<(String, [f64; 2])> {
+        Vec::new()
+    }
 }
 
 #[cfg(test)]

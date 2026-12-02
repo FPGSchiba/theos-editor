@@ -7,7 +7,8 @@
 //! confluence (two or more river donors) or where a lake spills into a river cell, and follows
 //! the receivers while they are river cells; it ends with the confluence or lake outlet cell it
 //! reaches, or with its last river cell before a lake, a seed or the end of the river. A line
-//! needs two cells. A second lake spilling into the same cell gets no shore vertex.
+//! needs two cells. A receiver in the `void` is no river cell, so a line ends on the cell whose
+//! flow enters the void. A second lake spilling into the same cell gets no shore vertex.
 //!
 //! Rivers end at lake shores and outlets start new lines (spec ruling 34): a line whose receiver
 //! is a lake cell gets a last vertex where `kernels::contour::rings` puts the shore between its
@@ -320,7 +321,7 @@ mod tests {
 
     fn case(height: &Grid<f64>, fixed: &Grid<bool>) -> Case {
         let water = compute(height, fixed, WET);
-        let river = rasters(&water, &THRESHOLDS).river;
+        let river = rasters(&water, &THRESHOLDS, &mask(|_, _| false)).river;
         Case { water, river }
     }
 
@@ -366,7 +367,7 @@ mod tests {
 
         // The wet bowl's lake: a river runs down its wall and stops at the shore.
         let bowl = case(&bowl(), &all_edges());
-        let lake = rasters(&bowl.water, &THRESHOLDS).lake;
+        let lake = rasters(&bowl.water, &THRESHOLDS, &mask(|_, _| false)).lake;
         let receivers = &bowl.water.routing.drainage.receivers;
         let paths = cell_paths(&bowl.water, &bowl.river);
         let shore = paths
@@ -542,7 +543,7 @@ mod tests {
         let shapes = outlines(&wet.water, &frame_of(&wet.water.height));
         let rings = &shapes[0].rings;
         let receivers = &wet.water.routing.drainage.receivers;
-        let lake = rasters(&wet.water, &THRESHOLDS).lake;
+        let lake = rasters(&wet.water, &THRESHOLDS, &mask(|_, _| false)).lake;
         let exit = wet.water.basins[0].depression.exit;
         let paths = cell_paths(&wet.water, &wet.river);
         let found = lines(&wet.water, &wet.river, &frame_of(&wet.river), &GEOMETRY);

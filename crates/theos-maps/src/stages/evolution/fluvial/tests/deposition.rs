@@ -16,7 +16,7 @@ use crate::stages::evolution::fluvial::fill::Traps;
 use crate::stages::evolution::fluvial::solve::{Deposition, Incision, deposit};
 use crate::stages::evolution::resolve_sinks::{Depressions, SpillPoint};
 use crate::stages::evolution::test_support::{evolve, processes};
-use crate::stages::terrain::grid::GridStage;
+use crate::stages::terrain::grid::{GridStage, SOUTH_OPEN};
 use crate::stages::terrain::support::{run_stage, world};
 use crate::world::{Layer, World};
 
@@ -288,7 +288,7 @@ fn bowl_height(r: usize, c: usize) -> f64 {
 /// - outside, the land falls 2 m per row to the south edge.
 pub(super) fn bowl() -> World {
     let mut w = world(N, N);
-    run_stage(&mut w, &GridStage, r#"edges = ["south"]"#).unwrap();
+    run_stage(&mut w, &GridStage, SOUTH_OPEN).unwrap();
     let grid = |f: &dyn Fn(usize, usize) -> f64| {
         Layer::F64(Grid::from_vec(N, N, (0..N * N).map(|i| f(i / N, i % N)).collect()).unwrap())
     };
@@ -808,7 +808,7 @@ fn slope_adaptive_steady_state_is_one_plus_g(seed: u64) {
 ///   0.25 m bound (found in the review of Task 43d). The seed is natural, not picked to pass,
 ///   but the leg proves the law for one landscape, not for the partition on all of them.
 #[test]
-fn deposition_steepens_steady_state_by_one_plus_g() {
+fn slow_deposition_steepens_steady_state_by_one_plus_g() {
     // A natural seed, not one picked for the test.
     const SEED: u64 = 1;
     steepest_steady_state_is_one_plus_g(SEED);

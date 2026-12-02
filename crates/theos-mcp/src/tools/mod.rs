@@ -8,19 +8,24 @@ macro_rules! marks_note {
     };
 }
 
-/// The sentence every tool description ends with: the server never writes.
+/// The sentence every read tool description ends with: changes go through the propose tools.
 macro_rules! read_only_note {
     () => {
-        "This server is read-only: it never changes a record."
+        "This tool only reads; changes go through the propose tools, which land in review."
     };
 }
 
 mod codex_graph;
 mod codex_list;
+mod codex_propose;
 mod codex_read;
 mod codex_search;
 mod ledger_check;
 mod project_info;
+mod proposing;
+mod review_list;
+mod script_propose;
+mod session_open;
 
 use std::sync::Arc;
 
@@ -42,6 +47,10 @@ pub fn router() -> ToolRouter<Server> {
         + Server::codex_list_router()
         + Server::codex_graph_router()
         + Server::ledger_check_router()
+        + Server::session_open_router()
+        + Server::codex_propose_router()
+        + Server::script_propose_router()
+        + Server::review_list_router()
 }
 
 /// The input schema of a tool whose parameters are `T`. The derived schema of a plain struct

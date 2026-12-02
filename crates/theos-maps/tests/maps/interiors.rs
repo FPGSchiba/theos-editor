@@ -592,7 +592,7 @@ fn run_builtin_kept(
 
 // AC: CE-80.1
 #[test]
-fn builtins_produce_all_outputs() -> TestResult {
+fn slow_builtins_produce_all_outputs() -> TestResult {
     let parent_dir = tempfile::tempdir()?;
     let parent = ruin_parent(parent_dir.path())?;
     for (recipe, child) in BUILTIN_INTERIORS {
@@ -668,7 +668,7 @@ fn fixed_point(package: &theos_map_format::Package) -> std::collections::BTreeSe
 // AC: CE-80.2
 // About 6 s in a release build, the child runs included, so not a `slow_` test (`docs/gate.md`).
 #[test]
-fn builtins_pass_playability_on_seeds_1_to_8() -> TestResult {
+fn slow_builtins_pass_playability_on_seeds_1_to_8() -> TestResult {
     use theos_map_format::{LayerData, LayerKey};
     let parent_dir = tempfile::tempdir()?;
     let parent = ruin_parent(parent_dir.path())?;
@@ -934,5 +934,64 @@ fn ruin_child_at_parent_corner_runs() -> TestResult {
     assert_eq!(manifest.frame.origin_m, Some([-30.0, -30.0]));
     let package = read_package(&out.path().join(&manifest.outputs["package"]))?;
     assert_eq!(package.manifest.frame.origin_m, Some([-30.0, -30.0]));
+    Ok(())
+}
+
+/// A child run whose window lies over the parent's void fails before any stage runs or file is
+/// written (P31, spec 5.12).
+#[test]
+fn ruin_child_over_void_fails_before_it_starts() -> TestResult {
+    use theos_map_format::{LayerData, LayerKey, SideKind, Sides};
+    use theos_maps::child::ChildError;
+    let parent_dir = tempfile::tempdir()?;
+    let (from, ruin) = ruin_parent(parent_dir.path())?;
+    let mut parent = read_package(&from)?;
+    let [rows, cols] = parent.manifest.frame.grid;
+    let mut entry = parent
+        .manifest
+        .layers
+        .iter()
+        .find(|e| e.dtype == theos_map_format::DType::U8 && e.level.is_none())
+        .ok_or("the parent has no u8 layer to copy")?
+        .clone();
+    entry.name = "void".to_owned();
+    entry.legend = None;
+    entry.scale = None;
+    entry.offset = None;
+    entry.min = None;
+    entry.max = None;
+    entry.shape = [rows, cols];
+    parent.manifest.layers.push(entry);
+    parent.manifest.requires.push("void".to_owned());
+    parent.manifest.frame.edges = Some(Sides {
+        north: SideKind::Rim,
+        east: SideKind::Rim,
+        south: SideKind::Rim,
+        west: SideKind::Rim,
+    });
+    let key = LayerKey {
+        level: None,
+        name: "void".to_owned(),
+    };
+    parent
+        .layers
+        .insert(key, LayerData::U8(vec![1; usize::try_from(rows * cols)?]));
+    let voided = parent_dir.path().join("voided.theosmap");
+    theos_map_format::write(&parent, std::fs::File::create(&voided)?)?;
+
+    let out = tempfile::tempdir()?;
+    let (result, stages_run) = run_counting(&undercroft(Some(&voided), Some(&ruin)), out.path());
+    assert!(
+        matches!(&result, Err(RunError::Child(ChildError::WindowOverVoid { feature, .. }))
+            if *feature == ruin),
+        "{:?}",
+        result.map(|_| ())
+    );
+    assert_eq!(stages_run, 0, "no stage ran");
+    assert_eq!(
+        std::fs::read_dir(out.path())?.count(),
+        0,
+        "no file was written"
+    );
     Ok(())
 }

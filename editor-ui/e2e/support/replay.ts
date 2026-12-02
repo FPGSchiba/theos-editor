@@ -14,7 +14,16 @@
 // `emit(name, payload?)` sends one to the app's listeners, as the window's focus does. The window plugin's
 // commands (`plugin:window|minimize`, `toggle_maximize`, `close`, `is_maximized`) are answered
 // without a recording (`is_maximized` with `false`) and show in `calls`; `answer(cmd, value)` of
-// the replay changes an answer from then on, so a test can maximize the window.
+// the replay changes an answer from then on, so a test can maximize the window. A command named
+// in `tolerate` (`record_draft`, which runs after every pause in typing) may be called with args no
+// recording holds: such a call rejects with `{ kind: 'index', message: 'not recorded' }`, as a
+// failing command would, instead of failing the test.
+//
+// The page's browser reports the same OS as `app_info` (`navigator.platform`: `Win32`, `MacIntel`,
+// `Linux x86_64`), as the webview does in the app: CodeMirror reads its keys (Mod, Home, Ctrl+A)
+// from it, and the app's OS before `app_info` answers. Without that, a test of Windows keys on a
+// Mac runner would drive an editor that takes Ctrl for macOS's Control key. `browser` names
+// another OS for a test that needs the two to differ.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
@@ -28,6 +37,21 @@ import type { Answer } from './install-ipc-mock';
 
 /** The OS the app says it runs on (`app_info`), which picks Ctrl or Cmd. */
 export type Os = 'windows' | 'macos' | 'linux';
+
+/**
+ * The OS of the machine the tests run on. Its browser's own editing keys in a text field (Ctrl+Z,
+ * Cmd+Z on macOS) are that OS's, whatever `navigator.platform` says; a test of such a key replays
+ * this OS.
+ */
+export const HOST_OS: Os =
+  process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux';
+
+/** What `navigator.platform` says in the webview on each OS. */
+const PLATFORMS: Readonly<Record<Os, string>> = {
+  windows: 'Win32',
+  macos: 'MacIntel',
+  linux: 'Linux x86_64',
+};
 
 /** One file of e2e/ipc/, named `<cmd>[-<variant>].json`. */
 export interface Recording extends Answer {
@@ -45,12 +69,16 @@ export interface Recording extends Answer {
 export interface ReplayOptions {
   /** The OS `app_info` answers with. */
   os: Os;
+  /** The OS the browser reports (`navigator.platform`); `os` unless a test needs them to differ. */
+  browser?: Os;
   /** Recordings that answer instead of others with the same cmd and args. */
   use?: readonly string[];
   /** Commands that reject, each with the error value it rejects with, instead of a recording. */
   fail?: Readonly<Record<string, unknown>>;
   /** Commands that answer with the value given, instead of a recording (plugin commands). */
   answer?: Readonly<Record<string, unknown>>;
+  /** Commands whose calls no recording answers reject with `NOT_RECORDED` instead of failing the test. */
+  tolerate?: readonly string[];
   /** The folder of the recordings; e2e/ipc/ unless a test of this helper names another. */
   dir?: string;
 }
@@ -85,6 +113,20 @@ const WINDOW_ANSWERS: Readonly<Record<string, unknown>> = {
 const APP_ANSWERS: Readonly<Record<string, unknown>> = {
   menu_set: null,
 };
+
+/** What a tolerated call that no recording answers rejects with. */
+export const NOT_RECORDED = { kind: 'index', message: 'not recorded' } as const;
+
+/**
+ * The app reads the saved theme with `settings_theme` once at start (P14 §5.7). When a test names no
+ * `settings_theme` recording and gives no answer for it, that first call gets the theme the init
+ * script left in the page (`grid-noir` without one), so the theme stays. Every later call needs a
+ * recording.
+ */
+async function themeReadAnswer(page: Page): Promise<string> {
+  const left = await page.evaluate(() => (window as unknown as { __THEOS_THEME__?: string }).__THEOS_THEME__);
+  return left ?? 'grid-noir';
+}
 
 const SUPPORT = fileURLToPath(new URL('.', import.meta.url));
 const RECORDINGS_DIR = join(SUPPORT, '..', 'ipc');
@@ -172,11 +214,13 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
   };
   use(...(options.use ?? []));
   const answers: Record<string, unknown> = { ...WINDOW_ANSWERS, ...APP_ANSWERS, ...options.answer };
+  /** Whether the theme read at start is still to come. */
+  let themeReadPending = true;
   const answer = (cmd: string, value: unknown): void => {
     answers[cmd] = value;
   };
 
-  await page.exposeFunction('theosReplayAnswer', (cmd: string, args: unknown): Answer => {
+  await page.exposeFunction('theosReplayAnswer', async (cmd: string, args: unknown): Promise<Answer> => {
     const call = { cmd, args };
     calls.push(call);
     if (options.fail !== undefined && Object.hasOwn(options.fail, cmd)) {
@@ -185,13 +229,25 @@ export async function replay(page: Page, options: ReplayOptions): Promise<Replay
     if (Object.hasOwn(answers, cmd)) {
       return { result: 'ok', value: answers[cmd] };
     }
+    if (cmd === 'settings_theme' && themeReadPending) {
+      themeReadPending = false;
+      if (!preferred.some((name) => name.startsWith('settings_theme'))) {
+        return { result: 'ok', value: await themeReadAnswer(page) };
+      }
+    }
     const chosen = choose(recordings, preferred, call);
+    if (typeof chosen === 'string' && options.tolerate?.includes(cmd) === true) {
+      return { result: 'error', value: NOT_RECORDED };
+    }
     if (typeof chosen === 'string') {
       expect.soft(chosen, 'every IPC call has a recording').toBe('');
       return { result: 'error', value: { kind: 'replay', message: chosen } };
     }
     return { result: chosen.result, value: chosen.value };
   });
+  await page.addInitScript((platform) => {
+    Object.defineProperty(Navigator.prototype, 'platform', { get: () => platform, configurable: true });
+  }, PLATFORMS[options.browser ?? options.os]);
   await page.addInitScript({ content: await installScript() });
   const emit = (name: string, payload?: unknown): Promise<void> =>
     page.evaluate(([event, data]) => window.theosReplayEmit(event as string, data), [name, payload]);

@@ -1,0 +1,25 @@
+{
+  "args": {
+    "limit": 20,
+    "query": ":band"
+  },
+  "cmd": "codex_search",
+  "result": "ok",
+  "value": {
+    "hits": [
+      {
+        "id": "hearth",
+        "kind": "band",
+        "locked": [],
+        "matches": [],
+        "never": false,
+        "path": "world/hearth.md",
+        "score": 0.0,
+        "status": "draft",
+        "title": "Hearth"
+      }
+    ],
+    "note": null,
+    "truncated": false
+  }
+}

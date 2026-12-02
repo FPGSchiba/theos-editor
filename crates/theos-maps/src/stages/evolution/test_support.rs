@@ -16,7 +16,7 @@ use crate::progress::{CancelToken, Progress};
 use crate::stage::{
     Finding, LayerSpec, MapKind, Stage, StageContext, StageError, StageReport, TypedStage,
 };
-use crate::stages::terrain::grid::GridStage;
+use crate::stages::terrain::grid::{GridStage, SOUTH_OPEN};
 use crate::stages::terrain::support::{run_stage, world};
 use crate::world::{Layer, ValueType, World, WorldValue};
 
@@ -80,7 +80,7 @@ pub(crate) fn processes_of(stage: &Evolution, toml: &str) -> Vec<PlannedProcess>
 /// A 64 x 64 world of 100 m cells after `grid` (the south edge drains).
 pub(crate) fn grid_world() -> World {
     let mut w = world(64, 64);
-    run_stage(&mut w, &GridStage, "").unwrap();
+    run_stage(&mut w, &GridStage, SOUTH_OPEN).unwrap();
     w
 }
 

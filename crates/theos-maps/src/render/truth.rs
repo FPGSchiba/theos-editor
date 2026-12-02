@@ -11,9 +11,10 @@ use super::legend::{self, Entry, Swatch};
 use super::palette::{self, Rgb};
 use super::styles::{self, INK, road_style};
 use super::view::View;
-use super::{RenderError, RenderInput, base, feats, roads, text};
+use super::{RenderError, RenderInput, base, feats, roads, sides, text, void};
 use crate::kernels::num::{to_f32, to_usize};
 use crate::stage::LayerSpec;
+use crate::stages::terrain::grid::FrameValue;
 use crate::stages::terrain::hydrology::WaterFeatures;
 use crate::stages::terrain::roads::RoadClass;
 
@@ -45,7 +46,7 @@ const NAME_BOX_ALPHA: u8 = 150;
 /// The colour of the box behind a name.
 const NAME_BOX: Rgb = [0xff, 0xf8, 0xe6];
 /// The lengths a scale bar may have, metres.
-const SCALE_STEPS_M: [u32; 10] = [
+pub(super) const SCALE_STEPS_M: [u32; 10] = [
     100, 200, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000,
 ];
 /// The scale bar takes at most this share of the canvas width.
@@ -56,7 +57,32 @@ pub(super) const NEEDS: &[LayerSpec] = base::NEEDS;
 
 /// Draws `truth`.
 pub(crate) fn truth(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
-    let ground = base::base(input)?;
+    let mut pixmap = with_margins(&base::base(input)?)?;
+    let view = View::new(input.world.frame(), [0.0, f64::from(TRUTH_TOP_PX)]);
+    let face = &fonts()?.inter;
+    let plan: Vec<_> = RoadClass::ALL
+        .into_iter()
+        .map(|c| (c, road_style(c)))
+        .collect();
+    roads::draw(&mut pixmap, input, &view, &plan, &|_| true)?;
+    draw_features(&mut pixmap, input, &view, face)?;
+    void::paint_input(&mut pixmap, input, &view)?;
+    // `frame` is not in NEEDS: a world without the grid stage has no sides, so none are drawn.
+    if let Ok(value) = input.value::<FrameValue>("frame") {
+        sides::draw(&mut pixmap, &view, input.world.frame(), value);
+    }
+    draw_title(&mut pixmap, face, &input.title)?;
+    draw_scale_bar(&mut pixmap, face, &view, &SCALE_STEPS_M)?;
+    legend::draw(&mut pixmap, face, &entries(input))?;
+    Ok(pixmap)
+}
+
+/// A canvas with `ground` placed under the title margin and above the scale bar's, the margins
+/// in [`MARGIN`]'s colour.
+///
+/// # Errors
+/// [`RenderError::Canvas`] when the canvas is too large.
+pub(super) fn with_margins(ground: &Pixmap) -> Result<Pixmap, RenderError> {
     let height = ground
         .height()
         .saturating_add(TRUTH_TOP_PX + TRUTH_BOTTOM_PX);
@@ -75,17 +101,6 @@ pub(crate) fn truth(input: &RenderInput<'_>) -> Result<Pixmap, RenderError> {
         Transform::identity(),
         None,
     );
-    let view = View::new(input.world.frame(), [0.0, f64::from(TRUTH_TOP_PX)]);
-    let face = &fonts()?.inter;
-    let plan: Vec<_> = RoadClass::ALL
-        .into_iter()
-        .map(|c| (c, road_style(c)))
-        .collect();
-    roads::draw(&mut pixmap, input, &view, &plan, &|_| true)?;
-    draw_features(&mut pixmap, input, &view, face)?;
-    draw_title(&mut pixmap, face, &input.title)?;
-    draw_scale_bar(&mut pixmap, face, &view, &SCALE_STEPS_M)?;
-    legend::draw(&mut pixmap, face, &entries(input))?;
     Ok(pixmap)
 }
 
@@ -127,7 +142,7 @@ fn draw_features(
 }
 
 /// Draws a settlement's `name` up and to the right of its mark, on a translucent box.
-fn draw_name(
+pub(super) fn draw_name(
     pixmap: &mut Pixmap,
     face: &Face,
     name: &str,
@@ -136,8 +151,23 @@ fn draw_name(
     mark_px: f64,
 ) -> Result<(), RenderError> {
     let origin = [to_f32(at[0] + mark_px * 0.9), to_f32(at[1] - mark_px * 0.9)];
+    draw_name_at(pixmap, face, name, size, origin)
+}
+
+/// The padding of the box behind a name, pixels.
+pub(super) const NAME_PAD_PX: f32 = 2.0;
+
+/// Draws `name` with its baseline starting at `origin`, on a translucent box that reaches
+/// `0.8·size + NAME_PAD_PX` above the baseline and `0.2·size + NAME_PAD_PX` below it.
+pub(super) fn draw_name_at(
+    pixmap: &mut Pixmap,
+    face: &Face,
+    name: &str,
+    size: f32,
+    origin: [f32; 2],
+) -> Result<(), RenderError> {
     let width = text::width(face, name, size);
-    let pad = 2.0;
+    let pad = NAME_PAD_PX;
     if let Some(rect) = Rect::from_xywh(
         origin[0] - pad,
         origin[1] - size * 0.8 - pad,
@@ -243,6 +273,9 @@ fn entries(input: &RenderInput<'_>) -> Vec<Entry> {
         };
         out.push(Entry::new(Swatch::Line(line), "river"));
     }
+    if input.mask("void").is_ok_and(void::any) {
+        out.push(Entry::new(Swatch::Patch(palette::VOID), "void"));
+    }
     if input
         .mask("lake")
         .is_ok_and(|l| l.as_slice().iter().any(|&b| b))
@@ -285,6 +318,19 @@ mod tests {
             (500, "500 m".to_owned())
         );
         assert_eq!(scale(&view, 1.0, &SCALE_STEPS_M), (100, "100 m".to_owned()));
+    }
+
+    #[test]
+    fn truth_lists_void_only_with_void() {
+        let labels = |w: &TestWorld| {
+            let cancel = CancelToken::new();
+            let found = entries(&w.input(&cancel));
+            found.into_iter().map(|e| e.label).collect::<Vec<_>>()
+        };
+        let mut w = TestWorld::flat(10, 10, 50.0);
+        assert!(!labels(&w).contains(&"void".to_owned()));
+        w.void(0..3, 0..3);
+        assert_eq!(labels(&w), ["void"]);
     }
 
     #[test]

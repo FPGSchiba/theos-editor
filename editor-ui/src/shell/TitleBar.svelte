@@ -1,7 +1,8 @@
 <!-- The title bar (P11 §5.8, P51 §5.3): THEOS//EDITOR, the menu bar, the breadcrumb project ▸ open
      record ▸ layout, the validator pip and, on Windows and Linux, the window controls. macOS keeps
      its native traffic lights inset and has neither menu bar nor controls. The git pip comes with
-     P46. Drag regions follow design/theos-ui/components/TitleBar. -->
+     P46. Drag regions follow design/theos-ui/components/TitleBar. The record's path gets "•"
+     while it has unsaved changes (P12 §5.7). -->
 <script lang="ts">
   import Pip from '../components/Pip.svelte';
   import { validator } from '../lib/counts';
@@ -9,6 +10,7 @@
   import { isMaximized, onMaximizedChange } from '../lib/ipc/window';
   import type { Os } from '../lib/keymap';
   import type { ResolvedMenu } from '../lib/menus';
+  import { activeDirty } from '../parts/codex/editor/edit';
   import MenuBar from './MenuBar.svelte';
   import WindowControls from './WindowControls.svelte';
 
@@ -28,6 +30,8 @@
   let { os, menus, view, preset, path = null }: Props = $props();
   const pip = $derived(view === null ? null : validator(view));
   const mac = $derived(os === 'macos');
+  /** Whether the open record has unsaved changes: its path gets "•" (P12 §5.7). */
+  const dirty = $derived(path !== null && activeDirty());
   let maximized = $state(false);
 
   // The window's maximized state, for the controls and `is-maximized`; macOS has no controls.
@@ -63,7 +67,7 @@
     {#if view !== null}
       <span>{view.name}</span>
       {#if path !== null}
-        <span class="tu-titlebar__sep">▸</span><span>{path}</span>
+        <span class="tu-titlebar__sep">▸</span><span>{path}{dirty ? ' •' : ''}</span>
       {/if}
       {#if preset !== null}
         <span class="tu-titlebar__sep">▸</span><span class="tu-titlebar__preset">layout · {preset}</span>

@@ -100,8 +100,11 @@ pub fn longest_sightline_cells(free: &Grid<bool>) -> u32 {
 struct Floor<'a> {
     /// The interior's rasters.
     space: &'a SpaceOut,
-    /// Cells where nothing may be placed.
+    /// Cells where no run is broken (around doors and room centres).
     keep: Grid<bool>,
+    /// The link patches and their neighbours (P30 spec §5.9): no cover cell lies there, as no
+    /// cover lies in a door.
+    near_link: Grid<bool>,
     /// The number of components of the floor before any cover.
     parts: u32,
 }
@@ -133,6 +136,7 @@ impl Floor<'_> {
                 rooms.as_slice()[i] == room
                     && self.space.walkable.as_slice()[i]
                     && !cover.as_slice()[i]
+                    && !self.near_link.as_slice()[i]
             })
             .collect()
     }
@@ -142,7 +146,10 @@ impl Floor<'_> {
         let i = self.space.rooms.index(r, c);
         if self.space.rooms.as_slice()[i] > 0 && !self.space.corridors.as_slice()[i] {
             self.pillar(cover, (r, c))
-        } else if self.space.walkable.as_slice()[i] && !cover.as_slice()[i] {
+        } else if self.space.walkable.as_slice()[i]
+            && !cover.as_slice()[i]
+            && !self.near_link.as_slice()[i]
+        {
             vec![i]
         } else {
             Vec::new()
@@ -183,6 +190,23 @@ fn keep_out(space: &SpaceOut) -> Grid<bool> {
         }
     }
     keep
+}
+
+/// The cells of the link patches (`links` above 0) and their eight neighbours.
+fn near_links(space: &SpaceOut) -> Grid<bool> {
+    let links = &space.links;
+    let mut near = Grid::filled(links.rows(), links.cols(), false);
+    for i in (0..links.len()).filter(|&i| links.as_slice()[i] > 0) {
+        let (r, c) = links.cell(i);
+        for dr in -1..=1 {
+            for dc in -1..=1 {
+                if let Some(j) = near.neighbour_at(r, c, (dr, dc)) {
+                    near.as_mut_slice()[j] = true;
+                }
+            }
+        }
+    }
+    near
 }
 
 /// `v` x `scale` / 1 000 000, rounded half away from zero.
@@ -261,7 +285,8 @@ fn ring(
 /// Each step takes the longest run (ties: rows, columns, then the two diagonals, then its first
 /// cell) and tries the cells at offsets 0, +2, -2 ... -8 from its middle, skipping the keep-out
 /// zones. The first placement that leaves the floor in as many 4-connected components as it had
-/// stays. A run where nothing fits is given up and not chosen again.
+/// stays. A run where nothing fits is given up and not chosen again. No item covers a link patch
+/// or a cell next to one (P30 spec §5.9).
 #[must_use]
 pub fn place_cover(
     space: &SpaceOut,
@@ -273,6 +298,7 @@ pub fn place_cover(
     let floor = Floor {
         space,
         keep: keep_out(space),
+        near_link: near_links(space),
         parts: labels(&space.walkable, Connectivity::Four).1,
     };
     let mut cover = Grid::filled(rows, cols, false);
@@ -333,6 +359,8 @@ mod tests {
             corridors: Grid::filled(rows, cols, false),
             doors: Doors(Vec::new()),
             centres: Vec::new(),
+            links: Grid::filled(rows, cols, 0),
+            patches: Vec::new(),
         };
         for (k, &(r0, r1, c0, c1, corridor)) in rects.iter().enumerate() {
             for r in r0..r1 {
@@ -360,7 +388,11 @@ mod tests {
                 .map(|&shape| Room {
                     ty: "hall".to_owned(),
                     role: Role::Path,
-                    cells: vec![Cell { row: 0, col: 0 }],
+                    cells: vec![Cell {
+                        level: 0,
+                        row: 0,
+                        col: 0,
+                    }],
                     shape,
                     keys: Vec::new(),
                     locked: false,
@@ -509,5 +541,98 @@ mod tests {
         assert_eq!(longest_sightline_cells(&back), 6);
         assert_eq!(longest_sightline_cells(&Grid::filled(3, 3, false)), 0);
         assert_eq!(longest_sightline_cells(&Grid::filled(3, 4, true)), 4);
+    }
+
+    // AC: CE-79.1
+    #[test]
+    fn cover_avoids_link_patches() {
+        use crate::rng::StageRng;
+        use crate::rooms::lattice::{Lattice, Stagger};
+        use crate::rooms::{LinkKind, RoomId};
+        use crate::stages::interior::links::LinkSizes;
+        use crate::stages::interior::space_core::{OnLevel, SpaceParams, build_level};
+        // A hall of 2 x 3 lattice cells on each of two levels, joined by a stair and a lift.
+        let side = 40;
+        let mut rng = StageRng::for_key(5, "lattice");
+        let mut lat = Lattice::new(side, side, 8, 0, Stagger::Rows, &mut rng).unwrap();
+        lat.enable_inside(0, &Grid::filled(side, side, true));
+        lat.enable_inside(1, &Grid::filled(side, side, true));
+        let hall = |level: u8| Room {
+            ty: "hall".to_owned(),
+            role: Role::Path,
+            cells: (0..2)
+                .flat_map(|row| (0..3).map(move |col| Cell { level, row, col }))
+                .collect(),
+            shape: Shape::Rect,
+            keys: Vec::new(),
+            locked: false,
+        };
+        let small = |level: u8| Room {
+            cells: vec![Cell {
+                level,
+                row: 3,
+                col: 3,
+            }],
+            ..hall(level)
+        };
+        let link = |a: RoomId, b: RoomId, kind| Connection {
+            a,
+            b,
+            kind: Passage::Link(kind),
+            main: false,
+        };
+        let graph = RoomGraph {
+            rooms: vec![hall(0), hall(1), small(0), small(1)],
+            connections: vec![link(0, 1, LinkKind::Stair), link(2, 3, LinkKind::Lift)],
+            lattice: LatticeRef { rows: 5, cols: 5 },
+        };
+        let core = SpaceParams {
+            wall: 1,
+            door: 1,
+            passage: 2,
+            ragged_t: 0.0,
+        };
+        let shared = |purpose: &str| StageRng::for_key(5, purpose);
+        for level in 0..2 {
+            let on = OnLevel {
+                level,
+                sizes: LinkSizes {
+                    stair: 1,
+                    lift: 2,
+                    shaft: 2,
+                },
+                links_rng: &shared,
+            };
+            let space = build_level(
+                &graph,
+                &lat,
+                &Grid::filled(side, side, true),
+                &core,
+                &on,
+                &Grid::filled(side, side, 0.0),
+                &mut StageRng::for_key(5, "doors"),
+            )
+            .unwrap();
+            assert_eq!(space.patches.len(), 2);
+            let (cover, items) = place_cover(&space, &graph, 1.0, &params(2.0, 400));
+            assert!(items > 0, "level {level}: the hall gets cover");
+            for i in 0..cover.len() {
+                if !cover.as_slice()[i] {
+                    continue;
+                }
+                let (r, c) = cover.cell(i);
+                for dr in -1..=1 {
+                    for dc in -1..=1 {
+                        if let Some(j) = space.links.neighbour_at(r, c, (dr, dc)) {
+                            assert_eq!(
+                                space.links.as_slice()[j],
+                                0,
+                                "level {level}: cover at ({r}, {c}) touches a patch"
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 }

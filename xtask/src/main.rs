@@ -14,20 +14,22 @@ use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::filter::LevelFilter;
 use xtask::branch::Phase;
 use xtask::checks::{
-    ac_trace, approval, cargo_cmds, commit_msg, coverage, engine_free, lints, pr_body, pr_title,
-    slow, ui,
+    ac_trace, approval,
+    cargo_cmds::{self, Packages},
+    commit_msg, coverage, engine_free, lints, pr_body, pr_title, slow, ui,
 };
 use xtask::gate;
 use xtask::git::Git;
+use xtask::github::gh_cli::GhCli;
 use xtask::github::settings;
 use xtask::verdict::{Check, Verdict};
 use xtask::view::Shared;
-use xtask::{Error, ci, needs, platforms, release, report, tools};
+use xtask::{Error, ci, needs, platforms, release, report, tools, watch};
 
 /// Gate tooling for the theos-editor workspace (`docs/gate.md`).
 #[derive(Parser)]
@@ -74,7 +76,11 @@ enum Command {
     /// with slow tests changes. Otherwise the check is reported as not needed, with the reason. Run
     /// as this subcommand anywhere else they always run; `cargo xtask gate` can still report them
     /// as not needed for a change that touches no code (`docs/gate.md` §1).
-    SlowTests,
+    SlowTests {
+        /// A job of the slow-test workflow (CI only); without one the slow tests run here.
+        #[command(subcommand)]
+        job: Option<SlowJob>,
+    },
     /// Build the documentation of every crate with warnings denied.
     Docs,
     /// Check licences, advisories, bans and sources.
@@ -126,9 +132,11 @@ enum Command {
     /// Pick the operating systems a `platforms` run tests and print them as a JSON matrix.
     ///
     /// Decided from the event: the schedule runs `windows` and `macos`, a manual run the ones it
-    /// asks for, and a pull request the one its label names. Under GitHub Actions the matrix is
-    /// also appended to the step outputs as `matrix=[...]`. With `--all` the matrix lists every
-    /// entry of the table, `linux` included, whatever the event is (the release's tests).
+    /// asks for, a label on a pull request the platform it names, and a push to a pull request
+    /// `windows` and `macos` when the run's scope runs any of their checks. Under GitHub Actions
+    /// the matrix is also appended to the step outputs as `matrix=[...]`. With `--all` the matrix
+    /// lists every entry of the table, `linux` included, whatever the event is (the release's
+    /// tests).
     Platforms {
         /// List every operating system instead of the event's selection.
         #[arg(long)]
@@ -209,6 +217,13 @@ enum Command {
     },
     /// Run `pr-title` and `pr-body` and print one table.
     Pr,
+    /// Watch a pull request and print one line whenever its state changes, until it is merged or
+    /// closed (`docs/specs/phases/P53-pr-watch.md`).
+    ///
+    /// Meant for Monitor: every line is flushed as it is written. Exit code 0 when the pull
+    /// request ended, 1 when there is no pull request to watch (with `--after-merge`: also when
+    /// the pull request is still open).
+    PrWatch(PrWatchArgs),
     /// Check or apply the repository settings: the rulesets, the merge settings and the labels
     /// kept in `gate/` (`docs/gate.md` §6).
     Github {
@@ -224,6 +239,39 @@ enum Command {
         #[command(subcommand)]
         command: release::Command,
     },
+}
+
+/// The arguments of `pr-watch`.
+#[derive(Args)]
+struct PrWatchArgs {
+    /// The pull request. Default: the one of the branch that is checked out.
+    pr: Option<u64>,
+    /// Seconds between two polls (at least 10).
+    #[arg(long, default_value_t = watch::DEFAULT_INTERVAL.as_secs(), value_parser = clap::value_parser!(u64).range(watch::MIN_INTERVAL.as_secs()..))]
+    interval: u64,
+    /// Watch the checks of a merged pull request until they finish.
+    #[arg(long)]
+    after_merge: bool,
+}
+
+/// The jobs of the slow-test workflow; each runs only under GitHub Actions.
+#[derive(Subcommand, Clone, Copy)]
+enum SlowJob {
+    /// Decide whether the run needs the slow tests, compute their input hash and say whether to
+    /// look up a cached pass. Appends `needed`, `reason`, `hash` and `lookup` to the step outputs.
+    Plan,
+    /// Build the members with slow tests into `target/slow-tests/slow.tar.zst`, list their slow
+    /// tests into `target/slow-tests/expected.json` and append the shard `matrix` to the step
+    /// outputs.
+    Build,
+    /// Run one entry of the shard matrix from the archive: the tests of `SLOW_FILTER`, in the
+    /// partition `SLOW_PARTITION` when that is not empty. Fails when a test fails.
+    Shard,
+    /// The required check `slow-tests`: one verdict from the job results (`SLOW_*_RESULT`), the
+    /// plan (`SLOW_NEEDED`, `SLOW_REASON`, `SLOW_HIT`, `SLOW_HASH`), the expected tests and every
+    /// report under `target/slow-tests/reports/`. Appends the table of the slow tests to the job
+    /// summary, writes the pass marker on a full pass and appends `store` to the step outputs.
+    Verdict,
 }
 
 #[derive(Subcommand)]
@@ -261,6 +309,17 @@ fn main() -> ExitCode {
     }
 }
 
+/// Runs a cargo check over the whole workspace: the standalone subcommands never narrow to the
+/// gate package.
+fn cargo_workspace(
+    check: Check,
+    root: &Path,
+    ci: Option<&ci::CiEvent>,
+    out: &mut dyn Write,
+) -> xtask::Result<Verdict> {
+    cargo_cmds::run(check, root, ci, Packages::Workspace, out)
+}
+
 /// Runs the subcommand and says whether it passed.
 fn run(cli: &Cli) -> anyhow::Result<bool> {
     let root = cli.root.clone().unwrap_or_else(default_root);
@@ -286,12 +345,12 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             }
             tools::run(&root, ci.as_ref(), &mut out)?
         }
-        Command::Fmt => cargo_cmds::run(Check::Fmt, &root, ci.as_ref(), &mut out)?,
-        Command::Clippy => cargo_cmds::run(Check::Clippy, &root, ci.as_ref(), &mut out)?,
-        Command::Test => cargo_cmds::run(Check::Test, &root, ci.as_ref(), &mut out)?,
-        Command::SlowTests => slow::run(&root, ci.as_ref(), false, &mut out)?,
-        Command::Docs => cargo_cmds::run(Check::Docs, &root, ci.as_ref(), &mut out)?,
-        Command::Deny => cargo_cmds::run(Check::Deny, &root, ci.as_ref(), &mut out)?,
+        Command::Fmt => cargo_workspace(Check::Fmt, &root, ci.as_ref(), &mut out)?,
+        Command::Clippy => cargo_workspace(Check::Clippy, &root, ci.as_ref(), &mut out)?,
+        Command::Test => cargo_workspace(Check::Test, &root, ci.as_ref(), &mut out)?,
+        Command::SlowTests { job } => return run_slow(&root, *job, ci.as_ref(), &mut out),
+        Command::Docs => cargo_workspace(Check::Docs, &root, ci.as_ref(), &mut out)?,
+        Command::Deny => cargo_workspace(Check::Deny, &root, ci.as_ref(), &mut out)?,
         Command::EngineFree => engine_free::run(&root, ci.as_ref(), &mut out)?,
         Command::Coverage { base } => {
             coverage::run_with_base(&root, ci.as_ref(), base.as_deref(), &mut out)?
@@ -309,7 +368,7 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             let package = requires_package.as_deref();
             return Ok(needs::run(&root, ci.as_ref(), checks, package, &mut out)?);
         }
-        Command::Platforms { all } => return run_platforms(*all, &mut out),
+        Command::Platforms { all } => return run_platforms(&root, *all, &mut out),
         Command::Release { command } => return run_release(command, &root, &mut out),
         Command::CommitMsg {
             base: None,
@@ -354,6 +413,7 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             let verdicts = gate::run_pr(&root, ci.as_ref(), &mut out)?;
             return finish(&verdicts, None, ci.is_some(), &mut out);
         }
+        Command::PrWatch(args) => return run_pr_watch(&root, args, &mut out),
         Command::Github {
             repo,
             action: GithubAction::Check,
@@ -367,10 +427,88 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
     Ok(verdict.passed())
 }
 
+/// `pr-watch`: resolves the pull request, then polls it until it ends. Says whether it ended.
+fn run_pr_watch(root: &Path, args: &PrWatchArgs, out: &mut dyn Write) -> anyhow::Result<bool> {
+    let github = match GhCli::for_checkout(root, None) {
+        Ok(github) => github,
+        Err(error) => return cannot_watch(out, &error),
+    };
+    let git = Git::new(root);
+    let pr = match watch::resolve_pr(&github, &git, args.pr) {
+        Ok(Ok(pr)) => pr,
+        Ok(Err(reason)) => {
+            watch::write_line(out, &reason)?;
+            return Ok(false);
+        }
+        Err(error) => return cannot_watch(out, &error),
+    };
+    let options = watch::Options {
+        pr,
+        interval: std::time::Duration::from_secs(args.interval),
+    };
+    let outcome = if args.after_merge {
+        watch::after_merge::watch(&github, &mut watch::RealSleeper, &options, out)?
+    } else {
+        let mut conflicts = watch::GitConflicts { git };
+        watch::watch(
+            &github,
+            &mut conflicts,
+            &mut watch::RealSleeper,
+            &options,
+            out,
+        )?
+    };
+    match outcome {
+        watch::Outcome::Ended => Ok(true),
+        watch::Outcome::NotMerged(_) => Ok(false),
+        watch::Outcome::NotFound(reason) => {
+            watch::write_line(out, &reason)?;
+            Ok(false)
+        }
+    }
+}
+
+/// The one line that says the watch could not start, on stdout where Monitor reads it.
+fn cannot_watch(out: &mut dyn Write, error: &Error) -> anyhow::Result<bool> {
+    watch::write_line(out, &watch::cannot_watch(error))?;
+    Ok(false)
+}
+
+/// `slow-tests`: the check without a job; with one, a CI job (only under GitHub Actions, with the
+/// step output file).
+fn run_slow(
+    root: &Path,
+    job: Option<SlowJob>,
+    ci: Option<&ci::CiEvent>,
+    out: &mut dyn Write,
+) -> anyhow::Result<bool> {
+    let Some(job) = job else {
+        let verdict = slow::run(root, ci, false, out)?;
+        report::emit(&verdict, ci.is_some(), out)?;
+        return Ok(verdict.passed());
+    };
+    let Some(event) = ci else {
+        anyhow::bail!("the `slow-tests` jobs run only under GitHub Actions");
+    };
+    let output = std::env::var_os(xtask::github_output::OUTPUT_FILE)
+        .map(PathBuf::from)
+        .ok_or_else(xtask::github_output::not_set)?;
+    match job {
+        SlowJob::Plan => {
+            let runner = slow::jobs::runner_from_env()?;
+            slow::jobs::plan::run(root, event, &runner, &output, out)?;
+        }
+        SlowJob::Build => slow::jobs::build::run(root, &output, out)?,
+        SlowJob::Shard => return Ok(slow::jobs::shard::run(root)?),
+        SlowJob::Verdict => return Ok(slow::jobs::verdict::run(root, &output, out)?),
+    }
+    Ok(true)
+}
+
 /// `platforms` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`.
-fn run_platforms(all: bool, out: &mut dyn Write) -> anyhow::Result<bool> {
+fn run_platforms(root: &Path, all: bool, out: &mut dyn Write) -> anyhow::Result<bool> {
     let output_file = std::env::var_os(xtask::github_output::OUTPUT_FILE);
-    Ok(platforms::run(all, output_file.as_deref(), out)?)
+    Ok(platforms::run(root, all, output_file.as_deref(), out)?)
 }
 
 /// `release` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`.

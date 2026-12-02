@@ -1,0 +1,16 @@
+{
+  "args": {
+    "path": "people/hearth-folk/fates-cult/mother-ilse.md"
+  },
+  "cmd": "record_open",
+  "result": "ok",
+  "value": {
+    "base": "883886b27ccb63bd426255a555960681b995f6c23f6002b4caf83fdc5ecc38c4",
+    "front": {
+      "from": 0,
+      "to": 235
+    },
+    "text": "---\n# synthetic fixture (P11), not canon\nid: mother-ilse\nkind: npc\ntitle: Mother Ilse\nparent: fates-cult\nhome: fates-shrine\nrole: keeper of the Fates' shrine\nlens:\n  speaks_to: children and newcomers; calls the player \"stair-child\"\n---\nSynthetic text.\n",
+    "was_crlf": false
+  }
+}

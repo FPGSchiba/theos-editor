@@ -178,7 +178,9 @@ fn write_plan_values(ctx: &mut StageContext<'_>, grid: (usize, usize)) -> Result
         goal_to_exit_min_m: None,
         route: Vec::new(),
         route_points: Vec::new(),
+        route_stretches: Vec::new(),
         findings: Vec::new(),
+        levels: None,
     };
     ctx.write("lattice", Layer::Value(Box::new(lattice)))?;
     ctx.write("room_graph", Layer::Value(Box::new(graph)))?;
@@ -315,6 +317,9 @@ pub(crate) fn package() -> Package {
                 origin_m: None,
                 parent: None,
                 levels: None,
+                edges: None,
+                outline: None,
+                hole: None,
             },
             layers: vec![
                 entry("height", DType::F32, None),

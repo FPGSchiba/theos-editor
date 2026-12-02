@@ -1,0 +1,10 @@
+Synthetic fixtures for `cargo xtask slow-tests build` (xtask/src/checks/slow/jobs/matrix.rs).
+
+list-all.json and list-heavy.json are trimmed from the real output of
+
+    cargo nextest list -p theos-maps --locked --profile slow --message-format json
+    cargo nextest list -p theos-maps --locked --profile slow --message-format json -E 'group(slow-heavy)'
+
+They keep nextest's JSON shape exactly but only a few tests, with the paths replaced by
+/work/theos-editor and a Linux host. The binary `theos-maps::replay` does not exist: it is added
+so that one heavy test name appears in two binaries.

@@ -4,6 +4,6 @@
 import { open } from '@tauri-apps/plugin-dialog';
 
 /** Asks for a folder with the OS dialog: its path, or `null` when the user cancelled. */
-export function pickFolder(): Promise<string | null> {
-  return open({ directory: true, multiple: false, title: 'Open project' });
+export function pickFolder(title = 'Open project'): Promise<string | null> {
+  return open({ directory: true, multiple: false, title });
 }

@@ -101,7 +101,7 @@ const FLOW_DIR_LEGEND: &[(&str, &str)] = &[
 ];
 
 /// The legend of `water` (ruling L19).
-const WATER_LEGEND: &[(&str, &str)] =
+pub(crate) const WATER_LEGEND: &[(&str, &str)] =
     &[("0", "dry"), ("1", "stream"), ("2", "river"), ("3", "lake")];
 
 /// The legend of `rock`: the names of `Rock::ALL` by code.
@@ -182,6 +182,43 @@ pub(crate) const TERRAIN_LAYERS: &[PackageLayer] = &[
     density("element_fire", "Ambient fire element affinity"),
 ];
 
+/// The legend of `streets`: the codes of the street classes.
+const STREETS_LEGEND: &[(&str, &str)] = &[
+    ("0", "none"),
+    ("1", "lane"),
+    ("2", "street"),
+    ("3", "main-street"),
+];
+
+/// The legend of `buildings`: the building footprint mask.
+const BUILDINGS_LEGEND: &[(&str, &str)] = &[("0", "no"), ("1", "yes")];
+
+/// The legend of `fields`: the land uses of §5.12.
+const FIELDS_LEGEND: &[(&str, &str)] = &[
+    ("0", "none"),
+    ("1", "field"),
+    ("2", "orchard"),
+    ("3", "pasture"),
+    ("4", "garden"),
+    ("5", "yard"),
+    ("6", "open ground"),
+    ("7", "plaza"),
+];
+
+/// The layers of a settlement package, in order (spec §5.3, `docs/map-package.md` §4.4).
+pub(crate) const SETTLEMENT_LAYERS: &[PackageLayer] = &[
+    float("height", "m", "Ground height", Source::Raster),
+    classes("water", WATER_LEGEND, "Water class", Source::Raster),
+    classes("streets", STREETS_LEGEND, "Street class", Source::Raster),
+    classes(
+        "buildings",
+        BUILDINGS_LEGEND,
+        "Mask of building footprints",
+        Source::Raster,
+    ),
+    classes("fields", FIELDS_LEGEND, "Land use", Source::Raster),
+];
+
 /// The layer `omega`, written only when the recipe ran the detuning stage.
 pub(crate) const OMEGA_LAYER: PackageLayer = density("omega", "Detuning omega");
 
@@ -196,6 +233,36 @@ const fn mask(name: &'static str, description: &'static str) -> PackageLayer {
         source: Source::Mask,
     }
 }
+
+/// The legend of `links` (P30 spec §5.9, `docs/map-package.md` §4.4).
+const LINKS_LEGEND: &[(&str, &str)] = &[
+    ("0", "none"),
+    ("1", "stair"),
+    ("2", "ladder"),
+    ("3", "lift"),
+    ("4", "drop shaft"),
+    ("5", "drop landing"),
+];
+
+/// The interior layers packaged only on a map with levels, once per level after
+/// [`INTERIOR_LAYERS`] (P30 spec §5.11; format 1.2).
+pub(crate) const INTERIOR_LEVEL_LAYERS: &[PackageLayer] = &[classes(
+    "links",
+    LINKS_LEGEND,
+    "Link class per cell on a map with levels: stairs, ladders, lifts, drop shafts and landings",
+    Source::Raster,
+)];
+
+/// The layer `void`, written (and named in `requires`) exactly when a cell is void.
+pub(crate) const VOID_LAYER: PackageLayer = PackageLayer {
+    name: "void",
+    dtype: DType::U8,
+    units: None,
+    scale: None,
+    legend: Some(&[("0", "floor"), ("1", "void")]),
+    description: "Mask of the cells that are not part of the floor",
+    source: Source::Mask,
+};
 
 /// The interior layers in package order (spec P34 §5.10, `docs/map-package.md` §4.4).
 pub(crate) const INTERIOR_LAYERS: &[PackageLayer] = &[

@@ -31,6 +31,23 @@ use crate::finding::{Finding, Severity};
 use crate::rules::RuleClass;
 use crate::text::{Position, Span};
 
+/// The `target` field of a truth: how far the player may learn it.
+pub const TRUTH_TARGET: &str = "target";
+/// The `reveals` field of a clue: the truth it reveals.
+pub const CLUE_REVEALS: &str = "reveals";
+/// The `moves_to` field of a clue: the state it moves its truth to.
+pub const CLUE_MOVES_TO: &str = "moves_to";
+/// The `held_by` field of a belief: the layers that hold it.
+pub const BELIEF_HELD_BY: &str = "held_by";
+
+/// The fields the reveal ledger and the belief lens read, per kind: a change to one of them
+/// changes what a truth, clue or belief reveals (P07 rates such a change medium significance).
+pub const REVEAL_FIELDS: &[(&str, &[&str])] = &[
+    ("truth", &[TRUTH_TARGET]),
+    ("clue", &[CLUE_REVEALS, CLUE_MOVES_TO]),
+    ("belief", &[BELIEF_HELD_BY]),
+];
+
 /// The subjects a lore rule checks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum On {

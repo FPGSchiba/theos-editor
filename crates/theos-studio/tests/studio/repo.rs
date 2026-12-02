@@ -21,17 +21,38 @@ impl Repo {
     /// A repository whose first commit holds the fixture project `projects/staged` below
     /// `place` (empty for the top of the repository).
     pub fn committed(place: &str) -> Result<Repo, Error> {
+        Repo::committed_from("projects/staged", place)
+    }
+
+    /// A repository whose first commit holds the studio fixture `fixture`
+    /// (`tests/fixtures/<fixture>`) below `place` (empty for the top of the repository).
+    pub fn committed_from(fixture: &str, place: &str) -> Result<Repo, Error> {
+        Repo::committed_at("", fixture, place)
+    }
+
+    /// As [`Repo::committed_from`], with the top folder of the work tree at `folder` in the temp
+    /// folder (a name with spaces or accents, say).
+    pub fn committed_in(folder: &str, fixture: &str) -> Result<Repo, Error> {
+        Repo::committed_at(folder, fixture, "")
+    }
+
+    fn committed_at(folder: &str, fixture: &str, place: &str) -> Result<Repo, Error> {
         let dir = tempfile::tempdir()?;
         let config = dir.path().join("gitconfig");
         std::fs::write(&config, "")?;
-        let top = dir.path().to_path_buf();
+        let top = if folder.is_empty() {
+            dir.path().to_path_buf()
+        } else {
+            dir.path().join(folder)
+        };
+        std::fs::create_dir_all(&top)?;
         let repo = Repo {
             _dir: dir,
             config,
             top,
         };
         repo.run(&["init", "-q", "-b", "main"])?;
-        let fixture = TempProject::copy_of_studio("projects/staged")?;
+        let fixture = TempProject::copy_of_studio(fixture)?;
         let top = repo.top().join(place);
         for (path, bytes) in files(fixture.root())? {
             put(&top, &path, &bytes)?;
@@ -77,6 +98,11 @@ impl Repo {
     /// The top folder of the repository.
     pub fn top(&self) -> &Path {
         &self.top
+    }
+
+    /// The git configuration file of the repository's isolation (empty).
+    pub fn config_path(&self) -> &Path {
+        &self.config
     }
 
     /// A runner that ignores the user and system git configuration.

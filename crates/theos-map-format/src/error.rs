@@ -115,6 +115,53 @@ pub enum FormatError {
         /// The capability named in `requires`.
         capability: String,
     },
+    /// A required capability's layer is not in the package.
+    #[error("the package requires `{capability}`, but has no layer {layer}")]
+    CapabilityLayerMissing {
+        /// The capability named in `requires`.
+        capability: String,
+        /// The layer it needs.
+        layer: String,
+    },
+    /// A required capability's layer has the wrong sample type.
+    #[error("the layer {layer} of capability `{capability}` is {dtype}, expected u8")]
+    CapabilityLayerType {
+        /// The capability named in `requires`.
+        capability: String,
+        /// The layer it needs.
+        layer: String,
+        /// The dtype found, such as `u16`.
+        dtype: String,
+    },
+    /// A required capability's layer holds a value it must not hold.
+    #[error("the layer {layer} of capability `{capability}` holds {value} at index {index}")]
+    CapabilityLayerValue {
+        /// The capability named in `requires`.
+        capability: String,
+        /// The layer it needs.
+        layer: String,
+        /// Index of the first offending value.
+        index: usize,
+        /// The value found.
+        value: u8,
+    },
+    /// The package has a map-scoped layer `void` but does not require `void`.
+    #[error("the package has a layer void but does not list `void` in requires")]
+    VoidLayerWithoutCapability,
+    /// The package requires `void` but its `void` layer has no void cell.
+    #[error("the package requires `{capability}`, but its void layer has no void cell")]
+    CapabilityWithoutVoidCell {
+        /// The capability named in `requires`.
+        capability: String,
+    },
+    /// A required capability needs a frame field the manifest lacks.
+    #[error("the package requires `{capability}`, but the frame has no {field}")]
+    CapabilityFrameMissing {
+        /// The capability named in `requires`.
+        capability: String,
+        /// The field, such as `frame.edges`.
+        field: String,
+    },
     /// A layer file does not match the SHA-256 of its index entry.
     #[error("layer {name} does not match the SHA-256 in the manifest")]
     LayerHash {

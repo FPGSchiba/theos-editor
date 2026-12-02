@@ -25,6 +25,7 @@ use crate::progress::{CancelToken, Progress};
 use crate::recipe::Plan;
 use crate::render::{self, RenderError, RenderInput};
 use crate::runner::{Execution, panicked};
+use crate::stage::Metrics;
 use crate::summary::summary;
 use crate::world::World;
 
@@ -129,12 +130,17 @@ pub(super) fn constraints(
     let not_finite =
         |e: FormatError| output_error(super::outputs::PACKAGE, &format!("the run summary: {e}"));
     let metrics = (table.metrics)(world, &execution.stage_metrics).map_err(not_finite)?;
-    let title = (table.title)(&plan.recipe_id, seed, &metrics);
+    let title = (table.title)(
+        &plan.recipe_id,
+        seed,
+        &title_input(&metrics, &execution.stage_metrics),
+    );
     let summary = summary(
         plan.kind,
         &plan.stages,
         metrics,
         &counts,
+        !plan.levels.is_empty(),
         &execution.stage_metrics,
         &execution.findings,
     )
@@ -148,6 +154,21 @@ pub(super) fn constraints(
     })
 }
 
+/// What the title line reads: the parity `metrics` and, besides them, every stage metric under
+/// its summary path `stages.<id>.<name>`, so a kind's title can name a stage's numbers.
+fn title_input(metrics: &Value, stage_metrics: &[(String, Metrics)]) -> Value {
+    let mut flat = match metrics {
+        Value::Object(map) => map.clone(),
+        _ => Map::new(),
+    };
+    for (id, stage) in stage_metrics {
+        for (name, value) in &stage.0 {
+            flat.insert(format!("stages.{id}.{name}"), Value::from(*value));
+        }
+    }
+    Value::Object(flat)
+}
+
 /// The `features` output: the collection as canonical JSON, written by the function the package
 /// writer uses for `features.geojson`, so the two are the same bytes (map-package §5).
 ///
@@ -158,7 +179,7 @@ pub(super) fn features_bytes(collection: &FeatureCollection) -> Result<Vec<u8>, 
         .map_err(|e| output_error(super::outputs::FEATURES, &e))
 }
 
-/// The render `name` of `world` as PNG bytes, with the recipe's `[render.<name>]` options
+/// The render `name` of `world` (of `level` for a per-level render) as PNG bytes, with the recipe's `[render.<name>]` options
 /// (plan ruling L9) and the title line.
 ///
 /// # Errors
@@ -166,6 +187,7 @@ pub(super) fn features_bytes(collection: &FeatureCollection) -> Result<Vec<u8>, 
 /// the render for any other failure.
 pub(super) fn draw(
     name: &str,
+    level: Option<&str>,
     world: &World,
     plan: &Plan,
     title: &str,
@@ -191,6 +213,7 @@ pub(super) fn draw(
         options: plan.render_options.get(name),
         cancel,
         title: title.to_owned(),
+        level,
     };
     let pixmap = draw(&input).map_err(failed)?;
     render::encode_png(&pixmap).map_err(failed)

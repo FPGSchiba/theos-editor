@@ -1,0 +1,190 @@
+{
+  "args": {
+    "path": "things/synthetic-crlf.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: synthetic-crlf\nkind: thing\ntitle: Synthetic CRLF file\ntype: document\n---\nA synthetic paragraph that wraps over\ntwo lines to test line ends.\n\n> [!voice] [[throat-kin]]\n> A synthetic voice line in a file with CRLF line ends.\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "A synthetic paragraph that wraps over two lines to test line ends.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "beliefs": [],
+        "caption": null,
+        "nodes": [
+          {
+            "inlines": [
+              {
+                "text": "A synthetic voice line in a file with CRLF line ends.",
+                "type": "text"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "speaker": {
+          "fragment": null,
+          "id": "throat-kin",
+          "shown": null,
+          "target": null
+        },
+        "tier": null,
+        "type": "voice"
+      }
+    ],
+    "callouts": [
+      {
+        "head": {
+          "from": 186,
+          "to": 211
+        },
+        "name": "voice",
+        "range": {
+          "from": 186,
+          "to": 267
+        },
+        "state": null,
+        "voice": {
+          "beliefs": [],
+          "speaker": {
+            "fragment": null,
+            "id": "throat-kin",
+            "shown": null,
+            "target": null
+          },
+          "tier": null
+        }
+      }
+    ],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 59
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "synthetic-crlf"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 60,
+          "to": 71
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "thing"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 72,
+          "to": 98
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic CRLF file"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "type",
+        "range": {
+          "from": 99,
+          "to": 113
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "document"
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "`throat-kin` names no record",
+        "range": {
+          "from": 197,
+          "to": 211
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 117
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "throat-kin",
+        "range": {
+          "from": 197,
+          "to": 211
+        },
+        "shown": null,
+        "slot": "a voice speaker",
+        "target": null
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status"
+      },
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "band",
+            "floor",
+            "location"
+          ],
+          "type": "links"
+        },
+        "key": "where"
+      }
+    ]
+  }
+}

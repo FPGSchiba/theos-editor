@@ -4,10 +4,12 @@
 //! checks the declared writes, runs the stage's checks, records its metrics (refusing a NaN or an
 //! infinity, which the JSON summary cannot hold) and hashes every layer it wrote (the golden
 //! record). Before the first stage it refuses a plan whose memory
-//! [`estimate`] is above the budget.
+//! [`estimate`] is above the budget. On a map with levels an `EachLevel` stage runs once per
+//! level, bottom to top (`levels` module).
 
 #[cfg(test)]
 mod child_tests;
+mod levels;
 mod memory;
 mod seed;
 #[cfg(test)]
@@ -16,14 +18,14 @@ mod tests;
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
+use self::levels::Run;
 pub use self::memory::{DEFAULT_MEMORY_BUDGET, MemoryEstimate, estimate};
 use crate::child::ParentContext;
 use crate::error::RunError;
-use crate::golden::{GoldenRun, GoldenStage};
+use crate::golden::GoldenRun;
 use crate::kernels::num::to_u32;
 use crate::progress::{CancelToken, Progress};
 use crate::recipe::{Plan, PlannedStage};
@@ -83,7 +85,7 @@ pub(crate) fn execute(
     cancel: &CancelToken,
 ) -> Result<Execution, RunError> {
     check_budget(plan, options)?;
-    let mut world = World::new(plan.frame);
+    let mut world = World::with_levels(plan.frame, plan.levels.clone());
     let mut out = Execution {
         world: World::new(plan.frame),
         stage_metrics: Vec::new(),
@@ -103,30 +105,15 @@ pub(crate) fn execute(
     if let Some(stage) = seed::seed_world(&mut world, plan, parent, cancel)? {
         out.golden.stages.push(stage);
     }
-    let total = to_u32(plan.stages.len());
+    let pipeline = levels::Pipeline {
+        registry,
+        seed,
+        cancel,
+        total: to_u32(plan.stages.len()),
+        walk_model: plan.walk_model,
+    };
     for (index, planned) in plan.stages.iter().enumerate() {
-        progress(&Progress {
-            stage: planned.id.to_owned(),
-            done: to_u32(index),
-            total,
-        });
-        if cancel.is_cancelled() {
-            return Err(RunError::Cancelled);
-        }
-        let stage = registry
-            .get(planned.id)
-            .ok_or_else(|| RunError::StageFailed {
-                stage: planned.id.to_owned(),
-                source: StageError::Failed {
-                    stage: planned.id.to_owned(),
-                    message: "the stage is not registered".to_owned(),
-                },
-            })?;
-        let started = Instant::now();
-        let report = run_stage(&mut world, stage, planned, seed, cancel, progress)?;
-        let label = label(planned);
-        record(&world, stage, planned, report, &label, &mut out)?;
-        out.timing_s.insert(label, started.elapsed().as_secs_f64());
+        levels::run_planned(&mut world, &pipeline, index, planned, progress, &mut out)?;
     }
     out.world = world;
     Ok(out)
@@ -154,13 +141,15 @@ fn check_budget(plan: &Plan, options: &RunOptions) -> Result<(), RunError> {
     Ok(())
 }
 
-/// Runs the stage in its context with panics caught and the declared writes checked.
+/// Runs one `run` of the stage in its context, bound to the run's level and given the run seed,
+/// cancel token and the plan's walk model (the same for every stage and level) of `pipeline`,
+/// with panics caught and the declared writes checked. Errors name the run (`<id>@<L>` on level L).
 fn run_stage(
     world: &mut World,
     stage: &dyn Stage,
     planned: &PlannedStage,
-    seed: u64,
-    cancel: &CancelToken,
+    run: &Run,
+    pipeline: &levels::Pipeline<'_>,
     progress: &mut dyn FnMut(&Progress),
 ) -> Result<StageReport, RunError> {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
@@ -168,23 +157,27 @@ fn run_stage(
             world,
             stage,
             planned.params.as_ref(),
-            &planned.key,
-            seed,
-            cancel,
+            &run.key,
+            pipeline.seed,
+            pipeline.cancel,
             progress,
-        );
-        let report = stage.run(&mut ctx, planned.params.as_ref())?;
+        )
+        .bound_to(run.level.as_deref())
+        .with_walk_model(pipeline.walk_model);
+        let mut report = stage.run(&mut ctx, planned.params.as_ref())?;
         ctx.finish()?;
+        // Checks and metrics read the run's layers through `world.at(report.level())`.
+        report.level.clone_from(&run.level);
         Ok(report)
     }));
     match outcome {
         Ok(Ok(report)) => Ok(report),
         Ok(Err(StageError::Cancelled)) => Err(RunError::Cancelled),
         Ok(Err(source)) => Err(RunError::StageFailed {
-            stage: planned.id.to_owned(),
+            stage: run.name.clone(),
             source,
         }),
-        Err(payload) => Err(panicked(planned.id, &*payload)),
+        Err(payload) => Err(panicked(&run.name, &*payload)),
     }
 }
 
@@ -202,14 +195,15 @@ pub(crate) fn panicked(stage: &str, payload: &dyn Any) -> RunError {
     }
 }
 
-/// Checks, metrics and hashes of a finished stage go into `out`. A metric that is NaN or an
-/// infinity is refused naming the stage and the metric (spec §5.13: the summary is JSON).
+/// Checks and metrics of a finished `run` go into `out`, under the run's name and label. A
+/// metric that is NaN or an infinity is refused naming the run and the metric (spec §5.13: the
+/// summary is JSON).
 fn record(
     world: &World,
     stage: &dyn Stage,
     planned: &PlannedStage,
+    run: &Run,
     report: StageReport,
-    label: &str,
     out: &mut Execution,
 ) -> Result<(), RunError> {
     let params = planned.params.as_ref();
@@ -219,18 +213,18 @@ fn record(
             stage.metrics(world, params, &report),
         )
     }))
-    .map_err(|payload| panicked(planned.id, &*payload))?;
+    .map_err(|payload| panicked(&run.name, &*payload))?;
     let found = report.findings.iter().cloned().chain(checked);
     for finding in found {
         match finding.severity {
             Severity::Error => {
                 return Err(RunError::FindingFailed {
-                    stage: planned.id.to_owned(),
+                    stage: run.name.clone(),
                     message: finding.message,
                 });
             }
             Severity::Warning => out.findings.push(StageFinding {
-                stage: planned.id.to_owned(),
+                stage: run.name.clone(),
                 message: finding.message,
             }),
         }
@@ -242,41 +236,42 @@ fn record(
         .map(|(k, _)| k)
     {
         return Err(RunError::NonFiniteMetric {
-            stage: planned.id.to_owned(),
+            stage: run.name.clone(),
             metric: metric.clone(),
         });
     }
-    out.stage_metrics.push((label.to_owned(), metrics));
-    out.golden.stages.push(GoldenStage {
-        key: planned.key.clone(),
-        layers: hash_writes(world, planned)?,
-    });
-    out.reports.insert(label.to_owned(), report);
+    out.stage_metrics.push((run.label.clone(), metrics));
+    out.reports.insert(run.label.clone(), report);
     Ok(())
 }
 
-/// The SHA-256 of every layer the stage declared as a write. A layer the stage was bound to write
-/// (not optional) and the world does not hold is a contract violation.
+/// The SHA-256 of every layer the stage declared as a write, keyed by its golden name
+/// (`<L>/<name>` for a level layer, `name` for a map layer): a level-scoped write on a map with
+/// levels stands for its layer on every level. A layer the stage was bound to write (not
+/// optional) and the world does not hold is a contract violation.
 fn hash_writes(
     world: &World,
     planned: &PlannedStage,
 ) -> Result<BTreeMap<String, String>, RunError> {
     let mut layers = BTreeMap::new();
     for spec in &planned.writes {
-        let Some(layer) = world.get(spec.name) else {
-            if spec.optional {
-                continue;
-            }
-            return Err(RunError::StageFailed {
-                stage: planned.id.to_owned(),
-                source: StageError::NotWritten {
+        for key in levels::write_keys(world, spec.scope, spec.name) {
+            let name = levels::golden_name(&key);
+            let Some(layer) = world.at(key.level.as_deref()).get(spec.name) else {
+                if spec.optional {
+                    continue;
+                }
+                return Err(RunError::StageFailed {
                     stage: planned.id.to_owned(),
-                    layer: spec.name.to_owned(),
-                },
-            });
-        };
-        let hash = hash_layer(planned.id, spec.name, layer)?;
-        layers.insert(spec.name.to_owned(), hash);
+                    source: StageError::NotWritten {
+                        stage: planned.id.to_owned(),
+                        layer: name,
+                    },
+                });
+            };
+            let hash = hash_layer(planned.id, &name, layer)?;
+            layers.insert(name, hash);
+        }
     }
     Ok(layers)
 }

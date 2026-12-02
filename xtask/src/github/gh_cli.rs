@@ -12,13 +12,13 @@
 use std::ffi::OsStr;
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::{Comment, LabelSpec, PullRequests, RepoAdmin, failed};
+use super::{CheckState, Comment, LabelSpec, PrState, PullRequests, RepoAdmin, failed, gh_pr};
 use crate::git::Git;
 use crate::{Error, Result};
 
@@ -256,6 +256,22 @@ impl PullRequests for GhCli {
         let request = Request::post(self.issue(pr, "comments"), vec![format!("body={body}")]);
         call(&request).map(drop)
     }
+
+    fn pr_state(&self, pr: u64) -> Result<PrState> {
+        gh_pr::pr_state(&self.repo, pr)
+    }
+
+    fn checks(&self, pr: u64) -> Result<Vec<CheckState>> {
+        gh_pr::checks(&self.repo, pr)
+    }
+
+    fn branch_pr(&self, branch: &str) -> Result<Option<u64>> {
+        gh_pr::branch_pr(&self.repo, branch)
+    }
+
+    fn failed_log(&self, job_link: &str) -> Result<String> {
+        gh_pr::failed_log(&self.repo, job_link)
+    }
 }
 
 impl RepoAdmin for GhCli {
@@ -369,6 +385,28 @@ fn run_program(
     request: &str,
     stdin: Option<&str>,
 ) -> Result<String> {
+    let output = run_output(program, args, request, stdin)?;
+    if output.status.success() {
+        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let what = match (http_status(&stderr), output.status.code()) {
+        (Some(status), _) => format!("HTTP {status}"),
+        (None, Some(code)) => format!("`gh` exited with status {code}"),
+        (None, None) => "`gh` was ended by a signal".to_owned(),
+    };
+    Err(failed(request, &what))
+}
+
+/// Runs `program` with `args` to the end and returns all it did, whether it succeeded or not.
+/// Only a program that cannot start or be waited for is an error. `stdin` is what it reads, if
+/// anything; `request` names the call in errors.
+pub(super) fn run_output(
+    program: &OsStr,
+    args: &[String],
+    request: &str,
+    stdin: Option<&str>,
+) -> Result<Output> {
     tracing::debug!(request, "gh");
     let mut child = Command::new(program)
         .args(args)
@@ -387,19 +425,9 @@ fn run_program(
         // exit status says why; dropping the pipe ends the input.
         let _ = pipe.write_all(text.as_bytes());
     }
-    let output = child
+    child
         .wait_with_output()
-        .map_err(|source| failed(request, &format!("cannot run `gh` ({})", source.kind())))?;
-    if output.status.success() {
-        return Ok(String::from_utf8_lossy(&output.stdout).into_owned());
-    }
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let what = match (http_status(&stderr), output.status.code()) {
-        (Some(status), _) => format!("HTTP {status}"),
-        (None, Some(code)) => format!("`gh` exited with status {code}"),
-        (None, None) => "`gh` was ended by a signal".to_owned(),
-    };
-    Err(failed(request, &what))
+        .map_err(|source| failed(request, &format!("cannot run `gh` ({})", source.kind())))
 }
 
 /// The HTTP status in the stderr of a failed `gh api`, which ends in `(HTTP 404)` or the like.

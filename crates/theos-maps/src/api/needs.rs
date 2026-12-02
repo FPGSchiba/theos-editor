@@ -7,21 +7,13 @@ use std::collections::BTreeMap;
 
 use crate::package;
 use crate::recipe::{Plan, RecipeError};
-use crate::render::{self, Role};
+use crate::render;
 use crate::stage::LayerSpec;
 use crate::world::LayerKind;
 
 /// The renders of `plan`: the standard ones, then the recipe's extras in its order, each once.
 pub(super) fn render_names(plan: &Plan) -> Vec<&'static str> {
-    let mut names: Vec<&'static str> = render::names(plan.kind, Role::Standard).collect();
-    for extra in &plan.renders {
-        if let Some(known) = render::names(plan.kind, Role::Extra).find(|e| *e == extra.as_str())
-            && !names.contains(&known)
-        {
-            names.push(known);
-        }
-    }
-    names
+    render::drawn(plan.kind, plan.renders.iter().map(String::as_str))
 }
 
 /// The layers the outputs of `plan` read, each with the output that reads it: the package's
@@ -80,6 +72,7 @@ mod tests {
 
     use super::*;
     use crate::recipe::{self, RecipeOrigin, parse};
+    use crate::render::Role;
     use crate::stage::{MapKind, Registry};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -127,13 +120,20 @@ mod tests {
                 crate::recipe::Planning::Standalone,
             )?;
             let result = check(&plan);
-            if id == "evolution-384" {
+            // `evolution-384` stops before `water_surface`; `site-small` is a standalone site
+            // with no streets, so its package layers are refused (P29 Task 29).
+            let refused_at = match id.as_str() {
+                "evolution-384" => Some("water_surface"),
+                "site-small" => Some("streets"),
+                _ => None,
+            };
+            if let Some(expected) = refused_at {
                 match result {
                     Err(RecipeError::Invalid {
                         layer: Some(layer),
                         stage: None,
                         ..
-                    }) => assert_eq!(layer, "water_surface"),
+                    }) => assert_eq!(layer, expected),
                     other => return Err(format!("{id}: expected a refusal, got {other:?}").into()),
                 }
             } else {

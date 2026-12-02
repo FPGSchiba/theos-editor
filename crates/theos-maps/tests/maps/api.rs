@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use theos_maps::recipe::RecipeError;
-use theos_maps::{CancelToken, Progress, RunError, RunManifest, run};
+use theos_maps::{CancelToken, Progress, RunError, RunManifest, VERSION, run};
 
 use crate::support::{TestResult, files, recipes, request};
 
@@ -111,7 +111,7 @@ fn run_reports_progress_and_returns_outputs_and_results() -> TestResult {
         manifest.frame.size_m.map(f64::to_bits),
         [6400.0_f64.to_bits(); 2]
     );
-    assert_eq!(manifest.generator, "theos-maps@1.1.0");
+    assert_eq!(manifest.generator, format!("theos-maps@{VERSION}"));
     assert_eq!((manifest.recipe.as_str(), manifest.seed), ("api-small", 1));
     for step in [
         "landscape_evolution",
@@ -152,10 +152,18 @@ fn check_constraint_results(manifest: &RunManifest) -> TestResult {
         .and_then(toml::Value::as_table)
         .ok_or("api-small has constraints")?;
     assert_eq!(constraints.len(), 3, "the test covers every constraint");
+    // The recipe's three, and what `pois` implies for the gates it asks for.
+    let mut expected: Vec<(String, toml::Value)> = constraints
+        .iter()
+        .map(|(path, range)| (path.clone(), range.clone()))
+        .collect();
+    for ty in ["features.gate-down", "features.gate-up"] {
+        expected.push((ty.to_owned(), vec![1.0, 1.0].into()));
+    }
     let results = &manifest.results;
     let mut keys = BTreeSet::from(["pass".to_owned()]);
     let mut all = true;
-    for (path, range) in constraints {
+    for (path, range) in &expected {
         let [min, max]: [f64; 2] = range.clone().try_into()?;
         let key = result_key(path);
         let value = results[&key].as_f64().ok_or(format!("{key} is a number"))?;
@@ -279,7 +287,7 @@ fn every_feature_kind_and_type_is_one_of_the_types() -> TestResult {
 
 // AC: CE-28.4
 #[test]
-fn cancelling_from_an_evolution_event_returns_within_one_second() -> TestResult {
+fn slow_cancelling_from_an_evolution_event_returns_within_one_second() -> TestResult {
     let dir = tempfile::tempdir()?;
     let token = CancelToken::new();
     let trigger = token.clone();

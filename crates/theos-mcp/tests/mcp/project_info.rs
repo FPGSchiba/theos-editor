@@ -16,10 +16,10 @@ use crate::common::{
 const FIXTURE_RECORDS: u64 = 18;
 
 /// The parameters of every tool (spec 5.8): its properties, and which of them are required.
-const TOOL_PARAMS: [(&str, &[&str], &[&str]); 6] = [
+const TOOL_PARAMS: [(&str, &[&str], &[&str]); 10] = [
     ("project_info", &[], &[]),
     ("codex_search", &["query", "limit"], &["query"]),
-    ("codex_read", &["id", "path"], &[]),
+    ("codex_read", &["id", "path", "from"], &[]),
     (
         "codex_list",
         &["kind", "status", "folder", "offset", "limit"],
@@ -27,11 +27,36 @@ const TOOL_PARAMS: [(&str, &[&str], &[&str]); 6] = [
     ),
     ("codex_graph", &["id", "depth", "direction"], &["id"]),
     ("ledger_check", &["id"], &[]),
+    ("session_open", &["brief", "scope"], &[]),
+    (
+        "codex_propose",
+        &["summary", "steps"],
+        &["steps", "summary"],
+    ),
+    (
+        "script_propose",
+        &[
+            "summary", "id", "title", "where", "fields", "intro", "beats",
+        ],
+        &["beats", "summary", "title", "where"],
+    ),
+    ("review_list", &["session", "state"], &[]),
+];
+
+/// The tools that only read; the others propose and carry no read-only hint.
+const READ_ONLY: [&str; 7] = [
+    "project_info",
+    "codex_search",
+    "codex_read",
+    "codex_list",
+    "codex_graph",
+    "ledger_check",
+    "review_list",
 ];
 
 // AC: CE-18.1
 #[tokio::test]
-async fn lists_exactly_the_six_tools() -> TestResult {
+async fn lists_exactly_the_ten_tools() -> TestResult {
     let (_dir, project) = fixture_copy()?;
     let client = client(&project, &[]).await?;
     let tools = client.list_all_tools().await?;
@@ -42,10 +67,14 @@ async fn lists_exactly_the_six_tools() -> TestResult {
         [
             "codex_graph",
             "codex_list",
+            "codex_propose",
             "codex_read",
             "codex_search",
             "ledger_check",
-            "project_info"
+            "project_info",
+            "review_list",
+            "script_propose",
+            "session_open"
         ]
     );
     for tool in &tools {
@@ -58,10 +87,14 @@ async fn lists_exactly_the_six_tools() -> TestResult {
             "{name}"
         );
         assert!(tool.output_schema.is_some(), "{name}: no output schema");
-        assert_description_says_read_only(name, tool.description.as_deref());
         assert_input_schema(name, &Value::Object((*tool.input_schema).clone()))?;
         let read_only = tool.annotations.as_ref().and_then(|a| a.read_only_hint);
-        assert_eq!(read_only, Some(true), "{name}");
+        if READ_ONLY.contains(&name) {
+            assert_description_says_read_only(name, tool.description.as_deref());
+            assert_eq!(read_only, Some(true), "{name}");
+        } else {
+            assert_ne!(read_only, Some(true), "{name}");
+        }
     }
     client.cancel().await?;
     Ok(())
@@ -69,7 +102,10 @@ async fn lists_exactly_the_six_tools() -> TestResult {
 
 fn assert_description_says_read_only(name: &str, description: Option<&str>) {
     let description = description.unwrap_or_default();
-    assert!(description.contains("read-only"), "{name}: {description}");
+    assert!(
+        description.contains("This tool only reads; changes go through the propose tools"),
+        "{name}: {description}"
+    );
 }
 
 /// Asserts that `schema` is the object schema of `name`'s parameters: exactly the expected
@@ -113,7 +149,18 @@ async fn project_info_over_stdio() -> TestResult {
     assert_eq!(value["cache"], "file");
     assert_eq!(value["records"], FIXTURE_RECORDS);
     let ws = studio(&project)?;
-    assert_eq!(value, json(&project::info(&ws, &tools)?)?);
+    let mut expected = json(&project::info(&ws, &tools)?)?;
+    // The server reports the root as the OS resolves it (`/private/var/…` for `/var/…` on
+    // macOS): it must name the same folder; everything else must be equal.
+    let root = value["root"].as_str().ok_or("no root")?;
+    assert_eq!(
+        std::fs::canonicalize(root)?,
+        std::fs::canonicalize(&project)?
+    );
+    let mut value = value;
+    value["root"] = serde_json::Value::Null;
+    expected["root"] = serde_json::Value::Null;
+    assert_eq!(value, expected);
     client.cancel().await?;
     Ok(())
 }

@@ -26,6 +26,9 @@ pub(crate) const SNOW: Rgb = [0xf3, 0xf5, 0xf7];
 pub(crate) const LAKE: Rgb = [0x4f, 0x80, 0xad];
 /// River water (0.3.0 `river`).
 pub(crate) const RIVER: Rgb = [0x3a, 0x6c, 0x9c];
+/// Void: floor that is not there (outside the outline or inside the hole); on every terrain
+/// render, painted over everything else.
+pub(crate) const VOID: Rgb = [0x2b, 0x2d, 0x42];
 /// The first of the two field colours of farmland (0.3.0 `farm_a`).
 pub(crate) const FARM_A: Rgb = [0xc8, 0xc2, 0x7e];
 /// The second field colour (0.3.0 `farm_b`).

@@ -1,29 +1,37 @@
-# Windows and macOS are not in the per-pull-request checks (docs/gate.md section 1): CI runs on
-# Linux only, and these runners are slower or dearer. This runs the checks that read what the
-# compiler builds on the machine, so they can differ per OS: clippy, the tests, the slow tests,
-# `lints` and `ac-trace` (the last two read the cfg-selected code that `cargo check` builds), and
-# `ui` (Playwright's browser differs per OS; the UI is set up when `xtask needs ui` says so and
-# `editor-ui/` exists, and its pnpm store and browsers are cached like the Rust build). It
-# runs every Monday, on demand, and on a pull request that Jann labels `windows` or `macos`, each
-# label starting the job of its own OS. The jobs are not required status checks. A label or manual
-# run is a deliberate request, so xtask runs every selected check even for a pull request that
-# changes no code.
+# Windows and macOS are not in the required per-pull-request checks (docs/gate.md section 1): the
+# `ci` workflow runs on Linux only, and a run on these systems takes longer and needs a build
+# of its own per OS. This runs the checks
+# that read what the compiler builds on the machine, so they can differ per OS: clippy, the tests,
+# the slow tests, `lints` and `ac-trace` (the last two read the cfg-selected code that
+# `cargo check` builds), and `ui` (Playwright's browser differs per OS; the UI is set up when
+# `xtask needs ui` says so and `editor-ui/` exists, and its pnpm store and browsers are cached
+# like the Rust build). It runs every Monday, on demand, on every push to a pull request that
+# touches code (`xtask platforms` decides that from the scope, as `gate` decides it), and on a
+# pull request that Jann labels `windows` or `macos`, each label starting the job of its own OS.
+# The jobs are not required status checks. A label or manual run is a deliberate request, so xtask
+# runs every selected check even for a pull request that changes no code. A pull request from a
+# fork gets the jobs but no commit status: its token cannot write one.
+#
+# `select` has a concurrency group of its own (per pull request, and per label for a label run): a
+# newer push cancels the `select` of the older push run, so that run's `platform` job never starts
+# and cannot join its group after the newer one and cancel it. A label run's `select` never cancels
+# a push run's `select`; its `platform` job still replaces the push run's job of the same OS.
 #
 # One job per OS, created by the run that needs it. The `select` job asks `xtask platforms` which
 # OSes this run runs (`xtask::platforms::PLATFORMS`, which also holds each OS's runner, checks and
 # browsers folder) and the matrix job `platform` has one entry per answer. A job that a run does
 # not run is not created, so no run reports it as "skipped": the pull request shows one entry per
 # check name, and a skipped `windows` of the `macos` run would cover the real `windows` of the
-# other run. A label other than `windows` or `macos` skips `select` itself and builds nothing.
+# other run. A label other than `windows` or `macos` skips `select` itself and builds nothing; a
+# push that changes no code gets `[]` from `select`, so no OS job is created.
 #
-# Each OS is set up and built once and runs its checks through `cargo xtask gate --only`: a macOS
-# minute costs about ten Linux minutes, so not once per check. The Intel macOS runner runs the
-# tests and the slow tests, and only when asked for in a manual run (`macos_intel`): it is the
-# dearest and its tests rarely differ from Apple silicon. A newer label run for the same pull
-# request and OS cancels the older one. Only the schedule saves a build cache: a label or manual
-# run restores the one of the last scheduled run and saves nothing. The gate reads history for
-# `slow-tests`, so the checkout of the OS jobs fetches it. `select` only reads the event, so it
-# does not.
+# Each OS is set up and built once and runs its checks through `cargo xtask gate --only`, not once
+# per check. The Intel macOS runner runs the tests and the slow tests, and only when asked for in
+# a manual run (`macos_intel`): its tests rarely differ from Apple silicon. A newer push or label for the same pull
+# request and OS cancels the older run. Only the schedule saves a build cache: a pull request or
+# manual run restores the one of the last scheduled run and saves nothing. The gate reads history
+# for `slow-tests`, so the checkout of the OS jobs fetches it, and so does `select`: the scope
+# reads the changed paths since the merge base.
 #
 # The pull request page lists the jobs of one run of a workflow per commit, and every label starts
 # a run of its own, so the check of one OS can be hidden behind the run of another label. Each
@@ -32,7 +40,8 @@
 # `error` for a job that was cancelled or timed out (the last step always runs). That `error`
 # cannot overwrite a newer `pending`: with `cancel-in-progress` the newer job of the same group
 # starts only after the cancelled one has finished. Schedule and manual runs have no pull request
-# and write no status. The statuses need `statuses: write` on that job.
+# and write no status, nor does a pull request from a fork. The statuses need `statuses: write`
+# on that job.
 name: platforms
 
 on:
@@ -53,7 +62,7 @@ on:
         type: boolean
         default: false
   pull_request:
-    types: [labeled]
+    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
@@ -61,14 +70,18 @@ permissions:
 jobs:
   select:
     name: select
-    if: github.event_name != 'pull_request' || github.event.label.name == 'windows' || github.event.label.name == 'macos'
+    if: github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'windows' || github.event.label.name == 'macos'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    concurrency:
+      group: platforms-select-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.action == 'labeled' && github.event.label.name || 'push' }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     outputs:
       matrix: ${{ steps.select.outputs.matrix }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/xtask
       - id: select
@@ -91,7 +104,7 @@ jobs:
       group: platforms-${{ github.event.pull_request.number || github.run_id }}-${{ matrix.name }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
-      - if: github.event_name == 'pull_request'
+      - if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         shell: bash
         env:
           SHA: ${{ github.event.pull_request.head.sha }}
@@ -109,7 +122,7 @@ jobs:
           ui: ${{ matrix.ui }}
           browsers-path: ${{ matrix.browsers-path }}
           save-cache: ${{ github.event_name == 'schedule' }}
-      - if: ${{ always() && github.event_name == 'pull_request' }}
+      - if: ${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         shell: bash
         env:
           SHA: ${{ github.event.pull_request.head.sha }}

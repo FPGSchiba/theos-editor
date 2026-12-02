@@ -1,6 +1,6 @@
 # Theos content editor — umbrella spec
 
-Status: accepted when this file is merged by Jann · version 10 · 29 Nov 2026 (version 1: 31 Oct 2026;
+Status: accepted when this file is merged by Jann · version 15 · 1 Dec 2026 (version 1: 31 Oct 2026;
 version 2, 5 Nov 2026, adds the world atlas, quests and art from lore: G19, P20–P28, slices S8 and
 S9; version 3, 10 Nov 2026, moves the map generator to Rust in this repo, decision 0003: G1, G4,
 G11, G20, P08 rewritten, P09 (with `theos gen`), P22 and P23 adjusted, P29, P30 and slice S10;
@@ -18,7 +18,14 @@ minutes ran out, and rewords G2, CE-08.3 and CE-08R.6 for it; version 8, the sam
 P50's checks in three parallel jobs so CI reports as fast as before: CE-08C.1, CE-08C.2,
 CE-08C.5 and CE-08.3 reworded; version 9, 28 Nov 2026, adds P51 Window chrome (CE-84): the
 editor's own title bar and menu bar instead of the OS bar, and a page that never scrolls;
-version 10, 29 Nov 2026, adds CE-39.5, the theme switch, to P14)
+version 10, 29 Nov 2026, adds CE-39.5, the theme switch, to P14; version 11, 1 Dec 2026,
+adds P52 Fast slow tests (CE-08S): the slow tests split, spread over parallel jobs and skipped
+when their inputs already passed; version 12, 1 Dec 2026,
+adds P53 PR watch (CE-08W), a watcher of a pull request's checks and mergeability with the
+working rules of a public repository, and P54 Platforms on every pull request (CE-08P);
+version 13, 1 Dec 2026, adds P55 Coverage without a cold baseline (CE-08V) and rewords CE-08C.2
+for it; version 14, 1 Dec 2026, rewords G2 for P54 (CE-08P.2); version 15, 1 Dec 2026, adds P56
+Fifteen-minute gate (CE-08T))
 Owner of architecture: Jann · Built by: Claude Code with superpowers
 
 This spec defines the whole build as phases. Each phase runs one superpowers cycle:
@@ -50,8 +57,9 @@ assets generated from the lore through prepared pipelines that agents can run.
   feature `engine`, which no phase here builds; the engine may depend on the map crates.
 - **G2** Platforms: Windows 11 x64 (primary), Linux x64, and macOS 13 or later on Apple silicon
   and Intel (universal builds). Every PR is checked on Linux; Windows and macOS on Apple silicon
-  are tested weekly, on demand (a label on the PR) and before every release, and macOS on Intel
-  on demand and before every release (`docs/gate.md` §1).
+  are checked on every PR that touches code, weekly, on demand (a label on the PR) and before
+  every release, and macOS on Intel on demand and before every release; only the Linux checks
+  are required (`docs/gate.md` §1).
 - **G3** Rust: stable toolchain pinned in `rust-toolchain.toml`, edition 2024, `unsafe_code`
   forbidden, `Cargo.lock` committed, all builds `--locked`.
 - **G4** Crates: `theos-content`, `theos-vcs`, `theos-studio`, `theos-map-format`, `theos-maps`
@@ -135,6 +143,11 @@ Slices say what Jann can do once their phases are merged; Jira tracks slices.
 | P49 | Releases and the check action | theos-editor | S2 | P05, P48 |
 | P50 | Leaner CI | theos-editor | S2 | P00 |
 | P51 | Window chrome | theos-editor | S5 | P11 |
+| P52 | Fast slow tests | theos-editor | S2 | P50 |
+| P53 | PR watch | theos-editor | S2 | P50 |
+| P54 | Platforms on every pull request | theos-editor | S2 | P53 |
+| P55 | Coverage without a cold baseline | theos-editor | S2 | P50 |
+| P56 | Fifteen-minute gate | theos-editor | S2 | P54, P55 |
 
 Core track runs in order P00 → P02 → … → P07; the git phases P46 (after P05) and P47 (after P06
 and P46) and the MCP read phase P48 (after P05) belong to it and come before P07. P49 can run
@@ -143,10 +156,10 @@ own worktrees. UI phases start after P06. P20, P23, P29 and P34 can also run in 
 sessions once their dependencies are merged. P28 runs in a session linked to Jann's PC, where
 ComfyUI runs. The map phases of version 4 run P31 → P32 → P33 after P08 and P09 (decision
 0004). Phase numbers P35–P44 are held by proposals of the map generation research
-(`research/map-generation/09-proposed-phases.md`) that are not phases yet (§5). P50 changes only
-the gate and can run beside any phase.
+(`research/map-generation/09-proposed-phases.md`) that are not phases yet (§5). P50, P52–P56
+change only the gate and can run beside any phase.
 
-Slices: **S1** write lore now (P01, P10) · **S2** canon checks (P00, P02–P05, P48–P50) · **S3**
+Slices: **S1** write lore now (P01, P10) · **S2** canon checks (P00, P02–P05, P48–P50, P52–P56) · **S3**
 propose and review (P06, P07, P46, P47) · **S4** maps (P08, P09) · **S5** core UI (P11–P13,
 P19, P51) · **S6** complete UI (P14, P15) · **S7** pictures and places (P16–P18) · **S8** the
 world on the map (P20–P25, P29, P34) · **S9** art from lore (P26–P28) · **S10** indoor floors
@@ -983,7 +996,8 @@ switches the required checks of the live ruleset when he approves it.
 - CE-08C.2 On a pull request or a local branch that is not a `phase/` branch and whose changed
   paths all match the non-code list of `gate/code-paths.toml` and none of its always-code list,
   `cargo xtask gate` and the CI jobs run `commit-msg` only and report every other check as not
-  needed; every other pull request and branch, every push, and every run whose changed paths
+  needed; one whose changed paths are all non-code or gate documents runs the checks of
+  CE-08V.1; every other pull request and branch, every push, and every run whose changed paths
   cannot be read run every check.
 - CE-08C.3 Every path outside the code that a check reads counts as code: the umbrella spec,
   `docs/gate.md`, `CONTRIBUTING.md`, `.github/**`, every `*.ts` file, and every `Cargo.toml`,
@@ -1023,6 +1037,152 @@ own PR, then builds it. Depends on P11.
   made smaller than its minimum size.
 - CE-84.5 `design/theos-ui/` and `docs/ui/` describe the title bar, the menu bar, the window
   controls and the scrollbars in both themes, and the build uses only what they describe.
+
+### P52 · Fast slow tests
+
+The slow tests on a pull request in about ten minutes instead of half an hour, with the same
+tests and the same verdicts. Measured on 1 Dec 2026: the job `gate` took 32–43 minutes on a pull
+request that changes a map crate, 27 of them for four slow tests of `theos-maps` that each loop
+over many recipes, seeds or golden runs and compete for the four cores of one runner (the omega
+run alone takes 80 seconds on a desktop, and 24.5 minutes there). The repository is public, so
+standard runners cost nothing. Settled with Jann on 1 Dec 2026: every pull request that can
+change the slow tests still runs them all before it merges, split into tests of one recipe, pair
+or part each and spread over parallel jobs from one build; and a pull request whose slow-test
+inputs are the same as those of a run in which every slow test passed reuses that verdict. Only
+the slow tests are cached by their inputs. This phase changes protected paths, so its PR waits
+for Jann, who adds `slow-tests` to the required checks of the live ruleset when he approves it.
+
+**CE-08S Fast slow tests**
+- CE-08S.1 The slow tests of `theos-maps` that loop over cases (golden runs, parity, resolution)
+  are replaced by tests of one recipe (parity), one resolution pair (resolution) or one part of
+  the golden runs (golden) each; every case the replaced tests ran runs in exactly one of their
+  replacements, and every check the replaced tests made is still made.
+- CE-08S.2 On a pull request that needs the slow tests, CI builds the members with slow tests
+  once and runs their slow tests in parallel jobs from that build: each test of the heavy group
+  of `gate/nextest.toml` in a job of its own, the others partitioned over the remaining jobs; the
+  job `gate` no longer runs `slow-tests`.
+- CE-08S.3 One job `slow-tests` reports the verdict of the slow tests on every pull request and
+  push: not needed (with the reason), passed from cache (with the run that passed), or the result
+  of each slow test that ran; it is red when a slow test fails, a slow-test job fails or is
+  cancelled, or a test that the build listed did not report.
+- CE-08S.4 The input hash of the slow tests covers every input that the rule of `docs/gate.md`
+  for needed slow tests watches, plus the toolchain, the nextest pin, the CI files that build and
+  run them and a version of the hash itself. On a pull request whose hash equals the hash of an
+  earlier run in which every slow test passed, readable in that pull request's cache scope,
+  `slow-tests` passes from cache and builds nothing; only such a run stores its hash.
+- CE-08S.5 A push to `main`, a manual run, the `platforms` workflow and `cargo xtask gate` outside
+  CI never pass the slow tests from cache.
+- CE-08S.6 `docs/gate.md` describes the slow-test jobs, the input hash and the cache, and the
+  required status checks of `main` are `gate`, `test`, `coverage`, `pr`, `approval`, `ui` and
+  `slow-tests`.
+
+### P53 · PR watch
+
+A watcher that tells a session when its pull request needs it, and the working rules of a public
+repository. Sessions push and then lose track: nothing tells them that a check failed, that a
+check which is not required (such as `platforms`) is red, or that their pull request fell behind
+`main` or conflicts with it because another session merged first. The repository is public since
+November 2026, so runner minutes no longer cost money and the rules written to save them
+(`CLAUDE.md` "CI minutes", `CONTRIBUTING.md` §1, the theos-phase skill) slow the work down for
+nothing. Settled with Jann on 1 Dec 2026: one command, `cargo xtask pr-watch`, watches both the
+checks and the mergeability of one pull request and prints a line only when something changes;
+a rule makes every session run it under Claude Code's Monitor after opening or pushing to a pull
+request, with a table of which command to use for what. This phase changes protected paths, so
+its PR waits for Jann.
+
+**CE-08W PR watch**
+- CE-08W.1 `cargo xtask pr-watch [<pr>]` (without a number, the pull request of the current
+  branch) prints the state of the pull request once when it starts and then one line each time
+  the state changes: the checks of the head commit (every check run and commit status, required
+  or not) together with its mergeability; it ends when the pull request is merged or closed.
+- CE-08W.2 Every line names the state and the next action: a failed check (with its link and the
+  failing gate verdicts or tests and their first message lines), behind `main`, a conflict with
+  `main` (with the conflicting files), waiting for Jann (`approval` red on a pull request labelled
+  `needs-jann` and not `approved`, which is not a failure), green, merged or closed. A
+  mergeability that GitHub has not computed yet and a check that has not started are pending,
+  never a verdict.
+- CE-08W.3 A new head commit starts the checks afresh; a call to GitHub that fails is retried, and
+  only a failure that persists is printed, without ending the watch.
+- CE-08W.4 `CLAUDE.md`, `CONTRIBUTING.md` and the theos-phase skill say that runner minutes are
+  free, drop the rules that only saved minutes, and say: after opening or pushing to a pull
+  request a session watches it with `cargo xtask pr-watch` under Monitor until it is merged or
+  closed; it reports a pull request as finished only when the watch says green, waiting for Jann
+  or merged; it
+  merges `origin/main` into the branch when the watch says behind or conflict; with a table of
+  which command to use for what. `docs/gate.md` no longer gives runner prices as a reason.
+
+### P54 · Platforms on every pull request
+
+Windows and macOS on Apple silicon checked on every pull request that touches code, now that
+their runners are free on a public repository. The checks stay not required, so a slow Windows
+run never holds a merge; P53's watch reports them, so a red OS check is seen. Depends on P53.
+This phase changes protected paths, so its PR waits for Jann.
+
+**CE-08P Platforms on every pull request**
+- CE-08P.1 `platforms` runs its `windows` and `macos` jobs on every push to a pull request that
+  touches code (the scope rule of CE-08C.2), besides the weekly, label and manual runs; a newer
+  push cancels the older run of the same pull request and OS; the Intel macOS tests stay on
+  demand and before releases.
+- CE-08P.2 G2 and `docs/gate.md` §1 say that Windows and macOS on Apple silicon are checked on
+  every pull request that touches code, not as required checks.
+
+### P55 · Coverage without a cold baseline
+
+Spec and gate-document pull requests in about five minutes instead of twenty. Measured on 1 Dec
+2026: `coverage` took 19.5 minutes on #94 and #96, which change only the umbrella spec and a phase
+spec. The umbrella and `docs/gate.md` count as code (CE-08C.3), so those pull requests ran every
+check; and because the run of `main` that stores the coverage baseline of their base commit was
+still queued behind the previous run of `main`, `coverage` measured the baseline itself, in an
+empty build directory: 9.4 minutes of building every dependency again and 2.5 of tests, on top of
+the pull request's own 7. Settled with Jann on 1 Dec 2026: a pull request that changes only
+non-code paths and gate documents runs only the checks that read them; a baseline that is not
+cached is built where the dependencies already are; and runs of `main` no longer wait for each
+other. This phase changes protected paths, so its PR waits for Jann.
+
+**CE-08V Coverage without a cold baseline**
+- CE-08V.1 `gate/code-paths.toml` lists the gate documents: the umbrella spec and `docs/gate.md`,
+  which only the gate's own checks and tests read. A pull request or local branch that is not a
+  `phase/` branch, whose changed paths all match the non-code list or the gate documents, at
+  least one of them a gate document, and none of the always-code list besides them, runs
+  `commit-msg`, `lints`, `ac-trace` and `test` for the gate package (`xtask`) only, and reports
+  every other check as not needed with the reason; `docs/gate.md` says for each such check why
+  a change to these paths cannot affect it.
+- CE-08V.2 When the coverage baseline of the merge base is not cached, `coverage` builds it in the
+  build directory the head's measurement used, after the head's coverage has been read, so that
+  no dependency the head built is built again; the head's verdict and the stored baseline are the
+  same as before.
+- CE-08V.3 Runs of `ci` for pushes to `main` start at once and never wait for or cancel each
+  other; runs for a pull request still cancel the older run of the same pull request.
+
+### P56 · Fifteen-minute gate
+
+Every check of a pull request in at most fifteen minutes, the Windows and macOS jobs included.
+Measured on #111, 1 Dec 2026: `coverage` 14.6 minutes, 6 of them measuring a baseline that was not
+cached yet; the slow-test chain about 15; Windows 75 and macOS 61, because both run every check
+one after another in one job, the slow tests 30 and 26 minutes of it, and build cold: the 10 GB Actions cache held 9.3 GB of
+Linux caches, many of them saved by pull request runs that no other run can restore, so the
+Windows and macOS caches were evicted. Settled with Jann on 1 Dec 2026: only `main` and the
+`platforms` schedule save build caches; CI builds carry line tables instead of full debug
+information; each OS job is split into parallel jobs built from one test archive; `coverage`
+compares against the newest cached baseline of an ancestor of the base. This phase changes
+protected paths, so its PR waits for Jann.
+
+**CE-08T Fifteen-minute gate**
+- CE-08T.1 Only runs on `main` and the `platforms` schedule save build caches, one per job and OS,
+  and a run that saves one deletes the cache of the same job and OS it replaces; pull request runs
+  restore and save nothing. CI builds set `line-tables-only` debug information through the
+  workflows; the `Cargo.toml` profiles are unchanged.
+- CE-08T.2 For each OS, `platforms` builds the tests once into a nextest archive and runs, in
+  parallel jobs, the tests and the slow tests from it in shards (each heavy test alone), `clippy`
+  with `lints` and `ac-trace`, and `ui`; one job per OS gathers the verdicts, fails when a job
+  failed or an expected test is missing or ran twice, and writes `platforms result / <os>`.
+- CE-08T.3 When the coverage baseline of the merge base is not cached, `coverage` uses the newest
+  cached baseline of a `main` commit that is an ancestor of the merge base, says which in its
+  verdict, and measures the baseline only when no such baseline is cached.
+- CE-08T.4 On a pull request that touches code, with the caches of `main`'s latest runs, every
+  check of `ci` and `platforms` finishes within 15 minutes of the start of its run, time spent
+  waiting for a runner excluded; `docs/gate.md` §1 states the budget and the times measured on
+  the build PR.
 
 ---
 

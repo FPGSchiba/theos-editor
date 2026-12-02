@@ -4,6 +4,9 @@
 //! so a new path counts as code until someone lists it. `non_code` matches exactly, `always_code`
 //! ignores letter case, because the tool configs it names are found in any case.
 //!
+//! `gate_docs` is a third list: the documents only the gate's own checks and tests read. Each
+//! entry stays in `always_code`, so every other rule still treats it as code. It matches exactly.
+//!
 //! Errors never quote the file; a bad glob is named by its list and place in it.
 
 use std::fs;
@@ -19,13 +22,15 @@ use crate::{Error, Result};
 /// The lists file, relative to the root of the checkout the gate runs from.
 pub const FILE: &str = "gate/code-paths.toml";
 
-/// The two lists of `gate/code-paths.toml`.
+/// The three lists of `gate/code-paths.toml`.
 #[derive(Debug)]
 pub struct CodePaths {
     non_code: Vec<String>,
     always_code: Vec<String>,
+    gate_docs: Vec<String>,
     non_code_set: GlobSet,
     always_code_set: GlobSet,
+    gate_docs_set: GlobSet,
 }
 
 #[derive(Deserialize)]
@@ -33,6 +38,7 @@ pub struct CodePaths {
 struct Lists {
     non_code: Vec<String>,
     always_code: Vec<String>,
+    gate_docs: Vec<String>,
 }
 
 impl CodePaths {
@@ -61,7 +67,7 @@ impl CodePaths {
         })?;
         let lists: Lists = table.try_into().map_err(|_| {
             config_error(
-                "has an unexpected shape: `non_code` and `always_code` are lists of patterns",
+                "has an unexpected shape: `non_code`, `always_code` and `gate_docs` are lists of patterns",
             )
         })?;
         let set = |list: &str, patterns: &[String], ignore_case: bool| {
@@ -71,9 +77,24 @@ impl CodePaths {
         Ok(Self {
             non_code_set: set("non_code", &lists.non_code, false)?,
             always_code_set: set("always_code", &lists.always_code, true)?,
+            gate_docs_set: set("gate_docs", &lists.gate_docs, false)?,
             non_code: lists.non_code,
             always_code: lists.always_code,
+            gate_docs: lists.gate_docs,
         })
+    }
+
+    /// Whether `path` (repo-relative, with `/`) is a gate document: a document only the gate's own
+    /// checks and tests read. Matches exactly, including case.
+    #[must_use]
+    pub fn is_gate_doc(&self, path: &str) -> bool {
+        self.gate_docs_set.is_match(path)
+    }
+
+    /// The `gate_docs` patterns, in file order.
+    #[must_use]
+    pub fn gate_docs(&self) -> &[String] {
+        &self.gate_docs
     }
 
     /// Whether no check reads `path` (repo-relative, with `/`): it matches `non_code` and not
@@ -201,18 +222,54 @@ mod tests {
     fn a_list_cannot_make_its_own_file_non_code() -> Result<()> {
         let paths = CodePaths::parse(
             "non_code = [\"gate/**\", \"**\"]
-always_code = []",
+always_code = []
+gate_docs = []",
         )?;
         assert!(paths.is_non_code("gate/tools.toml"));
         assert!(!paths.is_non_code(FILE));
         Ok(())
     }
 
+    // AC: CE-08V.1
+    #[test]
+    fn the_gate_documents_are_listed() -> Result<()> {
+        let paths = real()?;
+        assert_eq!(
+            paths.gate_docs(),
+            ["docs/specs/00-umbrella.md", "docs/gate.md"]
+        );
+        for path in ["docs/specs/00-umbrella.md", "docs/gate.md"] {
+            assert!(paths.is_gate_doc(path), "{path}");
+        }
+        for path in [
+            "docs/status.md",
+            "docs/specs/phases/P55-coverage-baseline.md",
+            "CONTRIBUTING.md",
+            "docs/GATE.md",
+        ] {
+            assert!(!paths.is_gate_doc(path), "{path}");
+        }
+        Ok(())
+    }
+
+    // AC: CE-08V.1
+    #[test]
+    fn every_gate_document_is_always_code() -> Result<()> {
+        let paths = real()?;
+        for path in paths.gate_docs() {
+            assert!(!paths.is_non_code(path), "{path}");
+        }
+        Ok(())
+    }
+
     #[test]
     fn the_lists_are_kept_in_file_order() -> Result<()> {
-        let paths = CodePaths::parse("non_code = [\"b/**\", \"a\"]\nalways_code = [\"z\", \"y\"]")?;
+        let paths = CodePaths::parse(
+            "non_code = [\"b/**\", \"a\"]\nalways_code = [\"z\", \"y\"]\ngate_docs = [\"x\", \"w\"]",
+        )?;
         assert_eq!(paths.non_code(), ["b/**", "a"]);
         assert_eq!(paths.always_code(), ["z", "y"]);
+        assert_eq!(paths.gate_docs(), ["x", "w"]);
         Ok(())
     }
 
@@ -225,11 +282,14 @@ always_code = []",
             }
             other => panic!("expected a config error for {text:?}, got {other:?}"),
         };
-        let bad = message("non_code = [\"ok\", \"SECRET[\"]\nalways_code = []");
+        let bad = message("non_code = [\"ok\", \"SECRET[\"]\nalways_code = []\ngate_docs = []");
         assert!(bad.contains("`non_code` pattern 2"), "{bad}");
         assert!(!bad.contains("SECRET"), "{bad}");
-        let bad = message("non_code = []\nalways_code = [\"SECRET{a\"]");
+        let bad = message("non_code = []\nalways_code = [\"SECRET{a\"]\ngate_docs = []");
         assert!(bad.contains("`always_code` pattern 1"), "{bad}");
+        assert!(!bad.contains("SECRET"), "{bad}");
+        let bad = message("non_code = []\nalways_code = []\ngate_docs = [\"a\", \"SECRET{a\"]");
+        assert!(bad.contains("`gate_docs` pattern 2"), "{bad}");
         assert!(!bad.contains("SECRET"), "{bad}");
     }
 
@@ -239,8 +299,9 @@ always_code = []",
             "non_code = [\"a\"]",
             "always_code = [\"a\"]",
             "",
-            "non_code = [\"a\"]\nalways_code = []\nother = 1",
-            "non_code = \"a\"\nalways_code = []",
+            "non_code = [\"a\"]\nalways_code = []",
+            "non_code = [\"a\"]\nalways_code = []\ngate_docs = []\nother = 1",
+            "non_code = \"a\"\nalways_code = []\ngate_docs = []",
         ] {
             let result = CodePaths::parse(text);
             assert!(

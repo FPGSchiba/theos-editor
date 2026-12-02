@@ -8,7 +8,7 @@ use theos_map_format::FormatError;
 
 use super::{FrameRule, IdScheme, KindTable, plain_title};
 use crate::features::interior;
-use crate::package::INTERIOR_LAYERS;
+use crate::package::{INTERIOR_LAYERS, INTERIOR_LEVEL_LAYERS};
 use crate::recipe::PlannedStage;
 use crate::stage::{MapKind, Metrics, TypedStage};
 use crate::stages::interior::mission::{Mission, MissionParams};
@@ -19,9 +19,12 @@ use crate::world::{ValueType, World};
 pub(super) const TABLE: KindTable = KindTable {
     kind: MapKind::Interior,
     layers: INTERIOR_LAYERS,
+    capabilities: &[],
     optional_layers: &[],
+    level_layers: INTERIOR_LEVEL_LAYERS,
     renders: crate::render::interior::RENDERS,
     types: TYPES,
+    level_types: LEVEL_TYPES,
     recipe_types: room_types,
     ids: IdScheme::ByKind,
     summary_paths: &[],
@@ -30,11 +33,12 @@ pub(super) const TABLE: KindTable = KindTable {
     title: plain_title,
     frame: FrameRule::RecipeChild,
     own_seeds: &[],
+    levels: true,
     check_frame: Some(crate::stages::interior::units::check_cell_size),
     check_plan: Some(crate::stages::interior::fit::check_plan),
 };
 
-/// The static feature types of an interior: the door, connection and route types. The room
+/// The static feature types of an interior: the door, connection, route and link types. The room
 /// types come from the recipe ([`room_types`]).
 const TYPES: &[(&str, &str)] = &[
     ("door", "open"),
@@ -44,6 +48,14 @@ const TYPES: &[(&str, &str)] = &[
     ("connection", "locked"),
     ("connection", "oneway"),
     ("route", "critical"),
+];
+
+/// The feature types of a map with levels besides [`TYPES`]: the links between levels.
+const LEVEL_TYPES: &[(&str, &str)] = &[
+    ("link", "stair"),
+    ("link", "ladder"),
+    ("link", "lift"),
+    ("link", "drop"),
 ];
 
 /// The room types of the recipe's program: every `[[stage.room]]` type of its `mission` stages,

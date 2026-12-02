@@ -26,6 +26,8 @@ use crate::stages::interior::playability_core::Analysis;
 use crate::stages::interior::support::{ROOM_GRAPH, execute_recipe};
 use crate::world::{Layer, ValueType};
 
+pub(crate) mod levels;
+
 /// The parameters of `hand_graph`.
 #[derive(Debug, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -41,7 +43,10 @@ fn room(ty: &str, role: Role, cells: &[(u16, u16)]) -> Room {
     Room {
         ty: ty.to_owned(),
         role,
-        cells: cells.iter().map(|&(row, col)| Cell { row, col }).collect(),
+        cells: cells
+            .iter()
+            .map(|&(row, col)| Cell { level: 0, row, col })
+            .collect(),
         shape: Shape::Rect,
         keys: Vec::new(),
         locked: false,
@@ -141,7 +146,10 @@ fn hand_graph_interior_passes_playability() {
     let done = run(false).unwrap();
     let lattice = done.world.value::<Lattice>("lattice").unwrap();
     assert_eq!((lattice.rows, lattice.cols), (6, 6));
-    assert!(lattice.enabled.iter().all(|&e| e), "a rect without margin");
+    assert!(
+        lattice.enabled[0].iter().all(|&e| e),
+        "a rect without margin"
+    );
     let g = done.world.value::<RoomGraph>("room_graph").unwrap();
     assert!(g.rooms[1].locked, "the goal lies behind lock 1");
     assert!(!g.rooms[0].locked, "the start never does");

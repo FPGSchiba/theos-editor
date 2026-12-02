@@ -134,7 +134,7 @@ pub fn verdict_under(
     runner: impl FnMut(&Step) -> std::io::Result<Output>,
 ) -> Verdict {
     if !scope::runs(scope, Check::Ui) {
-        return Verdict::not_needed(Check::Ui, scope::NOT_NEEDED_REASON);
+        return Verdict::not_needed(Check::Ui, scope::not_needed_reason(scope));
     }
     match plan(root) {
         UiPlan::NotNeeded(reason) => Verdict::not_needed(Check::Ui, reason),

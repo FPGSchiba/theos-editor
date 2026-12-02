@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use xtask::gate::{PR_CHECKS, Selection};
 use xtask::github::settings::required_contexts_from_gate_md;
 use xtask::markdown;
-use xtask::platforms::{self, PLATFORMS, Platform};
+use xtask::platforms::{self, PLATFORMS};
 use xtask::verdict::{Check, GATE_ORDER, PR_ONLY};
 use yaml_rust2::{Yaml, YamlLoader};
 
@@ -499,9 +499,10 @@ const SELECT_NAME: &str = "select";
 /// The name of the matrix job, which is the name of the status check of each OS.
 const PLATFORM_NAME: &str = "${{ matrix.name }}";
 
-/// The condition of `select`: every event except a pull request label other than `windows` and
-/// `macos`, so `approved` or `needs-jann` start no job and no xtask build.
-const SELECT_IF: &str = "github.event_name != 'pull_request' || github.event.label.name == 'windows' || github.event.label.name == 'macos'";
+/// The condition of `select`: non-labeled pull request events (and schedule and manual runs)
+/// always run `select`; a labeled event only for `windows` or `macos`, so `approved` or
+/// `needs-jann` start no job and no xtask build.
+const SELECT_IF: &str = "github.event_name != 'pull_request' || github.event.action != 'labeled' || github.event.label.name == 'windows' || github.event.label.name == 'macos'";
 
 /// The condition of the matrix job: a run that selected no OS creates nothing.
 const PLATFORM_IF: &str = "needs.select.outputs.matrix != '[]'";
@@ -529,9 +530,11 @@ const OS_CHECKS_EVERY_ENV: &str = "${{ inputs.every-check }}";
 /// Both are `bash` and read every value through `env`, never through `${{ }}`.
 const PLATFORM_STATUS_PENDING: &str = "gh api --method POST \"repos/$GITHUB_REPOSITORY/statuses/$SHA\" -f state=pending -f context=\"platforms result / $NAME\" -f description=running -f target_url=\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"";
 const PLATFORM_STATUS_RESULT: &str = "case \"$STATE\" in cancelled) STATE=error ;; esac; gh api --method POST \"repos/$GITHUB_REPOSITORY/statuses/$SHA\" -f state=\"$STATE\" -f context=\"platforms result / $NAME\" -f description=\"finished with $STATE\" -f target_url=\"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID\"";
-/// The conditions of those steps: a pull request run only; the last runs always, so a job that timed out or was cancelled by hand reports `error` and does not stay `pending`.
-const PLATFORM_STATUS_PENDING_IF: &str = "github.event_name == 'pull_request'";
-const PLATFORM_STATUS_RESULT_IF: &str = "${{ always() && github.event_name == 'pull_request' }}";
+/// The conditions of those steps: a same-repository pull request run only (the fork guard: a
+/// fork's token cannot write a status); the last runs always, so a job that timed out or was
+/// cancelled by hand reports `error` and does not stay `pending`.
+const PLATFORM_STATUS_PENDING_IF: &str = "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository";
+const PLATFORM_STATUS_RESULT_IF: &str = "${{ always() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}";
 /// The `env` of both steps: the head commit (not the merge commit), the OS and the token.
 const PLATFORM_STATUS_SHA: &str = "${{ github.event.pull_request.head.sha }}";
 const PLATFORM_STATUS_STATE: &str = "${{ job.status }}";
@@ -657,57 +660,202 @@ fn runner_for(file: &str, name: &str) -> &'static str {
     }
 }
 
-/// One job of `ci.yml`: its name (the required status check), its runner, its one command and
-/// its timeout in minutes.
+/// The name of the matrix job of `ci.yml` that runs one shard of the slow tests: not a required
+/// check, because the number of its jobs varies; `slow-tests` reports for all of them.
+const SHARD_NAME: &str = "slow-shard (${{ matrix.name }})";
+
+/// The commands of the slow-test chain of `ci.yml` (spec §5.4): the plan and the shard and the
+/// verdict through the cached xtask, the build through `cargo xtask`, which the setup action
+/// prepared.
+const SLOW_PLAN: &str = "target/xtask-bin/debug/xtask --root . slow-tests plan";
+const SLOW_BUILD: &str = "cargo xtask slow-tests build";
+const SLOW_SHARD: &str = "target/xtask-bin/debug/xtask --root . slow-tests shard";
+const SLOW_VERDICT: &str = "target/xtask-bin/debug/xtask --root . slow-tests verdict";
+
+/// `slow-plan` installs the toolchain of `rust-toolchain.toml`: the graph rule runs `cargo
+/// metadata`.
+const TOOLCHAIN: &str = "rustup toolchain install";
+
+/// The step of a shard job that reads the pinned tools for the install action, as the setup action
+/// does, through the cached xtask.
+const SHARD_TOOLS: &str = "spec=\"$(target/xtask-bin/debug/xtask --root . tools \
+                           --print-install-spec)\"\necho \"spec=${spec}\" >> \"$GITHUB_OUTPUT\"\n";
+
+/// One job of `ci.yml`: its key, its name (the status check), its runner, its one command and its
+/// timeout in minutes.
 struct CiJob {
+    id: &'static str,
     name: &'static str,
     runner: &'static str,
     command: &'static str,
     /// The commands that run before `command`.
     prelude: &'static [&'static str],
     timeout: i64,
+    /// Whether the job is a required status check of `main`. The other jobs only feed one.
+    required: bool,
+    /// Whether the job reads history: the changed paths since the merge base.
+    history: bool,
+    /// Whether the job is a link of the slow-test chain, which may spell `needs`, `outputs`,
+    /// `strategy` and `if`.
+    chained: bool,
 }
 
-/// The jobs of `ci.yml`, side by side: the gate without the two long checks and `ui`, and each of
-/// those on a runner of its own.
-const CI_JOBS: [CiJob; 4] = [
+/// The jobs of `ci.yml`: four side by side (the gate without the long checks, and each of those on
+/// a runner of its own), and the slow-test chain (spec §5.2): plan, build, the shards, and the
+/// verdict `slow-tests`, the required check of the chain.
+const CI_JOBS: [CiJob; 8] = [
     CiJob {
+        id: "gate",
         name: "gate",
         runner: "ubuntu-latest",
-        command: "cargo xtask gate --skip test,coverage,ui",
+        command: "cargo xtask gate --skip test,coverage,ui,slow-tests",
         prelude: &[],
         timeout: 150,
+        required: true,
+        history: true,
+        chained: false,
     },
     CiJob {
+        id: "test",
         name: "test",
         runner: "ubuntu-latest",
         command: "cargo xtask gate --only test",
         prelude: &[],
         timeout: 60,
+        required: true,
+        history: true,
+        chained: false,
     },
     CiJob {
+        id: "coverage",
         name: "coverage",
         runner: "ubuntu-latest",
         command: "cargo xtask gate --only coverage",
         prelude: &[],
         timeout: 60,
+        required: true,
+        history: true,
+        chained: false,
     },
     CiJob {
+        id: "ui",
         name: "ui",
         runner: "ubuntu-latest",
         command: UI_CACHED,
         prelude: &[NEEDS_UI_CACHED],
         timeout: 30,
+        required: true,
+        history: true,
+        chained: false,
+    },
+    CiJob {
+        id: "slow-plan",
+        name: "slow-plan",
+        runner: "ubuntu-latest",
+        command: SLOW_PLAN,
+        prelude: &[TOOLCHAIN],
+        timeout: 15,
+        required: false,
+        history: true,
+        chained: true,
+    },
+    CiJob {
+        id: "slow-build",
+        name: "slow-build",
+        runner: "ubuntu-latest",
+        command: SLOW_BUILD,
+        prelude: &[],
+        timeout: 60,
+        required: false,
+        history: false,
+        chained: true,
+    },
+    CiJob {
+        id: "slow-shard",
+        name: SHARD_NAME,
+        runner: "ubuntu-latest",
+        command: SLOW_SHARD,
+        prelude: &[SHARD_TOOLS],
+        timeout: 60,
+        required: false,
+        history: false,
+        chained: true,
+    },
+    CiJob {
+        id: "slow-tests",
+        name: "slow-tests",
+        runner: "ubuntu-latest",
+        command: SLOW_VERDICT,
+        prelude: &[],
+        timeout: 15,
+        required: true,
+        history: false,
+        chained: true,
     },
 ];
 
 /// The jobs that build Rust with the Tauri crates, which need the Linux packages of
 /// `gate/linux-packages.txt`, and the checks of each that build: the value of `gui-packages`,
-/// which the setup action asks `xtask needs` about.
+/// which the setup action asks `xtask needs` about. `slow-build` builds only the members with
+/// slow tests, none of them a Tauri crate.
 const GUI_JOBS: [(&str, &str); 3] = [
-    ("gate", "clippy,docs,slow-tests,lints,ac-trace"),
+    ("gate", "clippy,docs,lints,ac-trace"),
     ("test", "test"),
     ("coverage", "coverage"),
+];
+
+/// The job-level conditions of the slow-test chain: build when the run needs the tests and the
+/// cache had no pass; shard when the build listed any; the verdict always, so it reports for every
+/// job before it.
+const BUILD_IF: &str =
+    "needs.slow-plan.outputs.needed == 'true' && needs.slow-plan.outputs.hit != 'true'";
+const SHARD_IF: &str = "needs.slow-build.outputs.matrix != '[]'";
+const ALWAYS: &str = "always()";
+
+/// The condition of a job of a workflow other than `platforms.yml`: only the slow-test chain has
+/// any.
+fn job_condition(file: &str, name: &str) -> Option<&'static str> {
+    match (file, name) {
+        ("ci.yml", "slow-build") => Some(BUILD_IF),
+        ("ci.yml", SHARD_NAME) => Some(SHARD_IF),
+        ("ci.yml", "slow-tests") => Some(ALWAYS),
+        _ => None,
+    }
+}
+
+/// The step conditions of the slow-test chain: the lookup of the pass marker only when the plan
+/// asks for it; the restore of the marker on a hit; the downloads of what the build and the shards
+/// left only after a build; the save of the marker only when the verdict stores it and the hash is
+/// known; and the upload of a shard's report also after a failed run.
+const LOOKUP_IF: &str = "steps.plan.outputs.lookup == 'true'";
+const HIT_IF: &str = "needs.slow-plan.outputs.hit == 'true'";
+const BUILT_IF: &str = "needs.slow-build.result == 'success'";
+const STORE_IF: &str =
+    "always() && steps.verdict.outputs.store == 'true' && needs.slow-plan.outputs.hash != ''";
+
+/// The pass marker, and the keys it is looked up, restored and saved under: the input hash.
+const PASS_KEY_PLAN: &str = "slow-pass-${{ steps.plan.outputs.hash }}";
+const PASS_KEY: &str = "slow-pass-${{ needs.slow-plan.outputs.hash }}";
+
+/// The artifacts of the slow-test chain, kept one day.
+const ARCHIVE_ARTIFACT: &str = "slow-archive";
+const EXPECTED_ARTIFACT: &str = "slow-expected";
+const SHARD_JUNIT: &str = "target/nextest/slow/junit.xml";
+
+/// The `env` of the steps of the slow-test chain that read the matrix entry or the results of the
+/// jobs before them: never through `${{ }}` in `run:`.
+const SHARD_ENV: [(&str, &str); 2] = [
+    ("SLOW_FILTER", "${{ matrix.filter }}"),
+    ("SLOW_PARTITION", "${{ matrix.partition }}"),
+];
+const VERDICT_ENV: [(&str, &str); 7] = [
+    ("SLOW_PLAN_RESULT", "${{ needs.slow-plan.result }}"),
+    ("SLOW_BUILD_RESULT", "${{ needs.slow-build.result }}"),
+    ("SLOW_SHARD_RESULT", "${{ needs.slow-shard.result }}"),
+    ("SLOW_NEEDED", "${{ needs.slow-plan.outputs.needed }}"),
+    ("SLOW_REASON", "${{ needs.slow-plan.outputs.reason }}"),
+    ("SLOW_HIT", "${{ needs.slow-plan.outputs.hit }}"),
+    ("SLOW_HASH", "${{ needs.slow-plan.outputs.hash }}"),
 ];
 
 /// The value of the setup input `gui-packages` of a job: its checks that need the packages.
@@ -780,6 +928,13 @@ fn selection_of(command: &str) -> TestResult<Selection> {
             every: false,
         });
     }
+    if command == SLOW_VERDICT {
+        return Ok(Selection {
+            only: vec![Check::SlowTests],
+            skip: Vec::new(),
+            every: false,
+        });
+    }
     let rest = command
         .strip_prefix("cargo xtask gate")
         .ok_or_else(|| format!("`{command}` is not `cargo xtask gate`"))?;
@@ -804,10 +959,15 @@ fn selection_of(command: &str) -> TestResult<Selection> {
     Ok(selection)
 }
 
-/// The checks the `ci.yml` jobs run between them, `tools` (which every job runs) left out.
+/// The checks the `ci.yml` jobs run between them, `tools` (which every job runs) left out. The
+/// jobs that only feed a required check (`slow-plan`, `slow-build`, the shards) run none of their
+/// own: `slow-tests` runs the check `slow-tests`.
 fn ci_checks() -> TestResult<Vec<Check>> {
     let mut checks = Vec::new();
     for job in jobs(&workflow("ci.yml")?)? {
+        if ci_job(&job.name).is_some_and(|known| !known.required) {
+            continue;
+        }
         checks.extend(
             selection_of(&job.gate_command()?)?
                 .checks()
@@ -875,19 +1035,25 @@ fn ci_builds_and_tests_on_linux() -> TestResult {
 
 // AC: CE-08C.1
 #[test]
-fn ci_runs_four_jobs_side_by_side() -> TestResult {
+fn ci_runs_its_jobs_side_by_side() -> TestResult {
     let jobs = jobs(&workflow("ci.yml")?)?;
     let found: Vec<(&str, &str)> = jobs
         .iter()
         .map(|job| (job.id.as_str(), job.name.as_str()))
         .collect();
+    let expected: Vec<(&str, &str)> = CI_JOBS.iter().map(|job| (job.id, job.name)).collect();
+    assert_eq!(found, expected);
     assert_eq!(
-        found,
+        CI_JOBS.iter().map(|job| job.id).collect::<Vec<_>>(),
         [
-            ("gate", "gate"),
-            ("test", "test"),
-            ("coverage", "coverage"),
-            ("ui", "ui")
+            "gate",
+            "test",
+            "coverage",
+            "ui",
+            "slow-plan",
+            "slow-build",
+            "slow-shard",
+            "slow-tests"
         ]
     );
     for job in &jobs {
@@ -900,17 +1066,314 @@ fn ci_runs_four_jobs_side_by_side() -> TestResult {
             job.name
         );
         assert_eq!(job.gate_command()?, expected.command, "{}", job.name);
-        // Side by side: no job waits for another, so the wall time is the slowest job.
-        assert_eq!(job.node["needs"], Yaml::BadValue, "{} has needs", job.name);
+        // Side by side: no job outside the slow-test chain waits for another, so the wall time is
+        // the slowest job; the chain starts with `slow-plan`, which waits for nothing either.
+        if !expected.chained || expected.id == "slow-plan" {
+            assert_eq!(job.node["needs"], Yaml::BadValue, "{} has needs", job.name);
+        }
     }
     Ok(())
 }
 
-// AC: CE-08.4
+/// The job of `ci.yml` with this key.
+fn ci_job_by_id(id: &str) -> TestResult<Job> {
+    jobs(&workflow("ci.yml")?)?
+        .into_iter()
+        .find(|job| job.id == id)
+        .ok_or_else(|| format!("ci.yml has no job {id}").into())
+}
+
+/// The steps of a job that use the action `name` (without its version), in order.
+fn steps_using<'a>(job: &'a Job, name: &str) -> TestResult<Vec<&'a Yaml>> {
+    Ok(job
+        .steps()?
+        .iter()
+        .filter(|step| action_name(step) == Some(name))
+        .collect())
+}
+
+/// The step of a job with this `id`.
+fn step_with_id<'a>(job: &'a Job, id: &str) -> TestResult<&'a Yaml> {
+    job.steps()?
+        .iter()
+        .find(|step| step["id"].as_str() == Some(id))
+        .ok_or_else(|| format!("job {} has no step {id}", job.name).into())
+}
+
+// AC: CE-08S.2, CE-08S.3
+#[test]
+fn the_slow_jobs_chain_plan_build_shard_verdict() -> TestResult {
+    plan_answers_and_looks_up()?;
+    build_hands_on_the_archive_and_the_matrix()?;
+    shards_run_the_matrix_to_its_end()?;
+    verdict_waits_for_all_three()
+}
+
+/// `slow-plan` answers whether the run needs the tests, their hash and whether the cache has a
+/// pass of it.
+fn plan_answers_and_looks_up() -> TestResult {
+    let plan = ci_job_by_id("slow-plan")?;
+    assert_eq!(plan.node["needs"], Yaml::BadValue);
+    assert_eq!(
+        step_with_id(&plan, "plan")?["run"].as_str(),
+        Some(SLOW_PLAN)
+    );
+    assert_eq!(
+        string_map(&plan.node["outputs"])?,
+        map(&[
+            ("needed", "${{ steps.plan.outputs.needed }}"),
+            ("reason", "${{ steps.plan.outputs.reason }}"),
+            ("hash", "${{ steps.plan.outputs.hash }}"),
+            ("hit", "${{ steps.restore.outputs.cache-hit == 'true' }}"),
+        ])
+    );
+    Ok(())
+}
+
+/// `slow-build` builds once, after the plan, and hands on the archive, the expected tests and the
+/// matrix.
+fn build_hands_on_the_archive_and_the_matrix() -> TestResult {
+    let build = ci_job_by_id("slow-build")?;
+    assert_eq!(build.node["needs"].as_str(), Some("slow-plan"));
+    assert_eq!(condition_of(&build)?, BUILD_IF);
+    assert_eq!(
+        step_with_id(&build, "build")?["run"].as_str(),
+        Some(SLOW_BUILD)
+    );
+    assert_eq!(
+        string_map(&build.node["outputs"])?,
+        map(&[("matrix", "${{ steps.build.outputs.matrix }}")])
+    );
+    let uploads = steps_using(&build, "actions/upload-artifact")?;
+    let uploaded: Vec<BTreeMap<String, String>> = uploads
+        .iter()
+        .map(|step| string_map(&step["with"]))
+        .collect::<TestResult<_>>()?;
+    assert_eq!(
+        uploaded,
+        [
+            map(&[
+                ("overwrite", "true"),
+                ("name", ARCHIVE_ARTIFACT),
+                ("path", xtask::checks::slow::jobs::build::ARCHIVE),
+                ("retention-days", "1"),
+            ]),
+            map(&[
+                ("overwrite", "true"),
+                ("name", EXPECTED_ARTIFACT),
+                ("path", xtask::checks::slow::jobs::build::EXPECTED),
+                ("retention-days", "1"),
+            ]),
+        ]
+    );
+    Ok(())
+}
+
+/// `slow-shard` runs one entry of the matrix per job, every entry to its end.
+fn shards_run_the_matrix_to_its_end() -> TestResult {
+    let shard = ci_job_by_id("slow-shard")?;
+    assert_eq!(shard.name, SHARD_NAME);
+    assert_eq!(shard.node["needs"].as_str(), Some("slow-build"));
+    assert_eq!(condition_of(&shard)?, SHARD_IF);
+    let strategy = &shard.node["strategy"];
+    assert_eq!(keys(strategy)?, set(&["fail-fast", "matrix"]));
+    assert_eq!(strategy["fail-fast"].as_bool(), Some(false));
+    assert_eq!(keys(&strategy["matrix"])?, set(&["include"]));
+    assert_eq!(
+        strategy["matrix"]["include"].as_str(),
+        Some("${{ fromJSON(needs.slow-build.outputs.matrix) }}")
+    );
+    // The fields the jobs read are the fields of an entry xtask writes.
+    let entry = serde_json::to_value(xtask::checks::slow::jobs::matrix::Entry {
+        id: String::new(),
+        name: String::new(),
+        filter: String::new(),
+        partition: String::new(),
+    })?;
+    let fields: BTreeSet<String> = entry
+        .as_object()
+        .ok_or("an entry is not an object")?
+        .keys()
+        .cloned()
+        .collect();
+    let text = read(&workflow_path("ci.yml"))?;
+    for field in after_marker(&text, "matrix.", |c| {
+        !(c.is_ascii_alphanumeric() || c == '-')
+    }) {
+        if field.is_empty() {
+            continue;
+        }
+        assert!(
+            fields.contains(&field),
+            "ci.yml reads matrix.{field}, which no matrix entry has"
+        );
+    }
+    // The shard needs nextest at its pin, the archive, and leaves its report.
+    let tools = step_with_id(&shard, "tools")?;
+    assert_eq!(tools["run"].as_str(), Some(SHARD_TOOLS));
+    let install = steps_using(&shard, "taiki-e/install-action")?;
+    assert_eq!(install.len(), 1);
+    assert_eq!(
+        string_map(&install[0]["with"])?,
+        map(&[("tool", "${{ steps.tools.outputs.spec }}")])
+    );
+    let download = steps_using(&shard, "actions/download-artifact")?;
+    assert_eq!(download.len(), 1);
+    assert_eq!(
+        string_map(&download[0]["with"])?,
+        map(&[
+            ("name", ARCHIVE_ARTIFACT),
+            ("path", xtask::checks::slow::jobs::build::DIR),
+        ])
+    );
+    let upload = steps_using(&shard, "actions/upload-artifact")?;
+    assert_eq!(upload.len(), 1);
+    assert_eq!(
+        string_map(&upload[0]["with"])?,
+        map(&[
+            ("overwrite", "true"),
+            ("name", "slow-junit-${{ matrix.id }}"),
+            ("path", SHARD_JUNIT),
+            ("retention-days", "1"),
+        ])
+    );
+    assert_eq!(
+        xtask::checks::slow::jobs::inputs::REPORT_PREFIX,
+        "slow-junit-",
+        "the artifact names of the reports are not what the verdict strips"
+    );
+    assert_eq!(upload[0]["if"].as_str(), Some(ALWAYS));
+    Ok(())
+}
+
+/// `slow-tests` waits for all three and always reports.
+fn verdict_waits_for_all_three() -> TestResult {
+    let verdict = ci_job_by_id("slow-tests")?;
+    assert_eq!(
+        strings(&verdict.node["needs"])?,
+        ["slow-plan", "slow-build", "slow-shard"]
+    );
+    assert_eq!(condition_of(&verdict)?, ALWAYS);
+    let downloads = steps_using(&verdict, "actions/download-artifact")?;
+    let downloaded: Vec<BTreeMap<String, String>> = downloads
+        .iter()
+        .map(|step| string_map(&step["with"]))
+        .collect::<TestResult<_>>()?;
+    assert_eq!(
+        downloaded,
+        [
+            map(&[
+                ("name", EXPECTED_ARTIFACT),
+                ("path", xtask::checks::slow::jobs::build::DIR),
+            ]),
+            // One folder per artifact, named after it: no `merge-multiple`.
+            map(&[
+                ("pattern", "slow-junit-*"),
+                ("path", xtask::checks::slow::jobs::inputs::REPORTS),
+            ]),
+        ]
+    );
+    for step in downloads {
+        assert_eq!(step["if"].as_str(), Some(BUILT_IF));
+    }
+    let run = step_with_id(&verdict, "verdict")?;
+    assert_eq!(run["run"].as_str(), Some(SLOW_VERDICT));
+    assert_eq!(string_map(&run["env"])?, map(&VERDICT_ENV));
+    Ok(())
+}
+
+// AC: CE-08S.4
+#[test]
+fn the_pass_marker_is_looked_up_and_saved_only_by_hash() -> TestResult {
+    let marker = xtask::checks::slow::jobs::marker::MARKER_PATH;
+    let plan = ci_job_by_id("slow-plan")?;
+    let lookup = step_with_id(&plan, "restore")?;
+    assert_eq!(action_name(lookup), Some("actions/cache/restore"));
+    assert_eq!(lookup["if"].as_str(), Some(LOOKUP_IF));
+    assert_eq!(
+        string_map(&lookup["with"])?,
+        map(&[
+            ("path", marker),
+            ("key", PASS_KEY_PLAN),
+            ("lookup-only", "true"),
+        ]),
+        "the lookup has `restore-keys` or other inputs: only the exact hash may hit"
+    );
+
+    let verdict = ci_job_by_id("slow-tests")?;
+    let restore = steps_using(&verdict, "actions/cache/restore")?;
+    assert_eq!(restore.len(), 1);
+    assert_eq!(restore[0]["if"].as_str(), Some(HIT_IF));
+    assert_eq!(
+        string_map(&restore[0]["with"])?,
+        map(&[
+            ("path", marker),
+            ("key", PASS_KEY),
+            ("fail-on-cache-miss", "true"),
+        ])
+    );
+    let save = steps_using(&verdict, "actions/cache/save")?;
+    assert_eq!(save.len(), 1);
+    assert_eq!(save[0]["if"].as_str(), Some(STORE_IF));
+    assert_eq!(
+        string_map(&save[0]["with"])?,
+        map(&[("path", marker), ("key", PASS_KEY)])
+    );
+
+    // No other step of any workflow reads or writes a pass marker.
+    let mut found = 0;
+    for (file, job) in all_jobs()? {
+        for step in job.steps()? {
+            if step["with"]["key"]
+                .as_str()
+                .is_some_and(|key| key.starts_with("slow-pass-"))
+            {
+                assert_eq!(file, "ci.yml", "job {} keys a pass marker", job.name);
+                found += 1;
+            }
+        }
+    }
+    assert_eq!(found, 3, "the lookup, the restore and the save");
+    Ok(())
+}
+
+// AC: CE-08S.5
+#[test]
+fn platforms_never_plans_the_slow_tests() -> TestResult {
+    for job in jobs(&workflow("platforms.yml")?)? {
+        for step in job.steps()? {
+            assert!(
+                !step["run"]
+                    .as_str()
+                    .is_some_and(|run| run.contains("slow-tests plan")),
+                "platforms.yml: job {} plans the slow tests",
+                job.name
+            );
+            let cache = action_name(step).is_some_and(|name| name.starts_with("actions/cache"));
+            assert!(
+                !(cache
+                    && step["with"]["key"]
+                        .as_str()
+                        .is_some_and(|key| key.contains("slow-pass-"))),
+                "platforms.yml: job {} looks up a slow-test pass",
+                job.name
+            );
+        }
+    }
+    Ok(())
+}
+
+// AC: CE-08.4, CE-08S.2
 #[test]
 fn ci_jobs_run_the_gate_runner() -> TestResult {
-    // Every `ci` command is `cargo xtask gate` with `--only` or `--skip`, and between them the
-    // jobs run every check of the gate once.
+    // Every `ci` command is `cargo xtask gate` with `--only` or `--skip`, or the cached xtask of
+    // `ui` and of the verdict `slow-tests`, and between them the jobs run every check of the gate
+    // once. The slow tests are counted for the job `slow-tests`, which reports for the chain.
+    let verdict = ci_job_by_id("slow-tests")?;
+    assert_eq!(
+        selection_of(&verdict.gate_command()?)?.checks(),
+        [Check::Tools, Check::SlowTests]
+    );
     let mut checks = ci_checks()?;
     checks.sort_by_key(|check| GATE_ORDER.iter().position(|other| other == check));
     let gate: Vec<Check> = GATE_ORDER
@@ -960,6 +1423,7 @@ fn platform_workflow_job(id: &str) -> TestResult<Job> {
 fn selected(event: &str, label: &str, inputs: &[&str]) -> Vec<&'static str> {
     let on = |input: &str| inputs.contains(&input);
     let payload = serde_json::json!({
+        "action": if label.is_empty() { "synchronize" } else { "labeled" },
         "label": {"name": label},
         "inputs": {
             "windows": on("windows"),
@@ -967,18 +1431,9 @@ fn selected(event: &str, label: &str, inputs: &[&str]) -> Vec<&'static str> {
             "macos_intel": on("macos_intel"),
         },
     });
-    platforms::select(event, &payload)
+    platforms::select(event, &payload, &|_| true)
         .into_iter()
         .map(|platform| platform.name)
-        .collect()
-}
-
-/// The checks of a platform, as the gate names them.
-fn platform_checks(platform: &Platform) -> TestResult<Vec<Check>> {
-    platform
-        .checks
-        .split(',')
-        .map(|name| Check::from_name(name).ok_or_else(|| format!("{name} is no check").into()))
         .collect()
 }
 
@@ -1017,7 +1472,7 @@ fn platforms_builds_and_tests_on_windows_and_macos() -> TestResult {
         .iter()
         .filter(|p| !matches!(p.name, "macos-intel" | "linux"))
     {
-        let checks = platform_checks(platform)?;
+        let checks = platform.check_list();
         for check in [Check::Clippy, Check::Test, Check::SlowTests] {
             assert!(
                 checks.contains(&check),
@@ -1053,7 +1508,7 @@ fn platforms_builds_and_tests_on_windows_and_macos() -> TestResult {
     Ok(())
 }
 
-// AC: CE-08C.6
+// AC: CE-08C.6, CE-08P.1
 #[test]
 fn platforms_runs_a_select_job_and_one_matrix_job() -> TestResult {
     let jobs = jobs(&workflow("platforms.yml")?)?;
@@ -1077,7 +1532,19 @@ fn platforms_runs_a_select_job_and_one_matrix_job() -> TestResult {
     let select = &jobs[0];
     assert_eq!(select.runs_on()?, "ubuntu-latest");
     assert_eq!(select.node["needs"], Yaml::BadValue);
-    assert_eq!(select.node["concurrency"], Yaml::BadValue);
+    // A newer push cancels the `select` of the older push run, so the older `platform` job never
+    // starts and cannot join its group after the newer one; a label run has its own group.
+    let concurrency = &select.node["concurrency"];
+    assert_eq!(
+        concurrency["group"].as_str(),
+        Some(
+            "platforms-select-${{ github.event.pull_request.number || github.run_id }}-${{ github.event.action == 'labeled' && github.event.label.name || 'push' }}"
+        )
+    );
+    assert_eq!(
+        concurrency["cancel-in-progress"].as_str(),
+        Some("${{ github.event_name == 'pull_request' }}")
+    );
     let steps = select.steps()?;
     assert_eq!(steps[1]["uses"].as_str(), Some(XTASK_USES));
     assert_eq!(steps[2]["id"].as_str(), Some("select"));
@@ -1150,27 +1617,35 @@ fn select_starts_no_job_for_another_label() -> TestResult {
         after_marker(condition, "github.event.label.name == '", |c| c == '\''),
         ["windows", "macos"]
     );
-    assert!(condition.starts_with("github.event_name != 'pull_request' || "));
-    // A label that starts no OS job starts no job at all, not even the xtask build.
-    let runs = |event: &str, label: &str| {
-        event != "pull_request" || label == "windows" || label == "macos"
+    assert!(condition.starts_with(
+        "github.event_name != 'pull_request' || github.event.action != 'labeled' || "
+    ));
+    // A label that starts no OS job starts no job at all, not even the xtask build; a push
+    // always runs `select`, which answers from the scope.
+    let runs = |event: &str, action: &str, label: &str| {
+        event != "pull_request" || action != "labeled" || label == "windows" || label == "macos"
     };
     for label in ["windows", "macos", "macos-intel", "needs-jann", "approved"] {
         let expected = label == "windows" || label == "macos";
-        assert_eq!(runs("pull_request", label), expected, "label {label}");
+        assert_eq!(
+            runs("pull_request", "labeled", label),
+            expected,
+            "label {label}"
+        );
         assert_eq!(
             !selected("pull_request", label, &[]).is_empty(),
             expected,
             "label {label}"
         );
     }
-    assert!(runs("schedule", "") && runs("workflow_dispatch", ""));
+    assert!(runs("schedule", "", "") && runs("workflow_dispatch", "", ""));
+    assert!(runs("pull_request", "synchronize", ""));
     Ok(())
 }
 
-// AC: CE-08C.6, CE-08.12
+// AC: CE-08C.6, CE-08.12, CE-08P.1
 #[test]
-fn macos_runs_weekly_on_demand_and_by_label_on_apple_silicon() -> TestResult {
+fn macos_runs_weekly_on_demand_by_label_and_on_every_push() -> TestResult {
     let on = &workflow("platforms.yml")?["on"];
     assert_eq!(
         keys(on)?,
@@ -1180,7 +1655,10 @@ fn macos_runs_weekly_on_demand_and_by_label_on_apple_silicon() -> TestResult {
     assert_eq!(schedule.len(), 1, "one schedule");
     // Monday, 04:00 UTC.
     assert_eq!(schedule[0]["cron"].as_str(), Some("0 4 * * 1"));
-    assert_eq!(strings(&on["pull_request"]["types"])?, ["labeled"]);
+    assert_eq!(
+        strings(&on["pull_request"]["types"])?,
+        ["opened", "synchronize", "reopened", "labeled"]
+    );
 
     let inputs = &on["workflow_dispatch"]["inputs"];
     assert_eq!(keys(inputs)?, set(&["windows", "macos", "macos_intel"]));
@@ -1212,6 +1690,7 @@ fn intel_runs_only_on_demand() -> TestResult {
         selected(event, label, inputs).contains(&"macos-intel")
     };
     assert!(!intel("schedule", "", &[]));
+    assert!(!intel("pull_request", "", &[]));
     assert!(!intel("pull_request", "macos", &[]));
     assert!(!intel("pull_request", "macos-intel", &[]));
     assert!(!intel("workflow_dispatch", "", &["macos"]));
@@ -1225,9 +1704,9 @@ fn intel_runs_only_on_demand() -> TestResult {
     Ok(())
 }
 
-// AC: CE-08C.6
+// AC: CE-08C.6, CE-08P.1
 #[test]
-fn a_newer_label_run_cancels_the_older_one() -> TestResult {
+fn a_newer_run_cancels_the_older_one_of_the_same_pr_and_os() -> TestResult {
     let job = platform_workflow_job("platform")?;
     let concurrency = &job.node["concurrency"];
     // Per pull request and per OS, so labels of two OSes do not cancel each other.
@@ -1263,14 +1742,21 @@ fn engine_free_runs_on_every_pr() -> TestResult {
 // AC: CE-08.3
 #[test]
 fn required_contexts_are_pr_jobs() -> TestResult {
+    // Every job name is used once; the required ones are every job except the links of the
+    // slow-test chain that only feed `slow-tests`.
+    let mut names = BTreeSet::new();
     let mut contexts = BTreeSet::new();
     for file in PR_WORKFLOWS {
         for job in jobs(&workflow(file)?)? {
             assert!(
-                contexts.insert(job.name.clone()),
+                names.insert(job.name.clone()),
                 "{file}: the job name {} is used twice, and a status check has one job",
                 job.name
             );
+            let required = file != "ci.yml" || ci_job(&job.name).is_none_or(|known| known.required);
+            if required {
+                contexts.insert(job.name.clone());
+            }
         }
     }
 
@@ -1335,6 +1821,7 @@ fn gate_md_check_rows() -> TestResult<Vec<(String, String)>> {
 }
 
 // AC: CE-08.3
+// AC: CE-08S.6
 #[test]
 fn gate_md_names_the_job_that_runs_each_check() -> TestResult {
     let rows = gate_md_check_rows()?;
@@ -1407,6 +1894,24 @@ fn every_job_runs_only_its_command_on_its_runner() -> TestResult {
             ("ci.yml", "coverage") => &["checkout", "setup", "cache", "run"],
             // The question whether `ui` is needed, then the set-up of the UI, then the check.
             ("ci.yml", "ui") => &["checkout", "xtask", "run", "ui", "run"],
+            // The toolchain for `cargo metadata`, the plan, then the lookup of a cached pass.
+            ("ci.yml", "slow-plan") => &["checkout", "xtask", "run", "run", "cache-restore"],
+            // The build, then the archive and the expected tests as artifacts.
+            ("ci.yml", "slow-build") => &["checkout", "setup", "run", "upload", "upload"],
+            // nextest at its pin, the archive, the shard, its report.
+            ("ci.yml", SHARD_NAME) => &[
+                "checkout", "xtask", "run", "install", "download", "run", "upload",
+            ],
+            // The marker on a hit, the expected tests and the reports, the verdict, the store.
+            ("ci.yml", "slow-tests") => &[
+                "checkout",
+                "xtask",
+                "cache-restore",
+                "download",
+                "download",
+                "run",
+                "cache-save",
+            ],
             ("platforms.yml", PLATFORM_NAME) => &["run", "checkout", "os-checks", "run"],
             (RELEASE_PLZ, _) => RELEASE_PLZ_STEPS
                 .iter()
@@ -1477,6 +1982,22 @@ const JOB_KEYS: [&str; 6] = [
     "permissions",
     "if",
     "steps",
+];
+
+/// What a job of the slow-test chain of `ci.yml` may spell: the keys of [`JOB_KEYS`] and `needs`,
+/// `outputs` and `strategy` (the shard matrix), which `the_slow_jobs_chain_plan_build_shard_verdict`
+/// pins. Its conditions are [`job_condition`]; the required check of the chain, `slow-tests`,
+/// runs `always()` and reports a skipped or failed job before it as red.
+const CHAIN_JOB_KEYS: [&str; 9] = [
+    "name",
+    "runs-on",
+    "timeout-minutes",
+    "permissions",
+    "if",
+    "steps",
+    "needs",
+    "outputs",
+    "strategy",
 ];
 
 /// What a job of `platforms.yml` may spell: the keys of [`JOB_KEYS`] and `concurrency` (the
@@ -1603,6 +2124,14 @@ fn step_condition(file: &str, job: &str, position: usize) -> Option<&'static str
         // The set-up of the UI after the question. The check step of the `ui` job has no
         // condition: it always runs and reports its verdict.
         ("ci.yml", "ui", 3) => Some(UI_EXISTS_IF),
+        // The slow-test chain: the lookup only when the plan asks for one; the report of a shard
+        // also after a failed run; the marker on a hit, what the build left only after a build,
+        // and the store only when the verdict stores and the hash is known.
+        ("ci.yml", "slow-plan", 4) => Some(LOOKUP_IF),
+        ("ci.yml", SHARD_NAME, 6) => Some(ALWAYS),
+        ("ci.yml", "slow-tests", 2) => Some(HIT_IF),
+        ("ci.yml", "slow-tests", 3 | 4) => Some(BUILT_IF),
+        ("ci.yml", "slow-tests", 6) => Some(STORE_IF),
         // The matrix job's question and set-up of the UI are steps of the `os-checks` action,
         // whose conditions `LOCAL_ACTIONS` lists.
         // The two status steps write only for a pull request, the last also when cancelled.
@@ -1636,17 +2165,20 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
             Vec::<String>::new(),
             "{file}: a key at the top of the workflow that no check needs"
         );
-        let allowed: &[&str] = if file == "platforms.yml" {
-            &PLATFORM_JOB_KEYS
-        } else if file == RELEASE_PLZ {
-            &RELEASE_PLZ_JOB_KEYS
-        } else if file == RELEASE {
-            &RELEASE_JOB_KEYS
-        } else {
-            &JOB_KEYS
-        };
         for job in jobs(&workflow)? {
             let name = &job.name;
+            let chained = file == "ci.yml" && ci_job(name).is_some_and(|known| known.chained);
+            let allowed: &[&str] = if file == "platforms.yml" {
+                &PLATFORM_JOB_KEYS
+            } else if file == RELEASE_PLZ {
+                &RELEASE_PLZ_JOB_KEYS
+            } else if file == RELEASE {
+                &RELEASE_JOB_KEYS
+            } else if chained {
+                &CHAIN_JOB_KEYS
+            } else {
+                &JOB_KEYS
+            };
             assert_eq!(
                 unexpected_keys(&job.node, allowed)?,
                 Vec::<String>::new(),
@@ -1655,8 +2187,14 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
             );
             // The only job-level conditions are the label and event conditions of the
             // `platforms` jobs and the event conditions of the `release-plz` jobs, which are not
-            // required checks. Of the release jobs, `plan` and `publish` have theirs.
-            if file == RELEASE {
+            // required checks, and those of the slow-test chain. Of the release jobs, `plan` and
+            // `publish` have theirs.
+            if file == "platforms.yml" || file == RELEASE_PLZ {
+                assert!(
+                    !job.node["if"].is_badvalue(),
+                    "{file}: job {name}: a platforms or release-plz job has an `if:`"
+                );
+            } else if file == RELEASE {
                 assert_eq!(
                     job.node["if"].as_str(),
                     release_job_condition(name),
@@ -1664,9 +2202,9 @@ fn no_key_lets_a_job_pass_while_xtask_fails() -> TestResult {
                 );
             } else {
                 assert_eq!(
-                    job.node["if"].is_badvalue(),
-                    file != "platforms.yml" && file != RELEASE_PLZ,
-                    "{file}: job {name}: only the platforms and release-plz jobs have an `if:`"
+                    job.node["if"].as_str(),
+                    job_condition(file, name),
+                    "{file}: job {name}: only the platforms and release-plz jobs and the slow-test                      chain have an `if:`"
                 );
             }
             // The token goes to two steps, never to a job: see the token test.
@@ -1853,12 +2391,16 @@ fn required_jobs_always_report() -> TestResult {
             }
         }
         for job in jobs(&workflow)? {
-            assert_eq!(
-                job.node["if"],
-                Yaml::BadValue,
-                "{file}: job {} can be skipped, and a skipped check is not a passed one",
-                job.name
-            );
+            // A required job has no condition, or `always()` (`slow-tests`, which then reports
+            // for the jobs it waits for). The other links of the slow-test chain may be skipped.
+            let required = file != "ci.yml" || ci_job(&job.name).is_none_or(|known| known.required);
+            if required {
+                assert!(
+                    job.node["if"].is_badvalue() || job.node["if"].as_str() == Some(ALWAYS),
+                    "{file}: job {} can be skipped, and a skipped check is not a passed one",
+                    job.name
+                );
+            }
             // The workflow's own `concurrency` decides which run is cancelled (see
             // `triggers_and_concurrency_follow_the_spec`); a job-level one could cancel a required
             // check that the workflow keeps.
@@ -1947,6 +2489,59 @@ const TOKEN_STEPS: [(&str, &str); 2] = [
     ),
 ];
 
+/// Checks the `env` of step `position` of the `platforms` matrix job when it is the `os-checks`
+/// step or a status step, and says whether it was one of them.
+fn platform_step_env_checked(position: usize, step: &Yaml) -> TestResult<bool> {
+    if position == PLATFORM_OS_CHECKS_AT {
+        // The gate step is in the `os-checks` action and gets the checks of its
+        // matrix entry, and no token; the step of the job only passes `with:`.
+        assert_eq!(
+            step["env"],
+            Yaml::BadValue,
+            "platforms.yml: the os-checks step of the matrix job has an env"
+        );
+        let steps = os_checks_steps()?;
+        for (at, action_step) in steps.iter().enumerate() {
+            if at + 1 == steps.len() {
+                assert_eq!(
+                    string_map(&action_step["env"])?,
+                    map(&[
+                        ("CHECKS", OS_CHECKS_CHECKS_ENV),
+                        ("EVERY", OS_CHECKS_EVERY_ENV)
+                    ]),
+                    "platforms.yml: the env of the gate step of the matrix job"
+                );
+            } else {
+                assert_eq!(
+                    action_step["env"],
+                    Yaml::BadValue,
+                    "{OS_CHECKS_ACTION}, step {at} has an env, and only the steps \
+                     that call GitHub need the token"
+                );
+            }
+        }
+        return Ok(true);
+    }
+    if [PLATFORM_PENDING_AT, PLATFORM_RESULT_AT].contains(&position) {
+        // The status steps get the token to write the status, and nothing else.
+        let mut expected = vec![
+            ("SHA", PLATFORM_STATUS_SHA),
+            ("NAME", PLATFORM_NAME),
+            ("GH_TOKEN", TOKEN),
+        ];
+        if position == PLATFORM_RESULT_AT {
+            expected.push(("STATE", PLATFORM_STATUS_STATE));
+        }
+        assert_eq!(
+            string_map(&step["env"])?,
+            map(&expected),
+            "platforms.yml: the env of status step {position} of the matrix job"
+        );
+        return Ok(true);
+    }
+    Ok(false)
+}
+
 #[test]
 fn token_reaches_only_the_steps_that_call_github() -> TestResult {
     for (file, job) in all_jobs()? {
@@ -1957,54 +2552,10 @@ fn token_reaches_only_the_steps_that_call_github() -> TestResult {
             job.name
         );
         for (position, step) in job.steps()?.iter().enumerate() {
-            if (file, job.name.as_str()) == ("platforms.yml", PLATFORM_NAME) {
-                if position == PLATFORM_OS_CHECKS_AT {
-                    // The gate step is in the `os-checks` action and gets the checks of its
-                    // matrix entry, and no token; the step of the job only passes `with:`.
-                    assert_eq!(
-                        step["env"],
-                        Yaml::BadValue,
-                        "{file}: the os-checks step of the matrix job has an env"
-                    );
-                    let steps = os_checks_steps()?;
-                    for (at, action_step) in steps.iter().enumerate() {
-                        if at + 1 == steps.len() {
-                            assert_eq!(
-                                string_map(&action_step["env"])?,
-                                map(&[
-                                    ("CHECKS", OS_CHECKS_CHECKS_ENV),
-                                    ("EVERY", OS_CHECKS_EVERY_ENV)
-                                ]),
-                                "{file}: the env of the gate step of the matrix job"
-                            );
-                        } else {
-                            assert_eq!(
-                                action_step["env"],
-                                Yaml::BadValue,
-                                "{OS_CHECKS_ACTION}, step {at} has an env, and only the steps \
-                                 that call GitHub need the token"
-                            );
-                        }
-                    }
-                    continue;
-                }
-                if [PLATFORM_PENDING_AT, PLATFORM_RESULT_AT].contains(&position) {
-                    // The status steps get the token to write the status, and nothing else.
-                    let mut expected = vec![
-                        ("SHA", PLATFORM_STATUS_SHA),
-                        ("NAME", PLATFORM_NAME),
-                        ("GH_TOKEN", TOKEN),
-                    ];
-                    if position == PLATFORM_RESULT_AT {
-                        expected.push(("STATE", PLATFORM_STATUS_STATE));
-                    }
-                    assert_eq!(
-                        string_map(&step["env"])?,
-                        map(&expected),
-                        "{file}: the env of status step {position} of the matrix job"
-                    );
-                    continue;
-                }
+            if (file, job.name.as_str()) == ("platforms.yml", PLATFORM_NAME)
+                && platform_step_env_checked(position, step)?
+            {
+                continue;
             }
             if file == RELEASE_PLZ
                 && RELEASE_PLZ_TOKEN_STEPS.contains(&(job.name.as_str(), position))
@@ -2033,7 +2584,25 @@ fn token_reaches_only_the_steps_that_call_github() -> TestResult {
             let calls_github = TOKEN_STEPS
                 .iter()
                 .any(|(name, run)| job.name == *name && step["run"].as_str() == Some(run));
-            if calls_github {
+            // The steps of the slow-test chain that read their matrix entry or the jobs before
+            // them get those values through `env`, and no token.
+            let slow_env: Option<&[(&str, &str)]> = match (file, job.name.as_str()) {
+                ("ci.yml", SHARD_NAME) if step["run"].as_str() == Some(SLOW_SHARD) => {
+                    Some(&SHARD_ENV)
+                }
+                ("ci.yml", "slow-tests") if step["run"].as_str() == Some(SLOW_VERDICT) => {
+                    Some(&VERDICT_ENV)
+                }
+                _ => None,
+            };
+            if let Some(expected) = slow_env {
+                assert_eq!(
+                    string_map(&step["env"])?,
+                    map(expected),
+                    "{file}: job {}, step {position}: the env of a slow-test step",
+                    job.name
+                );
+            } else if calls_github {
                 assert_eq!(
                     string_map(&step["env"])?,
                     map(&[("GH_TOKEN", TOKEN)]),
@@ -2193,16 +2762,27 @@ const READ_HISTORY: [Check; 3] = [Check::CommitMsg, Check::Coverage, Check::Slow
 
 #[test]
 fn history_is_fetched_where_commits_or_the_merge_base_are_read() -> TestResult {
-    // Every `ci.yml` job reads the changed paths since the merge base to decide whether the
-    // change needs its checks.
+    // Every `ci.yml` job that decides whether the change needs its checks reads the changed
+    // paths since the merge base; of the slow-test chain only `slow-plan` decides, and the other
+    // links fetch only the commit they build, run or judge.
     for job in jobs(&workflow("ci.yml")?)? {
         let depth = &job.steps()?[0]["with"]["fetch-depth"];
-        assert_eq!(
-            depth.as_i64(),
-            Some(0),
-            "ci.yml: {} reads history",
-            job.name
-        );
+        let known = ci_job(&job.name).ok_or_else(|| format!("an unexpected job {}", job.name))?;
+        if known.history {
+            assert_eq!(
+                depth.as_i64(),
+                Some(0),
+                "ci.yml: {} reads history",
+                job.name
+            );
+        } else {
+            assert_eq!(
+                *depth,
+                Yaml::BadValue,
+                "ci.yml: {} fetches more than the commit it needs",
+                job.name
+            );
+        }
     }
     for job in jobs(&workflow("platforms.yml")?)? {
         let checkout = job
@@ -2211,11 +2791,13 @@ fn history_is_fetched_where_commits_or_the_merge_base_are_read() -> TestResult {
             .find(|step| step_kind(step).is_ok_and(|kind| kind == "checkout"))
             .ok_or("no checkout step")?;
         let depth = &checkout["with"]["fetch-depth"];
-        // `select` runs no check; the matrix job runs the checks of every platform.
-        let mut reads_history = false;
+        // `select` reads the changed paths since the merge base (the scope); the matrix job runs
+        // the checks of every platform.
+        let mut reads_history = job.name == "select";
         if job.name == PLATFORM_NAME {
             for platform in &PLATFORMS {
-                reads_history |= platform_checks(platform)?
+                reads_history |= platform
+                    .check_list()
                     .iter()
                     .any(|check| READ_HISTORY.contains(check));
             }
@@ -2270,6 +2852,7 @@ fn coverage_restores_and_saves_the_baseline_cache() -> TestResult {
     Ok(())
 }
 
+// AC: CE-08V.3
 #[test]
 fn triggers_and_concurrency_follow_the_spec() -> TestResult {
     let ci = workflow("ci.yml")?;
@@ -2316,18 +2899,24 @@ fn triggers_and_concurrency_follow_the_spec() -> TestResult {
     // Monday, 05:00 UTC.
     assert_eq!(schedule[0]["cron"].as_str(), Some("0 5 * * 1"));
 
-    // Outdated runs of the CI and the PR checks are cancelled; an approval run never is, so a
-    // label change is not cut off halfway.
-    let group = "${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}";
-    for file in ["ci.yml", "pr.yml"] {
-        let concurrency = &workflow(file)?["concurrency"];
-        assert_eq!(concurrency["group"].as_str(), Some(group), "{file}");
-        assert_eq!(
-            concurrency["cancel-in-progress"].as_str(),
-            Some("${{ github.event_name == 'pull_request' }}"),
-            "{file}"
-        );
-    }
+    // Outdated runs of a pull request are cancelled; an approval run never is, so a label change
+    // is not cut off halfway. A push has a group per commit, so runs of `main` never wait for or
+    // cancel each other.
+    let cancel = "${{ github.event_name == 'pull_request' }}";
+    let concurrency = &workflow("ci.yml")?["concurrency"];
+    assert_eq!(
+        concurrency["group"].as_str(),
+        Some("${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}"),
+        "ci.yml"
+    );
+    assert_eq!(concurrency["cancel-in-progress"].as_str(), Some(cancel));
+    let concurrency = &workflow("pr.yml")?["concurrency"];
+    assert_eq!(
+        concurrency["group"].as_str(),
+        Some("${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}"),
+        "pr.yml"
+    );
+    assert_eq!(concurrency["cancel-in-progress"].as_str(), Some(cancel));
     let concurrency = &approval["concurrency"];
     assert_eq!(
         concurrency["group"].as_str(),
@@ -2602,6 +3191,8 @@ fn setup_inputs_of_every_job() -> TestResult {
         ("ci.yml", "gate", gate),
         ("ci.yml", "test", long("test")),
         ("ci.yml", "coverage", long("coverage")),
+        // The slow-test build has a cache of its own, saved on `main`, and no GUI packages.
+        ("ci.yml", "slow-build", long("slow")),
         ("platforms.yml", PLATFORM_NAME, platform),
         (
             "approval.yml",
@@ -2625,7 +3216,8 @@ fn setup_inputs_of_every_job() -> TestResult {
         let xtask_only = (cached_xtask_command(name).is_some() && name != "approval")
             || file == RELEASE_PLZ
             || (file == RELEASE && name != RELEASE_TEST)
-            || (file == "ci.yml" && name == "ui")
+            || (file == "ci.yml"
+                && ["ui", "slow-plan", SHARD_NAME, "slow-tests"].contains(&name.as_str()))
             || (file == "platforms.yml" && name == SELECT_NAME);
         let expected = if xtask_only {
             None
@@ -2954,6 +3546,7 @@ fn ci_has_a_ui_job() -> TestResult {
     Ok(())
 }
 
+// AC: CE-08S.2
 #[test]
 fn rust_jobs_install_the_gui_packages() -> TestResult {
     for (name, checks) in GUI_JOBS {
@@ -3069,7 +3662,7 @@ fn setup_installs_packages_from_the_list() -> TestResult {
 fn platforms_run_ui_on_windows_and_macos() -> TestResult {
     for platform in &PLATFORMS {
         assert_eq!(
-            platform_checks(platform)?.contains(&Check::Ui),
+            platform.check_list().contains(&Check::Ui),
             platform.ui,
             "{}: ui in its checks and its ui flag",
             platform.name
@@ -3119,6 +3712,7 @@ fn ruleset_requires_ui() -> TestResult {
 
 // The result of each OS is a commit status of the head commit, because the pull request page shows
 // the jobs of one `platforms` run per commit and every label starts a run of its own.
+// AC: CE-08P.1
 #[test]
 fn the_platform_job_writes_its_result_as_a_status() -> TestResult {
     let job = platform_workflow_job("platform")?;

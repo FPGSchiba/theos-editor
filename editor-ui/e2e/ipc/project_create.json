@@ -1,0 +1,54 @@
+{
+  "args": {
+    "location": "<project>",
+    "spec": {
+      "git": false,
+      "kind": "content",
+      "name": "Fresh",
+      "parts": [
+        "maps"
+      ],
+      "remote": null,
+      "start": "skeleton"
+    }
+  },
+  "cmd": "project_create",
+  "derived": "project_create with `hook_installed` false: git is off in this call, so no hook is installed",
+  "fixture": "empty",
+  "result": "ok",
+  "value": {
+    "hook_installed": false,
+    "project": {
+      "errors": 0,
+      "in_memory": false,
+      "kind": "content",
+      "name": "Fresh",
+      "rail": [
+        {
+          "glyph": "△",
+          "id": "maps",
+          "label": "Maps",
+          "order": 60,
+          "phase": "P16"
+        },
+        {
+          "glyph": "</>",
+          "id": "code",
+          "label": "Code",
+          "order": 90,
+          "phase": "P18"
+        },
+        {
+          "glyph": "⚙",
+          "id": "settings",
+          "label": "Settings",
+          "order": 100,
+          "phase": null
+        }
+      ],
+      "records": 0,
+      "root": "<project>/Fresh",
+      "warnings": 0
+    }
+  }
+}

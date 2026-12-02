@@ -72,7 +72,7 @@ fn adjacency(g: &RoomGraph) -> Vec<Vec<(usize, usize)>> {
 /// Whether connection `conn` can be walked from `from` with the keys in `mask`.
 fn passable(g: &RoomGraph, conn: usize, from: usize, mask: u16, drops: bool) -> bool {
     match g.connections[conn].kind {
-        Passage::Open => true,
+        Passage::Open | Passage::Link(_) => true,
         Passage::Locked(k) => mask & bit(k) != 0,
         Passage::Drop { from: f } => drops && usize::from(f) == from,
     }
@@ -352,7 +352,7 @@ pub fn later_order(g: &RoomGraph) -> Vec<(u16, u32, RoomId)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rooms::graph::{Cell, Connection, LatticeRef, Role, Room, Shape};
+    use crate::rooms::graph::{Cell, Connection, LatticeRef, LinkKind, Role, Room, Shape};
 
     type C = (RoomId, RoomId, Passage);
 
@@ -368,7 +368,11 @@ mod tests {
                 } else {
                     Role::Path
                 },
-                cells: vec![Cell { row: 0, col: 0 }],
+                cells: vec![Cell {
+                    level: 0,
+                    row: 0,
+                    col: 0,
+                }],
                 shape: Shape::Rect,
                 keys: keys
                     .iter()
@@ -517,6 +521,58 @@ mod tests {
         );
         assert_eq!(unsafe_drops(&g), Vec::<usize>::new());
         assert_eq!(solvable(&g), Ok(()));
+    }
+
+    /// Puts room `i` on level `levels[i]`.
+    fn on_levels(mut g: RoomGraph, levels: &[u8]) -> RoomGraph {
+        for (room, &level) in g.rooms.iter_mut().zip(levels) {
+            room.cells = vec![Cell {
+                level,
+                row: 0,
+                col: 0,
+            }];
+        }
+        g
+    }
+
+    // AC: CE-79.2
+    #[test]
+    fn links_pass_both_ways_drops_fall() {
+        let stair = Passage::Link(LinkKind::Stair);
+        let up = on_levels(graph(2, &[], &[(0, 1, stair)]), &[0, 1]);
+        assert_eq!(solvable(&up), Ok(()));
+        // The goal is below the start: the link is walked downwards too.
+        let down = on_levels(graph(2, &[], &[(0, 1, stair)]), &[1, 0]);
+        assert_eq!(solvable(&down), Ok(()));
+        // The same shape with a drop from the goal down to the start is never passed upward.
+        let fall = on_levels(graph(2, &[], &[(0, 1, Passage::Drop { from: 1 })]), &[0, 1]);
+        assert!(matches!(
+            solvable(&fall),
+            Err(Unsolvable::UnreachableRoom { room: 1, .. })
+        ));
+        // A drop from the start down to a lower goal is walked, and safe.
+        let drop = on_levels(graph(2, &[], &[(0, 1, Passage::Drop { from: 0 })]), &[1, 0]);
+        assert_eq!(solvable(&drop), Ok(()));
+    }
+
+    // AC: CE-79.2
+    #[test]
+    fn mark_locked_through_links() {
+        // 0 -(lock 1)- 1 -stair- 2 (above 1); the key lies in room 0.
+        let mut g = on_levels(
+            graph(
+                3,
+                &[(0, 1)],
+                &[
+                    (0, 1, Passage::Locked(1)),
+                    (1, 2, Passage::Link(LinkKind::Stair)),
+                ],
+            ),
+            &[0, 0, 1],
+        );
+        g.mark_locked();
+        let flags: Vec<bool> = g.rooms.iter().map(|r| r.locked).collect();
+        assert_eq!(flags, [false, true, true]);
     }
 
     #[test]

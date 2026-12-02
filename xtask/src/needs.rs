@@ -4,11 +4,14 @@
 //! a pull request that changes no code does not pay for them. The answer is the one `gate` gives:
 //! the scope of the run ([`scope::runs`]), and for `ui` also whether `editor-ui/` exists. The
 //! Linux packages of the GUI ask one thing more: that `Cargo.lock` names the package that links
-//! them (`--requires-package`), because until the lock names it nothing needs them.
+//! them (`--requires-package`), because until the lock names it nothing needs them, and that the
+//! check builds the workspace: under [`Scope::GateDocs`] `test` builds only `xtask`, which links
+//! none of them ([`builds_the_workspace`]).
 
 use std::io::Write;
 use std::path::Path;
 
+use crate::checks::cargo_cmds::Packages;
 use crate::checks::ui::{self, UiPlan};
 use crate::ci::CiEvent;
 use crate::github_output::{OUTPUT_FILE, append_output, not_set};
@@ -23,6 +26,13 @@ pub fn needed_under(scope: &Scope, root: &Path, checks: &[Check]) -> bool {
         scope::runs(scope, check)
             && !(check == Check::Ui && matches!(ui::plan(root), UiPlan::NotNeeded(_)))
     })
+}
+
+/// Whether `check` builds the whole workspace under `scope`, and so every crate that links the
+/// GUI packages. `test` does not under [`Scope::GateDocs`]: it tests the gate package only.
+#[must_use]
+pub fn builds_the_workspace(scope: &Scope, check: Check) -> bool {
+    check != Check::Test || scope::test_packages(scope) == Packages::Workspace
 }
 
 /// Whether `Cargo.lock` of `root` names a package `name`. A lock that cannot be read or parsed
@@ -68,8 +78,9 @@ pub fn run(
 
 /// Writes `true` or `false` to `out` and, under GitHub Actions, `needed=<answer>` to
 /// `output_file`, the file of the step outputs. The answer is true when any of `checks` is needed
-/// ([`needed_under`]) and, with `requires_package`, `Cargo.lock` names that package
-/// ([`lock_names`]). The command itself succeeds whatever the answer, so it returns `true`.
+/// ([`needed_under`]) and, with `requires_package`, one of them builds the workspace
+/// ([`builds_the_workspace`]) and `Cargo.lock` names that package ([`lock_names`]). The command
+/// itself succeeds whatever the answer, so it returns `true`.
 ///
 /// # Errors
 ///
@@ -84,8 +95,18 @@ pub fn run_with(
     output_file: Option<&std::ffi::OsStr>,
     out: &mut dyn Write,
 ) -> Result<bool> {
-    let answer = needed_under(&scope::for_run(root, ci, false), root, checks)
-        && requires_package.is_none_or(|name| lock_names(root, name));
+    let scope = scope::for_run(root, ci, false);
+    let answer = match requires_package {
+        None => needed_under(&scope, root, checks),
+        Some(name) => {
+            let building: Vec<Check> = checks
+                .iter()
+                .copied()
+                .filter(|&check| builds_the_workspace(&scope, check))
+                .collect();
+            needed_under(&scope, root, &building) && lock_names(root, name)
+        }
+    };
     writeln!(out, "{answer}").map_err(|source| Error::Io {
         path: "stdout".into(),
         source,
@@ -119,10 +140,20 @@ mod tests {
     /// A repository with `origin/main` at a first commit and a branch `docs/x` that adds
     /// `docs/a.md`; the base and head commits.
     fn docs_branch() -> TestResult<(tempfile::TempDir, String, String)> {
+        docs_branch_with_lock(None)
+    }
+
+    /// [`docs_branch`] with `lock` as the `Cargo.lock` of the base commit, as in CI.
+    fn docs_branch_with_lock(
+        lock: Option<&str>,
+    ) -> TestResult<(tempfile::TempDir, String, String)> {
         let dir = init_repo()?;
         let path = dir.path();
         write(path, "gate/code-paths.toml", REAL_LISTS)?;
         write(path, "README.md", "x\n")?;
+        if let Some(lock) = lock {
+            write(path, "Cargo.lock", lock)?;
+        }
         let base = commit(path, "chore: initial")?;
         git(path, &["update-ref", "refs/remotes/origin/main", &base])?;
         git(path, &["switch", "-q", "-c", "docs/x"])?;
@@ -276,6 +307,69 @@ mod tests {
         git(path, &["checkout", "-q", "--", "."])?;
         git(path, &["clean", "-fdq"])?;
         assert_eq!(asked(path)?, "false\n");
+        Ok(())
+    }
+
+    const GUI_LOCK: &str =
+        "version = 4\n\n[[package]]\nname = \"webkit2gtk\"\nversion = \"2.0.0\"\n";
+
+    /// The answer of a pull request run from `base` to `head` in `path` that asks for the GUI
+    /// package.
+    fn asked_for_gui(path: &Path, base: &str, head: &str, checks: &[Check]) -> TestResult<String> {
+        let event = pull_request("opened", base, head);
+        let folder = tempfile::tempdir()?;
+        let file = folder.path().join("output");
+        let mut out = Vec::new();
+        run_with(
+            path,
+            Some(&event),
+            checks,
+            Some("webkit2gtk"),
+            Some(file.as_os_str()),
+            &mut out,
+        )?;
+        Ok(String::from_utf8(out)?)
+    }
+
+    // AC: CE-08V.1
+    #[test]
+    fn the_gate_packages_tests_need_no_gui_packages() -> TestResult {
+        for extra in [false, true] {
+            let (dir, base, _) = docs_branch_with_lock(Some(GUI_LOCK))?;
+            let path = dir.path();
+            write(path, "docs/specs/00-umbrella.md", "u\n")?;
+            if extra {
+                write(path, "docs/status.md", "s\n")?;
+            }
+            let head = commit(path, "docs: umbrella")?;
+            // The test job still runs `test`; it only builds xtask.
+            let event = pull_request("opened", &base, &head);
+            assert_eq!(answer(path, Some(&event), &[Check::Test])?, "true\n");
+            let asked = |checks: &[Check]| asked_for_gui(path, &base, &head, checks);
+            assert_eq!(asked(&[Check::Test])?, "false\n");
+            // `lints` and `ac-trace` read the whole workspace.
+            let others = [
+                Check::Clippy,
+                Check::Docs,
+                Check::SlowTests,
+                Check::Lints,
+                Check::AcTrace,
+            ];
+            assert_eq!(asked(&others)?, "true\n");
+            assert_eq!(asked(&[Check::Coverage])?, "false\n");
+            assert_eq!(asked(&[Check::Ui])?, "false\n");
+        }
+        Ok(())
+    }
+
+    // AC: CE-08V.1
+    #[test]
+    fn a_code_change_keeps_the_gui_packages_for_test() -> TestResult {
+        let (dir, base, _) = docs_branch_with_lock(Some(GUI_LOCK))?;
+        let path = dir.path();
+        write(path, "crates/a/src/lib.rs", "// a\n")?;
+        let head = commit(path, "feat: a")?;
+        assert_eq!(asked_for_gui(path, &base, &head, &[Check::Test])?, "true\n");
         Ok(())
     }
 

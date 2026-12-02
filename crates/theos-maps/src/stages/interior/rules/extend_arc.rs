@@ -8,8 +8,9 @@ use crate::rng::StageRng;
 use crate::rooms::solve::later_order;
 use crate::rooms::{Cell, Passage, Role, Room, RoomId};
 use crate::stage::ParamError;
+use crate::stages::interior::level_filter::LevelFilter;
 use crate::stages::interior::mission_core::{
-    Match, MissionState, Rule, RuleParams, near_far, parse_params, sorted,
+    Match, MissionState, Rule, RuleParams, near_far, params_of, parse_params, sorted,
 };
 
 /// The rule `extend_arc`.
@@ -17,7 +18,11 @@ pub struct ExtendArc;
 
 /// The parameters of `extend_arc`: none.
 #[derive(Debug, Deserialize)]
-struct Params {}
+struct Params {
+    /// The levels the rule acts on; every level when left out.
+    #[serde(default)]
+    level: LevelFilter,
+}
 
 /// The bridges of free cells from room cells `u` to room cells `v`, each in order from u, every
 /// step able to have a door (ruling R1): one cell joinable to both rooms; when there is none,
@@ -63,7 +68,10 @@ impl Rule for ExtendArc {
 
     /// Per open or locked connection (never a drop), its rooms as (near, far) and every bridge
     /// between them; the match holds the bridge's cells, weight 1.
-    fn matches(&self, s: &MissionState, _: &dyn RuleParams) -> Vec<Match> {
+    fn matches(&self, s: &MissionState, p: &dyn RuleParams) -> Vec<Match> {
+        let Some(p) = params_of::<Params>(p) else {
+            return Vec::new();
+        };
         let order = later_order(&s.graph);
         let mut out = Vec::new();
         for c in &s.graph.connections {
@@ -77,7 +85,7 @@ impl Rule for ExtendArc {
                 weight: 1,
             }));
         }
-        out
+        p.level.retain(s, out)
     }
 
     /// Replaces the connection by the bridge's 1x1 open `path` rooms of the program: open from

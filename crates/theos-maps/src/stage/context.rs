@@ -2,17 +2,22 @@
 //! the progress callback.
 
 mod layers;
+mod levels;
 #[cfg(test)]
 mod tests;
 
 use std::collections::BTreeSet;
 
+use theos_map_format::LayerKey;
+
 use super::{Access, Finding, LayerSpec, Stage, StageError, StageParams, StageReport};
 use crate::grid::Grid;
 use crate::kernels::KernelError;
+use crate::kernels::walk::WalkModel;
 use crate::progress::{CancelToken, Progress};
 use crate::rng::StageRng;
 use crate::world::{Layer, LayerKind, MapFrame, World};
+use levels::Sel;
 
 /// Where a per-step process is in the time loop of the stage that runs it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -50,14 +55,17 @@ pub struct StageContext<'w> {
     key: String,
     reads: Vec<LayerSpec>,
     writes: Vec<LayerSpec>,
-    written: BTreeSet<String>,
+    /// The level this run is bound to; `None` for a run once for the whole map.
+    level: Option<String>,
+    written: BTreeSet<LayerKey>,
     /// The written sets of the contexts this one is a child of, nearest first.
-    ancestors: Vec<&'w mut BTreeSet<String>>,
+    ancestors: Vec<&'w mut BTreeSet<LayerKey>>,
     rng: StageRng,
     run_seed: u64,
     cancel: CancelToken,
     progress: &'w mut dyn FnMut(&Progress),
     step: Option<StepInfo>,
+    walk_model: Option<WalkModel>,
 }
 
 impl<'w> StageContext<'w> {
@@ -79,6 +87,7 @@ impl<'w> StageContext<'w> {
             key: key.to_owned(),
             reads: stage.reads(params),
             writes: stage.writes(params),
+            level: None,
             written: BTreeSet::new(),
             ancestors: Vec::new(),
             rng: StageRng::for_key(run_seed, key),
@@ -86,7 +95,22 @@ impl<'w> StageContext<'w> {
             cancel: cancel.clone(),
             progress,
             step: None,
+            walk_model: None,
         }
+    }
+
+    /// The context with the plan's walk model, which [`StageContext::walk_model`] hands out.
+    #[must_use]
+    pub(crate) fn with_walk_model(mut self, model: Option<WalkModel>) -> Self {
+        self.walk_model = model;
+        self
+    }
+
+    /// The terms of every walk of this run: the parameters of the plan's `travel` stage, `None`
+    /// when the recipe has none.
+    #[must_use]
+    pub fn walk_model(&self) -> Option<&WalkModel> {
+        self.walk_model.as_ref()
     }
 
     /// The context of the per-step `process` with `params` inside this stage, keyed `key`
@@ -113,9 +137,11 @@ impl<'w> StageContext<'w> {
             self.run_seed,
             &self.cancel,
             &mut *self.progress,
-        );
+        )
+        .with_walk_model(self.walk_model);
         child.stage = format!("{}/{}", self.stage, process.id());
         child.ancestors = ancestors;
+        child.level.clone_from(&self.level);
         child.step = Some(step);
         child
     }
@@ -186,6 +212,20 @@ impl<'w> StageContext<'w> {
         StageRng::for_key(self.run_seed, &format!("{}/{purpose}", self.key))
     }
 
+    /// A random stream for one `purpose` that every level's run of the stage shares:
+    /// `for_key(seed, "<key without @<L>>/<purpose>")`. A run without a level gets the stream of
+    /// [`StageContext::sub_rng`]. For draws that must come out the same on every level, such as
+    /// the place of a link patch both levels carve (P30 spec §5.9).
+    #[must_use]
+    pub fn map_sub_rng(&self, purpose: &str) -> StageRng {
+        let key = self
+            .level
+            .as_deref()
+            .and_then(|level| self.key.strip_suffix(&format!("@{level}")))
+            .unwrap_or(&self.key);
+        StageRng::for_key(self.run_seed, &format!("{key}/{purpose}"))
+    }
+
     /// Whether the run was cancelled.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
@@ -235,10 +275,7 @@ impl<'w> StageContext<'w> {
     /// # Errors
     /// [`StageError`] as [`StageContext::f64_opt`] and [`StageContext::take_f64`].
     pub fn take_f64_opt(&mut self, name: &str) -> Result<Option<Grid<f64>>, StageError> {
-        if self.f64_opt(name)?.is_none() {
-            return Ok(None);
-        }
-        self.take_f64(name).map(Some)
+        self.take_f64_opt_sel(Sel::Bound, name)
     }
 
     /// The stage error for a kernel's `err`: [`KernelError::Cancelled`] stays a cancel, any
@@ -263,30 +300,21 @@ impl<'w> StageContext<'w> {
     ///
     /// # Errors
     /// [`StageError::Undeclared`] when `name` is not a declared write,
-    /// [`StageError::WrongKind`] when `layer` is not of the declared kind, and
+    /// [`StageError::WrongKind`] when `layer` is not of the declared kind,
+    /// [`StageError::NoLevel`] for a level layer in a run without a level, and
     /// [`StageError::World`] when a raster does not have the frame's shape.
     pub fn write(&mut self, name: &str, layer: Layer) -> Result<(), StageError> {
-        self.check_declared(name, Access::Write, layer.kind())?;
-        self.world
-            .insert(name, layer)
-            .map_err(|source| StageError::World {
-                stage: self.stage.clone(),
-                source,
-            })?;
-        self.written.insert(name.to_owned());
-        for written in &mut self.ancestors {
-            written.insert(name.to_owned());
-        }
-        Ok(())
+        self.write_sel(Sel::Bound, name, layer)
     }
 
-    /// The layers written through this context or its children, by name.
+    /// The layers written through this context or its children, by level and name.
     #[must_use]
-    pub fn written(&self) -> &BTreeSet<String> {
+    pub fn written(&self) -> &BTreeSet<LayerKey> {
         &self.written
     }
 
-    /// Checks that every declared write that is not optional was written and is still held.
+    /// Checks that every declared write that is not optional was written and is still held: a
+    /// map layer once, a level layer on the run's level, or on every level in a run without one.
     ///
     /// # Errors
     /// [`StageError::NotWritten`] naming the first missing layer.
@@ -295,7 +323,12 @@ impl<'w> StageContext<'w> {
             .writes
             .iter()
             .filter(|spec| !spec.optional)
-            .find(|spec| !self.written.contains(spec.name) || self.world.get(spec.name).is_none());
+            .find(|spec| {
+                !self
+                    .finish_keys(spec)
+                    .iter()
+                    .all(|key| self.written.contains(key) && self.holds(key))
+            });
         match missing {
             Some(spec) => Err(StageError::NotWritten {
                 stage: self.stage.clone(),
@@ -305,13 +338,13 @@ impl<'w> StageContext<'w> {
         }
     }
 
-    /// Checks that `name` is declared for `access` as `kind`.
+    /// Checks that `name` is declared for `access` as `kind`, and returns its declaration.
     fn check_declared(
         &self,
         name: &str,
         access: Access,
         kind: LayerKind,
-    ) -> Result<(), StageError> {
+    ) -> Result<LayerSpec, StageError> {
         let specs = match access {
             Access::Read => &self.reads,
             Access::Write => &self.writes,
@@ -323,7 +356,7 @@ impl<'w> StageContext<'w> {
                 access,
             }),
             Some(spec) if spec.kind != kind => Err(self.wrong_kind(name, spec.kind, kind)),
-            Some(_) => Ok(()),
+            Some(spec) => Ok(*spec),
         }
     }
 

@@ -15,11 +15,12 @@ pub mod settlements;
 pub mod sites;
 pub mod tectonics;
 pub mod travel;
+pub(crate) mod walk;
 
 #[cfg(test)]
 pub(crate) mod support;
 
-use crate::features::{Feature, FeatureSet};
+use crate::features::{Feature, FeatureSet, Geometry, Prop};
 use crate::grid::Grid;
 use crate::kernels::KernelError;
 use crate::kernels::distance::distance;
@@ -74,4 +75,20 @@ pub(crate) fn add_features(
     let mut set = *ctx.take_value_or_default::<FeatureSet>("features")?;
     set.extend(found);
     ctx.write("features", Layer::Value(Box::new(set)))
+}
+
+/// The point of the first `settlement` feature in the world value `features` whose `hub` property
+/// is `true`, in metres; `None` when no settlement is the hub or no stage wrote the value yet.
+///
+/// # Errors
+/// [`StageError`] when `features` is not a declared read of the stage or not a feature set.
+pub(crate) fn hub_point(ctx: &StageContext<'_>) -> Result<Option<[f64; 2]>, StageError> {
+    Ok(ctx.value_opt::<FeatureSet>("features")?.and_then(|set| {
+        set.of_kind("settlement")
+            .find(|(_, f)| f.props.get("hub") == Some(&Prop::Bool(true)))
+            .and_then(|(_, f)| match f.geometry {
+                Geometry::Point(at) => Some(at),
+                _ => None,
+            })
+    }))
 }

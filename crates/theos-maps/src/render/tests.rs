@@ -7,7 +7,7 @@ use super::palette::Rgb;
 use super::test_support::Image;
 use super::test_support::{TestResult, TestWorld, decode};
 use super::truth::{MARGIN, TRUTH_BOTTOM_PX, TRUTH_TOP_PX};
-use super::{RENDERS, RenderError, canvas, render, styles};
+use super::{RENDERS, RenderError, Role, canvas, render, styles};
 use crate::features::{FeatureSet, Prop};
 use crate::kernels::num::{to_f64, to_index};
 use crate::progress::CancelToken;
@@ -396,7 +396,7 @@ fn every_render_gives_the_same_bytes_twice() -> TestResult {
 #[test]
 fn truth_matches_its_recorded_hash() -> TestResult {
     // Recorded on Windows x64 (Task 40, rustc 1.99.1, dev profile); Linux CI on every PR and
-    // the weekly `platforms` workflow (Windows, macOS) confirm it elsewhere.
+    // the `platforms` workflow (every pull request that touches code, and weekly; Windows, macOS) confirm it elsewhere.
     let png = canvas::encode_png(&world().draw_with("truth", None, "Recipe · seed 7")?)?;
     assert_eq!(
         sha256_hex(&png),
@@ -424,4 +424,119 @@ fn every_render_stops_on_cancel() {
         let result = draw(&w.input(&cancel));
         assert!(matches!(result, Err(RenderError::Cancelled)), "{name}");
     }
+}
+
+// AC: CE-79.1
+#[test]
+fn per_level_render_names() {
+    let level = |id: &str, elevation_m: f64| theos_map_format::Level {
+        id: id.to_owned(),
+        elevation_m,
+        name: None,
+    };
+    let levels = [level("ground", 0.0), level("upper", 3.0)];
+    let names = |levels: &[theos_map_format::Level]| -> Vec<String> {
+        super::names(MapKind::Interior, Role::Standard)
+            .flat_map(|name| super::pictures(MapKind::Interior, name, levels))
+            .map(|(name, _)| name)
+            .collect()
+    };
+    assert_eq!(
+        names(&levels),
+        [
+            "base-ground",
+            "base-upper",
+            "blueprint-ground",
+            "blueprint-upper",
+            "graph"
+        ]
+    );
+    // without levels the names are today's
+    assert_eq!(names(&[]), ["base", "blueprint", "graph"]);
+    // the level each picture draws
+    let base = super::pictures(MapKind::Interior, "base", &levels);
+    assert_eq!(base[1].1, Some("upper"));
+    // the other kinds have no per-level render
+    assert_eq!(
+        super::pictures(MapKind::Terrain, "base", &levels),
+        [("base".to_owned(), None)]
+    );
+}
+
+/// The pixel `(x, y)` of the map area in the render `name`: `truth` has a margin above it.
+fn map_px(name: &str, y: usize) -> usize {
+    if name == "truth" {
+        y + px(TRUTH_TOP_PX)
+    } else {
+        y
+    }
+}
+
+#[test]
+fn renders_paint_void() -> TestResult {
+    let mut w = world();
+    w.void(10..20, 12..30);
+    for name in every_render() {
+        let image = decode(&canvas::encode_png(&w.draw_with(name, None, "")?)?);
+        for y in 20..40 {
+            for x in 24..60 {
+                assert_eq!(
+                    image.rgb(x, map_px(name, y)),
+                    super::palette::VOID,
+                    "{name} at ({x}, {y})"
+                );
+            }
+        }
+        // A pixel of the floor beside the void is not void.
+        assert_ne!(
+            image.rgb(10, map_px(name, 30)),
+            super::palette::VOID,
+            "{name}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn truth_draws_rim_and_wall_sides() -> TestResult {
+    use theos_map_format::SideKind::{Open, Rim, Wall};
+    let mut w = world();
+    w.sides([Rim, Wall, Open, Open]);
+    let image = decode(&canvas::encode_png(&w.draw_with("truth", None, "")?)?);
+    let top = px(TRUTH_TOP_PX);
+    let (width, height) = (px(FRAME_PX.0), px(FRAME_PX.1));
+    assert_eq!(image.rgb(width / 2, top), styles::RIM.colour, "north");
+    assert_eq!(
+        image.rgb(width - 1, top + height / 2),
+        styles::WALL.colour,
+        "east"
+    );
+    for (x, y, side) in [
+        (width / 2, top + height - 1, "south"),
+        (0, top + height / 2, "west"),
+    ] {
+        let c = image.rgb(x, y);
+        assert!(
+            c != styles::RIM.colour && c != styles::WALL.colour,
+            "{side}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn base_stays_frame_exact() -> TestResult {
+    use theos_map_format::SideKind::{Rim, Wall};
+    let mut w = world();
+    w.sides([Rim, Wall, Rim, Wall]);
+    w.void(0..4, 0..4);
+    let pixmap = w.draw_with("base", None, "title")?;
+    assert_eq!((pixmap.width(), pixmap.height()), FRAME_PX);
+    let image = decode(&canvas::encode_png(&pixmap)?);
+    let width = px(FRAME_PX.0);
+    for c in [image.rgb(width / 2, 0), image.rgb(width - 1, 40)] {
+        assert!(c != styles::RIM.colour && c != styles::WALL.colour);
+    }
+    assert_eq!(image.rgb(2, 2), super::palette::VOID);
+    Ok(())
 }

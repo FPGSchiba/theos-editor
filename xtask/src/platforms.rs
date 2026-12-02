@@ -4,14 +4,19 @@
 //! the step outputs, so a run lists only the jobs it runs and no skipped job covers the real job
 //! of another run on a pull request.
 
+use std::cell::{OnceCell, RefCell};
 use std::ffi::OsStr;
 use std::io::Write;
+use std::path::Path;
 
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::ci;
 use crate::github_output::{append_output, not_set};
-use crate::{Error, Result};
+use crate::scope::{self, Scope};
+use crate::verdict::Check;
+use crate::{Error, Result, needs};
 
 /// One operating system job of the `platforms` workflow, as a matrix entry.
 #[derive(Serialize, Clone, PartialEq, Eq, Debug)]
@@ -27,6 +32,17 @@ pub struct Platform {
     pub ui: bool,
     /// Where Playwright keeps its browsers on this OS (empty without `ui`).
     pub browsers_path: &'static str,
+}
+
+impl Platform {
+    /// The checks the job runs, as the gate names them. A name that is no check is left out.
+    #[must_use]
+    pub fn check_list(&self) -> Vec<Check> {
+        self.checks
+            .split(',')
+            .filter_map(Check::from_name)
+            .collect()
+    }
 }
 
 /// Every platform, in the order a run lists them.
@@ -79,10 +95,16 @@ fn input_is_true(payload: &Value, name: &str) -> bool {
 
 /// The platforms of the event called `event_name` with the payload `payload`: the schedule runs
 /// `windows` and `macos`; a manual run the ones whose input (`windows`, `macos`, `macos_intel`) is
-/// true; a pull request the one its label names, `windows` or `macos` only; anything else none.
+/// true; a label on a pull request the platform it names, `windows` or `macos` only; any other
+/// pull request event `windows` and `macos` when `runs` says the run's scope runs any of their
+/// checks; anything else none. `runs` is asked only for pull request events other than a label.
 /// `linux` is never selected: it runs in the release workflow only (see [`all`]).
 #[must_use]
-pub fn select(event_name: &str, payload: &Value) -> Vec<&'static Platform> {
+pub fn select(
+    event_name: &str,
+    payload: &Value,
+    runs: &dyn Fn(&[Check]) -> bool,
+) -> Vec<&'static Platform> {
     let named = |name: &str| PLATFORMS.iter().find(|platform| platform.name == name);
     let selected: Vec<&'static Platform> = match event_name {
         "schedule" => ["windows", "macos"].into_iter().filter_map(named).collect(),
@@ -90,12 +112,17 @@ pub fn select(event_name: &str, payload: &Value) -> Vec<&'static Platform> {
             .iter()
             .filter(|platform| input_is_true(payload, &platform.name.replace('-', "_")))
             .collect(),
-        "pull_request" => payload
+        "pull_request" if payload["action"] == "labeled" => payload
             .pointer("/label/name")
             .and_then(Value::as_str)
             .filter(|name| matches!(*name, "windows" | "macos"))
             .and_then(named)
             .into_iter()
+            .collect(),
+        "pull_request" => ["windows", "macos"]
+            .into_iter()
+            .filter_map(named)
+            .filter(|platform| runs(&platform.check_list()))
             .collect(),
         _ => Vec::new(),
     };
@@ -108,15 +135,21 @@ pub fn select(event_name: &str, payload: &Value) -> Vec<&'static Platform> {
 /// Picks the platforms of the current run and writes them as compact JSON to `out` and, when
 /// there is a step output file, as `matrix=<json>` to it. The event is read from
 /// `GITHUB_EVENT_NAME` and the file at `GITHUB_EVENT_PATH`; without them (outside GitHub Actions)
-/// the selection is the schedule's. With `all` every platform is written and the event is not
-/// read. Always succeeds, so returns `true`.
+/// the selection is the schedule's. `root` is the repository the scope of a pull request is
+/// decided in. With `all` every platform is written and neither the event nor the scope is read.
+/// Always succeeds, so returns `true`.
 ///
 /// # Errors
 ///
 /// Fails when the event file cannot be read or parsed, when `out` or the step output file cannot
 /// be written, and under GitHub Actions when there is no step output file: the jobs that wait
 /// for the matrix would not run, and the run would end green without testing anything.
-pub fn run(all: bool, output_file: Option<&OsStr>, out: &mut dyn Write) -> Result<bool> {
+pub fn run(
+    root: &Path,
+    all: bool,
+    output_file: Option<&OsStr>,
+    out: &mut dyn Write,
+) -> Result<bool> {
     if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") && output_file.is_none() {
         return Err(not_set());
     }
@@ -124,35 +157,74 @@ pub fn run(all: bool, output_file: Option<&OsStr>, out: &mut dyn Write) -> Resul
         write_matrix(&self::all(), output_file, out)?;
         return Ok(true);
     }
-    let (name, payload) = match (
-        std::env::var("GITHUB_EVENT_NAME"),
-        std::env::var_os("GITHUB_EVENT_PATH"),
-    ) {
-        (Ok(name), Some(path)) => {
-            let text = std::fs::read_to_string(&path).map_err(|source| Error::Io {
-                path: path.clone().into(),
+    let name = std::env::var("GITHUB_EVENT_NAME").ok();
+    let payload_text = match (&name, std::env::var_os("GITHUB_EVENT_PATH")) {
+        (Some(_), Some(path)) => {
+            Some(std::fs::read_to_string(&path).map_err(|source| Error::Io {
+                path: path.into(),
                 source,
-            })?;
-            let payload = serde_json::from_str(&text).map_err(|error| Error::Parse {
-                what: "the GitHub event payload".to_owned(),
-                message: error.to_string(),
-            })?;
-            (name, payload)
+            })?)
         }
-        _ => ("schedule".to_owned(), Value::Null),
+        _ => None,
     };
-    write_matrix(&select(&name, &payload), output_file, out)?;
+    let event_name = match (&name, &payload_text) {
+        (Some(name), Some(_)) => name.as_str(),
+        _ => "schedule",
+    };
+    run_with(root, event_name, payload_text.as_deref(), output_file, out)
+}
+
+/// [`run`] for the event `event_name` with the payload text `payload_text` (none: `null`).
+///
+/// # Errors
+///
+/// As [`run`], for the payload and the outputs.
+pub fn run_with(
+    root: &Path,
+    event_name: &str,
+    payload_text: Option<&str>,
+    output_file: Option<&OsStr>,
+    out: &mut dyn Write,
+) -> Result<bool> {
+    let payload = match payload_text {
+        Some(text) => serde_json::from_str(text).map_err(|error| Error::Parse {
+            what: "the GitHub event payload".to_owned(),
+            message: error.to_string(),
+        })?,
+        None => Value::Null,
+    };
+    let scope: OnceCell<Option<Scope>> = OnceCell::new();
+    let failure = RefCell::new(None);
+    let runs = |checks: &[Check]| {
+        let decided = scope.get_or_init(|| {
+            match ci::parse_event(event_name, payload_text.unwrap_or("null")) {
+                Ok(event) => Some(scope::for_run(root, Some(&event), false)),
+                Err(error) => {
+                    *failure.borrow_mut() = Some(error);
+                    None
+                }
+            }
+        });
+        decided
+            .as_ref()
+            .is_some_and(|scope| needs::needed_under(scope, root, checks))
+    };
+    let selected = select(event_name, &payload, &runs);
+    if let Some(error) = failure.into_inner() {
+        return Err(error);
+    }
+    write_matrix(&selected, output_file, out)?;
     Ok(true)
 }
 
-/// Writes `platforms` as compact JSON to `out` and, when there is an `output_file`, as
+/// Writes the platforms as compact JSON to `out` and, when there is an `output_file`, as
 /// `matrix=<json>` to it.
 fn write_matrix(
-    platforms: &[&'static Platform],
+    selected: &[&Platform],
     output_file: Option<&OsStr>,
     out: &mut dyn Write,
 ) -> Result<()> {
-    let json = serde_json::to_string(platforms).map_err(|error| Error::Parse {
+    let json = serde_json::to_string(selected).map_err(|error| Error::Parse {
         what: "the platform matrix".to_owned(),
         message: error.to_string(),
     })?;
@@ -173,19 +245,158 @@ mod tests {
     use super::*;
 
     const NONE: [&str; 0] = [];
+    const ALL: &dyn Fn(&[Check]) -> bool = &|_| true;
+    const NOTHING: &dyn Fn(&[Check]) -> bool = &|_| false;
 
-    type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
+    type TestResult<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-    fn names(event: &str, payload: &Value) -> Vec<&'static str> {
-        select(event, payload)
+    fn names(event: &str, payload: &Value, runs: &dyn Fn(&[Check]) -> bool) -> Vec<&'static str> {
+        select(event, payload, runs)
             .into_iter()
             .map(|platform| platform.name)
             .collect()
     }
 
+    // AC: CE-08P.1
+    #[test]
+    fn a_push_to_a_pull_request_that_touches_code_runs_windows_and_macos() {
+        for action in ["opened", "synchronize", "reopened"] {
+            let payload = json!({"action": action});
+            assert_eq!(
+                names("pull_request", &payload, ALL),
+                ["windows", "macos"],
+                "{action}"
+            );
+            assert_eq!(names("pull_request", &payload, NOTHING), NONE, "{action}");
+        }
+    }
+
+    // AC: CE-08P.1
+    #[test]
+    fn the_question_names_the_checks_of_each_platform() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let runs = |checks: &[Check]| {
+            asked.borrow_mut().push(checks.to_vec());
+            true
+        };
+        let _ = select("pull_request", &json!({"action": "synchronize"}), &runs);
+        assert_eq!(
+            *asked.borrow(),
+            [PLATFORMS[0].check_list(), PLATFORMS[1].check_list()]
+        );
+    }
+
+    // AC: CE-08P.1
+    #[test]
+    fn a_label_selects_its_platform_whatever_the_scope() {
+        let label = |name: &str| json!({"action": "labeled", "label": {"name": name}});
+        assert_eq!(
+            names("pull_request", &label("windows"), NOTHING),
+            ["windows"]
+        );
+        assert_eq!(names("pull_request", &label("needs-jann"), ALL), NONE);
+        assert_eq!(names("pull_request", &label("approved"), ALL), NONE);
+    }
+
+    // AC: CE-08P.1
+    #[test]
+    fn no_pull_request_event_selects_intel() {
+        for payload in [
+            json!({"action": "synchronize"}),
+            json!({"action": "labeled", "label": {"name": "macos-intel"}}),
+        ] {
+            assert!(!names("pull_request", &payload, ALL).contains(&"macos-intel"));
+        }
+    }
+
+    #[test]
+    fn every_check_name_of_the_table_parses() {
+        for platform in &PLATFORMS {
+            assert_eq!(
+                platform.check_list().len(),
+                platform.checks.split(',').count(),
+                "{}",
+                platform.name
+            );
+        }
+    }
+
+    /// A `pull_request` payload with `action` from `base` to `head` on the branch `head_ref`.
+    fn payload(action: &str, base: &str, head: &str, head_ref: &str) -> String {
+        json!({
+            "action": action,
+            "pull_request": {
+                "number": 1,
+                "title": "docs: a",
+                "body": null,
+                "base": {"ref": "main", "sha": base},
+                "head": {"ref": head_ref, "sha": head},
+            },
+        })
+        .to_string()
+    }
+
+    fn selected_by_run(root: &Path, payload: &str) -> TestResult<String> {
+        let mut out = Vec::new();
+        run_with(root, "pull_request", Some(payload), None, &mut out)?;
+        Ok(String::from_utf8(out)?)
+    }
+
+    // AC: CE-08P.1
+    #[test]
+    fn run_selects_from_the_pull_requests_changes() -> TestResult {
+        use crate::git::testing::{commit, git, init_repo};
+        let dir = init_repo()?;
+        let path = dir.path();
+        let write = |file: &str, text: &str| -> TestResult {
+            let full = path.join(file);
+            if let Some(parent) = full.parent() {
+                std::fs::create_dir_all(parent)?;
+            }
+            std::fs::write(full, text)?;
+            Ok(())
+        };
+        write(
+            "gate/code-paths.toml",
+            include_str!("../../gate/code-paths.toml"),
+        )?;
+        write("README.md", "x\n")?;
+        let initial = commit(path, "chore: initial")?;
+        git(path, &["update-ref", "refs/remotes/origin/main", &initial])?;
+        git(path, &["switch", "-q", "-c", "docs/x"])?;
+        write("docs/a.md", "a\n")?;
+        let docs = commit(path, "docs: a")?;
+        let docs_only = payload("synchronize", &initial, &docs, "docs/x");
+        assert_eq!(selected_by_run(path, &docs_only)?.trim(), "[]");
+        write("src/lib.rs", "\n")?;
+        let code = commit(path, "feat: b")?;
+        let with_code = payload("synchronize", &initial, &code, "docs/x");
+        let printed = selected_by_run(path, &with_code)?;
+        assert!(printed.starts_with("[{\"name\":\"windows\""), "{printed}");
+        assert!(printed.contains("\"name\":\"macos\""), "{printed}");
+        let phase = payload("synchronize", &initial, &docs, "phase/P54-x");
+        let printed = selected_by_run(path, &phase)?;
+        assert!(printed.contains("\"name\":\"windows\""), "{printed}");
+        assert!(printed.contains("\"name\":\"macos\""), "{printed}");
+        Ok(())
+    }
+
+    #[test]
+    fn an_unreadable_pull_request_payload_is_a_parse_error() {
+        let mut out = Vec::new();
+        let result = run_with(
+            Path::new("."),
+            "pull_request",
+            Some(r#"{"action": "synchronize"}"#),
+            None,
+            &mut out,
+        );
+        assert!(matches!(result, Err(Error::Parse { .. })), "{result:?}");
+    }
+
     #[test]
     fn the_schedule_runs_windows_and_macos() {
-        assert_eq!(names("schedule", &Value::Null), ["windows", "macos"]);
+        assert_eq!(names("schedule", &Value::Null, ALL), ["windows", "macos"]);
     }
 
     #[test]
@@ -195,26 +406,28 @@ mod tests {
         let booleans = json!({"inputs": {"windows": true, "macos": false, "macos_intel": true}});
         for payload in [strings, booleans] {
             assert_eq!(
-                names("workflow_dispatch", &payload),
+                names("workflow_dispatch", &payload, ALL),
                 ["windows", "macos-intel"]
             );
         }
-        assert_eq!(names("workflow_dispatch", &json!({})), NONE);
+        assert_eq!(names("workflow_dispatch", &json!({}), ALL), NONE);
     }
 
     #[test]
     fn a_pull_request_runs_the_platform_its_label_names() {
         let label = |name: &str| json!({"action": "labeled", "label": {"name": name}});
-        assert_eq!(names("pull_request", &label("macos")), ["macos"]);
-        assert_eq!(names("pull_request", &label("windows")), ["windows"]);
-        assert_eq!(names("pull_request", &label("approved")), NONE);
-        assert_eq!(names("pull_request", &label("macos-intel")), NONE);
-        assert_eq!(names("pull_request", &json!({"action": "opened"})), NONE);
+        assert_eq!(names("pull_request", &label("macos"), ALL), ["macos"]);
+        assert_eq!(names("pull_request", &label("windows"), ALL), ["windows"]);
+        assert_eq!(names("pull_request", &label("approved"), ALL), NONE);
+        assert_eq!(names("pull_request", &label("macos-intel"), ALL), NONE);
     }
 
     #[test]
     fn any_other_event_runs_nothing() {
-        assert_eq!(names("push", &json!({"label": {"name": "windows"}})), NONE);
+        assert_eq!(
+            names("push", &json!({"label": {"name": "windows"}}), ALL),
+            NONE
+        );
     }
 
     #[test]
@@ -234,11 +447,8 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let file = dir.path().join("output");
         let mut out = Vec::new();
-        write_matrix(
-            &select("schedule", &Value::Null),
-            Some(file.as_os_str()),
-            &mut out,
-        )?;
+        let selected = select("schedule", &Value::Null, ALL);
+        write_matrix(&selected, Some(file.as_os_str()), &mut out)?;
         let printed = String::from_utf8(out)?;
         assert!(printed.starts_with("[{\"name\":\"windows\""), "{printed}");
         let written = std::fs::read_to_string(&file)?;
@@ -268,10 +478,17 @@ mod tests {
     fn no_platforms_run_selects_linux() {
         let everything = json!({"inputs": {"windows": true, "macos": true, "macos_intel": true,
             "linux": true}});
-        assert!(!names("schedule", &Value::Null).contains(&"linux"));
-        assert!(!names("workflow_dispatch", &everything).contains(&"linux"));
+        assert!(!names("schedule", &Value::Null, ALL).contains(&"linux"));
+        assert!(!names("workflow_dispatch", &everything, ALL).contains(&"linux"));
         let label = json!({"action": "labeled", "label": {"name": "linux"}});
-        assert!(!names("pull_request", &label).contains(&"linux"));
+        assert!(!names("pull_request", &label, ALL).contains(&"linux"));
+        for action in ["opened", "synchronize", "reopened"] {
+            let push = json!({"action": action});
+            assert!(
+                !names("pull_request", &push, ALL).contains(&"linux"),
+                "{action}"
+            );
+        }
     }
 
     #[test]
@@ -279,7 +496,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let file = dir.path().join("output");
         let mut out = Vec::new();
-        assert!(run(true, Some(file.as_os_str()), &mut out)?);
+        assert!(run(Path::new("."), true, Some(file.as_os_str()), &mut out)?);
         let written = std::fs::read_to_string(&file)?;
         let json = written.strip_prefix("matrix=").ok_or("no matrix=")?;
         let entries: Vec<Value> = serde_json::from_str(json.trim_end())?;

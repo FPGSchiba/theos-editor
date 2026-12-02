@@ -15,6 +15,7 @@ use serde_json::Value;
 use crate::{Error, Result};
 
 pub mod gh_cli;
+mod gh_pr;
 pub mod settings;
 
 #[cfg(test)]
@@ -43,6 +44,120 @@ pub struct LabelSpec {
     pub color: String,
     /// What the label means, in a few words.
     pub description: String,
+}
+
+/// Where a pull request stands in its life.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PrLifecycle {
+    /// Still open.
+    Open,
+    /// Merged.
+    Merged,
+    /// Closed without a merge.
+    Closed,
+}
+
+/// Whether GitHub can merge the branch of a pull request into its base without a conflict.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Mergeable {
+    /// It merges cleanly.
+    Mergeable,
+    /// It conflicts with the base.
+    Conflicting,
+    /// GitHub has not worked it out yet, or says something this code does not know.
+    Unknown,
+}
+
+/// What stands between a pull request and its merge, as GitHub's `mergeStateStatus` says.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MergeState {
+    /// The branch is behind the base.
+    Behind,
+    /// A rule blocks the merge, such as a missing review or a required check.
+    Blocked,
+    /// Nothing stands in the way.
+    Clean,
+    /// The branch conflicts with the base.
+    Dirty,
+    /// The pull request is a draft.
+    Draft,
+    /// Mergeable, with passing checks and hooks.
+    HasHooks,
+    /// GitHub has not worked it out yet, or says something this code does not know.
+    Unknown,
+    /// Mergeable, but a check that is not required fails.
+    Unstable,
+}
+
+/// The outcome of a check, in the groups `gh pr checks` sorts them into.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Bucket {
+    /// It passed.
+    Pass,
+    /// It failed.
+    Fail,
+    /// It has not finished, or its bucket is one this code does not know.
+    Pending,
+    /// It did not run on purpose.
+    Skipping,
+    /// It was cancelled.
+    Cancel,
+}
+
+/// A pull request as the watch reads it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct PrState {
+    /// Open, merged or closed.
+    pub state: PrLifecycle,
+    /// Whether it merges without a conflict.
+    pub mergeable: Mergeable,
+    /// What stands between it and the merge.
+    pub merge_state: MergeState,
+    /// The id of its head commit.
+    pub head: String,
+    /// The names of its labels.
+    pub labels: Vec<String>,
+}
+
+/// One check of a pull request.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct CheckState {
+    /// The name of the job or status, such as `gate`.
+    pub name: String,
+    /// The workflow it belongs to; empty for a check that is not a workflow, such as `GitGuardian`.
+    pub workflow: String,
+    /// How it ended, or that it has not.
+    pub bucket: Bucket,
+    /// Where to read it.
+    pub link: String,
+    /// GitHub's short description of it; often empty.
+    pub description: String,
+}
+
+impl CheckState {
+    /// The id of the Actions job, which is the number after `/job/` in a link such as
+    /// `https://github.com/<o>/<r>/actions/runs/<run>/job/<id>`. `None` for any other link.
+    #[must_use]
+    pub fn job_id(&self) -> Option<u64> {
+        job_id_of(&self.link)
+    }
+
+    /// True when the check is a job of GitHub Actions, whose log can be read.
+    #[must_use]
+    pub fn is_actions_job(&self) -> bool {
+        self.job_id().is_some()
+    }
+}
+
+/// The job id in an Actions job link, see [`CheckState::job_id`].
+pub(crate) fn job_id_of(link: &str) -> Option<u64> {
+    let rest = link.strip_prefix("https://github.com/")?;
+    let (path, job) = rest.split_once("/job/")?;
+    if !path.contains("/actions/runs/") {
+        return None;
+    }
+    let digits: String = job.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
 }
 
 /// The labels and comments of pull requests.
@@ -100,6 +215,37 @@ pub trait PullRequests {
     ///
     /// Fails when GitHub cannot be reached or refuses the request.
     fn comment(&self, pr: u64, body: &str) -> Result<()>;
+
+    /// Pull request `pr` as it is now: its state, mergeability, head commit and labels.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Missing`] when there is no such pull request or no `gh` login; otherwise fails
+    /// when GitHub cannot be reached or answers with something else than a pull request.
+    fn pr_state(&self, pr: u64) -> Result<PrState>;
+
+    /// Every check of pull request `pr`. Empty while GitHub has not started any.
+    ///
+    /// # Errors
+    ///
+    /// Fails like [`PullRequests::pr_state`].
+    fn checks(&self, pr: u64) -> Result<Vec<CheckState>>;
+
+    /// The number of the pull request of `branch`, or `None` when it has none.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Parse`] for a branch that starts with `-`; otherwise fails like
+    /// [`PullRequests::pr_state`].
+    fn branch_pr(&self, branch: &str) -> Result<Option<u64>>;
+
+    /// The log of the Actions job that `job_link` points to.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Parse`] when the link has no job id; otherwise fails like
+    /// [`PullRequests::pr_state`].
+    fn failed_log(&self, job_link: &str) -> Result<String>;
 }
 
 /// The settings of the repository: its rulesets, its merge settings and its labels. The files in

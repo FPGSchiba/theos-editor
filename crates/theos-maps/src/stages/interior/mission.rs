@@ -6,6 +6,7 @@
 //! the match choices, the rules' own draws). The metrics are `applied` and `short`.
 
 use serde::{Deserialize, Serialize};
+use theos_map_format::Level;
 
 use crate::rooms::Role;
 use crate::rooms::lattice::Lattice;
@@ -14,7 +15,7 @@ use crate::stage::{
     too_large_count,
 };
 use crate::stages::interior::mission_core::{
-    MissionReport, MissionState, RuleEntry, key_budget, run_mission,
+    MissionReport, MissionState, RuleEntry, check_level_filters, key_budget, run_mission,
 };
 use crate::stages::interior::program::{CountSpec, ProgramQueue, ProgramRoom, check_program};
 use crate::stages::interior::rules::rules;
@@ -101,6 +102,12 @@ impl TypedStage for Mission {
         key_budget(&rules(), &p.rule).map(|_| ())
     }
 
+    /// Every rule's `level` names a level of the map, which has levels.
+    fn check_levels(&self, p: &MissionParams, levels: &[Level]) -> Result<(), ParamError> {
+        let ids: Vec<String> = levels.iter().map(|l| l.id.clone()).collect();
+        check_level_filters(&ids, &p.rule)
+    }
+
     fn run(
         &self,
         ctx: &mut StageContext<'_>,
@@ -108,7 +115,8 @@ impl TypedStage for Mission {
     ) -> Result<StageReport, StageError> {
         let lattice = ctx.value::<Lattice>("lattice")?.clone();
         let program = ProgramQueue::new(&p.room, ctx.rng());
-        let mut state = MissionState::new(lattice, program);
+        let levels = ctx.levels().iter().map(|l| l.id.clone()).collect();
+        let mut state = MissionState::new(lattice, program).with_levels(levels);
         let done = run_mission(&mut state, &p.rule, &rules(), ctx.rng())
             .map_err(|e| ctx.fail(e.to_string()))?;
         if !state.graph.rooms.iter().any(|r| r.role == Role::Start) {
@@ -219,6 +227,37 @@ cycle = \"lock_key\"";
             per_entry: Vec::new(),
         };
         assert_eq!(no_start(&none), "no rule placed a start room");
+    }
+
+    /// The stage and parameter `plan` refuses `text` at, panicking when it plans.
+    fn plan_refusal(text: &str) -> (Option<String>, Option<String>) {
+        use crate::recipe::RecipeError;
+        use crate::stages::interior::support::plan_recipe;
+        match plan_recipe(text) {
+            Ok(_) => panic!("the plan is made"),
+            Err(crate::RunError::Recipe(RecipeError::Invalid {
+                stage, parameter, ..
+            })) => (stage, parameter),
+            Err(other) => panic!("{other}"),
+        }
+    }
+
+    // AC: CE-79.1
+    #[test]
+    fn a_rule_level_is_refused_when_the_recipe_is_planned() {
+        use crate::stages::interior::support::{plan_recipe, two_level_fixture};
+        let at = (Some("mission".to_owned()), Some("rule[3].level".to_owned()));
+        let known = two_level_fixture("  level = \"ground\"\n");
+        assert!(plan_recipe(&known).is_ok(), "a known level plans");
+        let unknown = two_level_fixture("  level = \"attic\"\n");
+        assert_eq!(plan_refusal(&unknown), at);
+        // On a map without levels a rule has no level to name.
+        let flat = include_str!("../../../tests/fixtures/recipes/fixture-interior.toml").replace(
+            "  rule = \"leaf\"\n  role = \"exit\"\n",
+            "  rule = \"leaf\"\n  role = \"exit\"\n  level = \"ground\"\n",
+        );
+        let at = (Some("mission".to_owned()), Some("rule[2].level".to_owned()));
+        assert_eq!(plan_refusal(&flat), at);
     }
 
     #[test]

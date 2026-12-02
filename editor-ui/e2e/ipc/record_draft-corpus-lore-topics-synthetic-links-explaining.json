@@ -1,0 +1,619 @@
+{
+  "args": {
+    "path": "lore/topics/synthetic-links-explaining.md",
+    "text": "---\n# synthetic fixture (P10), not canon\nid: synthetic-links-explaining\nkind: topic\ntitle: Synthetic links, explaining\nstatus: draft\ntrack: explaining\nsource: https://example.com/p10/links\n---\nA link to a record: [[fates-shrine]]. Links next to punctuation: ([[B-020]]), [[C-031]]; \"[[T-012]]\"? and [[mother-ilse]]!\n\n[[hearth-folk]] starts this line, and the next line ends with a link\nto [[echo-vault]]\n\nThe binders call them ancestors, but the operator-plate names a Listener.\n\nThe alias form shows its own words: [[B-020|Listeners answer to the right song]] and\n[[fates-shrine|Fates' shrine]].\n\nA dangling link points at a record that does not exist yet: [[song-cellar]].\n\nEmphasis around links: *[[fates-shrine]]*, **[[B-020]]** and _[[C-033|the operator-plate clue]]_.\n"
+  },
+  "cmd": "record_draft",
+  "fixture": "editor-corpus",
+  "result": "ok",
+  "value": {
+    "beats": [],
+    "blocks": [
+      {
+        "inlines": [
+          {
+            "text": "A link to a record: ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "fates-shrine",
+            "shown": null,
+            "target": null,
+            "type": "link"
+          },
+          {
+            "text": ". Links next to punctuation: (",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "B-020",
+            "shown": null,
+            "target": null,
+            "type": "link"
+          },
+          {
+            "text": "), ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "C-031",
+            "shown": null,
+            "target": {
+              "id": "C-031",
+              "kind": "clue",
+              "locked": [],
+              "never": false,
+              "path": "lore/clues/C-031.md",
+              "status": "draft",
+              "title": "A spirit murmurs a word in a dead tongue"
+            },
+            "type": "link"
+          },
+          {
+            "text": "; \"",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "T-012",
+            "shown": null,
+            "target": null,
+            "type": "link"
+          },
+          {
+            "text": "\"? and ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "mother-ilse",
+            "shown": null,
+            "target": {
+              "id": "mother-ilse",
+              "kind": "npc",
+              "locked": [],
+              "never": false,
+              "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+              "status": null,
+              "title": "Mother Ilse"
+            },
+            "type": "link"
+          },
+          {
+            "text": "!",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "fragment": null,
+            "id": "hearth-folk",
+            "shown": null,
+            "target": null,
+            "type": "link"
+          },
+          {
+            "text": " starts this line, and the next line ends with a link to ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "echo-vault",
+            "shown": null,
+            "target": null,
+            "type": "link"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "The binders call them ancestors, but the operator-plate names a Listener.",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "The alias form shows its own words: ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "B-020",
+            "shown": "Listeners answer to the right song",
+            "target": null,
+            "type": "link"
+          },
+          {
+            "text": " and ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "fates-shrine",
+            "shown": "Fates' shrine",
+            "target": null,
+            "type": "link"
+          },
+          {
+            "text": ".",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "A dangling link points at a record that does not exist yet: ",
+            "type": "text"
+          },
+          {
+            "fragment": null,
+            "id": "song-cellar",
+            "shown": null,
+            "target": null,
+            "type": "link"
+          },
+          {
+            "text": ".",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      },
+      {
+        "inlines": [
+          {
+            "text": "Emphasis around links: ",
+            "type": "text"
+          },
+          {
+            "inlines": [
+              {
+                "fragment": null,
+                "id": "fates-shrine",
+                "shown": null,
+                "target": null,
+                "type": "link"
+              }
+            ],
+            "type": "emphasis"
+          },
+          {
+            "text": ", ",
+            "type": "text"
+          },
+          {
+            "inlines": [
+              {
+                "fragment": null,
+                "id": "B-020",
+                "shown": null,
+                "target": null,
+                "type": "link"
+              }
+            ],
+            "type": "strong"
+          },
+          {
+            "text": " and ",
+            "type": "text"
+          },
+          {
+            "inlines": [
+              {
+                "fragment": null,
+                "id": "C-033",
+                "shown": "the operator-plate clue",
+                "target": null,
+                "type": "link"
+              }
+            ],
+            "type": "emphasis"
+          },
+          {
+            "text": ".",
+            "type": "text"
+          }
+        ],
+        "type": "paragraph"
+      }
+    ],
+    "callouts": [],
+    "design_notes": [],
+    "fields": [
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "id",
+        "range": {
+          "from": 41,
+          "to": 71
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "synthetic-links-explaining"
+        }
+      },
+      {
+        "editor": {
+          "type": "read_only"
+        },
+        "key": "kind",
+        "range": {
+          "from": 72,
+          "to": 83
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "topic"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "title",
+        "range": {
+          "from": 84,
+          "to": 118
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "Synthetic links, explaining"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "draft",
+            "canon"
+          ]
+        },
+        "key": "status",
+        "range": {
+          "from": 119,
+          "to": 132
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "draft"
+        }
+      },
+      {
+        "editor": {
+          "type": "enum",
+          "values": [
+            "explaining",
+            "in-world"
+          ]
+        },
+        "key": "track",
+        "range": {
+          "from": 133,
+          "to": 150
+        },
+        "required": true,
+        "value": {
+          "type": "text",
+          "value": "explaining"
+        }
+      },
+      {
+        "editor": {
+          "type": "text"
+        },
+        "key": "source",
+        "range": {
+          "from": 151,
+          "to": 188
+        },
+        "required": false,
+        "value": {
+          "type": "text",
+          "value": "https://example.com/p10/links"
+        }
+      }
+    ],
+    "findings": [
+      {
+        "message": "`fates-shrine` names no record",
+        "range": {
+          "from": 213,
+          "to": 229
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`B-020` names no record",
+        "range": {
+          "from": 259,
+          "to": 268
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`T-012` names no record",
+        "range": {
+          "from": 283,
+          "to": 292
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`hearth-folk` names no record",
+        "range": {
+          "from": 317,
+          "to": 332
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`echo-vault` names no record",
+        "range": {
+          "from": 389,
+          "to": 403
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`B-020` names no record",
+        "range": {
+          "from": 516,
+          "to": 560
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`fates-shrine` names no record",
+        "range": {
+          "from": 565,
+          "to": 595
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`song-cellar` names no record",
+        "range": {
+          "from": 658,
+          "to": 673
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`fates-shrine` names no record",
+        "range": {
+          "from": 700,
+          "to": 716
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`B-020` names no record",
+        "range": {
+          "from": 721,
+          "to": 730
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      },
+      {
+        "message": "`C-033` names no record",
+        "range": {
+          "from": 738,
+          "to": 771
+        },
+        "rule": "link/dangling",
+        "severity": "error"
+      }
+    ],
+    "front": {
+      "from": 0,
+      "to": 192
+    },
+    "links": [
+      {
+        "fragment": null,
+        "id": "fates-shrine",
+        "range": {
+          "from": 213,
+          "to": 229
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "B-020",
+        "range": {
+          "from": 259,
+          "to": 268
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "C-031",
+        "range": {
+          "from": 271,
+          "to": 280
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": {
+          "id": "C-031",
+          "kind": "clue",
+          "locked": [],
+          "never": false,
+          "path": "lore/clues/C-031.md",
+          "status": "draft",
+          "title": "A spirit murmurs a word in a dead tongue"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "T-012",
+        "range": {
+          "from": 283,
+          "to": 292
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "mother-ilse",
+        "range": {
+          "from": 299,
+          "to": 314
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": {
+          "id": "mother-ilse",
+          "kind": "npc",
+          "locked": [],
+          "never": false,
+          "path": "people/hearth-folk/fates-cult/mother-ilse.md",
+          "status": null,
+          "title": "Mother Ilse"
+        }
+      },
+      {
+        "fragment": null,
+        "id": "hearth-folk",
+        "range": {
+          "from": 317,
+          "to": 332
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "echo-vault",
+        "range": {
+          "from": 389,
+          "to": 403
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "B-020",
+        "range": {
+          "from": 516,
+          "to": 560
+        },
+        "shown": "Listeners answer to the right song",
+        "slot": "a mention",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "fates-shrine",
+        "range": {
+          "from": 565,
+          "to": 595
+        },
+        "shown": "Fates' shrine",
+        "slot": "a mention",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "song-cellar",
+        "range": {
+          "from": 658,
+          "to": 673
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "fates-shrine",
+        "range": {
+          "from": 700,
+          "to": 716
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "B-020",
+        "range": {
+          "from": 721,
+          "to": 730
+        },
+        "shown": null,
+        "slot": "a mention",
+        "target": null
+      },
+      {
+        "fragment": null,
+        "id": "C-033",
+        "range": {
+          "from": 738,
+          "to": 771
+        },
+        "shown": "the operator-plate clue",
+        "slot": "a mention",
+        "target": null
+      }
+    ],
+    "missing": [
+      {
+        "editor": {
+          "type": "text_list"
+        },
+        "key": "tags"
+      },
+      {
+        "editor": {
+          "kinds": [
+            "topic"
+          ],
+          "type": "link"
+        },
+        "key": "counterpart"
+      }
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "args": {
+    "key": "appearance.theme",
+    "scope": "user",
+    "value": "grid-noir"
+  },
+  "cmd": "settings_set",
+  "result": "ok",
+  "value": null
+}

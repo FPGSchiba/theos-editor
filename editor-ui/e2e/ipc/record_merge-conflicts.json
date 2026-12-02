@@ -1,0 +1,19 @@
+{
+  "args": {
+    "base": "a\n",
+    "mine": "x\n",
+    "theirs": "y\n"
+  },
+  "cmd": "record_merge",
+  "result": "ok",
+  "value": {
+    "kind": "conflicts",
+    "regions": [
+      {
+        "from": 0,
+        "to": 1
+      }
+    ],
+    "text": "x\n"
+  }
+}

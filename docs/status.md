@@ -13,14 +13,14 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P04 | Validation, lore rules, ledger, formalism mirror | theos-editor | done | #21 | #28 |
 | P05 | CLI and hook | theos-editor | done | #35, #41 | #42 |
 | P06 | Command layer and repo lock | theos-editor | done | #36 | #39 |
-| P07 | Agent sessions, review, MCP propose | theos-editor | spec-pr | #84 | |
+| P07 | Agent sessions, review, MCP propose | theos-editor | done | #84 | #90 |
 | P08 | Map format and terrain generator | theos-editor | done | #27 | #44 |
 | P09 | Generator layer and generator tools | theos-editor | todo | | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
 | P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
-| P12 | Manuscript editor | theos-editor | spec-pr | | spec PR on `spec/P12-manuscript-editor` |
+| P12 | Manuscript editor | theos-editor | done | #81 | #91 |
 | P13 | Changes and Review screens | theos-editor | todo | | |
-| P14 | Start and Settings | theos-editor | spec-pr | | spec on `spec/P14-start-and-settings` |
+| P14 | Start and Settings | theos-editor | done | #82 | #89 |
 | P15 | Lenses, Scripts, Graph | theos-editor | todo | | |
 | P16 | Generative screens | theos-editor | todo | | |
 | P17 | AI drafts and semantic search | theos-editor | todo | | |
@@ -35,9 +35,9 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P26 | Style bible and briefs | theos-editor | todo | | |
 | P27 | Asset pipelines | theos-editor | todo | | |
 | P28 | Workflow catalogue and asset guide | tower-of-theos | todo | | |
-| P29 | Settlements and child maps | theos-editor | in-progress | #54 | |
-| P30 | Levels in the generator | theos-editor | todo | | |
-| P31 | Floor frame and places | theos-editor | todo | | |
+| P29 | Settlements and child maps | theos-editor | done | #54 | #79 |
+| P30 | Levels in the generator | theos-editor | done | #80 | #107 |
+| P31 | Floor frame and places | theos-editor | done | #83 | #95 |
 | P32 | Recipe families | theos-editor | todo | | |
 | P33 | Map metrics and batch tool | theos-editor | todo | | |
 | P34 | Interiors | theos-editor | done | #55 | #69 |
@@ -48,20 +48,80 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P49 | Releases and the check action | theos-editor | spec-pr | | |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
 | P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
+| P52 | Fast slow tests | theos-editor | done | #94 | #102 |
+| P53 | PR watch | theos-editor | done | #96 | #106 |
+| P54 | Platforms on every pull request | theos-editor | done | #109 | #111 |
+| P55 | Coverage without a cold baseline | theos-editor | done | #100 | #105 |
+| P56 | Fifteen-minute gate | theos-editor | spec-pr | #114 | |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
 (decision 0003, #24). Rows P31–P34 and P45, and the new P29 and P30, come from umbrella version 4
 (decision 0004, #31). Rows P46 and P47 and the new P06 come from umbrella version 5 (the split of
 P06, #33). Rows P48 and P49 and the new P05 come from umbrella version 6 (the split of P05,
 #34). Row P50 comes from umbrella version 7 (#45), amended by version 8. Row P51 comes from
-umbrella version 9.
+umbrella version 9. Row P52 comes from umbrella version 11. Rows P53 and P54 come from umbrella
+version 12. Row P55 comes from umbrella version 13. Row P56 comes from umbrella version 15.
 
 ## Needs Jann
 
+- P54 (build PR, 1 Dec 2026):
+  - From the merge on, `windows` and `macos` run on every pull request that touches code. While
+    any macOS failure of the P07 entry below survives #103, every code pull request shows a red
+    `macos`; sessions do not fix it in unrelated pull requests (`CLAUDE.md`, "CI and pull
+    requests"). This PR's own `macos` run shows what is left.
+- P52 (build PR, 1 Dec 2026):
+  - Add `slow-tests` to the required status checks of the live `main` ruleset when approving the
+    build PR (`cargo xtask github apply`, or the repository settings); until then the `settings`
+    check reports the difference.
+- P07 (merged in #90, 1 Dec 2026): its spec errata wait for Jann in
+  `docs(spec): agent sessions, review, mcp propose as built (docs)`.
+  - #90's `platforms` runs (1 Dec 2026): Windows passed; macOS failed on three checks that fail
+    on `main` too (weekly run, 30 Nov) and are not P07's code: `clippy` (`menu_model` in
+    `theos-editor`'s `app` test is never used on macOS, P51), `ui` (Playwright
+    `chrome-windows-sends-no-native-menu-model` and `shell-a-failing-app-info-keeps-the-defaults-and-says-so`,
+    P51/P11), and `test` (`theos-mcp` `project_info_over_stdio`, the P48 follow-up below).
+  - The macOS Playwright failures (these two, and P12's `bytes.spec.ts` `edit_matches_the_oracle`,
+    `save.spec.ts` `mod_z_in_the_find_field_stays_native` and `editor.spec.ts`
+    `select_all_and_type_never_touches_front_matter`, seen on #103's run 46687565338) are fixed on
+    `fix/p12-macos-e2e-keys`: the page tests' browser reported the Mac host's `navigator.platform`,
+    so CodeMirror and the app's first OS took Ctrl for macOS's Control key while the tests replayed
+    Windows or Linux. The replay now sets `navigator.platform` to the replayed OS; the find field's
+    native undo is tested with the host's key. Proven on Windows with a simulated Mac host and on
+    macOS by #110's `macos` run (its `ui` step passed).
+- P31 is merged (#95). A settlement or ruin near the rim or the Bore can have its child map
+  refused, because P31 has no void inside settlement and interior maps (spec §5.12, ruling 8);
+  the Hem's ring town needs that later work. Ruling 11 reads the umbrella's "`void` and the
+  frame's edges come as a format capability" as one capability, `void`, listed only by packages
+  with void cells. The crate writes format "1.3" whichever of P30 and P31 merges first (plan
+  ruling L9; P30 takes `theos-maps` 1.4.0), so the spec's version swap (§5.9) is not done.
+- P29 (settlements) build PR: the CI `slow-tests` job runs in debug, so the 10 s budget of a
+  1,600 m town (spec §7; measured 1.6 s in release) is asserted only by a manual release run
+  (`slow_town_400_stays_within_the_speed_budget`). A release slow job would be a gate PR.
+- P29 known limit: the `village` recipe fails on 1 of 8 seeds of `fixture-small` `village-1`
+  (seed 6: a track entry cannot reach the square within its road class's grade). No AC run
+  uses it; a later tuning or a grade fallback in `main_streets` would close it.
 - P12 (spec PR, 29 Nov 2026):
   - New record (P06 `Create`) has no phase. Jann left it out of P12 (P12 spec §4.1), and P11's
     toolbar button still names P12. Proposed: a small phase of its own, or P14 beside the Start
     screen's "new content project". Jann decides; P12 relabels the button to say "not built yet".
+- P12 (merged #91, 1 Dec 2026):
+  - Manual checks the build cannot run here (spec §5.12 and the rulings):
+    - Windows (WebView2), in the built app: spelling marks and suggestions in prose, none on links
+      or attribute lines; Swiss German dead keys and the Japanese IME, also right after a chip and
+      inside a typed `[[query`. WebView2's spelling language follows the Windows UI language.
+    - macOS: spell check on; no smart quotes or dashes when typing `"` and `--`; Cmd+Z right after
+      a save runs the command undo (WKWebView may disable the native Undo item when WebKit's own
+      stack is empty); menu Paste into the editor.
+    - Linux: one start with spell check (the webview test only proves there is no panic).
+  - Design additions proposed for Theos UI (built from tokens in the app, not patched into
+    `design/`): the inline developer-word mark `cm-theos-devword`; the merge bar and the compare
+    view (`merge-bar`, `merge-compare`); the link popover's empty row and kind filter
+    (`LinkPopover.svelte`, local classes `empty` and `kinds` beside `tu-pop`).
+  - Known limits left for later phases: the callout head widget shows no note title (the draft has
+    no title inlines); the voice caption is unstyled in Write mode; beat rows are display-only
+    (the beat editor is P15); a line typed inside a callout gets its look with the next draft
+    (about 300 ms).
+  - Spec errata for P12: in `docs(spec): manuscript editor as built (docs)`, which waits for Jann.
 - P34 is merged (#69). Its spec erratum, `docs(spec): interiors as built (docs)`, waits for Jann:
   the drop check holds the start room's and the drop room's keys (§5.9 item 4, ruling 7; R54),
   `locked` is set for every room behind a lock (§5.4; R55), the leaf rule reads "non-locked"
@@ -247,6 +307,20 @@ umbrella version 9.
     `[parts] enabled` with the registry's part ids. P14 follows the data model (spec ruling 1).
   - The Linux credential store (Secret Service) has no CI test: CI has no Secret Service. A
     manual start on Linux that sets and clears the LLM API key closes it.
+- P14 (build PR, 30 Nov 2026):
+  - The spec is amended as built in `docs(spec): start and settings as built (docs)`, which
+    waits for Jann.
+  - The macOS keychain arm and `real_store_round_trip` passed on #89's `macos` run
+    (46631007339: all 130 `theos-editor` tests).
+  - If Jann prefers silencing the zbus advisories in `deny.toml` instead, the zbus store and
+    `tauri-plugin-opener` can come back in a small follow-up.
+
+- macOS CI (1 Dec 2026): the macOS-only Playwright failures (P11/P51's `chrome.spec.ts`
+  `windows_sends_no_native_menu_model` and `shell.spec.ts`
+  `a_failing_app_info_keeps_the_defaults_and_says_so`; P12's `bytes.spec.ts`
+  `edit_matches_the_oracle`, `save.spec.ts` `mod_z_in_the_find_field_stays_native` and
+  `editor.spec.ts` `select_all_and_type_never_touches_front_matter`) are fixed by #110; the macOS
+  clippy and `theos-mcp` path failures by #103.
 
 ## Needs a private session (Confluence, Jira, plugin)
 

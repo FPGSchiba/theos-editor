@@ -1,5 +1,6 @@
-//! Which checks a run needs: every one, or only `commit-msg` for a docs-only change
-//! (`docs/specs/phases/P50-leaner-ci.md` §5.3).
+//! Which checks a run needs: every one, only `commit-msg` for a docs-only change
+//! (`docs/specs/phases/P50-leaner-ci.md` §5.3), or the gate's own checks for a change to non-code
+//! paths and gate documents (`docs/specs/phases/P55-coverage-baseline.md` §5.2).
 //!
 //! CI jobs and the local `cargo xtask gate` decide here, so they decide alike. Every uncertain
 //! case adds checks; none removes one. A run that a label started is a deliberate request
@@ -9,14 +10,28 @@ use std::path::Path;
 
 use crate::Result;
 use crate::changes::{self, Changes};
+use crate::checks::cargo_cmds::Packages;
 use crate::ci::CiEvent;
 use crate::code_paths::CodePaths;
 use crate::git::Git;
 use crate::verdict::Check;
 
-/// Why a skipped check is not needed, for the verdict table.
+/// Why a skipped check is not needed under [`Scope::DocsOnly`], for the verdict table.
 pub const NOT_NEEDED_REASON: &str = "the change touches only paths of the non-code list of \
 gate/code-paths.toml, which no check reads (docs/gate.md §1)";
+
+/// Why a skipped check is not needed under [`Scope::GateDocs`], for the verdict table.
+pub const GATE_DOCS_REASON: &str = "the change touches only non-code paths and gate documents, \
+which only the gate's own checks and tests read (docs/gate.md §1)";
+
+/// The checks that run under [`Scope::GateDocs`]: the ones that read a gate document.
+pub const GATE_DOCS_CHECKS: [Check; 5] = [
+    Check::Tools,
+    Check::CommitMsg,
+    Check::Lints,
+    Check::AcTrace,
+    Check::Test,
+];
 
 /// What a run has to check.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -28,6 +43,18 @@ pub enum Scope {
     },
     /// Only `commit-msg` runs: the change touches no path a check reads.
     DocsOnly,
+    /// Only the checks of the gate's own package run: the change touches non-code paths and gate
+    /// documents, which only the gate's checks and tests read.
+    GateDocs,
+}
+
+/// Why a check that `scope` does not run is not needed, for the verdict table.
+#[must_use]
+pub fn not_needed_reason(scope: &Scope) -> &'static str {
+    match scope {
+        Scope::GateDocs => GATE_DOCS_REASON,
+        Scope::DocsOnly | Scope::Every { .. } => NOT_NEEDED_REASON,
+    }
 }
 
 /// Why every check runs under `scope`, when it says so; the gate and `ui` print it and show it in
@@ -36,15 +63,30 @@ pub enum Scope {
 pub fn every_note(scope: &Scope) -> Option<String> {
     match scope {
         Scope::Every { note } => note.clone(),
-        Scope::DocsOnly => None,
+        Scope::DocsOnly | Scope::GateDocs => None,
     }
 }
 
 /// Whether `check` runs under `scope`: every check does, but for a change that touches no code
-/// only `commit-msg`. `gate` and `needs` both ask here, so they cannot disagree.
+/// only `commit-msg`, and for one that touches gate documents the checks of
+/// [`GATE_DOCS_CHECKS`]. `gate` and `needs` both ask here, so they cannot disagree.
 #[must_use]
 pub fn runs(scope: &Scope, check: Check) -> bool {
-    *scope != Scope::DocsOnly || check == Check::CommitMsg
+    match scope {
+        Scope::Every { .. } => true,
+        Scope::DocsOnly => check == Check::CommitMsg,
+        Scope::GateDocs => GATE_DOCS_CHECKS.contains(&check),
+    }
+}
+
+/// The packages the `test` check tests under `scope`: the gate package only for
+/// [`Scope::GateDocs`], the workspace otherwise.
+#[must_use]
+pub fn test_packages(scope: &Scope) -> Packages {
+    match scope {
+        Scope::GateDocs => Packages::Gate,
+        Scope::DocsOnly | Scope::Every { .. } => Packages::Workspace,
+    }
 }
 
 fn every() -> Scope {
@@ -59,7 +101,8 @@ fn every_because(note: impl Into<String>) -> Scope {
 
 /// The scope of a change, by the rules of §5.3 in order: an unreadable change list, a `phase/`
 /// branch and no changed path each run every check, with a note; only non-code paths is
-/// docs-only; anything else (code) runs every check without a note.
+/// docs-only; only non-code paths and gate documents, at least one of them a gate document, is
+/// the gate-documents scope; anything else (code) runs every check without a note.
 #[must_use]
 pub fn decide(changes: Result<Changes>, paths: &CodePaths) -> Scope {
     let changes = match changes {
@@ -80,10 +123,17 @@ pub fn decide(changes: Result<Changes>, paths: &CodePaths) -> Scope {
     if changes.paths.is_empty() {
         return every_because("no changed path was found");
     }
-    if !changes.paths.iter().all(|path| paths.is_non_code(path)) {
-        return every();
+    if changes.paths.iter().all(|path| paths.is_non_code(path)) {
+        return Scope::DocsOnly;
     }
-    Scope::DocsOnly
+    let all_non_code_or_gate_doc = changes
+        .paths
+        .iter()
+        .all(|path| paths.is_non_code(path) || paths.is_gate_doc(path));
+    if all_non_code_or_gate_doc {
+        return Scope::GateDocs;
+    }
+    every()
 }
 
 /// Why a run that `--every` started runs every check.
@@ -144,6 +194,7 @@ mod tests {
     use super::*;
     use crate::ci::{PullRequestEvent, PushEvent};
     use crate::git::testing::{TestResult, commit, git, init_repo};
+    use crate::verdict::{GATE_ORDER, PR_ONLY};
 
     const REAL_LISTS: &str = include_str!("../../gate/code-paths.toml");
 
@@ -164,6 +215,104 @@ mod tests {
             fs::create_dir_all(parent)?;
         }
         fs::write(full, text)?;
+        Ok(())
+    }
+
+    // AC: CE-08V.1
+    // AC: CE-08C.2
+    #[test]
+    fn gate_document_changes_with_non_code_paths_are_the_gate_docs_scope() {
+        let umbrella = "docs/specs/00-umbrella.md";
+        for paths in [
+            vec![umbrella],
+            vec![umbrella, "docs/status.md"],
+            vec!["docs/gate.md", "docs/specs/phases/P55-coverage-baseline.md"],
+        ] {
+            let scope = decide(Ok(changes("docs/x", &paths)), &lists());
+            assert_eq!(scope, Scope::GateDocs, "{paths:?}");
+        }
+    }
+
+    // AC: CE-08V.1
+    // AC: CE-08C.2
+    #[test]
+    fn non_code_paths_alone_stay_docs_only() {
+        let scope = decide(Ok(changes("docs/x", &["docs/status.md"])), &lists());
+        assert_eq!(scope, Scope::DocsOnly);
+    }
+
+    // AC: CE-08V.1
+    // AC: CE-08C.2
+    #[test]
+    fn a_gate_document_with_code_or_the_lists_runs_every_check() {
+        for paths in [
+            vec!["docs/specs/00-umbrella.md", "xtask/src/x.rs"],
+            vec!["docs/specs/00-umbrella.md", "gate/code-paths.toml"],
+            vec!["docs/gate.md", "gate/code-paths.toml"],
+        ] {
+            let scope = decide(Ok(changes("docs/x", &paths)), &lists());
+            assert_eq!(scope, every(), "{paths:?}");
+        }
+    }
+
+    // AC: CE-08V.1
+    // AC: CE-08C.2
+    #[test]
+    fn a_gate_document_on_a_phase_branch_runs_every_check_with_a_note() {
+        let scope = decide(
+            Ok(changes("phase/P55-coverage-baseline", &["docs/gate.md"])),
+            &lists(),
+        );
+        assert!(note_of(&scope).contains("phase branch"), "{scope:?}");
+    }
+
+    // AC: CE-08V.1
+    // AC: CE-08C.2
+    #[test]
+    fn the_gate_docs_scope_runs_exactly_the_gates_own_checks() {
+        let every_check = GATE_ORDER
+            .iter()
+            .chain(PR_ONLY.iter())
+            .chain([Check::Github].iter());
+        for check in every_check {
+            let expected = matches!(
+                check,
+                Check::Tools | Check::CommitMsg | Check::Lints | Check::AcTrace | Check::Test
+            );
+            assert_eq!(runs(&Scope::GateDocs, *check), expected, "{}", check.name());
+        }
+    }
+
+    // AC: CE-08V.1
+    #[test]
+    fn test_packages_are_the_gate_package_for_gate_documents_only() {
+        assert_eq!(test_packages(&Scope::GateDocs), Packages::Gate);
+        assert_eq!(test_packages(&Scope::DocsOnly), Packages::Workspace);
+        assert_eq!(test_packages(&every()), Packages::Workspace);
+        assert_eq!(test_packages(&every_because("x")), Packages::Workspace);
+    }
+
+    // AC: CE-08V.1
+    // AC: CE-08C.2
+    #[test]
+    fn the_reasons_name_their_scope_and_the_gate_docs_scope_has_no_every_note() {
+        let gate_docs = not_needed_reason(&Scope::GateDocs);
+        assert!(gate_docs.contains("gate documents"), "{gate_docs}");
+        assert!(gate_docs.contains("docs/gate.md §1"), "{gate_docs}");
+        assert_eq!(not_needed_reason(&Scope::DocsOnly), NOT_NEEDED_REASON);
+        assert_eq!(every_note(&Scope::GateDocs), None);
+    }
+
+    // AC: CE-08V.1
+    // AC: CE-08C.2
+    #[test]
+    fn a_committed_gate_document_change_on_a_docs_branch_is_the_gate_docs_scope() -> TestResult {
+        let dir = docs_repo()?;
+        let path = dir.path();
+        git(path, &["switch", "-q", "-c", "docs/x"])?;
+        write(path, "docs/specs/00-umbrella.md", "u\n")?;
+        commit(path, "docs: umbrella")?;
+        assert_eq!(for_run(path, None, false), Scope::GateDocs);
         Ok(())
     }
 

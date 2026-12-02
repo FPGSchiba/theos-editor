@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use theos_map_format::Package;
 use theos_maps::golden::{self, GoldenRun, GoldenSpec};
-use theos_maps::kernels::stats;
+use theos_maps::kernels::{num, stats};
 use theos_maps::{CancelToken, Progress, RunManifest, RunOptions, RunRequest, run};
 
 /// A test's result; `?` turns any error into a failure.
@@ -74,8 +74,64 @@ pub fn median(values: impl IntoIterator<Item = f64>) -> f64 {
     stats::median(&values).unwrap_or(f64::NAN)
 }
 
+/// The cell `(row, column)` that holds the point `[x, y]` (metres) on a grid of `cell_m` cells
+/// with `grid = [rows, columns]`: `(floor(y / cell_m), floor(x / cell_m))`, clamped to the grid.
+pub fn cell_of(point: [f64; 2], cell_m: f64, grid: [u32; 2]) -> (usize, usize) {
+    (
+        num::to_index(point[1] / cell_m, num::to_usize(grid[0])),
+        num::to_index(point[0] / cell_m, num::to_usize(grid[1])),
+    )
+}
+
 /// The golden record of the golden run `spec`, run into a temporary folder.
 pub fn golden_run(spec: &GoldenSpec) -> Result<GoldenRun, Box<dyn std::error::Error>> {
     let dir = tempfile::tempdir()?;
     Ok(golden::compute(spec, dir.path())?)
+}
+
+/// Runs `fixture-small` seed 1 into `dir` and returns the path of its package: the parent of
+/// every child run of the settlement tests.
+pub fn parent_package(dir: &Path) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let manifest = run(
+        &request("fixture-small", 1),
+        &[],
+        dir,
+        &mut |_: &Progress| {},
+        &CancelToken::new(),
+    )?;
+    let file = manifest
+        .outputs
+        .get("package")
+        .ok_or("the parent run wrote no package")?;
+    Ok(dir.join(file))
+}
+
+/// A request for `recipe` and `seed` as a child of the package `from` on the feature `feature`
+/// (the input `feature`).
+pub fn child_request(recipe: &str, seed: u64, from: &Path, feature: &str) -> RunRequest {
+    let mut request = request(recipe, seed);
+    request.inputs.insert("feature".to_owned(), feature.into());
+    request.from = Some(from.to_owned());
+    request
+}
+
+/// Runs `request` (the fixture recipes before the built-ins) into `dir`; returns the manifest
+/// and the package read back with `theos_map_format::read`.
+pub fn run_into(
+    request: &RunRequest,
+    dir: &Path,
+) -> Result<(RunManifest, Package), Box<dyn std::error::Error>> {
+    let manifest = run(
+        request,
+        &recipes(),
+        dir,
+        &mut |_: &Progress| {},
+        &CancelToken::new(),
+    )?;
+    let file = manifest
+        .outputs
+        .get("package")
+        .ok_or("the run wrote no package")?;
+    let package = theos_map_format::read(BufReader::new(File::open(dir.join(file))?))?;
+    Ok((manifest, package))
 }
