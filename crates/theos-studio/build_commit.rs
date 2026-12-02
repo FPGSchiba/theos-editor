@@ -46,16 +46,24 @@ fn emit_commit() {
     let commit = from_env
         .or_else(|| git_output(&dir, &["rev-parse", "HEAD"]))
         .unwrap_or_else(|| "unknown".to_owned());
-    for name in ["HEAD", "packed-refs"] {
+    // `logs/HEAD` changes on every commit, checkout and reset, also when the branch's ref lives
+    // only in `packed-refs` (after `git gc`), where a new commit touches neither HEAD nor
+    // `packed-refs`.
+    for name in ["HEAD", "packed-refs", "logs/HEAD"] {
         if let Some(path) = git_path(&dir, name) {
             rerun_if_changed(&path);
         }
     }
-    // An attached HEAD moves with its branch's ref; a detached one (a tag build) has none.
+    // An attached HEAD moves with its branch's ref; a detached one (a tag build) has none. A
+    // packed ref has no loose file yet: its folder then shows the file a commit creates.
     if let Some(reference) = git_output(&dir, &["symbolic-ref", "-q", "HEAD"])
         && let Some(path) = git_path(&dir, &reference)
     {
-        rerun_if_changed(&path);
+        if path.exists() {
+            rerun_if_changed(&path);
+        } else if let Some(folder) = path.parent() {
+            rerun_if_changed(folder);
+        }
     }
     cargo_line(&format!("cargo:rustc-env=THEOS_COMMIT={commit}"));
 }
