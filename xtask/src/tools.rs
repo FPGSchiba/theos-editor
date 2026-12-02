@@ -5,6 +5,10 @@
 //! tool that is missing or at another version, so the same code cannot give different verdicts.
 //! `cargo xtask tools --install` installs what is wrong, and `--print-install-spec` prints the
 //! pins in the form the setup action takes.
+//!
+//! The table `[release]` of the same file pins the release tools, release-plz and git-cliff, which
+//! only the release workflows install ([`crate::release::config::release_pins`]). The `tools`
+//! check never looks at it.
 
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -33,10 +37,43 @@ pub struct ToolPin {
     pub version: String,
 }
 
+/// The tables of `gate/tools.toml`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ToolsFile {
-    tools: BTreeMap<String, String>,
+pub(crate) struct ToolsFile {
+    /// The tools the gate runs with.
+    pub(crate) tools: BTreeMap<String, String>,
+    /// The tools of the release workflows, which the gate does not check.
+    #[serde(default)]
+    pub(crate) release: BTreeMap<String, String>,
+}
+
+/// Reads and parses `gate/tools.toml` under `root`. A TOML error is reported by its line and
+/// nothing of the text, because the parser's own message quotes the lines it complains about.
+///
+/// # Errors
+///
+/// Fails when the file cannot be read or is not the expected TOML.
+pub(crate) fn read_tools_file(root: &Path) -> Result<ToolsFile> {
+    let path = root.join(TOOLS_FILE);
+    let text = std::fs::read_to_string(&path).map_err(|source| Error::Io { path, source })?;
+    parse_tools_file(&text)
+}
+
+fn parse_tools_file(text: &str) -> Result<ToolsFile> {
+    toml::from_str(text).map_err(|error| {
+        let line = error.span().map(|span| {
+            let before = text.get(..span.start).unwrap_or(text);
+            before.matches('\n').count() + 1
+        });
+        let shape = "it has the table `[tools]` that maps `cargo-nextest`, `cargo-deny` and \
+                     `cargo-llvm-cov` to versions, the table `[release]` of the release tools, \
+                     and nothing else";
+        config_error(match line {
+            Some(line) => format!("not the expected TOML, near line {line}: {shape}"),
+            None => format!("not the expected TOML: {shape}"),
+        })
+    })
 }
 
 /// The pins of `gate/tools.toml`, in the fixed order `cargo-nextest`, `cargo-deny`,
@@ -52,21 +89,9 @@ pub fn load_pins(root: &Path) -> Result<Vec<ToolPin>> {
     parse_pins(&text)
 }
 
-/// The pins in `text`. A TOML error is reported by its line and nothing of the text, because the
-/// parser's own message quotes the lines it complains about.
+/// The pins in `text`.
 fn parse_pins(text: &str) -> Result<Vec<ToolPin>> {
-    let file: ToolsFile = toml::from_str(text).map_err(|error| {
-        let line = error.span().map(|span| {
-            let before = text.get(..span.start).unwrap_or(text);
-            before.matches('\n').count() + 1
-        });
-        let shape = "it has the table `[tools]` that maps `cargo-nextest`, `cargo-deny` and \
-                     `cargo-llvm-cov` to versions, and nothing else";
-        config_error(match line {
-            Some(line) => format!("not the expected TOML, near line {line}: {shape}"),
-            None => format!("not the expected TOML: {shape}"),
-        })
-    })?;
+    let file = parse_tools_file(text)?;
     if let Some(unknown) = file
         .tools
         .keys()
@@ -97,7 +122,8 @@ fn parse_pins(text: &str) -> Result<Vec<ToolPin>> {
         .collect()
 }
 
-fn config_error(message: String) -> Error {
+/// An error in `gate/tools.toml`.
+pub(crate) fn config_error(message: String) -> Error {
     Error::Config {
         file: TOOLS_FILE.to_owned(),
         message,
@@ -106,7 +132,7 @@ fn config_error(message: String) -> Error {
 
 /// True for text that can be a version and cannot be read as an option: it starts with a digit
 /// and has only letters, digits and `.`, `-`, `+`.
-fn is_version(text: &str) -> bool {
+pub(crate) fn is_version(text: &str) -> bool {
     text.starts_with(|c: char| c.is_ascii_digit())
         && text
             .chars()
@@ -321,6 +347,30 @@ mod tests {
     fn pins_come_out_in_the_fixed_order_whatever_the_file_order() -> crate::Result<()> {
         let text = "[tools]\ncargo-llvm-cov = \"0.9.1\"\ncargo-deny = \"0.20.2\"\ncargo-nextest = \"0.9.150\"\n";
         assert_eq!(parse_pins(text)?, pins());
+        Ok(())
+    }
+
+    #[test]
+    fn the_tools_check_reads_only_the_tools_table() -> crate::Result<()> {
+        // The release tools are pinned in the same file, and the gate neither checks nor
+        // installs them: a job of the gate never has release-plz or git-cliff.
+        let text = "[tools]\ncargo-nextest = \"0.9.150\"\ncargo-deny = \"0.20.2\"\n\
+                    cargo-llvm-cov = \"0.9.1\"\n\n[release]\ngit-cliff = \"0.0.1\"\n\
+                    release-plz = \"0.0.1\"\n";
+        assert_eq!(parse_pins(text)?, pins());
+        let root = tempfile::tempdir().map_err(io_error(PathBuf::from("<temp>")))?;
+        let gate = root.path().join("gate");
+        std::fs::create_dir(&gate).map_err(io_error(gate.clone()))?;
+        let file = gate.join("tools.toml");
+        std::fs::write(&file, text).map_err(io_error(file))?;
+        let verdict = check_installed(root.path())?;
+        for finding in &verdict.findings {
+            assert!(
+                !finding.message.contains("git-cliff") && !finding.message.contains("release-plz"),
+                "{}",
+                finding.message
+            );
+        }
         Ok(())
     }
 

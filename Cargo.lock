@@ -6373,6 +6373,7 @@ dependencies = [
  "proc-macro2",
  "pulldown-cmark",
  "quick-xml 0.41.0",
+ "regex",
  "serde",
  "serde_json",
  "sha2 0.11.1",

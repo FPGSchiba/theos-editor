@@ -33,6 +33,8 @@ pub struct Selection {
     pub only: Vec<Check>,
     /// Leave these checks out.
     pub skip: Vec<Check>,
+    /// Run every selected check whatever the change touches (a release run, `--every`).
+    pub every: bool,
 }
 
 impl Selection {
@@ -99,11 +101,11 @@ pub fn run(
 ) -> Result<Outcome> {
     // The checks that read code share one view, built when the first of them asks for it.
     let shared = Shared::new();
-    let scope = scope::for_run(root, ci);
+    let scope = scope::for_run(root, ci, selection.every);
     run_scoped(
         &selection.checks(),
         &scope,
-        |check, out| run_check(check, root, ci, &scope, &shared, out),
+        |check, out| run_check(check, root, ci, selection.every, &scope, &shared, out),
         out,
     )
 }
@@ -208,6 +210,7 @@ fn run_check(
     check: Check,
     root: &Path,
     ci: Option<&CiEvent>,
+    every: bool,
     scope: &Scope,
     shared: &Shared,
     out: &mut dyn Write,
@@ -225,7 +228,7 @@ fn run_check(
         Check::Ui => ui::run(root, ci, out),
         Check::CommitMsg => commit_msg::run(root, ci, out),
         Check::Coverage => coverage::run(root, ci, out),
-        Check::SlowTests => slow::run(root, ci, out),
+        Check::SlowTests => slow::run(root, ci, every, out),
         Check::PrTitle | Check::PrBody | Check::Approval | Check::Github => Err(Error::Missing {
             what: format!(
                 "a way to run the `{}` check in the gate: it needs a pull request or GitHub",
@@ -538,6 +541,7 @@ mod tests {
                 check,
                 Path::new("."),
                 None,
+                false,
                 &Scope::Every { note: None },
                 &Shared::new(),
                 &mut out,
@@ -558,6 +562,7 @@ mod tests {
         Selection {
             only: only.to_vec(),
             skip: skip.to_vec(),
+            every: false,
         }
     }
 
