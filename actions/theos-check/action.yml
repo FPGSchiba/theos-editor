@@ -25,9 +25,12 @@ inputs:
 runs:
   using: composite
   steps:
-    # `github.action_ref` and `github.action_repository` are unreliable inside a composite action
-    # (empty, or the caller's); when either is empty the path of the action gives both:
-    # `…/_actions/<owner>/<repo>/<ref>/actions/theos-check`.
+    # The path of the action comes first: the runner downloads a remote action to
+    # `…/_actions/<owner>/<repo>/<ref>/actions/theos-check`, so the path always names its
+    # repository and ref. `github.action_ref` and `github.action_repository` are unreliable inside
+    # a composite action (empty, or the caller's: the caller's `main` would refuse a real release
+    # tag, the caller's `v*` tag would download from the wrong repository); they are read only
+    # when the path has no `_actions/` form (a local `uses: ./actions/theos-check`).
     - name: Find the release of the action
       id: release
       shell: bash
@@ -35,22 +38,22 @@ runs:
         ACTION_REF: ${{ github.action_ref }}
         ACTION_REPOSITORY: ${{ github.action_repository }}
       run: |
-        ref="$ACTION_REF"
-        repo="$ACTION_REPOSITORY"
-        if [ -z "$ref" ] || [ -z "$repo" ]; then
-          ref=""
-          repo=""
-          path="${GITHUB_ACTION_PATH//\\//}"
-          rest="${path%/actions/theos-check}"
-          if [ "$rest" != "$path" ] && [[ "$rest" == */_actions/* ]]; then
-            IFS=/ read -r owner name tag extra <<< "${rest##*/_actions/}"
-            if [ -n "$owner" ] && [ -n "$name" ] && [ -n "$tag" ] && [ -z "$extra" ]; then
-              ref="$tag"
-              repo="$owner/$name"
-            fi
+        ref=""
+        repo=""
+        path="${GITHUB_ACTION_PATH//\\//}"
+        rest="${path%/actions/theos-check}"
+        if [ "$rest" != "$path" ] && [[ "$rest" == */_actions/* ]]; then
+          IFS=/ read -r owner name tag extra <<< "${rest##*/_actions/}"
+          if [ -n "$owner" ] && [ -n "$name" ] && [ -n "$tag" ] && [ -z "$extra" ]; then
+            ref="$tag"
+            repo="$owner/$name"
           fi
+        else
+          ref="$ACTION_REF"
+          repo="$ACTION_REPOSITORY"
         fi
-        if [ -z "$repo" ] || [[ "$ref" != v* ]]; then
+        release='^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$'
+        if [ -z "$repo" ] || ! [[ "$ref" =~ $release ]]; then
           echo "::error::theos-check runs the release of the tag it is used at, but it is used at '${ref:-nothing}' of '${repo:-nothing}'. Use it at a release tag of FPGSchiba/theos-editor, such as FPGSchiba/theos-editor/actions/theos-check@v0.1.0-rc.1."
           exit 2
         fi

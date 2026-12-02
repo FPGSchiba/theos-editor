@@ -198,6 +198,30 @@ fn a_colon_in_the_message_stays_in_the_message() -> TestResult {
     Ok(())
 }
 
+// AC: CE-17.3
+#[test]
+fn the_matchers_are_the_ones_of_the_spec() -> TestResult {
+    let matchers = matchers()?;
+    let pinned: Vec<(&str, &str)> = matchers
+        .iter()
+        .map(|m| (m.owner.as_str(), m.regex.as_str()))
+        .collect();
+    assert_eq!(
+        pinned,
+        vec![
+            (
+                "theos-check-position",
+                r"^([^:]+):(\d+):(\d+): (error|warning) ([^:\s]+): (.*)$"
+            ),
+            ("theos-check", r"^([^:]+): (error|warning) ([^:\s]+): (.*)$"),
+        ]
+    );
+    // The file group excludes `:`: a path with a colon is never read as another file.
+    assert_eq!(matches(&matchers, "C:/x.md:1:2: error r: m")?, Vec::new());
+    assert_eq!(matches(&matchers, "a:b.md: warning r: m")?, Vec::new());
+    Ok(())
+}
+
 /// The `run` text of every step of `action.yml`, in order.
 fn steps() -> Result<(Yaml, Vec<String>), Error> {
     let text = std::fs::read_to_string(action_folder().join("action.yml"))?;
@@ -224,6 +248,42 @@ fn place(runs: &[String], pattern: &str) -> Result<(usize, usize), Error> {
         .enumerate()
         .find_map(|(step, run)| regex.find(run).map(|m| (step, m.start())))
         .ok_or_else(|| format!("no step has {pattern}").into())
+}
+
+// AC: CE-17.3
+#[test]
+fn the_action_reads_its_tag_from_its_own_path_first() -> TestResult {
+    let (_, runs) = steps()?;
+    let first = runs.first().ok_or("a first step")?;
+    let path = first.find("_actions/").ok_or("the path of the action")?;
+    let context = first.find("$ACTION_REF").ok_or("github.action_ref")?;
+    assert!(
+        path < context,
+        "the path comes before the contexts: {first}"
+    );
+    let between = &first[path..context];
+    assert!(
+        between.contains("else"),
+        "the contexts only without `_actions/`"
+    );
+    // The bash pattern uses only constructs that bash's ERE and the `regex` crate read alike.
+    let shape = Regex::new(r"release='([^']+)'")?;
+    let release = Regex::new(&shape.captures(first).ok_or("release='…'")?[1])?;
+    for tag in ["v0.1.0-rc.1", "v1.2.3", "v10.20.30-rc.12"] {
+        assert!(release.is_match(tag), "{tag}");
+    }
+    for tag in [
+        "main",
+        "vnext",
+        "v1",
+        "v1.2",
+        "v1.2.3-beta",
+        "1.2.3",
+        "v1.2.3-rc.",
+    ] {
+        assert!(!release.is_match(tag), "{tag}");
+    }
+    Ok(())
 }
 
 // AC: CE-17.3
