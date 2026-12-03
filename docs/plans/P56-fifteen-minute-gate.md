@@ -254,12 +254,15 @@ Phase ACs, verbatim (umbrella §3 P56):
 
 - `os-checks.yml` (`workflow_call`): inputs `platform` (JSON object: `name`, `runner`, `checks`,
   `ui`, `browsers-path`, `shards`, `gate-checks`), `every`, `status`. Jobs `build`,
-  `shard` (matrix), `checks` (when `gate-checks` is not empty), `ui` (when `ui`), `verdict`
+  `shard` (matrix), `checks` (every leg: the doc tests; `gate --only` when `gate-checks` is not
+  empty), `ui` (when `ui`), `verdict`
   (`ubuntu-latest`, `if: always()`). P49's `release.yml` calls it for its four OSes —
   `windows`, `macos`, `macos-intel`, `linux` — from `xtask platforms --all`, with `every: true` and
   `status: false`; it gets no outputs, only the caller job's success.
-- Artifacts per call: `<os>-build` (`target/platform/`: `tests.tar.zst`, `engine.tar.zst`,
-  `expected.json`, `xtask[.exe]`), `<os>-junit-<entry id>`; one-day retention, compression 0.
+- Artifacts per call: `<os>-build` (`target/platform/` without `engine.tar.zst`: `tests.tar.zst`,
+  `expected.json`, `xtask[.exe]`), `<os>-plan` (`expected.json` alone, for the verdict),
+  `<os>-engine` (`engine.tar.zst`, only the engine's shard downloads it; none when only the gate
+  package is built), `<os>-junit-<entry id>`; one-day retention, compression 0 for the archives.
 - Switching `release.yml` to `os-checks.yml` (P49's notes, 2 Dec 2026; whoever lands second does
   it): the caller's matrix of `uses:` jobs keeps `fail-fast: false`, and `build: needs: test` stays,
   so a red or cancelled OS blocks the release; the release's `linux` leg restores a cache `main`
@@ -472,8 +475,10 @@ Matrix rules: per suite, `<suite>-heavy-<n>` per heavy test (filter `binary_id(=
 partition empty, name `B N`); then, when a non-heavy test is listed, `slices` entries `<suite>-<k>`
 (name `<suite> k/n`, partition `slice:k/n`, filter `not group(slow-heavy)` when the suite has heavy
 tests, else empty); with `slices == 1` and no heavy tests one entry `<suite>` (no partition).
-Shard command: `cargo-nextest nextest run --archive-file <a> --profile <p> --no-tests=warn`
-`[-E <filter>] [--partition <p>]`. JUnit: `target/nextest/<profile>/junit.xml`. A report folder
+Shard command: `cargo-nextest nextest run --archive-file <a> --extract-to . --extract-overwrite`
+`--profile <p> --no-tests=warn [-E <filter>] [--partition <p>]`, run in the workspace root: the
+archive is extracted where it was built, because tests start binaries from compiled-in absolute
+paths (`env!("CARGO_BIN_EXE_<bin>")`). JUnit: `target/nextest/<profile>/junit.xml`. A report folder
 `<prefix><entry id>` maps to its suite through `plan.entries`; an unknown id is a finding.
 
 - [ ] Failing tests (`// AC: CE-08T.2`): `a_test_in_two_suites_is_two_tests`,
@@ -498,7 +503,7 @@ Shard command: `cargo-nextest nextest run --archive-file <a> --profile <p> --no-
 ```rust
 // platforms/mod.rs — Platform gains:
 pub shards: usize,            // max-parallel of `shard`
-pub gate_checks: &'static str, // the `checks` job's `gate --only`; "" = no checks job
+pub gate_checks: &'static str, // the `checks` job's `gate --only`; "" = doc tests only
 // windows: 4, "clippy,lints,ac-trace"; macos: 3, same; macos-intel: 2, ""  (linux after #88: 4, "")
 #[derive(Deserialize)] pub struct Entry { name, runner, checks, ui, browsers_path, shards, gate_checks } // owned, kebab-case
 pub fn entry_from_env(var: impl Fn(&str) -> Option<String>) -> Result<Entry>; // PLATFORM (JSON)
@@ -560,7 +565,7 @@ verdicts to the summary; exit code red unless `Success`.
 |---|---|---|---|
 | `build` (`build`) | `fromJSON(inputs.platform).runner` | — | pending status (if `inputs.status`); checkout `fetch-depth: 0`; setup `cache-key: <os>-build`, `gui-packages: ${{ runner.os == 'Linux' && 'test' \|\| 'false' }}`; `cargo xtask platforms build` (+`--every` via env `EVERY`); upload `<os>-build` (`target/platform/`, retention 1, compression 0) |
 | `shard` (`shard (${{ matrix.name }})`) | same | `build`; `needs.build.outputs.matrix != '[]'`; `max-parallel: fromJSON(inputs.platform).shards`, `fail-fast: false` | checkout `fetch-depth: 0`; download `<os>-build` to `target/platform`; `chmod +x target/platform/xtask*`; Linux only: `sudo apt-get update` + install `gate/linux-packages.txt`; `rustup toolchain install`; tools spec from `target/platform/xtask --root . tools --print-install-spec` + install-action; `target/platform/xtask --root . platforms shard` with `SHARD_*`; upload JUnit `<os>-junit-${{ matrix.id }}` `if: always()` |
-| `checks` (`checks`) | same | `fromJSON(inputs.platform)['gate-checks'] != ''` | checkout; setup `cache-key: <os>-checks`, Linux gui-packages as `build`; `cargo xtask gate --only "$CHECKS"` (`--every` when `EVERY`); `cargo xtask platforms doc-tests` |
+| `checks` (`checks`) | same | — (every leg runs `test`, so its doc tests) | checkout; setup `cache-key: <os>-checks`, Linux gui-packages as `build`; `cargo xtask gate --only "$CHECKS"` (`--every` when `EVERY`) `if: fromJSON(inputs.platform)['gate-checks'] != ''`; `cargo xtask platforms doc-tests` |
 | `ui` (`ui`) | same | `fromJSON(inputs.platform).ui` | checkout; setup `cache-key: <os>-checks`, `save-cache: 'false'`; `cargo xtask needs ui`; ui action (`browsers-path`, `browser-deps: ${{ runner.os == 'Linux' }}`) when needed; `cargo xtask ui` |
 | `verdict` (`verdict`) | `ubuntu-latest` | all four; `if: always()` | checkout; xtask action; download `<os>-build` when `build` succeeded; download `<os>-junit-*` to `target/platform/reports`; `xtask --root . platforms verdict` (env above); status step |
 
