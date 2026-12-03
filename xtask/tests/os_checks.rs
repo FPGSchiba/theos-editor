@@ -445,7 +445,9 @@ fn a_shard_sets_up_only_what_its_entry_needs() -> TestResult {
     );
     assert_eq!(shard_steps[5]["if"].as_str(), Some("matrix.toolchain"));
     assert_eq!(
-        shard_steps[5]["run"].as_str(),
+        shard_steps[5]["run"]
+            .as_str()
+            .and_then(|run| run.lines().next()),
         Some("rustup toolchain install")
     );
     assert_eq!(
@@ -459,6 +461,37 @@ fn a_shard_sets_up_only_what_its_entry_needs() -> TestResult {
     assert_eq!(
         string_map(&shard_steps[7]["with"])?,
         map(&[("tool", "${{ steps.tools.outputs.spec }}")])
+    );
+    Ok(())
+}
+
+// The shard starts `cargo-nextest` directly, not through cargo and rustup's proxy, so the job
+// sets what `cargo nextest run` gives the tests: the toolchain (`RUSTUP_TOOLCHAIN`) and its cargo
+// (`CARGO`). A test that runs cargo in a fixture outside the workspace has no
+// `rust-toolchain.toml` to pick the pinned toolchain; without them it got the runner's default
+// cargo, whose build layout and lock handling differ (live run 47186223607, Windows and macOS).
+// AC: CE-08T.2
+#[test]
+fn a_shard_that_runs_cargo_gives_its_tests_the_pinned_toolchain() -> TestResult {
+    let shard = job(OS_CHECKS, "shard")?;
+    let install = steps(&shard)?
+        .iter()
+        .find(|step| {
+            step["run"]
+                .as_str()
+                .is_some_and(|run| run.starts_with("rustup toolchain install"))
+        })
+        .ok_or("no toolchain step")?;
+    assert_eq!(install["if"].as_str(), Some("matrix.toolchain"));
+    assert_eq!(
+        install["run"].as_str(),
+        Some(
+            "rustup toolchain install\n\
+             toolchain=\"$(rustup show active-toolchain | cut -d ' ' -f 1)\"\n\
+             cargo=\"$(rustup which cargo)\"\n\
+             echo \"RUSTUP_TOOLCHAIN=${toolchain}\" >> \"$GITHUB_ENV\"\n\
+             echo \"CARGO=${cargo}\" >> \"$GITHUB_ENV\"\n"
+        )
     );
     Ok(())
 }

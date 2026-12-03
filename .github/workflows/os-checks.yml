@@ -154,9 +154,18 @@ jobs:
       - if: runner.os == 'Linux'
         shell: bash
         run: sudo apt-get update && xargs -a gate/linux-packages.txt sudo apt-get install -y
+      # The shard starts `cargo-nextest` directly, so its tests do not get what `cargo nextest
+      # run` gives them: rustup's `RUSTUP_TOOLCHAIN` and cargo's `CARGO`. Without them a test that
+      # runs cargo in a fixture outside the workspace gets the runner's default toolchain, not the
+      # pinned one.
       - if: matrix.toolchain
         shell: bash
-        run: rustup toolchain install
+        run: |
+          rustup toolchain install
+          toolchain="$(rustup show active-toolchain | cut -d ' ' -f 1)"
+          cargo="$(rustup which cargo)"
+          echo "RUSTUP_TOOLCHAIN=${toolchain}" >> "$GITHUB_ENV"
+          echo "CARGO=${cargo}" >> "$GITHUB_ENV"
       # The line is `cargo-nextest@<version>` from gate/tools.toml.
       - id: tools
         shell: bash
