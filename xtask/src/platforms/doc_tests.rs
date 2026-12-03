@@ -1,43 +1,18 @@
-//! `platforms doc-tests`: the doc tests of the `test` check, which nextest cannot run. They run in
-//! the `checks` job of a platform with the packages the scope of the run tests.
+//! The doc tests of the `test` check, which nextest cannot run. `platforms build` runs them right
+//! after the tests archive, with the same selection, so cargo reuses that build and only rustdoc
+//! compiles the doc tests. Their outcome goes into the plan, not into the result of the build job:
+//! a failing doc test must not stop the shards; the verdict judges it with `test`.
 
-use std::io::Write;
-use std::path::Path;
-
-use crate::Result;
-use crate::checks::cargo_cmds::{doc_tests, run_cargo_check};
-use crate::ci::CiEvent;
+use crate::checks::cargo_cmds::doc_tests;
 use crate::process::CargoCommand;
 use crate::scope::{self, Scope};
-use crate::verdict::{Check, Verdict};
+use crate::verdict::Check;
 
 /// The commands of the doc tests under `scope`: [`doc_tests`] for the packages `test` tests, or
 /// `None` when the scope does not run `test` at all.
 #[must_use]
 pub fn commands(scope: &Scope) -> Option<Vec<CargoCommand>> {
     scope::runs(scope, Check::Test).then(|| doc_tests(scope::test_packages(scope)))
-}
-
-/// Runs the doc tests the scope of this run asks for in `root`; with a scope that does not run
-/// `test` the check is not needed, with the scope's reason. `every` is a release run.
-///
-/// # Errors
-///
-/// Fails when cargo cannot be started. Failing doc tests are a finding, not an error.
-pub fn run(
-    root: &Path,
-    ci: Option<&CiEvent>,
-    every: bool,
-    _out: &mut dyn Write,
-) -> Result<Verdict> {
-    let scope = scope::for_run(root, ci, every);
-    match commands(&scope) {
-        Some(commands) => run_cargo_check(root, Check::Test, &commands),
-        None => Ok(Verdict::not_needed(
-            Check::Test,
-            scope::not_needed_reason(&scope),
-        )),
-    }
 }
 
 #[cfg(test)]

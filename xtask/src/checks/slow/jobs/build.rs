@@ -71,6 +71,7 @@ pub fn run(root: &Path, output: &Path, out: &mut dyn Write) -> Result<()> {
         suites: BTreeMap::from([(SLOW.to_owned(), all.clone())]),
         entries: entries.clone(),
         not_needed: BTreeMap::new(),
+        doc_tests: None,
     };
     plan::write(&root.join(EXPECTED), &expected)?;
     append_output(output, &format!("matrix={}", to_json(&entries)?))?;

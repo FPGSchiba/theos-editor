@@ -301,14 +301,13 @@ enum SlowJob {
 /// comes from `PLATFORM` (JSON).
 #[derive(Subcommand, Clone, Copy)]
 enum PlatformJob {
-    /// Build the tests into archives under `target/platform`, write `expected.json`, copy this
-    /// binary there and append the shard `matrix` to the step outputs.
+    /// Build the tests into archives under `target/platform`, run the doc tests on that build
+    /// (their outcome goes into the plan), write `expected.json`, copy this binary there and
+    /// append the shard `matrix` to the step outputs.
     Build,
     /// Run one entry of the shard matrix (`SHARD_ARCHIVE`, `SHARD_PROFILE`, `SHARD_FILTER`,
     /// `SHARD_PARTITION`) from the archive. Fails when a test fails.
     Shard,
-    /// Run the doc tests the scope of the run asks for.
-    DocTests,
     /// One verdict for the leg from the job results (`BUILD_RESULT`, `SHARD_RESULT`,
     /// `CHECKS_RESULT`, `UI_RESULT`), the plan and the reports under
     /// `target/platform/reports/`. Appends `status=success|failure|none` to the step outputs.
@@ -604,7 +603,7 @@ fn run_platform_job(
     ci: Option<&ci::CiEvent>,
     out: &mut dyn Write,
 ) -> anyhow::Result<bool> {
-    use xtask::platforms::{build, doc_tests, shard, verdict};
+    use xtask::platforms::{build, shard, verdict};
     if ci.is_none() {
         anyhow::bail!("the `platforms` jobs run only under GitHub Actions");
     }
@@ -616,11 +615,6 @@ fn run_platform_job(
     match job {
         PlatformJob::Build => build::run(root, ci, every, &output()?, out)?,
         PlatformJob::Shard => return Ok(shard::run(root)?),
-        PlatformJob::DocTests => {
-            let verdict = doc_tests::run(root, ci, every, out)?;
-            report::emit(&verdict, true, out)?;
-            return Ok(verdict.passed());
-        }
         PlatformJob::Verdict => return Ok(verdict::run(root, &output()?, out)?),
     }
     Ok(true)

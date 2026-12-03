@@ -209,6 +209,7 @@ mod tests {
             suites: BTreeMap::from([(SLOW.to_owned(), names.iter().map(|n| id(n)).collect())]),
             entries: ["slow-heavy-1", "slow-1", "slow-2"].map(entry).into(),
             not_needed: BTreeMap::new(),
+            doc_tests: None,
         }
     }
 

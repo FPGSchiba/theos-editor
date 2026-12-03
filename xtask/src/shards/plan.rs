@@ -19,6 +19,10 @@ pub struct Plan {
     pub entries: Vec<Entry>,
     /// The checks that were not needed, by check name, with the reason.
     pub not_needed: BTreeMap<String, String>,
+    /// What the doc tests the build ran found wrong, empty when they passed; `None` when the build
+    /// ran none (the slow chain never does; a platform's build does whenever `test` runs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doc_tests: Option<Vec<String>>,
 }
 
 /// Writes `plan` to `path` as pretty JSON with a final newline, creating the folder.

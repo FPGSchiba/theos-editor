@@ -310,6 +310,7 @@ mod tests {
                 .collect(),
             entries: entries.iter().map(|(s, i)| entry(s, i)).collect(),
             not_needed: BTreeMap::new(),
+            doc_tests: None,
         }
     }
 

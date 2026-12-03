@@ -1,6 +1,7 @@
 //! `platforms verdict`: one verdict for the leg of an operating system, from the results of its
 //! jobs (`build`, `shard`, and `checks` and `ui` where the platform has them), the plan of the
-//! build and the `JUnit` report of every shard (spec §5.3).
+//! build (with the outcome of the doc tests it ran) and the `JUnit` report of every shard (spec
+//! §5.3).
 //!
 //! The reports are judged by [`crate::shards::verdict`]; the rules of [`decide`] are custom
 //! code, because they are this check. They never give [`Status::Success`] for a job that did not
@@ -93,9 +94,9 @@ fn job_finding(name: &str, result: &JobResult) -> Finding {
 /// The verdict of `inputs`, by these rules in order: a job that is `Cancelled` makes the status
 /// [`Status::None`] (and the leg red); a job that is not `Success` is red, except that `shard`
 /// may be `Skipped` when the plan has no entries (nothing was listed); a missing plan or an
-/// unreadable input is red; `test` is the findings of the suites `tests` and `engine` (or not
-/// needed, with the plan's reason), `slow` those of the suite `slow`. [`Status::Success`] only
-/// when all of it passes.
+/// unreadable input is red; `test` is the findings of the suites `tests` and `engine` and of the
+/// doc tests the build ran (or not needed, with the plan's reason), `slow` those of the suite
+/// `slow`. [`Status::Success`] only when all of it passes.
 #[must_use]
 pub fn decide(inputs: &Inputs) -> Outcome {
     let nothing_listed = inputs
@@ -117,7 +118,10 @@ pub fn decide(inputs: &Inputs) -> Outcome {
     }
     let empty = Plan::default();
     let plan = inputs.plan.as_ref().unwrap_or(&empty);
-    let test = suites_verdict(Check::Test, plan, &[TESTS, ENGINE], &inputs.reports);
+    let mut test = suites_verdict(Check::Test, plan, &[TESTS, ENGINE], &inputs.reports);
+    if !test.is_not_needed() {
+        test.findings.extend(doc_test_findings(plan));
+    }
     let slow = suites_verdict(Check::SlowTests, plan, &[SLOW], &inputs.reports);
     let cancelled = inputs
         .jobs
@@ -158,6 +162,20 @@ fn suites_verdict(
     Verdict::with(check, findings)
 }
 
+/// What is wrong with the doc tests of a plan that needs them: each failure the build recorded,
+/// or, when the plan has no outcome, that one is missing.
+fn doc_test_findings(plan: &Plan) -> Vec<Finding> {
+    match &plan.doc_tests {
+        Some(failures) => failures
+            .iter()
+            .map(|failure| Finding::new(format!("the doc tests: {failure}")))
+            .collect(),
+        None => vec![Finding::new(
+            "the plan has no outcome of the doc tests, which `test` needs",
+        )],
+    }
+}
+
 /// The job summary: the result of each job, what is wrong with them, and the tables of the tests.
 fn summary(inputs: &Inputs, plan: &Plan, jobs: &[Finding]) -> String {
     let mut text = format!(
@@ -187,11 +205,10 @@ fn summary(inputs: &Inputs, plan: &Plan, jobs: &[Finding]) -> String {
 }
 
 /// The inputs in `root`, with the variables as `var` gives them: the platform (`PLATFORM`), the
-/// results of the jobs the platform has (`BUILD_RESULT`, `SHARD_RESULT` and `CHECKS_RESULT`, which
-/// every platform has for the doc tests, and `UI_RESULT` when it has `ui`; a missing one is not a
-/// success), and,
-/// when `build` succeeded, the plan and the reports of the shards. One that cannot be read goes
-/// into [`Inputs::unreadable`].
+/// results of the jobs the platform has (`BUILD_RESULT`, `SHARD_RESULT`, and `CHECKS_RESULT` when
+/// it has `gate_checks`, `UI_RESULT` when it has `ui`; a missing one is not a success), and, when
+/// `build` succeeded, the plan and the reports of the shards. One that cannot be read goes into
+/// [`Inputs::unreadable`].
 #[must_use]
 pub fn gather(root: &Path, var: impl Fn(&str) -> Option<String>) -> Inputs {
     let mut unreadable = Vec::new();
@@ -203,8 +220,10 @@ pub fn gather(root: &Path, var: impl Fn(&str) -> Option<String>) -> Inputs {
     let mut jobs = vec![
         ("build".to_owned(), result("BUILD_RESULT")),
         (SHARD.to_owned(), result("SHARD_RESULT")),
-        ("checks".to_owned(), result("CHECKS_RESULT")),
     ];
+    if !platform.gate_checks.is_empty() {
+        jobs.push(("checks".to_owned(), result("CHECKS_RESULT")));
+    }
     if platform.ui {
         jobs.push(("ui".to_owned(), result("UI_RESULT")));
     }
@@ -303,6 +322,8 @@ mod tests {
             ]),
             entries: vec![shard_entry(TESTS, "tests-1"), shard_entry(SLOW, "slow-1")],
             not_needed: BTreeMap::new(),
+            // The build ran the doc tests of `test`, and they passed.
+            doc_tests: Some(Vec::new()),
         }
     }
 
@@ -335,11 +356,10 @@ mod tests {
     }
 
     fn green(platform: usize) -> Inputs {
-        let mut jobs = vec![
-            ("build", JobResult::Success),
-            ("shard", JobResult::Success),
-            ("checks", JobResult::Success),
-        ];
+        let mut jobs = vec![("build", JobResult::Success), ("shard", JobResult::Success)];
+        if !PLATFORMS[platform].gate_checks.is_empty() {
+            jobs.push(("checks", JobResult::Success));
+        }
         if PLATFORMS[platform].ui {
             jobs.push(("ui", JobResult::Success));
         }
@@ -411,6 +431,7 @@ mod tests {
             suites: BTreeMap::new(),
             entries: Vec::new(),
             not_needed: BTreeMap::new(),
+            doc_tests: Some(Vec::new()),
         });
         nothing.reports = Vec::new();
         assert_eq!(decide(&nothing).status, Status::Success);
@@ -422,44 +443,106 @@ mod tests {
         assert_eq!(decide(&unknown).status, Status::Failure);
     }
 
-    // The `checks` job runs the doc tests on every leg, so the verdict expects it also where the
-    // platform has no `gate-checks` (Intel macOS, Linux); `ui` only where the platform has it.
+    // The doc tests run in `build`, so `checks` is a job of the platforms with `gate-checks` only
+    // (Windows, macOS); Intel macOS and the release's Linux have none, and their legs are green
+    // without it. Where the platform has it, a missing result is red.
     // AC: CE-08T.2, CE-08R.6
     #[test]
-    fn intel_and_linux_expect_the_checks_job_for_the_doc_tests() -> TestResult {
+    fn only_a_platform_with_gate_checks_expects_the_checks_job() -> TestResult {
         let dir = tempfile::tempdir()?;
-        let json = serde_json::to_string(&PLATFORMS[2])?;
-        let vars = |name: &str| match name {
-            "PLATFORM" => Some(json.clone()),
-            "BUILD_RESULT" | "SHARD_RESULT" => Some("success".to_owned()),
-            _ => None,
+        let gathered =
+            |platform: usize, vars: &dyn Fn(&str) -> Option<String>| -> TestResult<Inputs> {
+                let json = serde_json::to_string(&PLATFORMS[platform])?;
+                Ok(gather(dir.path(), |name| match name {
+                    "PLATFORM" => Some(json.clone()),
+                    other => vars(other),
+                }))
+            };
+        let names = |inputs: &Inputs| -> Vec<String> {
+            inputs.jobs.iter().map(|(name, _)| name.clone()).collect()
         };
-        let gathered = gather(dir.path(), vars);
-        let names: Vec<&str> = gathered
-            .jobs
-            .iter()
-            .map(|(name, _)| name.as_str())
-            .collect();
-        assert_eq!(names, ["build", "shard", "checks"]);
-        // Without the doc tests' result the Intel leg is red.
-        assert_eq!(decide(&gathered).status, Status::Failure);
-        let linux = serde_json::to_string(&PLATFORMS[3])?;
-        let linux = gather(dir.path(), |name| match name {
-            "PLATFORM" => Some(linux.clone()),
-            other => vars(other),
-        });
-        let names: Vec<&str> = linux.jobs.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, ["build", "shard", "checks", "ui"]);
-        // On Windows the same variables are not enough: `checks` and `ui` are required.
-        let windows = serde_json::to_string(&PLATFORMS[0])?;
-        let missing = gather(dir.path(), |name| match name {
-            "PLATFORM" => Some(windows.clone()),
-            other => vars(other),
-        });
-        let names: Vec<&str> = missing.jobs.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, ["build", "shard", "checks", "ui"]);
-        assert_eq!(decide(&missing).status, Status::Failure);
+        let build_and_shards = |name: &str| {
+            matches!(name, "BUILD_RESULT" | "SHARD_RESULT").then(|| "success".to_owned())
+        };
+        let intel = gathered(2, &build_and_shards)?;
+        assert_eq!(names(&intel), ["build", "shard"]);
+        let linux = gathered(3, &build_and_shards)?;
+        assert_eq!(names(&linux), ["build", "shard", "ui"]);
+        let windows = gathered(0, &build_and_shards)?;
+        assert_eq!(names(&windows), ["build", "shard", "checks", "ui"]);
+        let macos = gathered(1, &build_and_shards)?;
+        assert_eq!(names(&macos), ["build", "shard", "checks", "ui"]);
+        // On Windows the results of `build` and the shards are not enough: `checks` and `ui` are
+        // required, and a missing one is not a success.
+        let mut missing = windows;
+        missing.plan = Some(plan());
+        missing.reports = passed_reports();
+        missing.unreadable.clear();
+        let outcome = decide(&missing);
+        assert_eq!(outcome.status, Status::Failure);
+        assert!(outcome.jobs.iter().any(|f| f.message.contains("checks")));
+        // Intel macOS is green on `build` and the shards alone.
+        let mut intel = intel;
+        intel.plan = Some(plan());
+        intel.reports = passed_reports();
+        // No plan file in the folder: the plan and the reports are given instead.
+        intel.unreadable.clear();
+        assert_eq!(decide(&intel).status, Status::Success);
         Ok(())
+    }
+
+    // Every leg runs the doc tests in its `build`; the verdict reads their outcome from the plan.
+    // AC: CE-08T.2, CE-08R.6
+    #[test]
+    fn failed_doc_tests_fail_test_on_every_leg() {
+        for (platform, row) in PLATFORMS.iter().enumerate() {
+            let mut leg = green(platform);
+            if let Some(plan) = leg.plan.as_mut() {
+                plan.doc_tests = Some(vec![
+                    "`cargo test --doc --workspace --locked` failed".to_owned(),
+                ]);
+            }
+            let outcome = decide(&leg);
+            assert_eq!(outcome.status, Status::Failure, "{}", row.name);
+            assert!(outcome.jobs.is_empty(), "{}", row.name);
+            assert!(outcome.slow.passed());
+            assert_eq!(outcome.test.findings.len(), 1, "{}", row.name);
+            assert!(
+                outcome.test.findings[0]
+                    .message
+                    .contains("cargo test --doc")
+            );
+        }
+    }
+
+    // AC: CE-08T.2, CE-08R.6
+    #[test]
+    fn a_plan_that_needs_test_without_a_doc_test_outcome_is_red() {
+        for (platform, row) in PLATFORMS.iter().enumerate() {
+            let mut leg = green(platform);
+            if let Some(plan) = leg.plan.as_mut() {
+                plan.doc_tests = None;
+            }
+            let outcome = decide(&leg);
+            assert_eq!(outcome.status, Status::Failure, "{}", row.name);
+            assert!(outcome.test.findings[0].message.contains("doc tests"));
+        }
+    }
+
+    // AC: CE-08T.2
+    #[test]
+    fn doc_tests_are_not_judged_when_test_is_not_needed() {
+        let mut leg = green(2);
+        if let Some(plan) = leg.plan.as_mut() {
+            plan.suites.remove(TESTS);
+            plan.entries.retain(|entry| entry.suite != TESTS);
+            plan.not_needed.insert("test".to_owned(), "docs".to_owned());
+            plan.doc_tests = None;
+        }
+        leg.reports.retain(|(shard, _)| shard != "tests-1");
+        let outcome = decide(&leg);
+        assert_eq!(outcome.status, Status::Success);
+        assert!(outcome.test.is_not_needed() && outcome.test.passed());
     }
 
     // AC: CE-08T.2
@@ -517,7 +600,7 @@ mod tests {
         let json = serde_json::to_string(&PLATFORMS[2])?;
         let vars = |name: &str| match name {
             "PLATFORM" => Some(json.clone()),
-            "BUILD_RESULT" | "SHARD_RESULT" | "CHECKS_RESULT" => Some("success".to_owned()),
+            "BUILD_RESULT" | "SHARD_RESULT" => Some("success".to_owned()),
             _ => None,
         };
         // No plan file.

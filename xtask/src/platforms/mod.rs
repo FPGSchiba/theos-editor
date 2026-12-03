@@ -5,9 +5,10 @@
 //! of another run on a pull request.
 //!
 //! The per-OS jobs of the reusable workflow are the subcommands of `cargo xtask platforms`, one
-//! module each: [`build`] (archives, plan and matrix), [`shard`] (one matrix entry),
-//! [`doc_tests`] and [`verdict`] (the judgement of the whole leg). They share the machinery of
-//! [`crate::shards`] with the slow-test chain.
+//! module each: [`build`] (archives, the doc tests on their build, plan and matrix), [`shard`]
+//! (one matrix entry) and [`verdict`] (the judgement of the whole leg); [`doc_tests`] holds which
+//! doc tests the build runs. They share the machinery of [`crate::shards`] with the slow-test
+//! chain.
 
 pub mod build;
 pub mod doc_tests;
@@ -44,9 +45,9 @@ pub struct Platform {
     pub browsers_path: &'static str,
     /// How many shard jobs run at the same time (the `max-parallel` of the shard matrix).
     pub shards: usize,
-    /// The checks of the `checks` job, comma separated, run as `gate --only`; empty for none (the
-    /// `checks` job then runs only the doc tests of `test`). The rest of `checks` is covered by
-    /// the build, shard and `ui` jobs.
+    /// The checks of the `checks` job, comma separated, run as `gate --only`; empty for no
+    /// `checks` job. The rest of `checks` is covered by the build (the doc tests of `test`),
+    /// shard and `ui` jobs.
     pub gate_checks: &'static str,
 }
 
@@ -66,7 +67,7 @@ pub struct Entry {
     pub browsers_path: String,
     /// How many shard jobs run at the same time.
     pub shards: usize,
-    /// The checks of the `checks` job's `gate --only`; empty for none.
+    /// The checks of the `checks` job; empty for no `checks` job.
     pub gate_checks: String,
 }
 

@@ -1,15 +1,21 @@
 //! `platforms build`: builds the tests of the platform once into nextest archives, lists them,
-//! writes the plan (the expected tests and the shard matrix) and copies its own binary for the
-//! shards. Cargo and nextest do the work ([`crate::process`]); the matrix and the plan are the
-//! ones of [`crate::shards`].
+//! runs the doc tests on that build, writes the plan (the expected tests, the shard matrix and
+//! the outcome of the doc tests) and copies its own binary for the shards. Cargo and nextest do
+//! the work ([`crate::process`]); the matrix and the plan are the ones of [`crate::shards`].
 //!
 //! The scope of the run ([`crate::scope::for_run`]) decides what is built: the whole workspace
 //! (the suites [`TESTS`], [`ENGINE`] and, when needed, [`SLOW`]) or, for a change to gate
 //! documents, the gate package alone; a scope that runs no tests builds nothing.
+//!
+//! The doc tests ([`super::doc_tests`]) run right after the tests archive, with its selection and
+//! no features, so cargo builds nothing again and only rustdoc compiles them. A failing doc test
+//! is recorded in the plan, not a failure of the build: the shards still run, and the verdict
+//! judges the doc tests with `test`.
 
 use std::io::Write;
 use std::path::Path;
 
+use super::doc_tests;
 use crate::checks::cargo_cmds::{GATE_PACKAGE, Packages};
 use crate::checks::slow::{
     self, Member, NO_SLOW_TESTS, NOT_NEEDED, members, needed_by_members, slow_packages,
@@ -50,7 +56,7 @@ pub enum SlowNeed {
     NotNeeded(String),
 }
 
-/// The tests each archive lists.
+/// The tests each archive lists, and the outcome of the doc tests run on the build.
 #[derive(Clone, PartialEq, Eq, Default, Debug)]
 pub struct Listed {
     /// The ordinary tests (`tests.tar.zst`, profile `ci`).
@@ -61,6 +67,8 @@ pub struct Listed {
     pub slow: Vec<TestId>,
     /// The slow tests of the heavy group.
     pub heavy: Vec<TestId>,
+    /// What the doc tests found wrong, empty when they passed; `None` when none ran.
+    pub doc_tests: Option<Vec<String>>,
 }
 
 /// What the tests archive and its lists select: `--workspace` for [`Packages::Workspace`],
@@ -157,10 +165,11 @@ pub fn slow_need(
     Ok(SlowNeed::Needed)
 }
 
-/// The plan of a run: the suites it runs with their tests, the matrix over them, and for the
-/// checks it does not run the reason. `slow-tests` runs the suite [`SLOW`] when `slow` says so,
-/// first in the matrix; `test` the suites [`TESTS`] and, for the whole workspace, [`ENGINE`],
-/// whose tests run cargo and so need the toolchain. Pure.
+/// The plan of a run: the suites it runs with their tests, the matrix over them, the outcome of
+/// the doc tests, and for the checks it does not run the reason. `slow-tests` runs the suite
+/// [`SLOW`] when `slow` says so, first in the matrix; `test` the suites [`TESTS`] and, for the
+/// whole workspace, [`ENGINE`], whose tests run cargo and so need the toolchain, and the doc
+/// tests. Pure.
 #[must_use]
 pub fn plan(scope: &Scope, slow: &SlowNeed, listed: &Listed) -> Plan {
     let mut plan = Plan::default();
@@ -186,6 +195,7 @@ pub fn plan(scope: &Scope, slow: &SlowNeed, listed: &Listed) -> Plan {
         }
     }
     if scope::runs(scope, Check::Test) {
+        plan.doc_tests.clone_from(&listed.doc_tests);
         plan.suites.insert(TESTS.to_owned(), listed.tests.clone());
         runs.push(SuiteRun {
             suite: TESTS,
@@ -218,39 +228,74 @@ pub fn plan(scope: &Scope, slow: &SlowNeed, listed: &Listed) -> Plan {
     plan
 }
 
-/// Builds and lists what `scope` and `slow` ask for in `root`.
-fn build_and_list(root: &Path, scope: &Scope, slow: &SlowNeed) -> Result<Listed> {
+/// How the build runs cargo: [`Cargo`] for real, a recording fake in the tests.
+trait Runner {
+    /// Runs `command` with its output shown; says whether it succeeded.
+    fn run(&mut self, command: &CargoCommand) -> Result<bool>;
+    /// Runs `command` and returns its stdout, or `None` when it failed.
+    fn capture(&mut self, command: &CargoCommand) -> Result<Option<String>>;
+}
+
+/// Cargo in the workspace root.
+struct Cargo<'a>(&'a Path);
+
+impl Runner for Cargo<'_> {
+    fn run(&mut self, command: &CargoCommand) -> Result<bool> {
+        run_cargo(self.0, command)
+    }
+
+    fn capture(&mut self, command: &CargoCommand) -> Result<Option<String>> {
+        capture_cargo_showing_stderr(self.0, command)
+    }
+}
+
+/// Builds and lists what `scope` and `slow` ask for, and runs the doc tests on the tests archive's
+/// build, before the engine build, whose features would make cargo build the workspace again.
+fn build_and_list(cargo: &mut dyn Runner, scope: &Scope, slow: &SlowNeed) -> Result<Listed> {
     let mut found = Listed::default();
-    if !scope::runs(scope, Check::Test) {
+    let Some(doc_tests) = doc_tests::commands(scope) else {
         return Ok(found);
-    }
+    };
     let packages = scope::test_packages(scope);
-    build(root, &tests_archive_command(packages))?;
-    // The tests archive's lists before the engine build, whose features would make cargo build
-    // the workspace again for them.
+    build(cargo, &tests_archive_command(packages))?;
     let lists = list_commands(packages, slow);
-    found.tests = list_of(root, &lists.tests)?;
+    found.tests = list_of(cargo, &lists.tests)?;
     if let Some((slow, heavy)) = &lists.slow {
-        found.slow = list_of(root, slow)?;
-        found.heavy = list_of(root, heavy)?;
+        found.slow = list_of(cargo, slow)?;
+        found.heavy = list_of(cargo, heavy)?;
     }
+    found.doc_tests = Some(failures(cargo, &doc_tests)?);
     if let Some(engine) = &lists.engine {
-        build(root, &engine_archive_command())?;
-        found.engine = list_of(root, engine)?;
+        build(cargo, &engine_archive_command())?;
+        found.engine = list_of(cargo, engine)?;
     }
     Ok(found)
 }
 
-fn build(root: &Path, command: &CargoCommand) -> Result<()> {
-    if run_cargo(root, command)? {
+/// Runs `commands` to their end and names each that failed; its output is in the log above.
+fn failures(cargo: &mut dyn Runner, commands: &[CargoCommand]) -> Result<Vec<String>> {
+    let mut failed = Vec::new();
+    for command in commands {
+        if !cargo.run(command)? {
+            failed.push(format!(
+                "`cargo {}` failed; its output is in the build job's log",
+                command.args.join(" ")
+            ));
+        }
+    }
+    Ok(failed)
+}
+
+fn build(cargo: &mut dyn Runner, command: &CargoCommand) -> Result<()> {
+    if cargo.run(command)? {
         Ok(())
     } else {
         Err(failed(command))
     }
 }
 
-fn list_of(root: &Path, command: &CargoCommand) -> Result<Vec<TestId>> {
-    let json = capture_cargo_showing_stderr(root, command)?.ok_or_else(|| failed(command))?;
+fn list_of(cargo: &mut dyn Runner, command: &CargoCommand) -> Result<Vec<TestId>> {
+    let json = cargo.capture(command)?.ok_or_else(|| failed(command))?;
     listed(&json)
 }
 
@@ -306,7 +351,7 @@ pub fn run(
     )?;
     let dir = root.join(DIR);
     std::fs::create_dir_all(&dir).map_err(|source| Error::Io { path: dir, source })?;
-    let found = build_and_list(root, &scope, &slow)?;
+    let found = build_and_list(&mut Cargo(root), &scope, &slow)?;
     let plan = plan(&scope, &slow, &found);
     plan::write(&root.join(EXPECTED), &plan)?;
     copy_binary(root)?;
@@ -316,9 +361,14 @@ pub fn run(
     })?;
     append_output(output, &format!("matrix={matrix}"))?;
     let tests: usize = plan.suites.values().map(Vec::len).sum();
+    let doc_tests = match &plan.doc_tests {
+        None => "not run",
+        Some(failures) if failures.is_empty() => "passed",
+        Some(_) => "failed (judged by the verdict)",
+    };
     writeln!(
         out,
-        "platform build: {tests} tests in {} suites, {} jobs",
+        "platform build: {tests} tests in {} suites, {} jobs; doc tests {doc_tests}",
         plan.suites.len(),
         plan.entries.len()
     )
@@ -346,6 +396,7 @@ mod tests {
             engine: vec![id("e")],
             slow: vec![id("slow_big"), id("slow_small")],
             heavy: vec![id("slow_big")],
+            doc_tests: Some(Vec::new()),
         }
     }
 
@@ -414,6 +465,7 @@ mod tests {
             ]
         );
         assert!(plan.not_needed.is_empty());
+        assert_eq!(plan.doc_tests, Some(Vec::new()));
         let by_id = |wanted: &str| plan.entries.iter().find(|entry| entry.id == wanted);
         let slow = by_id("slow-1").ok_or("no slow-1")?;
         assert_eq!(slow.archive, TESTS_ARCHIVE);
@@ -607,6 +659,7 @@ mod tests {
         let need = SlowNeed::NotNeeded("docs".to_owned());
         let plan = plan(&Scope::DocsOnly, &need, &Listed::default());
         assert!(plan.entries.is_empty() && plan.suites.is_empty());
+        assert_eq!(plan.doc_tests, None);
         assert!(plan.not_needed.contains_key("test"));
         assert!(plan.not_needed.contains_key("slow-tests"));
     }
@@ -667,5 +720,103 @@ mod tests {
                 "target/platform/engine.tar.zst"
             ]
         );
+    }
+
+    /// Records every cargo command; the doc tests fail when `doc_tests_pass` is false.
+    struct Recorder {
+        commands: Vec<Vec<String>>,
+        doc_tests_pass: bool,
+    }
+
+    impl Recorder {
+        fn new(doc_tests_pass: bool) -> Self {
+            Self {
+                commands: Vec::new(),
+                doc_tests_pass,
+            }
+        }
+
+        fn starts(&self) -> Vec<String> {
+            self.commands
+                .iter()
+                .map(|args| args[..2].join(" "))
+                .collect()
+        }
+    }
+
+    impl Runner for Recorder {
+        fn run(&mut self, command: &CargoCommand) -> Result<bool> {
+            self.commands.push(command.args.clone());
+            Ok(command.args[..2] != ["test", "--doc"] || self.doc_tests_pass)
+        }
+
+        fn capture(&mut self, command: &CargoCommand) -> Result<Option<String>> {
+            self.commands.push(command.args.clone());
+            Ok(Some(r#"{"rust-suites": {}}"#.to_owned()))
+        }
+    }
+
+    // Every leg runs `platforms build` (the workflow pins that), so every leg runs the doc tests
+    // of `test`: on the tests archive's build, before the engine build changes the features.
+    // AC: CE-08T.2, CE-08R.6
+    #[test]
+    fn the_build_runs_the_doc_tests_on_the_tests_build() -> TestResult {
+        let mut cargo = Recorder::new(true);
+        let found = build_and_list(&mut cargo, &every(), &SlowNeed::Needed)?;
+        assert_eq!(
+            cargo.starts(),
+            [
+                "nextest archive",
+                "nextest list",
+                "nextest list",
+                "nextest list",
+                "test --doc",
+                "nextest archive",
+                "nextest list"
+            ]
+        );
+        let doc = &cargo.commands[4];
+        assert_eq!(doc, &["test", "--doc", "--workspace", "--locked"]);
+        // The same selection as the tests archive, and no features.
+        assert_eq!(&cargo.commands[0][3..4], &doc[2..3]);
+        assert_eq!(found.doc_tests, Some(Vec::new()));
+        let plan = plan(&every(), &SlowNeed::Needed, &found);
+        assert_eq!(plan.doc_tests, Some(Vec::new()));
+        // A change to gate documents runs the gate package's doc tests on its build.
+        let mut gate = Recorder::new(true);
+        let none = SlowNeed::NotNeeded("x".to_owned());
+        let found = build_and_list(&mut gate, &Scope::GateDocs, &none)?;
+        assert_eq!(
+            gate.commands[2],
+            ["test", "--doc", "-p", "xtask", "--locked"]
+        );
+        assert_eq!(gate.commands.len(), 3);
+        assert_eq!(found.doc_tests, Some(Vec::new()));
+        // A scope that runs no tests runs nothing, and records no doc tests.
+        let mut docs = Recorder::new(true);
+        let found = build_and_list(&mut docs, &Scope::DocsOnly, &none)?;
+        assert_eq!(docs.commands, Vec::<Vec<String>>::new());
+        assert_eq!(found.doc_tests, None);
+        Ok(())
+    }
+
+    // A red doc test must not stop the shards: the build goes on and the plan carries it.
+    // AC: CE-08T.2
+    #[test]
+    fn a_failing_doc_test_is_recorded_not_a_build_failure() -> TestResult {
+        let mut cargo = Recorder::new(false);
+        let found = build_and_list(&mut cargo, &every(), &SlowNeed::Needed)?;
+        assert_eq!(
+            cargo.starts().last().map(String::as_str),
+            Some("nextest list")
+        );
+        let failures = found.doc_tests.clone().ok_or("no doc-test outcome")?;
+        assert_eq!(failures.len(), 1);
+        assert!(failures[0].contains("cargo test --doc --workspace --locked"));
+        let plan = plan(&every(), &SlowNeed::Needed, &found);
+        assert_eq!(plan.doc_tests, Some(failures));
+        // The engine archive is still built after the failed doc tests.
+        assert!(cargo.commands.contains(&engine_archive_command().args));
+        Ok(())
     }
 }
