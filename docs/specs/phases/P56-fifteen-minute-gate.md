@@ -17,7 +17,7 @@ an hour.
 **CE-08T Fifteen-minute gate**
 - CE-08T.1 Only runs on `main` and the `platforms` schedule save build caches, one per job and OS,
   and a run that saves one deletes the cache of the same job and OS it replaces; pull request runs
-  restore and save nothing. CI builds set `line-tables-only` debug information through the
+  restore those caches and save none. CI builds set `line-tables-only` debug information through the
   workflows; the `Cargo.toml` profiles are unchanged.
 - CE-08T.2 For each OS, `platforms` builds the tests once into a nextest archive and runs, in
   parallel jobs, the tests and the slow tests from it in shards (each heavy test alone), `clippy`
@@ -28,8 +28,9 @@ an hour.
   verdict, and measures the baseline only when no such baseline is cached.
 - CE-08T.4 On a pull request that touches code, with the caches of `main`'s latest runs, every
   check of `ci` and `platforms` finishes within 15 minutes of the start of its run, time spent
-  waiting for a runner excluded; `docs/gate.md` §1 states the budget and the times measured on
-  the build PR.
+  waiting for a runner excluded; `docs/gate.md` §1 states the budget, the cold times measured on
+  the build PR, and the warm times measured on the first pull request that touches code after the
+  build PR's merge and the next `platforms` schedule, added by a docs pull request.
 
 ## 3. Scope
 
@@ -94,7 +95,7 @@ No new crate.
 
 - `.github/actions/setup` saves only when the run is a push to `main` or the `platforms` schedule
   (`save-if`), and every job passes the same `shared-key` per job and OS. Pull request runs and
-  manual runs restore and save nothing.
+  manual runs restore the caches and save none.
 - After a save, the action deletes the other entries with the same key prefix (the replaced
   version) through `gh cache delete`, so `main` keeps one entry per job and OS.
 - `CARGO_PROFILE_DEV_DEBUG=line-tables-only` and `CARGO_PROFILE_TEST_DEBUG=line-tables-only` are
@@ -106,7 +107,11 @@ No new crate.
 
 ### 5.3 `platforms` per OS (CE-08T.2)
 
-For each selected OS (the selection of P54 is unchanged):
+For each selected OS (the selection of P54 is unchanged), `platforms.yml` calls one reusable
+workflow (`on: workflow_call`), which holds the jobs below. P49's `release.yml` calls the same
+workflow for its OSes (§6). GitHub names the jobs of a called workflow `<caller job> / <called
+job>`, so a pull request shows `platforms / windows / build`, `… / shard (<name>)`, `… / checks`,
+`… / ui` and `… / verdict`; the single check `platforms / windows` of P54 does not survive.
 
 | Job | Does | Needs |
 |---|---|---|
@@ -116,9 +121,9 @@ For each selected OS (the selection of P54 is unchanged):
 | `<os>-ui` | `ui` (Node and Playwright, no Rust build) | — |
 | `<os>` | gathers the verdicts of all jobs of its OS, the JUnit of every shard against the expected list; writes `platforms result / <os>` | all of the above, `if: always()` |
 
-- The job called `windows` or `macos` is the verdict job, so the names a pull request shows
-  (`platforms / windows`, `platforms result / windows`) stay as P54 left them, and the watch reads
-  them unchanged.
+- The commit statuses `platforms result / <os>` keep their names and stay the one signal per OS
+  that the watch and `CLAUDE.md` rely on (decided by Jann, 2 Dec 2026); `CLAUDE.md`'s rule for OS
+  failures names the new job names.
 - macOS: at most four jobs per pull request run at the same time besides the verdict (build and
   checks and ui, then the shards). The shard count per OS comes from `PLATFORMS` (Windows 4, macOS
   3 to start), so a pull request does not take all 5 macOS runners.
@@ -147,15 +152,21 @@ never stored.
 | CE-08T.1 | `workflows.rs`: every rust-cache step saves only on `main` pushes or the schedule; one shared key per job and OS; the clean-up step after a save; the `CARGO_PROFILE_*_DEBUG` env in both workflows; a test that `Cargo.toml`'s profiles have no `debug` key change. Live: `gh cache list` after the build PR's first `main` run shows one entry per job and OS. |
 | CE-08T.2 | xtask unit tests of the planner per OS (heavy tests alone, slices, shard count from `PLATFORMS`), of the verdict (a missing, a duplicate, a failed job); `workflows.rs` pins the job graph per OS and the verdict job name. Live: the build PR's own `platforms` run. |
 | CE-08T.3 | xtask tests in a git test repository: an exact baseline is used; an ancestor's baseline is used and named; a non-ancestor's baseline is refused and the baseline measured. |
-| CE-08T.4 | The build PR's description lists the times of its runs (`gh run view`), cold and with `main`'s caches; `docs/gate.md` §1 states the budget and those times. A test in `gate_doc.rs` pins that §1 names the 15-minute budget. |
+| CE-08T.4 | The build PR's description lists the cold times of its runs (`gh run view`); `docs/gate.md` §1 states the budget and those times. A test in `gate_doc.rs` pins that §1 names the 15-minute budget. After the merge and the next `platforms` schedule, the first pull request that touches code is measured, and a docs pull request adds its warm times to §1. The cold times cannot be warm on the build PR: the new debug setting changes every cache key, and only `main` saves caches. |
 
 ## 6. Interfaces
 
 - `xtask::platforms::Platform` gains the shard count; the slow planner becomes a planner for an OS
   and a set of tests (tests, slow tests).
-- The check names a pull request shows stay as they are (`platforms / windows`,
-  `platforms result / <os>`); new names are `platforms / <os>-build`, `-shard (<name>)`,
-  `-checks`, `-ui`.
+- The commit statuses `platforms result / <os>` stay; the jobs of an OS are
+  `platforms / <os> / build`, `shard (<name>)`, `checks`, `ui`, `verdict`.
+- The reusable workflow is P49's interface (agreed with P49's session, 2 Dec 2026): inputs are one
+  OS entry as `xtask platforms` prints it (P49's release-only `linux` entry and `macos-intel`
+  included), `every` (run every check whatever the event, no slow-test narrowing, as
+  `gate --every`) and `status` (write `platforms result / <os>`: `platforms` only). It needs only
+  `contents: read` unless `status` is on, takes no secrets, checks out the caller's ref with full
+  history, saves no cache, and fails when any job of its OS fails or is cancelled. Concurrency is
+  the caller's, so a push or label on a pull request never cancels a release run.
 
 ## 7. Risks
 
@@ -181,8 +192,9 @@ never stored.
 
 ## 9. Rulings (Claude's calls)
 
-- Ruling: the verdict job keeps the OS's name (`windows`, `macos`) — the names the pull request,
-  the watch and `CLAUDE.md` know stay valid — the build job gets the new name instead.
+- Ruling (decided by Jann, 2 Dec 2026): one reusable workflow per OS, shared with P49's release;
+  the single check name `platforms / <os>` gives way to the called workflow's job names, and the
+  statuses `platforms result / <os>` stay — none known.
 - Ruling: shard counts per OS in `PLATFORMS`, starting Windows 4 and macOS 3 — inside the 5-runner
   macOS cap with build and checks — tuned in the build from measured times.
 - Ruling: `clippy`, `lints` and `ac-trace` share one job per OS — they share a check build — a slow
