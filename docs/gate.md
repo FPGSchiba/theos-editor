@@ -244,15 +244,17 @@ call has five jobs, shown as `platforms / <os> / …`:
   (no archive is extracted to be listed), plans the shards (the code of the slow chain,
   `xtask/src/shards/`) and hands the archives and the plan on as artifacts, the engine archive
   apart.
-- `shard (<entry>)` runs one slice of the archive, from the path it was built in, with at most
+- `shard (<entry>)` runs one slice of the archive, extracted into the workspace at the path it
+  was built in (tests start binaries from the paths compiled into them), with at most
   `shards` of them at once per OS (`max-parallel`, the field of `PLATFORMS` in
   `xtask/src/platforms/mod.rs`). An entry is a heavy slow test alone, a slice of the other slow
   tests, a slice of `test` or the engine tests, in this order, so the longest jobs start first. A
   shard builds nothing, has no build cache and installs only nextest at its pin; the entries whose
   tests run cargo (`test` and the engine tests) also get the toolchain and the history, and only
   the engine's shard downloads the engine archive.
-- `checks` runs the checks that read what the compiler builds on the machine, `clippy`, `lints` and
-  `ac-trace` (`gate-checks`), and the doc tests; the Intel runner has none.
+- `checks` runs on every leg: the checks that read what the compiler builds on the machine,
+  `clippy`, `lints` and `ac-trace` (`gate-checks`; the Intel runner and the release's Linux have
+  none), and the doc tests of `test`.
 - `ui` runs the `ui` check where the platform has it (from P11).
 - `verdict` runs on Linux and always runs. It judges the results of the four jobs, the plan and
   the JUnit of every shard, and writes the same `### Tests` table as `slow-tests`: it fails when a

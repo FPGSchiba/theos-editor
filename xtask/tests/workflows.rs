@@ -1481,6 +1481,15 @@ fn platforms_builds_and_tests_on_windows_and_macos() -> TestResult {
             platform.name
         );
     }
+    // Every platform runs `test`: the `checks` job, which runs its doc tests, runs on every leg
+    // (the release's Linux and Intel macOS included).
+    for platform in &PLATFORMS {
+        assert!(
+            platform.check_list().contains(&Check::Test),
+            "{} does not run test",
+            platform.name
+        );
+    }
     let checks = called_job("checks")?;
     let gate = &checks.steps()?[2];
     assert_eq!(
@@ -1614,10 +1623,10 @@ fn the_matrix_carries_every_property_of_a_platform() -> TestResult {
     let mut expected = fields.clone();
     expected.remove("checks");
     assert_eq!(used, expected, "the entry fields the called workflow reads");
-    // The shard matrix's `max-parallel` is the platform's `shards`, its `checks` job the
-    // platform's `gate-checks`.
+    // The shard matrix's `max-parallel` is the platform's `shards`, the gate step of its `checks`
+    // job the platform's `gate-checks`.
     assert!(os_checks_text.contains("max-parallel: ${{ fromJSON(inputs.platform).shards }}"));
-    assert!(os_checks_text.contains("if: fromJSON(inputs.platform)['gate-checks'] != ''"));
+    assert!(os_checks_text.contains("- if: fromJSON(inputs.platform)['gate-checks'] != ''"));
     Ok(())
 }
 

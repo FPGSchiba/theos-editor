@@ -159,7 +159,8 @@ fn os_checks_job_graph() -> TestResult {
     );
     let runner = format!("${{{{ {PLATFORM}.runner }}}}");
     let expect = [
-        ("build", "build", 60),
+        // A cold Intel macOS build of the release (#88 measured it) needs far more than an hour.
+        ("build", "build", 150),
         ("shard", "shard (${{ matrix.name }})", 60),
         ("checks", "checks", 60),
         ("ui", "ui", 30),
@@ -208,13 +209,11 @@ fn os_checks_job_graph() -> TestResult {
         Some("${{ fromJSON(needs.build.outputs.matrix) }}")
     );
 
-    // `checks` exists for a platform with `gate-checks`, `ui` for one with `ui`.
+    // `checks` runs on every leg: it runs the doc tests of `test`, which every platform runs;
+    // `ui` exists for a platform with `ui`.
     let checks = job(OS_CHECKS, "checks")?;
     assert_eq!(needs(&checks), Vec::<String>::new());
-    assert_eq!(
-        checks["if"].as_str(),
-        Some(format!("{PLATFORM}['gate-checks'] != ''").as_str())
-    );
+    assert!(checks["if"].is_badvalue(), "checks runs on every leg");
     let ui = job(OS_CHECKS, "ui")?;
     assert_eq!(needs(&ui), Vec::<String>::new());
     assert_eq!(ui["if"].as_str(), Some(format!("{PLATFORM}.ui").as_str()));
@@ -224,6 +223,40 @@ fn os_checks_job_graph() -> TestResult {
         needs(&verdict),
         ["build", "shard", "checks", "ui"],
         "the verdict waits for every job"
+    );
+    Ok(())
+}
+
+// The doc tests of `test` run on every leg, also on one without `gate-checks` (Intel macOS, the
+// release's Linux): the `gate --only` step depends on `gate-checks`, the doc tests do not.
+// AC: CE-08T.2, CE-08R.6
+#[test]
+fn the_checks_job_runs_the_doc_tests_on_every_leg() -> TestResult {
+    let checks = job(OS_CHECKS, "checks")?;
+    let steps = steps(&checks)?;
+    let gate = steps
+        .iter()
+        .find(|step| {
+            step["run"]
+                .as_str()
+                .is_some_and(|run| run.contains("gate --only"))
+        })
+        .ok_or("checks has no gate step")?;
+    assert_eq!(
+        gate["if"].as_str(),
+        Some(format!("{PLATFORM}['gate-checks'] != ''").as_str())
+    );
+    let last = steps.last().ok_or("checks has no steps")?;
+    assert_eq!(
+        last["run"].as_str(),
+        Some(
+            "flag=\"\"; if [ \"$EVERY\" = true ]; then flag=--every; fi; cargo xtask platforms $flag doc-tests"
+        )
+    );
+    assert!(last["if"].is_badvalue(), "the doc tests run on every leg");
+    assert_eq!(
+        string_map(&last["env"])?,
+        map(&[("EVERY", "${{ inputs.every }}")])
     );
     Ok(())
 }

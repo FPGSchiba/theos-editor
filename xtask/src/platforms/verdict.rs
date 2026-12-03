@@ -187,8 +187,9 @@ fn summary(inputs: &Inputs, plan: &Plan, jobs: &[Finding]) -> String {
 }
 
 /// The inputs in `root`, with the variables as `var` gives them: the platform (`PLATFORM`), the
-/// results of the jobs the platform has (`BUILD_RESULT`, `SHARD_RESULT`, and `CHECKS_RESULT` when
-/// it has `gate_checks`, `UI_RESULT` when it has `ui`; a missing one is not a success), and,
+/// results of the jobs the platform has (`BUILD_RESULT`, `SHARD_RESULT` and `CHECKS_RESULT`, which
+/// every platform has for the doc tests, and `UI_RESULT` when it has `ui`; a missing one is not a
+/// success), and,
 /// when `build` succeeded, the plan and the reports of the shards. One that cannot be read goes
 /// into [`Inputs::unreadable`].
 #[must_use]
@@ -202,10 +203,8 @@ pub fn gather(root: &Path, var: impl Fn(&str) -> Option<String>) -> Inputs {
     let mut jobs = vec![
         ("build".to_owned(), result("BUILD_RESULT")),
         (SHARD.to_owned(), result("SHARD_RESULT")),
+        ("checks".to_owned(), result("CHECKS_RESULT")),
     ];
-    if !platform.gate_checks.is_empty() {
-        jobs.push(("checks".to_owned(), result("CHECKS_RESULT")));
-    }
     if platform.ui {
         jobs.push(("ui".to_owned(), result("UI_RESULT")));
     }
@@ -336,10 +335,11 @@ mod tests {
     }
 
     fn green(platform: usize) -> Inputs {
-        let mut jobs = vec![("build", JobResult::Success), ("shard", JobResult::Success)];
-        if !PLATFORMS[platform].gate_checks.is_empty() {
-            jobs.push(("checks", JobResult::Success));
-        }
+        let mut jobs = vec![
+            ("build", JobResult::Success),
+            ("shard", JobResult::Success),
+            ("checks", JobResult::Success),
+        ];
         if PLATFORMS[platform].ui {
             jobs.push(("ui", JobResult::Success));
         }
@@ -422,9 +422,11 @@ mod tests {
         assert_eq!(decide(&unknown).status, Status::Failure);
     }
 
-    // AC: CE-08T.2
+    // The `checks` job runs the doc tests on every leg, so the verdict expects it also where the
+    // platform has no `gate-checks` (Intel macOS, Linux); `ui` only where the platform has it.
+    // AC: CE-08T.2, CE-08R.6
     #[test]
-    fn intel_expects_no_checks_or_ui_job() -> TestResult {
+    fn intel_and_linux_expect_the_checks_job_for_the_doc_tests() -> TestResult {
         let dir = tempfile::tempdir()?;
         let json = serde_json::to_string(&PLATFORMS[2])?;
         let vars = |name: &str| match name {
@@ -438,7 +440,16 @@ mod tests {
             .iter()
             .map(|(name, _)| name.as_str())
             .collect();
-        assert_eq!(names, ["build", "shard"]);
+        assert_eq!(names, ["build", "shard", "checks"]);
+        // Without the doc tests' result the Intel leg is red.
+        assert_eq!(decide(&gathered).status, Status::Failure);
+        let linux = serde_json::to_string(&PLATFORMS[3])?;
+        let linux = gather(dir.path(), |name| match name {
+            "PLATFORM" => Some(linux.clone()),
+            other => vars(other),
+        });
+        let names: Vec<&str> = linux.jobs.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["build", "shard", "checks", "ui"]);
         // On Windows the same variables are not enough: `checks` and `ui` are required.
         let windows = serde_json::to_string(&PLATFORMS[0])?;
         let missing = gather(dir.path(), |name| match name {
@@ -506,7 +517,7 @@ mod tests {
         let json = serde_json::to_string(&PLATFORMS[2])?;
         let vars = |name: &str| match name {
             "PLATFORM" => Some(json.clone()),
-            "BUILD_RESULT" | "SHARD_RESULT" => Some("success".to_owned()),
+            "BUILD_RESULT" | "SHARD_RESULT" | "CHECKS_RESULT" => Some("success".to_owned()),
             _ => None,
         };
         // No plan file.
