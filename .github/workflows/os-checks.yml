@@ -12,14 +12,16 @@
 # and no secrets: a caller needs only the success of its job, which fails when the verdict fails.
 #
 # `build` builds the tests once (one nextest archive of the tests and the slow tests, one of the
-# engine tests) and plans the shards. It hands them on as three artifacts: `<name>-build` (the
-# tests archive, the plan and the xtask binary), `<name>-plan` (the plan alone, for the verdict)
-# and `<name>-engine` (the engine archive, for the engine's shard only). Each `shard` runs one
-# slice of an archive, extracted into the workspace at the same path it was built in, with at
-# most `shards` of them at once; `checks` runs on every leg: the checks that read what the
-# compiler builds (`gate-checks`, where the platform has any) and the doc tests of `test`; `ui`
-# runs Playwright where the platform has it; `verdict` judges all of them on a Linux runner and
-# always runs, also when a job before it failed or was cancelled.
+# engine tests), runs the doc tests of `test` on that build (only rustdoc compiles; their outcome
+# goes into the plan, so a red doc test does not stop the shards) and plans the shards. Every leg
+# runs it, so every leg runs the doc tests. It hands them on as three artifacts: `<name>-build`
+# (the tests archive, the plan and the xtask binary), `<name>-plan` (the plan alone, for the
+# verdict) and `<name>-engine` (the engine archive, for the engine's shard only). Each `shard`
+# runs one slice of an archive, extracted into the workspace at the same path it was built in,
+# with at most `shards` of them at once; `checks` runs the checks that read what the compiler
+# builds (`gate-checks`), where the platform has any; `ui` runs Playwright where the platform has
+# it; `verdict` judges all of them, the doc tests with `test`, on a Linux runner and always runs,
+# also when a job before it failed or was cancelled.
 #
 # Permissions: the workflow declares none at the top and none on `build` and `verdict`, which
 # take the token of the caller; `shard`, `checks` and `ui` downgrade it to `contents: read`.
@@ -55,8 +57,8 @@ env:
   CARGO_PROFILE_TEST_DEBUG: line-tables-only
 
 jobs:
-  # A cold Intel macOS build (the release's) takes far more than an hour, and `checks` builds cold
-  # there too (no run caches Intel macOS); a timeout costs nothing unless it is hit.
+  # A cold Intel macOS build (the release's) takes far more than an hour; a timeout costs nothing
+  # unless it is hit.
   build:
     name: build
     runs-on: ${{ fromJSON(inputs.platform).runner }}
@@ -179,13 +181,13 @@ jobs:
           path: target/nextest/${{ matrix.profile }}/junit.xml
           retention-days: 1
 
-  # The checks that read the cfg-selected code (`gate-checks`, where the platform has any) and the
-  # doc tests of `test`, which nextest cannot run. Every platform runs `test`, so the job runs on
-  # every leg, also where `gate-checks` is empty (Intel macOS, the release's Linux).
+  # The checks that read the cfg-selected code, for a platform that has any (`gate-checks`). The
+  # doc tests of `test` run in `build`.
   checks:
     name: checks
+    if: fromJSON(inputs.platform)['gate-checks'] != ''
     runs-on: ${{ fromJSON(inputs.platform).runner }}
-    timeout-minutes: 150
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -197,16 +199,11 @@ jobs:
         with:
           cache-key: ${{ runner.os == 'Linux' && 'gate' || format('{0}-checks', fromJSON(inputs.platform).name) }}
           gui-packages: ${{ runner.os == 'Linux' && 'test' || 'false' }}
-      - if: fromJSON(inputs.platform)['gate-checks'] != ''
-        shell: bash
+      - shell: bash
         env:
           CHECKS: ${{ fromJSON(inputs.platform)['gate-checks'] }}
           EVERY: ${{ inputs.every }}
         run: flag=""; if [ "$EVERY" = true ]; then flag=--every; fi; cargo xtask gate --only "$CHECKS" $flag
-      - shell: bash
-        env:
-          EVERY: ${{ inputs.every }}
-        run: flag=""; if [ "$EVERY" = true ]; then flag=--every; fi; cargo xtask platforms $flag doc-tests
 
   ui:
     name: ui

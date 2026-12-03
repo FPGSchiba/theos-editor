@@ -159,10 +159,10 @@ fn os_checks_job_graph() -> TestResult {
     );
     let runner = format!("${{{{ {PLATFORM}.runner }}}}");
     let expect = [
-        // A cold Intel macOS build of the release (#88 measured it) needs far more than an hour. The checks job builds cold there too.
+        // A cold Intel macOS build of the release (#88 measured it) needs far more than an hour.
         ("build", "build", 150),
         ("shard", "shard (${{ matrix.name }})", 60),
-        ("checks", "checks", 150),
+        ("checks", "checks", 60),
         ("ui", "ui", 30),
         ("verdict", "verdict", 15),
     ];
@@ -209,11 +209,13 @@ fn os_checks_job_graph() -> TestResult {
         Some("${{ fromJSON(needs.build.outputs.matrix) }}")
     );
 
-    // `checks` runs on every leg: it runs the doc tests of `test`, which every platform runs;
-    // `ui` exists for a platform with `ui`.
+    // `checks` exists for a platform with `gate-checks`, `ui` for one with `ui`.
     let checks = job(OS_CHECKS, "checks")?;
     assert_eq!(needs(&checks), Vec::<String>::new());
-    assert!(checks["if"].is_badvalue(), "checks runs on every leg");
+    assert_eq!(
+        checks["if"].as_str(),
+        Some(format!("{PLATFORM}['gate-checks'] != ''").as_str())
+    );
     let ui = job(OS_CHECKS, "ui")?;
     assert_eq!(needs(&ui), Vec::<String>::new());
     assert_eq!(ui["if"].as_str(), Some(format!("{PLATFORM}.ui").as_str()));
@@ -227,36 +229,53 @@ fn os_checks_job_graph() -> TestResult {
     Ok(())
 }
 
-// The doc tests of `test` run on every leg, also on one without `gate-checks` (Intel macOS, the
-// release's Linux): the `gate --only` step depends on `gate-checks`, the doc tests do not.
+// The doc tests of `test` run in `build`, which runs on every leg (Windows, macOS, Intel macOS and
+// the release's Linux) with no condition, after the setup and as the build step itself
+// (`platforms build`, unit-tested to run them on its build). No other job runs them, and no step
+// of any job has a condition on `gate-checks`: the `checks` job has it, as a whole.
 // AC: CE-08T.2, CE-08R.6
 #[test]
-fn the_checks_job_runs_the_doc_tests_on_every_leg() -> TestResult {
-    let checks = job(OS_CHECKS, "checks")?;
-    let steps = steps(&checks)?;
-    let gate = steps
+fn the_build_job_runs_the_doc_tests_on_every_leg() -> TestResult {
+    let build = job(OS_CHECKS, "build")?;
+    assert!(build["if"].is_badvalue(), "build runs on every leg");
+    let steps_of_build = steps(&build)?;
+    let step = steps_of_build
         .iter()
-        .find(|step| {
-            step["run"]
-                .as_str()
-                .is_some_and(|run| run.contains("gate --only"))
-        })
-        .ok_or("checks has no gate step")?;
+        .find(|step| step["id"].as_str() == Some("build"))
+        .ok_or("build has no step `build`")?;
+    assert!(step["if"].is_badvalue(), "the build step runs on every leg");
     assert_eq!(
-        gate["if"].as_str(),
-        Some(format!("{PLATFORM}['gate-checks'] != ''").as_str())
-    );
-    let last = steps.last().ok_or("checks has no steps")?;
-    assert_eq!(
-        last["run"].as_str(),
+        step["run"].as_str(),
         Some(
-            "flag=\"\"; if [ \"$EVERY\" = true ]; then flag=--every; fi; cargo xtask platforms $flag doc-tests"
+            "flag=\"\"; if [ \"$EVERY\" = true ]; then flag=--every; fi; cargo xtask platforms $flag build"
         )
     );
-    assert!(last["if"].is_badvalue(), "the doc tests run on every leg");
     assert_eq!(
-        string_map(&last["env"])?,
+        string_map(&step["env"])?,
         map(&[("EVERY", "${{ inputs.every }}")])
+    );
+    let text = read(OS_CHECKS)?;
+    assert!(
+        !text.contains("doc-tests"),
+        "only the build runs the doc tests"
+    );
+    for id in ["build", "shard", "checks", "ui", "verdict"] {
+        for step in steps(&job(OS_CHECKS, id)?)? {
+            assert!(
+                !step["if"]
+                    .as_str()
+                    .is_some_and(|c| c.contains("gate-checks")),
+                "{id}: a step depends on gate-checks"
+            );
+        }
+    }
+    let checks = job(OS_CHECKS, "checks")?;
+    let gate = steps(&checks)?.last().ok_or("checks has no steps")?;
+    assert!(
+        gate["run"]
+            .as_str()
+            .is_some_and(|run| run.contains("cargo xtask gate --only \"$CHECKS\"")),
+        "the last step of checks is the gate"
     );
     Ok(())
 }
