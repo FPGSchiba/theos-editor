@@ -241,9 +241,12 @@ call has five jobs, shown as `platforms / <os> / …`:
 
 - `build` builds the tests once on the runner: one nextest archive of the tests and the slow tests,
   one of the engine tests, and the xtask binary. It lists the tests from the build it just made
-  (no archive is extracted to be listed), plans the shards (the code of the slow chain,
-  `xtask/src/shards/`) and hands the archives and the plan on as artifacts, the engine archive
-  apart.
+  (no archive is extracted to be listed), runs the doc tests of `test` on that build (the same
+  selection and features, so only rustdoc compiles; nextest cannot run them), plans the shards
+  (the code of the slow chain, `xtask/src/shards/`) and hands the archives and the plan on as
+  artifacts, the engine archive apart. Every leg runs `build`, so every leg runs the doc tests. A
+  failing doc test does not fail `build`, so the shards still run: its outcome goes into the plan,
+  and the verdict judges it with `test`.
 - `shard (<entry>)` runs one slice of the archive, extracted into the workspace at the path it
   was built in (tests start binaries from the paths compiled into them), with at most
   `shards` of them at once per OS (`max-parallel`, the field of `PLATFORMS` in
@@ -252,13 +255,14 @@ call has five jobs, shown as `platforms / <os> / …`:
   shard builds nothing, has no build cache and installs only nextest at its pin; the entries whose
   tests run cargo (`test` and the engine tests) also get the toolchain and the history, and only
   the engine's shard downloads the engine archive.
-- `checks` runs on every leg: the checks that read what the compiler builds on the machine,
-  `clippy`, `lints` and `ac-trace` (`gate-checks`; the Intel runner and the release's Linux have
-  none), and the doc tests of `test`.
+- `checks` runs the checks that read what the compiler builds on the machine, `clippy`, `lints`
+  and `ac-trace` (`gate-checks`), where the platform has any; the Intel runner and the release's
+  Linux have none.
 - `ui` runs the `ui` check where the platform has it (from P11).
 - `verdict` runs on Linux and always runs. It judges the results of the four jobs, the plan and
   the JUnit of every shard, and writes the same `### Tests` table as `slow-tests`: it fails when a
-  job failed, or a planned test is missing, ran twice or failed.
+  job failed, a planned test is missing, ran twice or failed, or the doc tests failed or have no
+  outcome in a plan that runs `test`.
 
 The Intel runner (`macos-intel`) runs `test` and `slow-tests` only. The triggers: every push to a pull request that
 touches code (the job `select` picks `windows` and `macos` when the run's scope runs any of their
@@ -300,7 +304,7 @@ The label `release` on a PR runs the dry run of `release.yml`: everything but `p
 files kept as a workflow artifact. Any other label skips at the job `plan` and costs nothing.
 `release.yml` tests every OS through the reusable workflow `os-checks.yml` (the jobs of
 `platforms.yml`, one call per entry of `xtask platforms --all`) with its input `every`, which
-passes `--every` to its build, checks and doc tests: `--every` runs each selected check whatever
+passes `--every` to its build (and so its doc tests) and checks: `--every` runs each selected check whatever
 the change touches, so the rule for pull requests that change no code (below) never applies
 there. A call fails when its verdict fails, and the release's `build` waits for every call. No
 call saves a build cache: Windows and macOS restore what the `platforms` schedule saved, Linux

@@ -15,7 +15,7 @@ checks and `ui` jobs; `coverage` falls back to the nearest cached ancestor basel
 file, the tests verdict); the Linux slow chain and the new per-OS jobs both use it. The per-OS jobs
 live in ONE reusable workflow, `.github/workflows/os-checks.yml` (`on: workflow_call`), that
 `platforms.yml` calls once per selected OS (a matrix caller, as P54's `platform` job) and P49's
-`release.yml` calls for its four OSes. xtask gains `platforms build|shard|doc-tests|verdict`,
+`release.yml` calls for its four OSes. xtask gains `platforms build|shard|verdict`,
 `prune-caches`, and the coverage baseline search.
 
 **Tech stack:** GitHub Actions (`workflow_call`, `Swatinem/rust-cache` `save-if`/`shared-key`,
@@ -132,7 +132,7 @@ Phase ACs, verbatim (umbrella §3 P56):
    the race is a cache miss, never a failure.
 3. A shard plan that leaves a test out or runs it twice: the verdict compares every suite's listed
    tests with every shard's JUnit, keyed by suite (Task 4 `a_test_in_two_suites_is_two_tests`,
-   `a_slice_partition_covers_every_test_once`); doc tests run in `checks`, not in a shard.
+   `a_slice_partition_covers_every_test_once`); doc tests run in `build`, not in a shard.
 4. A verdict that passes when a shard job was cancelled, skipped or never started (Task 5
    `a_cancelled_job_is_red_and_writes_no_status`, `a_skipped_shard_is_red_unless_nothing_was_listed`).
 5. A restored baseline from another branch, or a file without its commit (Task 3
@@ -194,9 +194,14 @@ Phase ACs, verbatim (umbrella §3 P56):
   lose the mode bit) — the cached-xtask action has a Linux-only path and a miss would build xtask
   in every shard — the verdict job runs on `ubuntu-latest` with the cached xtask (pure data work;
   frees a macOS runner).
-- Ruling: doc tests run in `checks` as `cargo xtask platforms doc-tests`, which applies the scope
-  like `test` (`cargo_cmds::doc_tests(packages)`, extracted from `test`) — spec §5.3 — they add a
-  codegen build to `checks`; measured in Task 8.
+- Ruling: doc tests run in `build`, right after the tests archive, with the scope rule of `test`
+  (`cargo_cmds::doc_tests(packages)`, extracted from `test`; `platforms::doc_tests::commands`) —
+  spec §5.3 — the same selection and no features, so cargo reuses the archive's build and only
+  rustdoc compiles (probe: 0 `Compiling` lines after the archive); their outcome goes into the
+  plan (`doc_tests`), not the build job's result, so a red doc test does not stop the shards, and
+  the verdict folds it into `test` — every leg runs `build`, so every leg runs them (CE-08R.6). The
+  first design ran them in `checks` on every leg; the live cold run measured that as a second
+  full `test`-profile build (10m 49s Windows, 7m 08s macOS) for about 4 s of doc tests (R4-I1).
 - Ruling: status rule of the verdict: `platforms verdict` writes `status=success|failure|none`;
   `none` when a job of the leg ended `cancelled` while the verdict step itself ran (a newer leg
   replaced it; that leg writes its own status); the status step writes `error` when the output is
@@ -254,8 +259,8 @@ Phase ACs, verbatim (umbrella §3 P56):
 
 - `os-checks.yml` (`workflow_call`): inputs `platform` (JSON object: `name`, `runner`, `checks`,
   `ui`, `browsers-path`, `shards`, `gate-checks`), `every`, `status`. Jobs `build`,
-  `shard` (matrix), `checks` (every leg: the doc tests; `gate --only` when `gate-checks` is not
-  empty), `ui` (when `ui`), `verdict`
+  `shard` (matrix), `checks` (`gate --only`, when `gate-checks` is not empty; the doc tests run
+  in `build`), `ui` (when `ui`), `verdict`
   (`ubuntu-latest`, `if: always()`). P49's `release.yml` calls it for its four OSes —
   `windows`, `macos`, `macos-intel`, `linux` — from `xtask platforms --all`, with `every: true` and
   `status: false`; it gets no outputs, only the caller job's success.
@@ -274,7 +279,7 @@ Phase ACs, verbatim (umbrella §3 P56):
   workflows", `docs/release.md` §2 and §4, an erratum line for P49 spec §5.5); `ac-trace` on a
   tag reads `GITHUB_REF`, which a called workflow inherits from its caller.
 - xtask: `platforms` (select, unchanged output `matrix=`), `platforms build [--every]`,
-  `platforms shard`, `platforms doc-tests [--every]`, `platforms verdict`, `prune-caches`.
+  `platforms shard`, `platforms verdict`, `prune-caches`.
 
 ## File structure
 
@@ -283,11 +288,12 @@ Phase ACs, verbatim (umbrella §3 P56):
 | `xtask/src/shards/mod.rs` (new) | module doc; `Suite` names `TESTS`, `ENGINE`, `SLOW` |
 | `xtask/src/shards/commands.rs` (new) | archive and list `CargoCommand`s, the shard `Program` (from `slow/jobs/build.rs`, `shard.rs`) |
 | `xtask/src/shards/matrix.rs` (moved from `slow/jobs/matrix.rs`) | `TestId`, `Entry`, `SuiteRun`, `listed()`, `matrix()` |
-| `xtask/src/shards/plan.rs` (new) | `Plan` (`expected.json`): suites, entries, not-needed reasons |
+| `xtask/src/shards/plan.rs` (new) | `Plan` (`expected.json`): suites, entries, not-needed reasons, the doc tests' outcome |
 | `xtask/src/shards/verdict.rs` (new) | `JobResult` (moved), `tests_findings()`, `table()`, report reading (from `slow/jobs/inputs.rs`) |
 | `xtask/src/checks/slow/jobs/*` | slow chain on top of `shards` |
 | `xtask/src/platforms.rs` → `xtask/src/platforms/mod.rs` | table and select (as today) |
-| `xtask/src/platforms/{build,shard,doc_tests,verdict}.rs` (new) | the four CI commands |
+| `xtask/src/platforms/{build,shard,verdict}.rs` (new) | the three CI commands |
+| `xtask/src/platforms/doc_tests.rs` (new) | the doc tests `build` runs, by scope |
 | `xtask/src/caches.rs` (new) | `FAMILIES`, `stale()`, `run()` |
 | `xtask/src/github/{mod,gh_cli,fake}.rs` | trait `ActionsCaches` |
 | `xtask/src/checks/coverage/{baseline,mod}.rs` | file format, `find`, prune, verdict note |
@@ -494,7 +500,7 @@ paths (`env!("CARGO_BIN_EXE_<bin>")`). JUnit: `target/nextest/<profile>/junit.xm
   `target/nextest/${{ matrix.profile }}/junit.xml`. Update `workflows.rs` and `tests/slow.rs`.
 - [ ] Run; commit `refactor(xtask): shards shared by the slow tests and the platforms (P56)`.
 
-### Task 5: `xtask platforms build|shard|doc-tests|verdict`
+### Task 5: `xtask platforms build|shard|verdict`
 
 **ACs:** CE-08T.2.
 
@@ -503,7 +509,7 @@ paths (`env!("CARGO_BIN_EXE_<bin>")`). JUnit: `target/nextest/<profile>/junit.xm
 ```rust
 // platforms/mod.rs — Platform gains:
 pub shards: usize,            // max-parallel of `shard`
-pub gate_checks: &'static str, // the `checks` job's `gate --only`; "" = doc tests only
+pub gate_checks: &'static str, // the `checks` job's `gate --only`; "" = no `checks` job
 // windows: 4, "clippy,lints,ac-trace"; macos: 3, same; macos-intel: 2, ""  (linux after #88: 4, "")
 #[derive(Deserialize)] pub struct Entry { name, runner, checks, ui, browsers_path, shards, gate_checks } // owned, kebab-case
 pub fn entry_from_env(var: impl Fn(&str) -> Option<String>) -> Result<Entry>; // PLATFORM (JSON)
@@ -514,7 +520,7 @@ pub fn run(root: &Path, ci: Option<&CiEvent>, every: bool, output: &Path, out: &
 // platforms/shard.rs
 pub fn run(root: &Path) -> Result<bool>; // shards::commands::shard(shard_env(env))
 // platforms/doc_tests.rs
-pub fn run(root: &Path, ci: Option<&CiEvent>, every: bool, out: &mut dyn Write) -> Result<Verdict>;
+pub fn commands(scope: &Scope) -> Option<Vec<CargoCommand>>; // None: the scope runs no `test`
 // platforms/verdict.rs
 pub enum Status { Success, Failure, None }
 pub struct Inputs { pub platform: Entry, pub jobs: Vec<(String, JobResult)>, pub plan: Option<Plan>,
@@ -530,13 +536,17 @@ needed when the scope runs `slow-tests`, a member has slow tests and
 `slow::narrowed_by_event(ci, every)` is `None` or `needed_by` gives a reason (lists with profile
 `slow`, all and heavy, from `tests.tar.zst`); otherwise `not_needed` holds the reason
 (`slow::NOT_NEEDED`, `NO_SLOW_TESTS`, `scope::not_needed_reason`). Writes `expected.json`, copies
-`std::env::current_exe()` to `target/platform/xtask` + `std::env::consts::EXE_SUFFIX`, appends
+`std::env::current_exe()` to `target/platform/xtask` + `std::env::consts::EXE_SUFFIX`, runs the
+doc tests right after the tests archive and its lists (before the engine archive, whose features
+would rebuild the workspace) and records their failures in the plan's `doc_tests` (`None` when
+`test` does not run), appends
 `matrix=<entries>` to the step outputs.
 `verdict` rules in order: any job `Cancelled` → red, `Status::None`; a job not `Success` → red,
 `Failure` (`shard` `Skipped` is a success only when `plan.entries` is empty; `checks` and `ui` are
 expected only when the entry has `gate_checks` / `ui`, and their env var is then required); an
-unreadable plan or report → red; `test` = findings of suites `tests`+`engine` (or not needed with
-the plan's reason), `slow` = findings of `slow` (or not needed); `Success` when all pass. Env:
+unreadable plan or report → red; `test` = findings of suites `tests`+`engine` and of the doc tests
+(each recorded failure, or a missing outcome) (or not needed with the plan's reason), `slow` =
+findings of `slow` (or not needed); `Success` when all pass. Env:
 `PLATFORM` (JSON), `BUILD_RESULT`, `SHARD_RESULT`, `CHECKS_RESULT`, `UI_RESULT`; reports under
 `target/platform/reports/<os>-junit-<id>/junit.xml`. Writes `status=…`, the job table and both
 verdicts to the summary; exit code red unless `Success`.
@@ -565,11 +575,11 @@ verdicts to the summary; exit code red unless `Success`.
 |---|---|---|---|
 | `build` (`build`) | `fromJSON(inputs.platform).runner` | — | pending status (if `inputs.status`); checkout `fetch-depth: 0`; setup `cache-key: <os>-build`, `gui-packages: ${{ runner.os == 'Linux' && 'test' \|\| 'false' }}`; `cargo xtask platforms build` (+`--every` via env `EVERY`); upload `<os>-build` (`target/platform/`, retention 1, compression 0) |
 | `shard` (`shard (${{ matrix.name }})`) | same | `build`; `needs.build.outputs.matrix != '[]'`; `max-parallel: fromJSON(inputs.platform).shards`, `fail-fast: false` | checkout `fetch-depth: 0` only for entries with a toolchain (else `1`); download `<os>-build` to `target/platform`; engine shard (`matrix.suite == 'engine'`) also downloads `<os>-engine`; `chmod +x target/platform/xtask*`; Linux only: `sudo apt-get update` + install `gate/linux-packages.txt`; `rustup toolchain install` only for entries with a toolchain; nextest-only tools spec from `target/platform/xtask --root . tools --print-install-spec --tool cargo-nextest` + install-action; `target/platform/xtask --root . platforms shard` with `SHARD_*` (extracts the archive with `--extract-to . --extract-overwrite`); upload JUnit `<os>-junit-${{ matrix.id }}` `if: always()` |
-| `checks` (`checks`) | same | — (every leg runs `test`, so its doc tests) | checkout; setup `cache-key: <os>-checks`, Linux gui-packages as `build`; `cargo xtask gate --only "$CHECKS"` (`--every` when `EVERY`) `if: fromJSON(inputs.platform)['gate-checks'] != ''`; `cargo xtask platforms doc-tests` |
+| `checks` (`checks`) | same | `fromJSON(inputs.platform)['gate-checks'] != ''` | checkout; setup `cache-key: <os>-checks`, Linux gui-packages as `build`; `cargo xtask gate --only "$CHECKS"` (`--every` when `EVERY`) |
 | `ui` (`ui`) | same | `fromJSON(inputs.platform).ui` | checkout; setup `cache-key: <os>-checks`, `save-cache: 'false'`; `cargo xtask needs ui`; ui action (`browsers-path`, `browser-deps: ${{ runner.os == 'Linux' }}`) when needed; `cargo xtask ui` |
 | `verdict` (`verdict`) | `ubuntu-latest` | all four; `if: always()` | checkout; xtask action; download `<os>-plan` when `build` succeeded; download `<os>-junit-*` to `target/platform/reports`; `xtask --root . platforms verdict` (env above); status step |
 
-Timeouts: build 150, shard 60, checks 150, ui 30, verdict 15. No `concurrency`. Status step:
+Timeouts: build 150, shard 60, checks 60, ui 30, verdict 15. No `concurrency`. Status step:
 `if: ${{ always() && inputs.status && steps.verdict.outputs.status != 'none' }}`, env
 `STATE: ${{ steps.verdict.outputs.status }}`, run `STATE="${STATE:-error}"; gh api --method POST
 "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state="$STATE" -f context="platforms result / $NAME"
