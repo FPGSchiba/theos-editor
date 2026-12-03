@@ -58,13 +58,16 @@ in a docs pull request after the build has run on `main`. The budget is the aim 
 
 | Check | Build PR, cold | Warm |
 |---|---|---|
-| `gate` | — | — |
-| `test` | — | — |
-| `coverage` | — | — |
-| `ui` | — | — |
-| `slow-tests` | — | — |
-| `platforms / windows` | — | — |
-| `platforms / macos` | — | — |
+| `gate` | 6.9 min | — |
+| `test` | 12.9 min | — |
+| `coverage` | 21.7 min (baseline measured: no cached baseline under the new key) | — |
+| `ui` | 3.7 min | — |
+| `slow-tests` | 2.8 min (not needed by the change) | — |
+| `platforms / windows` | 29.7 min to the verdict (build 21.4, of it 17 compiling) | — |
+| `platforms / macos` | 20.4 min to the verdict (build 13.6, of it 11 compiling) | — |
+
+Cold times are of #116 at a374fad0 (3 Dec 2026, `ci` and `platforms` runs of that commit): every cache
+key was new, so nothing was restored.
 
 **Build caches.** Every cache is restored by every run and saved only by a push to `main` and the
 schedule; a pull request writes none. The condition (`SAVES`) is written once in the actions, not
