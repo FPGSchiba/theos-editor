@@ -159,10 +159,10 @@ fn os_checks_job_graph() -> TestResult {
     );
     let runner = format!("${{{{ {PLATFORM}.runner }}}}");
     let expect = [
-        // A cold Intel macOS build of the release (#88 measured it) needs far more than an hour.
+        // A cold Intel macOS build of the release (#88 measured it) needs far more than an hour. The checks job builds cold there too.
         ("build", "build", 150),
         ("shard", "shard (${{ matrix.name }})", 60),
-        ("checks", "checks", 60),
+        ("checks", "checks", 150),
         ("ui", "ui", 30),
         ("verdict", "verdict", 15),
     ];

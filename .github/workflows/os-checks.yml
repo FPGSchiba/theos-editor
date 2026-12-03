@@ -55,8 +55,8 @@ env:
   CARGO_PROFILE_TEST_DEBUG: line-tables-only
 
 jobs:
-  # A cold Intel macOS build (the release's) takes far more than an hour; a timeout costs nothing
-  # unless it is hit.
+  # A cold Intel macOS build (the release's) takes far more than an hour, and `checks` builds cold
+  # there too (no run caches Intel macOS); a timeout costs nothing unless it is hit.
   build:
     name: build
     runs-on: ${{ fromJSON(inputs.platform).runner }}
@@ -185,7 +185,7 @@ jobs:
   checks:
     name: checks
     runs-on: ${{ fromJSON(inputs.platform).runner }}
-    timeout-minutes: 60
+    timeout-minutes: 150
     permissions:
       contents: read
     steps:
