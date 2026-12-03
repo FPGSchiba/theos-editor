@@ -83,9 +83,16 @@ pub fn list_built(selection: &[&str], profile: &str, heavy: bool) -> CargoComman
     cargo(&args)
 }
 
-/// `cargo-nextest nextest run --archive-file <a> --profile <p> --no-tests=warn`, with `-E
-/// <filter>` and `--partition <partition>` when they are not empty. It is started directly, not
-/// through `cargo`, so rustup does not install the pinned toolchain on a job that needs none.
+/// `cargo-nextest nextest run --archive-file <a> --extract-to . --extract-overwrite --profile <p>
+/// --no-tests=warn`, with `-E <filter>` and `--partition <partition>` when they are not empty. It
+/// is started directly, not through `cargo`, so rustup does not install the pinned toolchain on a
+/// job that needs none.
+///
+/// The shard runs in the workspace root, and the archive is extracted there, not into a temporary
+/// folder: tests start their binaries from the absolute path compiled into them
+/// (`env!("CARGO_BIN_EXE_<bin>")`), and every runner of an OS checks out to the same path as the
+/// build. `--extract-overwrite` because the `target` folder already exists (the downloaded
+/// artifact); it replaces only the files of the archive.
 #[must_use]
 pub fn shard(entry_env: &ShardEnv) -> Program {
     let mut args: Vec<String> = [
@@ -93,6 +100,9 @@ pub fn shard(entry_env: &ShardEnv) -> Program {
         "run",
         "--archive-file",
         &entry_env.archive,
+        "--extract-to",
+        ".",
+        "--extract-overwrite",
         "--profile",
         &entry_env.profile,
         "--no-tests=warn",
@@ -159,6 +169,9 @@ mod tests {
                 "run",
                 "--archive-file",
                 "target/slow-tests/slow.tar.zst",
+                "--extract-to",
+                ".",
+                "--extract-overwrite",
                 "--profile",
                 "slow",
                 "--no-tests=warn",
@@ -177,6 +190,24 @@ mod tests {
             .position(|arg| arg == "-E")
             .and_then(|at| slice.args.get(at + 1));
         assert_eq!(filter.map(String::as_str), Some("not group(slow-heavy)"));
+    }
+
+    // The tests find the binaries they start (`env!("CARGO_BIN_EXE_<bin>")`) and their fixtures at
+    // the absolute paths of the build, so the shard extracts the archive into the workspace it
+    // runs in, which is the build's path on every runner of an OS, and over the `target` folder
+    // the artifact already created.
+    // AC: CE-08T.2
+    #[test]
+    fn the_shard_extracts_the_archive_where_it_was_built() {
+        for entry in [env("", ""), env("not group(slow-heavy)", "slice:1/2")] {
+            let args = shard(&entry).args;
+            assert!(
+                args.windows(2).any(|w| w == ["--extract-to", "."]),
+                "{args:?}"
+            );
+            assert!(args.contains(&"--extract-overwrite".to_owned()), "{args:?}");
+            assert!(!args.iter().any(|arg| arg.ends_with("-remap")), "{args:?}");
+        }
     }
 
     // AC: CE-08T.2
