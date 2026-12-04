@@ -1,6 +1,6 @@
 # Theos content editor — umbrella spec
 
-Status: accepted when this file is merged by Jann · version 15 · 1 Dec 2026 (version 1: 31 Oct 2026;
+Status: accepted when this file is merged by Jann · version 16 · 2 Dec 2026 (version 1: 31 Oct 2026;
 version 2, 5 Nov 2026, adds the world atlas, quests and art from lore: G19, P20–P28, slices S8 and
 S9; version 3, 10 Nov 2026, moves the map generator to Rust in this repo, decision 0003: G1, G4,
 G11, G20, P08 rewritten, P09 (with `theos gen`), P22 and P23 adjusted, P29, P30 and slice S10;
@@ -25,7 +25,8 @@ adds P53 PR watch (CE-08W), a watcher of a pull request's checks and mergeabilit
 working rules of a public repository, and P54 Platforms on every pull request (CE-08P);
 version 13, 1 Dec 2026, adds P55 Coverage without a cold baseline (CE-08V) and rewords CE-08C.2
 for it; version 14, 1 Dec 2026, rewords G2 for P54 (CE-08P.2); version 15, 1 Dec 2026, adds P56
-Fifteen-minute gate (CE-08T))
+Fifteen-minute gate (CE-08T); version 16, 2 Dec 2026, rewords CE-08T.1 and CE-08T.4: pull
+request runs restore caches, and the warm times come from the first pull request after P56)
 Owner of architecture: Jann · Built by: Claude Code with superpowers
 
 This spec defines the whole build as phases. Each phase runs one superpowers cycle:
@@ -1170,7 +1171,7 @@ protected paths, so its PR waits for Jann.
 **CE-08T Fifteen-minute gate**
 - CE-08T.1 Only runs on `main` and the `platforms` schedule save build caches, one per job and OS,
   and a run that saves one deletes the cache of the same job and OS it replaces; pull request runs
-  restore and save nothing. CI builds set `line-tables-only` debug information through the
+  restore those caches and save none. CI builds set `line-tables-only` debug information through the
   workflows; the `Cargo.toml` profiles are unchanged.
 - CE-08T.2 For each OS, `platforms` builds the tests once into a nextest archive and runs, in
   parallel jobs, the tests and the slow tests from it in shards (each heavy test alone), `clippy`
@@ -1181,8 +1182,9 @@ protected paths, so its PR waits for Jann.
   verdict, and measures the baseline only when no such baseline is cached.
 - CE-08T.4 On a pull request that touches code, with the caches of `main`'s latest runs, every
   check of `ci` and `platforms` finishes within 15 minutes of the start of its run, time spent
-  waiting for a runner excluded; `docs/gate.md` §1 states the budget and the times measured on
-  the build PR.
+  waiting for a runner excluded; `docs/gate.md` §1 states the budget, the cold times measured on
+  the build PR, and the warm times measured on the first pull request that touches code after the
+  build PR's merge and the next `platforms` schedule, added by a docs pull request.
 
 ---
 

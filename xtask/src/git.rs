@@ -56,6 +56,38 @@ impl Git {
         Ok(lines(&self.run(&["rev-list", range])?))
     }
 
+    /// Whether `ancestor` is an ancestor of `descendant`, or the same commit
+    /// (`git merge-base --is-ancestor`: exit 0 is yes, 1 is no).
+    ///
+    /// # Errors
+    ///
+    /// Fails when either revision is unknown or git cannot run.
+    pub fn is_ancestor(&self, ancestor: &str, descendant: &str) -> Result<bool> {
+        refuse_option(ancestor)?;
+        refuse_option(descendant)?;
+        let args = ["merge-base", "--is-ancestor", ancestor, descendant];
+        let output = self.output(&args)?;
+        match output.status.code() {
+            Some(0) => Ok(true),
+            Some(1) => Ok(false),
+            _ => Self::stdout_of(&args, &output).map(|_| false),
+        }
+    }
+
+    /// The number of commits in `range` (`git rev-list --count`).
+    ///
+    /// # Errors
+    ///
+    /// Fails when the range is invalid.
+    pub fn count(&self, range: &str) -> Result<u64> {
+        refuse_option(range)?;
+        let text = self.run(&["rev-list", "--count", range])?;
+        text.trim().parse().map_err(|_| Error::Parse {
+            what: "git rev-list --count".to_owned(),
+            message: format!("`{}` is not a number", text.trim()),
+        })
+    }
+
     /// The parents of a commit; none for a root commit, two or more for a merge.
     ///
     /// # Errors
@@ -464,6 +496,30 @@ mod tests {
     use super::testing::{TestResult, commit, git, init_repo};
     use super::*;
     use std::fs;
+
+    // AC: CE-08T.3
+    #[test]
+    fn is_ancestor_and_count_follow_the_history() -> TestResult {
+        let dir = init_repo()?;
+        let path = dir.path();
+        let first = commit(path, "feat: first")?;
+        let second = commit(path, "feat: second")?;
+        let third = commit(path, "feat: third")?;
+        git(path, &["switch", "-q", "-c", "side", &first])?;
+        let side = commit(path, "fix: on the side")?;
+        let repo = Git::new(path);
+        assert!(repo.is_ancestor(&first, &third)?);
+        assert!(repo.is_ancestor(&third, &third)?);
+        assert!(!repo.is_ancestor(&third, &first)?);
+        assert!(!repo.is_ancestor(&side, &third)?);
+        let unknown = "0123456789012345678901234567890123456789";
+        assert!(repo.is_ancestor(unknown, &third).is_err());
+        assert_eq!(repo.count(&format!("{first}..{third}"))?, 2);
+        assert_eq!(repo.count(&format!("{second}..{third}"))?, 1);
+        assert_eq!(repo.count(&format!("{third}..{third}"))?, 0);
+        assert!(repo.count("no-such-range").is_err());
+        Ok(())
+    }
 
     #[test]
     fn git_reads_messages_and_parents() -> TestResult {

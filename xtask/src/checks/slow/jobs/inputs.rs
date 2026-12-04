@@ -1,23 +1,20 @@
 //! The inputs of `slow-tests verdict` ([`super::verdict`]): the job results and the plan from
 //! the environment, the pass marker, the expected tests (`serde_json`) and every shard's `JUnit`
-//! ([`junit::cases`], `quick-xml`), read only when the verdict needs them.
+//! ([`crate::shards::verdict::read_reports`], `quick-xml`), read only when the verdict needs them.
 
 use std::path::Path;
 
-use crate::checks::ac_trace::junit;
-use crate::{Error, Result};
+use crate::shards::plan::{self, Plan};
+use crate::shards::verdict::{JobResult, read_reports};
 
 use super::build::EXPECTED;
 use super::marker::{self, MARKER_PATH};
-use super::matrix::TestId;
-use super::verdict::{Inputs, JobResult};
+use super::verdict::Inputs;
 
 /// The folder the workflow downloads the shards' reports into, one folder per shard.
 pub const REPORTS: &str = "target/slow-tests/reports";
 /// The prefix of a report folder (the artifact name); the rest is the shard's entry id.
 pub const REPORT_PREFIX: &str = "slow-junit-";
-/// The report file in each folder.
-pub const REPORT_FILE: &str = "junit.xml";
 
 /// The inputs in `root`, with the variables as `var` gives them. Files are read only when the
 /// verdict needs them: the marker on a hit, the expected tests and the reports when the tests
@@ -36,7 +33,7 @@ pub fn gather(root: &Path, var: impl Fn(&str) -> Option<String>) -> Inputs {
         hit: text("SLOW_HIT") == "true",
         hash: Some(text("SLOW_HASH")).filter(|hash| !hash.is_empty()),
         marker: None,
-        expected: Vec::new(),
+        expected: Plan::default(),
         reports: Vec::new(),
         unreadable: Vec::new(),
     };
@@ -53,73 +50,14 @@ pub fn gather(root: &Path, var: impl Fn(&str) -> Option<String>) -> Inputs {
     if inputs.build != JobResult::Success || inputs.shards != JobResult::Success {
         return inputs;
     }
-    match read_expected(&root.join(EXPECTED)) {
+    match plan::read(&root.join(EXPECTED)) {
         Ok(expected) => inputs.expected = expected,
         Err(error) => inputs.unreadable.push(error.to_string()),
     }
-    read_reports(&root.join(REPORTS), &mut inputs);
+    let (reports, unreadable) = read_reports(&root.join(REPORTS), REPORT_PREFIX);
+    inputs.reports = reports;
+    inputs.unreadable.extend(unreadable);
     inputs
-}
-
-fn read_expected(path: &Path) -> Result<Vec<TestId>> {
-    let text = std::fs::read_to_string(path).map_err(|source| Error::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
-    serde_json::from_str(&text).map_err(|error| Error::Parse {
-        what: "the expected slow tests".to_owned(),
-        message: error.to_string(),
-    })
-}
-
-/// Reads every `<dir>/<folder>/junit.xml` into `inputs.reports`, sorted by shard id.
-fn read_reports(dir: &Path, inputs: &mut Inputs) {
-    let io = |source| {
-        Error::Io {
-            path: dir.to_path_buf(),
-            source,
-        }
-        .to_string()
-    };
-    let entries = match std::fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(source) if source.kind() == std::io::ErrorKind::NotFound => return,
-        Err(source) => {
-            inputs.unreadable.push(io(source));
-            return;
-        }
-    };
-    for entry in entries {
-        let folder = match entry {
-            Ok(entry) => entry.path(),
-            Err(source) => {
-                inputs.unreadable.push(io(source));
-                continue;
-            }
-        };
-        let Some(name) = folder.file_name().and_then(|name| name.to_str()) else {
-            inputs.unreadable.push(format!(
-                "{}: the name of a report folder is not UTF-8",
-                dir.display()
-            ));
-            continue;
-        };
-        let shard = name.strip_prefix(REPORT_PREFIX).unwrap_or(name).to_owned();
-        let path = folder.join(REPORT_FILE);
-        let read = std::fs::read_to_string(&path)
-            .map_err(|source| Error::Io {
-                path: path.clone(),
-                source,
-            })
-            .and_then(|xml| junit::cases(&xml));
-        match read {
-            Ok(cases) => inputs.reports.push((shard, cases)),
-            Err(error) => inputs
-                .unreadable
-                .push(format!("the report of {shard} cannot be read: {error}")),
-        }
-    }
-    inputs.reports.sort_by(|a, b| a.0.cmp(&b.0));
 }
 
 #[cfg(test)]
@@ -130,6 +68,7 @@ mod tests {
     use crate::checks::slow::jobs::marker::Marker;
     use crate::checks::slow::jobs::verdict::decide;
     use crate::git::testing::TestResult;
+    use crate::shards::verdict::REPORT_FILE;
 
     fn here() -> Marker {
         Marker {
@@ -176,12 +115,14 @@ mod tests {
         let root = dir.path();
         write(
             &root.join(EXPECTED),
-            r#"[{"binary_id":"theos-maps::maps","name":"recipes::slow_hearth_valley_omega_writes_the_omega_layer"}]"#,
+            r#"{"suites":{"slow":[{"binary_id":"theos-maps::maps","name":"recipes::slow_hearth_valley_omega_writes_the_omega_layer"}]},
+"entries":[{"id":"slow-heavy-1","name":"n","suite":"slow","archive":"a","profile":"slow","filter":"","partition":"","toolchain":false}],
+"not_needed":{}}"#,
         )?;
         write(
             &root
                 .join(REPORTS)
-                .join("slow-junit-heavy-1")
+                .join("slow-junit-slow-heavy-1")
                 .join(REPORT_FILE),
             include_str!("../../../../tests/fixtures/ac-trace/slow-shard-junit.xml"),
         )?;
@@ -191,7 +132,7 @@ mod tests {
         assert_eq!(inputs.hash.as_deref(), Some("abc123"));
         assert_eq!(inputs.reason, "theos-maps changed");
         assert_eq!(inputs.reports.len(), 1);
-        assert_eq!(inputs.reports[0].0, "heavy-1");
+        assert_eq!(inputs.reports[0].0, "slow-heavy-1");
         let outcome = decide(&inputs, &here());
         assert!(outcome.verdict.passed(), "{:?}", outcome.verdict.findings);
         assert!(outcome.store.is_some());
@@ -204,12 +145,12 @@ mod tests {
         let dir = tempfile::tempdir()?;
         write(
             &dir.path().join(EXPECTED),
-            r#"[{"binary_id":"m","name":"a"}]"#,
+            r#"{"suites":{"slow":[{"binary_id":"m","name":"a"}]},"entries":[],"not_needed":{}}"#,
         )?;
         let inputs = gather(dir.path(), vars(&RAN));
         assert!(inputs.unreadable.is_empty(), "{:?}", inputs.unreadable);
         assert_eq!(inputs.reports.len(), 0);
-        assert_eq!(inputs.expected.len(), 1);
+        assert_eq!(inputs.expected.suites["slow"].len(), 1);
         assert!(!passed(&inputs));
         Ok(())
     }

@@ -18,7 +18,10 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-use super::{CheckState, Comment, LabelSpec, PrState, PullRequests, RepoAdmin, failed, gh_pr};
+use super::{
+    ActionsCaches, CacheEntry, CheckState, Comment, LabelSpec, PrState, PullRequests, RepoAdmin,
+    failed, gh_cache, gh_pr,
+};
 use crate::git::Git;
 use crate::{Error, Result};
 
@@ -274,6 +277,16 @@ impl PullRequests for GhCli {
     }
 }
 
+impl ActionsCaches for GhCli {
+    fn list_caches(&self, git_ref: &str, prefix: &str) -> Result<Vec<CacheEntry>> {
+        gh_cache::list(&self.repo, git_ref, prefix)
+    }
+
+    fn delete_cache(&self, id: u64) -> Result<()> {
+        gh_cache::delete(&self.repo, id)
+    }
+}
+
 impl RepoAdmin for GhCli {
     fn rulesets(&self) -> Result<Vec<(u64, String)>> {
         let request = rulesets_request(&self.repo);
@@ -379,7 +392,7 @@ fn call(request: &Request) -> Result<String> {
 
 /// Runs `program` with `args` and returns its stdout. `stdin` is what it reads, if anything.
 /// `request` names the call in errors.
-fn run_program(
+pub(super) fn run_program(
     program: &OsStr,
     args: &[String],
     request: &str,
@@ -602,6 +615,36 @@ mod tests {
                 "per_page=100",
                 "repos/owner/repo/issues/7/labels"
             ])
+        );
+    }
+
+    // AC: CE-08T.1
+    #[test]
+    fn cache_list_arguments() {
+        assert_eq!(
+            gh_cache::list_args(REPO, "refs/heads/main", "v0-rust-gate-"),
+            strings(&[
+                "cache",
+                "list",
+                "-R",
+                "owner/repo",
+                "--ref",
+                "refs/heads/main",
+                "--key",
+                "v0-rust-gate-",
+                "--sort",
+                "created_at",
+                "--order",
+                "desc",
+                "--limit",
+                "100",
+                "--json",
+                "id,key,createdAt"
+            ])
+        );
+        assert_eq!(
+            gh_cache::delete_args(REPO, 42),
+            strings(&["cache", "delete", "42", "-R", "owner/repo"])
         );
     }
 

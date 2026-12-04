@@ -189,3 +189,22 @@ fn g2_and_the_gate_say_windows_and_macos_run_on_every_pull_request_that_touches_
     }
     Ok(())
 }
+
+// AC: CE-08T.4
+#[test]
+fn gate_md_states_the_fifteen_minute_budget() -> TestResult {
+    let gate_md = fs::read_to_string(root()?.join("docs/gate.md"))?;
+    let section_one = markdown::sections(&gate_md, 2)
+        .into_iter()
+        .find(|section| section.heading.text.starts_with("1."))
+        .ok_or("docs/gate.md has no section 1")?;
+    let budget = paragraph_starting(section_one.body, "**Fifteen-minute budget.**")?;
+    let flat = budget.split_whitespace().collect::<Vec<_>>().join(" ");
+    for needle in ["15 minutes", "waiting for a runner", "`platforms`"] {
+        assert!(
+            flat.contains(needle),
+            "the budget paragraph lacks {needle}: {flat}"
+        );
+    }
+    Ok(())
+}

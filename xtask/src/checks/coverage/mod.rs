@@ -339,16 +339,24 @@ pub(crate) fn evaluate(
     }
     let same_commit = base_sha == head_sha;
     let baseline = if same_commit {
-        Some(head.clone())
+        None
     } else {
         let build_dir = llvm.build_dir(&root)?;
         baseline::measure_with(llvm, &root, &base_sha, &cache_dir, &build_dir)?
     };
-    let mut result = verdict(&head, baseline.as_ref(), &thresholds, members);
+    let numbers = if same_commit {
+        Some(&head)
+    } else {
+        baseline.as_ref().map(|found| &found.coverage)
+    };
+    let mut result = verdict(&head, numbers, &thresholds, members);
     if same_commit {
         result
             .notes
             .push("the baseline is this commit, so no drop was measured".to_owned());
+    }
+    if let Some(found) = &baseline {
+        result.notes.push(baseline::note(found, &base_sha));
     }
     Ok(result)
 }
@@ -1052,6 +1060,11 @@ mod tests {
         // Against the tip of `main` (99 %) this would be a drop of 14 points.
         assert!(result.passed(), "{result:?}");
         assert_eq!(llvm.ran_in(), ["head", "baseline"]);
+        // A baseline that was measured says so.
+        assert!(
+            has_note(&result, &["baseline: the merge base", "measured"]),
+            "{result:?}"
+        );
         Ok(())
     }
 

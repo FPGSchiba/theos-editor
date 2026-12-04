@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use crate::{Error, Result};
 
+mod gh_cache;
 pub mod gh_cli;
 mod gh_pr;
 pub mod settings;
@@ -313,6 +314,37 @@ pub trait RepoAdmin {
     ///
     /// Fails when GitHub cannot be reached or refuses the request.
     fn upsert_label(&self, spec: &LabelSpec) -> Result<()>;
+}
+
+/// One entry of the Actions cache.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct CacheEntry {
+    /// The id GitHub deletes it by.
+    pub id: u64,
+    /// The key it was saved under, such as `v0-rust-gate-<hash>`.
+    pub key: String,
+    /// When it was saved, as GitHub gives it: `2026-12-01T10:00:00Z`. Such times compare as text.
+    pub created_at: String,
+}
+
+/// The Actions caches of the repository.
+pub trait ActionsCaches {
+    /// The entries of `git_ref` (as `refs/heads/main`) whose key starts with `prefix`, newest
+    /// first.
+    ///
+    /// # Errors
+    ///
+    /// Fails when GitHub cannot be reached, refuses the request or answers with something else
+    /// than caches.
+    fn list_caches(&self, git_ref: &str, prefix: &str) -> Result<Vec<CacheEntry>>;
+
+    /// Deletes the cache entry `id`.
+    ///
+    /// # Errors
+    ///
+    /// Fails when GitHub cannot be reached or refuses the request, for instance when the entry is
+    /// gone.
+    fn delete_cache(&self, id: u64) -> Result<()>;
 }
 
 /// The error for a request that failed. `request` is `METHOD endpoint`; `what` is one of our own

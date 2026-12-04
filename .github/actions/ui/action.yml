@@ -67,7 +67,7 @@ runs:
       run: pnpm --dir editor-ui exec playwright install chromium
 
     - name: Save the pnpm store and the browsers
-      if: inputs.save-cache == 'true' && steps.cache.outputs.cache-hit != 'true'
+      if: inputs.save-cache == 'true' && ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || github.event_name == 'schedule') && steps.cache.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |

@@ -9,6 +9,10 @@ push to `main` also re-runs the release PR's full PR checks, up to twice.
 Changes: 1 Dec 2026, gate PR: the creation rule has a ruleset of its own,
 `gate/ruleset-tag-creation.json` (§5.8). A bypass actor bypasses every rule of its ruleset, so the
 App on `tags` could also move and delete tags.
+Changes: 2 Dec 2026, gate PR: `theos-editor` sets `changelog_update = true` in `release-plz.toml`
+(§5.2). Without a file to change, release-plz opened no release PR before the first tag (first
+run on `main` after #88: "the repository is already up-to-date"). git-cliff still writes the
+section (§5.3).
 Source: `docs/specs/00-umbrella.md` §3 P49, version 10. Scope and acceptance criteria come from
 there, and so does the plan Jann settled on 12 Nov 2026; this spec decides how.
 
@@ -310,6 +314,10 @@ tag (`docs/release.md` §6). On a tag, `assemble` reads the section from the tag
 changelog action writes in its checkout.
 
 ### 5.5 One OS table, one per-OS action (gate PR)
+
+Erratum (P56): `release.yml`'s `test` job no longer runs `.github/actions/os-checks`, which P56
+removed; it calls the reusable workflow `os-checks.yml` once per entry (`every: true`,
+`status: false`), the jobs `platforms.yml` runs (`docs/gate.md` §1).
 
 - `xtask/src/platforms.rs` gains the entry `linux` (`ubuntu-latest`; checks
   `test,slow-tests,ui`; Playwright's browsers in `~/.cache/ms-playwright`). No `platforms` run
