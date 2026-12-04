@@ -45,7 +45,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P46 | Git read | theos-editor | done | #52, #58 | #62 |
 | P47 | Git write | theos-editor | done | #70 | #76 |
 | P48 | MCP read | theos-editor | done | #53 | #61 |
-| P49 | Releases and the check action | theos-editor | in-progress | #85 | #88 (gate, merged) |
+| P49 | Releases and the check action | theos-editor | pr-open | #85 | #88 (gate), #120 (gate), build PR |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
 | P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
 | P52 | Fast slow tests | theos-editor | done | #94 | #102 |
@@ -204,6 +204,11 @@ version 12. Row P55 comes from umbrella version 13. Row P56 comes from umbrella 
     repository is public, which it now is. A gate PR adds them after P56's switch of
     `release.yml` (#116) has landed.
   - Jann's first release, `v0.1.0-rc.1`, is the end-to-end proof of CE-08R.2–08R.4.
+  - The first `release-plz.yml` run after #120 (run 47311835474, 4 Dec 2026) could not create the
+    release PR's branch: "Resource not accessible by integration" (403 on `git/refs`). The App
+    `theos-editor-release` needs Contents and Pull requests "Read and write" accepted on its
+    installation; Jann checks the App's permissions and the installation's pending update, then
+    re-runs the workflow.
 - Deferred by Jann on 12 Nov 2026 (decision 0004):
   - the shape of regions with a recommended power (D11): areas inside the floor's map (the
     working assumption) or separate maps; the power scale (working assumption: 1–5, like
