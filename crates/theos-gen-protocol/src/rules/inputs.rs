@@ -31,6 +31,13 @@ pub fn inputs(
             None => {
                 if let Some(default) = default_of(decl) {
                     out.insert(name.clone(), default);
+                } else if let InputDecl::Other { type_name, .. } = decl {
+                    return Err(Violation::new(
+                        "inputs.type",
+                        format!(
+                            "input `{name}` has type `{type_name}`, which this editor cannot fill"
+                        ),
+                    ));
                 } else if !matches!(decl, InputDecl::Feature { .. } | InputDecl::Cameras) {
                     return Err(Violation::new(
                         "inputs.missing",
@@ -222,10 +229,9 @@ mod tests {
         let err = inputs(&recipe, &given(json!({"weird": 1}))).unwrap_err();
         assert_eq!(err.rule, "inputs.type");
         assert!(err.detail.contains("palette"));
-        assert_eq!(
-            inputs(&recipe, &given(json!({}))).unwrap_err().rule,
-            "inputs.missing"
-        );
+        let absent = inputs(&recipe, &given(json!({}))).unwrap_err();
+        assert_eq!(absent.rule, "inputs.type");
+        assert!(absent.detail.contains("palette"));
     }
 
     #[test]

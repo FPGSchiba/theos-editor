@@ -78,6 +78,10 @@ pub fn output_paths(m: &Manifest, _d: &Description, _r: &Request, out: &Path) ->
                     "output `{role}` is `{path}`, not a relative path inside the output folder"
                 ),
             )),
+            Some(inside) if linked_component(out, &inside) => found.push(Violation::new(
+                "manifest.output-path",
+                format!("output `{role}` is `{path}`, which is a symbolic link"),
+            )),
             Some(inside) if !out.join(&inside).is_file() => found.push(Violation::new(
                 "manifest.output-missing",
                 format!("output `{role}` names `{path}`, which is not a file in the output folder"),
@@ -86,6 +90,15 @@ pub fn output_paths(m: &Manifest, _d: &Description, _r: &Request, out: &Path) ->
         }
     }
     found
+}
+
+/// Whether the path, or a folder on its way, is a symbolic link: its target may lie outside `out`.
+fn linked_component(out: &Path, inside: &str) -> bool {
+    let mut current = out.to_path_buf();
+    inside.split('/').any(|part| {
+        current.push(part);
+        std::fs::symlink_metadata(&current).is_ok_and(|m| m.file_type().is_symlink())
+    })
 }
 
 /// `manifest.result-key`: `^[a-z][a-z0-9_]*$`.
@@ -262,6 +275,44 @@ mod tests {
             m.outputs.insert("z".into(), "a/../../z.png".into());
         });
         assert_eq!(ids(&found), ["manifest.output-path"; 3]);
+    }
+
+    #[test]
+    // AC: CE-29.5
+    fn an_output_that_is_a_symbolic_link_is_a_violation() {
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.png"), "x").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let (d, req, mut m) = example();
+        m.outputs.clear();
+        m.outputs.insert("a".into(), "link.png".into());
+        m.outputs.insert("b".into(), "linked-dir/secret.png".into());
+        let file_link = make_link(
+            &outside.path().join("secret.png"),
+            &dir.path().join("link.png"),
+        );
+        let dir_link = make_link(outside.path(), &dir.path().join("linked-dir"));
+        if let Err(e) = file_link.and(dir_link) {
+            eprintln!("symbolic links cannot be created here ({e}); skipping the assertion");
+            return;
+        }
+        let found = rules::manifest(&m, &d, &req, dir.path());
+        assert_eq!(ids(&found), ["manifest.output-path"; 2]);
+        assert!(found.iter().all(|v| v.detail.contains("symbolic link")));
+    }
+
+    #[cfg(unix)]
+    fn make_link(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
+        std::os::unix::fs::symlink(target, link)
+    }
+
+    #[cfg(windows)]
+    fn make_link(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {
+        if target.is_dir() {
+            std::os::windows::fs::symlink_dir(target, link)
+        } else {
+            std::os::windows::fs::symlink_file(target, link)
+        }
     }
 
     #[test]
