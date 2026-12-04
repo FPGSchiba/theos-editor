@@ -252,7 +252,10 @@ pub struct Setting {
 ### 5.6 Generators (CE-39.4)
 
 The Generators page lists the merged `[generators.<id>]` tables: the part defaults under any
-project entry with the same id. The part defaults are a const in `settings/generators.rs`, keyed
+project entry with the same id. (Amended by P09, J5: the tables merge key by key over the part
+default, the user file and `.theos/settings.toml`, so a project can override only `recipes` as
+`docs/generators.md` §2 says; `settings::generators::merged` does it for the page and the
+generator registry alike.) The part defaults are a const in `settings/generators.rs`, keyed
 by part: `maps` brings `[generators.maps]` exactly as `generators.md` §2 writes it, and only when
 the Maps part is enabled. "Linked into this build" is a const list of built-in generator names in
 the same file (`theos-maps` today; `theos-studio` gains the dependency with P09, which takes the
