@@ -11,7 +11,7 @@ use std::thread::Scope;
 use std::time::Duration;
 
 use crate::Cancel;
-use crate::tree::Tree;
+use theos_process::Tree;
 
 /// How often the flag is checked while git runs.
 pub(crate) const POLL: Duration = Duration::from_millis(10);
@@ -26,11 +26,11 @@ pub(crate) enum Waited {
 
 /// Waits for `child` on a thread of `scope` and stops `tree` when `cancel` is set.
 ///
-/// `tree` is dropped when the wait ends.
+/// `tree` is stopped on a cancel; the caller drops it when the run ends.
 pub(crate) fn wait<'scope>(
     scope: &'scope Scope<'scope, '_>,
     mut child: Child,
-    tree: Tree,
+    tree: &Tree,
     cancel: &Cancel,
 ) -> io::Result<Waited> {
     let (sender, receiver) = mpsc::channel();
@@ -53,7 +53,7 @@ pub(crate) fn wait<'scope>(
 /// is the answer, `Exited`, and nothing is stopped, as git's process id may be reused. Only a git
 /// still running is stopped, and the answer is `Cancelled`, unless (Unix) it exited successfully
 /// just before the stop: then its result stands.
-fn after_cancel(receiver: &Receiver<io::Result<ExitStatus>>, tree: Tree) -> io::Result<Waited> {
+fn after_cancel(receiver: &Receiver<io::Result<ExitStatus>>, tree: &Tree) -> io::Result<Waited> {
     if let Ok(status) = receiver.try_recv() {
         return status.map(Waited::Exited);
     }
@@ -89,7 +89,7 @@ mod tests {
         command.arg("--version").stdout(std::process::Stdio::null());
         let (tree, mut child) = Tree::spawn(&mut command)?;
         child.wait()?;
-        let waited = after_cancel(&receiver, tree)?;
+        let waited = after_cancel(&receiver, &tree)?;
         assert!(matches!(waited, Waited::Exited(got) if got == status));
         Ok(())
     }
@@ -110,7 +110,7 @@ mod tests {
             let _ = sender.send(Ok(status));
         });
         // Nothing has arrived yet, so the stop path runs and then receives the success.
-        let waited = after_cancel(&receiver, tree)?;
+        let waited = after_cancel(&receiver, &tree)?;
         assert!(matches!(waited, Waited::Exited(got) if got == status));
         late.join().map_err(|_| gone())?;
         Ok(())

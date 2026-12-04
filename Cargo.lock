@@ -4977,6 +4977,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "theos-process"
+version = "0.1.0-rc.1"
+dependencies = [
+ "nix",
+ "tracing",
+ "win32job",
+]
+
+[[package]]
 name = "theos-studio"
 version = "0.1.0-rc.1"
 dependencies = [
@@ -5009,13 +5018,12 @@ dependencies = [
 name = "theos-vcs"
 version = "0.1.0-rc.1"
 dependencies = [
- "nix",
  "tempfile",
+ "theos-process",
  "thiserror 2.0.21",
  "tracing",
  "unicode-normalization",
  "which",
- "win32job",
 ]
 
 [[package]]

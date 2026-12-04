@@ -7,9 +7,9 @@ use std::process::{Command, Stdio};
 use std::thread::ScopedJoinHandle;
 use std::time::Instant;
 
-use crate::tree::Tree;
 use crate::wait::{self, Waited};
 use crate::{Cancel, GitVersion};
+use theos_process::Tree;
 
 /// Why a git command could not give an answer.
 #[derive(Debug, thiserror::Error)]
@@ -364,7 +364,7 @@ impl Git {
             });
             let stdout = scope.spawn(move || read_all(stdout));
             let stderr = scope.spawn(move || read_all(stderr));
-            let waited = wait::wait(scope, child, tree, cancel);
+            let waited = wait::wait(scope, child, &tree, cancel);
             (waited, joined(stdout), joined(stderr), joined(writer))
         });
         let io = |source| GitError::Io { source };

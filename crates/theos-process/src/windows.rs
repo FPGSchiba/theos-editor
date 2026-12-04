@@ -1,56 +1,72 @@
-//! Windows: git runs in a job with kill-on-close; closing the job ends every process in it.
+//! Windows: the child runs in a job with kill-on-close; closing the job ends every process in it.
 
 use std::io;
 use std::os::windows::io::AsRawHandle;
 use std::process::{Child, Command};
+use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use win32job::Job;
 
-/// How long a git whose assignment failed is given to finish exiting (the order of P46 §5.3's
+/// How long a child whose assignment failed is given to finish exiting (the order of P46 §5.3's
 /// cancel bound).
 const EXIT_GRACE: Duration = Duration::from_millis(50);
 
-/// How often an exiting git is checked within [`EXIT_GRACE`].
+/// How often an exiting child is checked within [`EXIT_GRACE`].
 const EXIT_POLL: Duration = Duration::from_millis(1);
 
-/// The job that holds git and every process git starts; none when git exited before it could
-/// join one.
-pub(crate) struct Tree {
-    job: Option<Job>,
+/// The job that holds the child and every process it starts; none when the child exited before
+/// it could join one, or once [`Tree::stop`] has closed it.
+pub struct Tree {
+    job: Mutex<Option<Job>>,
 }
 
 impl Tree {
-    /// Makes a job that ends its processes when it is closed, starts git and puts it into the
-    /// job at once; every process git starts afterwards joins the job too.
+    /// Makes a job that ends its processes when it is closed, starts the child and puts it into the
+    /// job at once; every process the child starts afterwards joins the job too.
     ///
-    /// When git cannot be put into the job, see [`enter`].
-    pub(crate) fn spawn(command: &mut Command) -> io::Result<(Tree, Child)> {
+    /// A child that exits before it can join the job runs on without one; a child that runs
+    /// outside the job is killed and the assignment's error returned.
+    ///
+    /// # Errors
+    ///
+    /// The job cannot be made or set up, the process cannot start, or it runs outside the job.
+    pub fn spawn(command: &mut Command) -> io::Result<(Tree, Child)> {
         let job = Job::create()?;
         let mut info = job.query_extended_limit_info()?;
         info.limit_kill_on_job_close();
         job.set_extended_limit_info(&info)?;
         let mut child = command.spawn()?;
         let job = enter(job, &mut child)?;
-        Ok((Tree { job }, child))
+        Ok((
+            Tree {
+                job: Mutex::new(job),
+            },
+            child,
+        ))
     }
 
-    /// Closes the job, which ends git and every process in it. git is waited for elsewhere.
-    pub(crate) fn stop(self) {
-        drop(self.job);
+    /// Closes the job, which ends the child and every process in it. The child is waited for
+    /// elsewhere; a second call finds the job closed and does nothing.
+    pub fn stop(&self) {
+        let job = match self.job.lock() {
+            Ok(mut job) => job.take(),
+            Err(poisoned) => poisoned.into_inner().take(),
+        };
+        drop(job);
     }
 }
 
 /// Puts `child` into `job` and returns the job, or none when `child` has already exited.
 ///
-/// The assignment races git's exit: a fast git (`git --version`) can exit before this thread
+/// The assignment races the child's exit: a fast child (`git --version`) can exit before this thread
 /// gets to run again, and Windows refuses to put an exited process into a job ("Access is
-/// denied"). Such a run goes on without a job: no tree is left to stop, and git's exit status
+/// denied"). Such a run goes on without a job: no tree is left to stop, and its exit status
 /// and output are collected as usual.
 ///
 /// Windows refuses a process that is already exiting before its handle is signalled, so a single
-/// `try_wait` right after the refusal can still see git running; git is therefore given
+/// `try_wait` right after the refusal can still see the child running; the child is therefore given
 /// [`EXIT_GRACE`] to finish exiting before it counts as running.
 fn enter(job: Job, child: &mut Child) -> io::Result<Option<Job>> {
     match job.assign_process(child.as_raw_handle() as isize) {
@@ -68,7 +84,7 @@ fn assignment_failed(child: &mut Child, error: io::Error) -> io::Result<()> {
     if exits_within(child, EXIT_GRACE) {
         return Ok(());
     }
-    // git runs outside the job: end it as well as std can, then report.
+    // the child runs outside the job: end it as well as std can, then report.
     let _ = child.kill();
     let _ = child.wait();
     Err(error)
