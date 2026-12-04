@@ -102,12 +102,13 @@ pub(crate) fn drive(
             tree: &tree,
             handlers,
             open_pipes: 2,
+            stopped: false,
         };
         let ended = supervisor.supervise(cancel, deadline);
         // Whatever way the run ended, a pipe that is still open is held by a process of the tree,
         // so the group is alive (no id reuse): stop it, or the reader threads never end on Unix.
         if supervisor.open_pipes > 0 {
-            supervisor.tree.stop();
+            supervisor.stop_tree();
         }
         // Before the threads are joined: on Windows closing the job ends processes that hold a
         // pipe open.
@@ -172,9 +173,20 @@ struct Supervisor<'a, 'h> {
     handlers: &'a mut Handlers<'h>,
     /// Pipes (stdout, stderr) that have not reported their end.
     open_pipes: u8,
+    /// Whether the tree was stopped; it is stopped at most once, as its process id may be reused
+    /// once the child is reaped.
+    stopped: bool,
 }
 
 impl Supervisor<'_, '_> {
+    /// Stops the tree, unless that was done already.
+    fn stop_tree(&mut self) {
+        if !self.stopped {
+            self.stopped = true;
+            self.tree.stop();
+        }
+    }
+
     fn supervise(&mut self, cancel: &Cancel, deadline: Option<Instant>) -> io::Result<Ended> {
         loop {
             if cancel.is_cancelled() {
@@ -187,7 +199,7 @@ impl Supervisor<'_, '_> {
                 Ok(Msg::Exited(status)) => return Ok(self.after_exit(status?)),
                 Ok(msg) => {
                     if let Some(violation) = self.handle(msg) {
-                        self.tree.stop();
+                        self.stop_tree();
                         return Ok(Ended::Violation(violation));
                     }
                 }
@@ -238,7 +250,7 @@ impl Supervisor<'_, '_> {
         if self.open_pipes > 0 {
             // A process of the tree holds a pipe open, so its group is still alive and its id
             // cannot have been reused.
-            self.tree.stop();
+            self.stop_tree();
         }
         Ended::Exited(status)
     }
@@ -252,7 +264,7 @@ impl Supervisor<'_, '_> {
             }
             // Lines of a run that is stopped are not handled.
         }
-        self.tree.stop();
+        self.stop_tree();
         loop {
             match self.receiver.recv() {
                 Ok(Msg::Exited(_)) => break,

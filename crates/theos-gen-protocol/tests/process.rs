@@ -303,8 +303,35 @@ fn a_command_that_cannot_start_is_failed() {
 #[test]
 fn a_violation_after_the_exit_stops_a_descendant_that_holds_the_pipes() {
     let out = tempfile::tempdir().unwrap();
+    let file = out.path().join("pids.txt");
+    let watcher = std::thread::spawn(move || {
+        let until = Instant::now() + Duration::from_secs(20);
+        while Instant::now() < until {
+            let pid = std::fs::read_to_string(&file)
+                .ok()
+                .and_then(|text| text.trim().parse::<u32>().ok());
+            if let Some(pid) = pid {
+                return Some((pid, !gone(pid)));
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        None
+    });
     let started = Instant::now();
     let outcome = run_default("orphan-bad-line", &request(1, vec![]), out.path());
+    let elapsed = started.elapsed();
+    let (pid, was_alive) = watcher.join().unwrap().expect("the pid was written");
     assert_eq!(violation_rule(&outcome), "process.json");
-    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
+    // The line comes 300 ms after the exit, so the run must have waited for it.
+    assert!(elapsed >= Duration::from_millis(250), "{elapsed:?}");
+    assert!(
+        was_alive,
+        "the descendant must run while the generator exits"
+    );
+    let until = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < until && !gone(pid) {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(gone(pid), "process {pid} still runs");
 }

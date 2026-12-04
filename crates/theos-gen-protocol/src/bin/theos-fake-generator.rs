@@ -99,7 +99,16 @@ fn run(mode: &str, request: &Path, out: &Path) -> Result<ExitCode, Box<dyn std::
             }
         }
         "spawn-child" => spawn_child(&request_path_args(), out)?,
-        "orphan-bad-line" => orphan_bad_line(&request_path_args())?,
+        "orphan-bad-line" => orphan_bad_line(&request_path_args(), out)?,
+        "late-bad-line" => {
+            // The grandchild of `orphan-bad-line`: the line comes after the parent exited.
+            std::thread::sleep(Duration::from_millis(300));
+            let mut stdout = io::stdout().lock();
+            writeln!(stdout, "this is not json")?;
+            stdout.flush()?;
+            drop(stdout);
+            sleep_forever();
+        }
         "bad-json-line" => {
             let mut stdout = io::stdout().lock();
             writeln!(stdout, "this is not json")?;
@@ -151,20 +160,26 @@ fn spawn_child(args: &[String], out: &Path) -> Result<(), Box<dyn std::error::Er
     sleep_forever()
 }
 
-/// Starts a grandchild that keeps stdout and stderr open, prints a line that is not JSON and
-/// exits at once, so the run ends while a descendant still holds the pipes.
-fn orphan_bad_line(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+/// Starts a grandchild that keeps stdout and stderr open and prints a line that is not JSON
+/// 300 ms later, records its process id in `<out>/pids.txt` and exits at once, so the line comes
+/// after the exit of the process the client started.
+fn orphan_bad_line(args: &[String], out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let exe = std::env::current_exe()?;
-    Command::new(exe)
-        .arg("slow")
+    let child = Command::new(exe)
+        .arg("late-bad-line")
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
         .spawn()?;
-    let mut stdout = io::stdout().lock();
-    writeln!(stdout, "this is not json")?;
-    stdout.flush()?;
+    std::fs::write(
+        out.join("pids.txt"),
+        format!(
+            "{}
+",
+            child.id()
+        ),
+    )?;
     Ok(())
 }
 
