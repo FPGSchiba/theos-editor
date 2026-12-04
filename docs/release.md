@@ -90,7 +90,10 @@ commit, the data model `schema_version` and the generator protocol version.
 - `git_only = true`: versions come from the `v*` tags; no registry is read.
 - `release_always = false`: a tag only when a release PR is merged.
 - `features_always_increment_minor = true`: a `feat` raises the minor version, also before 1.0.
-- `changelog_update = false`: git-cliff writes `CHANGELOG.md`.
+- `changelog_update = false`: git-cliff writes `CHANGELOG.md`. Only `theos-editor` sets
+  `changelog_update = true` (with `changelog_config = "cliff.toml"`): release-plz opens a release
+  PR only when it changes a file, and before the first tag the version does not change. The
+  section it writes is replaced by git-cliff's on the PR's branch.
 - `git_release_enable = false`: `release.yml` creates the GitHub Release.
 - `git_tag_enable = false`, `git_tag_name = "v{{ version }}"`; the package `theos-editor` sets
   `git_tag_enable = true`, so it alone creates the tag. `xtask` has `release = false`.
