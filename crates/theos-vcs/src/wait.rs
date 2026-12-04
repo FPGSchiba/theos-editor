@@ -26,8 +26,21 @@ pub(crate) enum Waited {
 
 /// Waits for `child` on a thread of `scope` and stops `tree` when `cancel` is set.
 ///
-/// `tree` is stopped on a cancel; the caller drops it when the run ends.
+/// `tree` is stopped on a cancel and dropped when the wait ends, which on Windows closes the job
+/// and ends any process of git's that is still running.
 pub(crate) fn wait<'scope>(
+    scope: &'scope Scope<'scope, '_>,
+    child: Child,
+    tree: Tree,
+    cancel: &Cancel,
+) -> io::Result<Waited> {
+    let waited = wait_for(scope, child, &tree, cancel);
+    drop(tree);
+    waited
+}
+
+/// The wait of [`wait`], with `tree` kept by the caller until it has ended.
+fn wait_for<'scope>(
     scope: &'scope Scope<'scope, '_>,
     mut child: Child,
     tree: &Tree,

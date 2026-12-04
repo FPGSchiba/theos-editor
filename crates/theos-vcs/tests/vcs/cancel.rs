@@ -141,3 +141,25 @@ fn run_still_reports_failures() -> TestResult {
     }
     Ok(())
 }
+
+// Windows only: a process that git leaves behind holding its pipes is ended when the run ends,
+// because closing the job ends the tree. On Unix the tree is left as it is (P46 §5.3).
+#[cfg(windows)]
+#[test]
+fn a_process_left_holding_the_pipes_does_not_outlive_the_run() -> TestResult {
+    let sandbox = Sandbox::new()?;
+    let git = sandbox.git()?;
+    let args = [
+        "-c".to_owned(),
+        "alias.leave=!sleep 30 &".to_owned(),
+        "leave".to_owned(),
+    ];
+    let started = Instant::now();
+    let result = git.run_cancellable(&os_args(&args), sandbox.path(), None, &[], &Cancel::new());
+    let took = started.elapsed();
+    assert!(
+        took < Duration::from_secs(10),
+        "{OS}: the run waited {took:?} for a process that holds the pipes ({result:?})"
+    );
+    Ok(())
+}

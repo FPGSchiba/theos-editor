@@ -29,7 +29,7 @@ impl Tree {
                 child,
             )),
             Err(error) => {
-                // Not reached: a process id fits `pid_t`. the child cannot be stopped as a group.
+                // Not reached: a process id fits `pid_t`. The child cannot be stopped as a group.
                 let _ = child.kill();
                 let _ = child.wait();
                 Err(io::Error::other(error))
@@ -37,8 +37,9 @@ impl Tree {
         }
     }
 
-    /// Sends `SIGKILL` to the child's process group. The child is waited for elsewhere; a second
-    /// call finds no process in the group and does nothing.
+    /// Sends `SIGKILL` to the child's process group. Call it before the child is waited for: once
+    /// the child is reaped its process group id may be reused. A second call finds no process in
+    /// the group and does nothing.
     pub fn stop(&self) {
         match killpg(self.group, Signal::SIGKILL) {
             // No process is left in the group: nothing to stop.
