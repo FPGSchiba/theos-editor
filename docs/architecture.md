@@ -53,7 +53,9 @@ tower-of-theos/
 | Crate | Type | Role |
 |---|---|---|
 | `theos-content` | lib | Record model, front-matter patcher, body grammars (beats, voice, notes), kind registry, index, search, effective lenses, validators, lore rules, ledger. Pure filesystem; no async; no UI. |
-| `theos-vcs` | lib | Wrapper over the git command line: status, word diff, history with `--follow`, commit with trailers, worktrees, merge, pull, push. |
+| `theos-vcs` | lib | Wrapper over the git command line: status, word diff, history with `--follow`, commit with trailers, worktrees, merge, pull, push. Stops git as a whole process tree through `theos-process`. |
+| `theos-process` | lib | Child processes started so that they can be stopped as a whole tree: a job on Windows, a process group on Unix (P46 §5.3, P09). Depends on no other crate of this workspace. |
+| `theos-gen-protocol` | lib | The generator protocol (`docs/generators.md` §3) as types and rules, the stdio client for process generators and the conformance checker of `cargo xtask generator-check`. Depends on `theos-process` only. |
 | `theos-studio` | lib | Projects, layered settings, editor-part registry, command layer, agent sessions, review queue, generators (`docs/generators.md`), LLM client, binaries folder. |
 | `theos-map-format` | lib | The map package (`docs/map-package.md`): types, reader and writer. Depends on no other crate of this workspace, so the engine can depend on it alone. |
 | `theos-maps` | lib | The map generator (decision 0003): recipes, the stage pipeline, terrain, settlement and interior maps, renders, packages; deterministic on every platform (G20). `theos-studio` runs it in-process. |

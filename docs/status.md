@@ -15,7 +15,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P06 | Command layer and repo lock | theos-editor | done | #36 | #39 |
 | P07 | Agent sessions, review, MCP propose | theos-editor | done | #84 | #90 |
 | P08 | Map format and terrain generator | theos-editor | done | #27 | #44 |
-| P09 | Generator layer and generator tools | theos-editor | todo | | |
+| P09 | Generator layer and generator tools | theos-editor | spec-pr | | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
 | P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
 | P12 | Manuscript editor | theos-editor | done | #81 | #91 |
@@ -52,7 +52,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P53 | PR watch | theos-editor | done | #96 | #106 |
 | P54 | Platforms on every pull request | theos-editor | done | #109 | #111 |
 | P55 | Coverage without a cold baseline | theos-editor | done | #100 | #105 |
-| P56 | Fifteen-minute gate | theos-editor | pr-open | #114, #115 | #116 |
+| P56 | Fifteen-minute gate | theos-editor | done | #114, #115 | #116 |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
 (decision 0003, #24). Rows P31–P34 and P45, and the new P29 and P30, come from umbrella version 4
@@ -218,9 +218,11 @@ version 12. Row P55 comes from umbrella version 13. Row P56 comes from umbrella 
   - the research-track phases of umbrella §5 (P35–P40, P42–P44, requirements and trial sites,
     promotion at road junctions, regions and power), each until its sources are read and its
     probe has run.
-- For P09's spec (decision 0004): the machine-aware memory budget for map runs (at least 3 GiB,
-  more where the machine allows) covers all seeds running at once, so the built-in adapter starts
-  only as many seeds in parallel as fit.
+- P09's spec PR (4 Dec 2026): decision 0004's machine-aware memory budget is P09 §5.7 (at least
+  3 GiB, else half the available memory; built-in seeds start while they fit). The spec adds the
+  crates `theos-process` and `theos-gen-protocol` to G4 (umbrella version 18). After P09's build,
+  `theos`, `theos-mcp` and the editor embed `theos-maps`: a gate PR adds the OFL licence texts of
+  its fonts (`theos_maps::render::font_licences`) to the release archives.
 - The Maps screen reference (`docs/ui/screens/11-maps.html`) still says "theos_maps 0.3.0 ·
   Python 3.12 (uv)", describes a Python venv, and shows "2 extractions" and "extraction ↔
   extraction 99 min". P16's spec PR updates it to the built-in generator and the place types
