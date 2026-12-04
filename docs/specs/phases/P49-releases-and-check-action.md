@@ -13,6 +13,9 @@ Changes: 2 Dec 2026, gate PR: `theos-editor` sets `changelog_update = true` in `
 (§5.2). Without a file to change, release-plz opened no release PR before the first tag (first
 run on `main` after #88: "the repository is already up-to-date"). git-cliff still writes the
 section (§5.3).
+Changes: 4 Dec 2026, gate PR: the commit's build script lives in the crate `theos-build` (G4,
+umbrella version 17), a build-dependency of the binaries, because the gate forbids `include!` in
+build scripts (`lints`: build-script code is the crate's own `build.rs` or `src/`) (§5.9).
 Source: `docs/specs/00-umbrella.md` §3 P49, version 10. Scope and acceptance criteria come from
 there, and so does the plan Jann settled on 12 Nov 2026; this spec decides how.
 
@@ -151,7 +154,7 @@ Not in scope:
 | Version and tag | release-plz, `git_only` (§5.2) | git-cliff `--bump` plus a hand-written PR and tag workflow: the umbrella and `docs/release.md` name release-plz, and it already handles the PR, the version group and the annotated tag |
 | Tests in `release.yml` | One composite action for the steps of one OS, used by `platforms.yml` and `release.yml`; the OS table stays in `xtask platforms` | `platforms.yml` as a reusable workflow: it would branch on its caller for commit statuses, caching and label cancelling, and a dry run on a pull request would share the concurrency group of a label run on the same pull request |
 | Where the release decisions live (version, pre-release, notes) | xtask commands with tests (§5.6) | Shell in the workflow: not testable, and CE-08R.2/.4 need tests with `// AC:` |
-| The commit in `--version` | One build script file with the git command line, included by the binaries' `build.rs` (§5.9) | vergen-gitcl: stale in a worktree (P05 §4.3). Only `GITHUB_SHA` from CI: a local build never knows its commit |
+| The commit in `--version` | The crate `theos-build` with the git command line, a build-dependency whose `emit_commit` the binaries' `build.rs` calls (§5.9) | vergen-gitcl: stale in a worktree (P05 §4.3). Only `GITHUB_SHA` from CI: a local build never knows its commit |
 | The check action | A composite action with `gh release download` and a problem matcher (§5.10) | A JavaScript action: needs Node, a bundler and its dependencies in this repository. A Docker action: Linux runners only. A `--format github` output: P05 ruled for the matcher, which configures GitHub's own tool (P05 §4.4) |
 | Proof of the matcher | A test that applies the matcher's patterns to real `theos check` output (§5.10) | Only a workflow run: annotations cannot be asserted from a test |
 
@@ -449,9 +452,11 @@ ruleset with the file. `cargo xtask github apply` makes them equal, and only Jan
   that reruns on every commit rebuilds its crate and every crate above it, and `theos-studio` sits
   below `theos-editor`; the binaries are leaves. `BuildInfo` takes the commit as an argument:
   `theos_studio::build_info(env!("THEOS_COMMIT"))`.
-- One build script file, `crates/theos-studio/build_commit.rs`, holds the logic. The
-  `build.rs` of `theos` and `theos-mcp` (and later P18's of `theos-editor`) is one `include!` of
-  it and one call: no second copy and no new crate (G4). The script:
+- The crate `theos-build` (G4: a lib, a build-dependency of the binaries only, no dependencies)
+  holds the logic in `theos_build::emit_commit()`. The `build.rs` of `theos` and `theos-mcp` (and
+  later P18's of `theos-editor`) is one call, `fn main() { theos_build::emit_commit(); }`: no
+  second copy, and no `include!`, which the gate's `lints` check forbids in build scripts. The
+  script:
   - honours a set `THEOS_COMMIT` from the environment first, so a packager can name the commit;
   - runs `git rev-parse HEAD` in the crate's folder and sets `THEOS_COMMIT`;
   - prints `cargo:rerun-if-changed` for the paths `git rev-parse --git-path HEAD` and
@@ -564,7 +569,7 @@ CE-08R.5. `cargo xtask ac-trace --phase P49` on the build PR shows all seven.
 
 | Phase | What it uses |
 |---|---|
-| P18 | `release.yml`'s jobs: it adds the installer builds to `build` and their files to `assemble`. `build_info` for the About page, and `theos-editor`'s `build.rs` includes `build_commit.rs`. |
+| P18 | `release.yml`'s jobs: it adds the installer builds to `build` and their files to `assemble`. `build_info` for the About page, and `theos-editor`'s `build.rs` calls `theos_build::emit_commit()`. |
 | P09 | `theos_studio::GENERATOR_PROTOCOL`. |
 | Every phase | Squash titles end in `(#N)` and become changelog lines. `CONTRIBUTING.md` §3 already says to write them for release notes. |
 | tower-of-theos | `FPGSchiba/theos-editor/actions/theos-check@vX.Y.Z` with `token`. |
