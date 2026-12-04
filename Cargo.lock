@@ -4848,6 +4848,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "theos-build",
  "theos-content",
  "theos-studio",
  "theos-vcs",
@@ -4857,7 +4858,7 @@ dependencies = [
 
 [[package]]
 name = "theos-build"
-version = "0.0.0"
+version = "0.1.0-rc.1"
 
 [[package]]
 name = "theos-content"
@@ -4966,6 +4967,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "theos-build",
  "theos-content",
  "theos-studio",
  "theos-vcs",
