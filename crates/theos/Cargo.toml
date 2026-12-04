@@ -16,6 +16,9 @@ theos-content = { path = "../theos-content" }
 theos-studio = { path = "../theos-studio" }
 theos-vcs = { path = "../theos-vcs" }
 
+[build-dependencies]
+theos-build = { path = "../theos-build" }
+
 [dev-dependencies]
 regex.workspace = true
 tempfile.workspace = true

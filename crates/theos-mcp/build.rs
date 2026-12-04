@@ -1,7 +1,5 @@
-//! Build script: the commit for `--version`.
-
-include!("../theos-studio/build_commit.rs");
+//! Build script: the commit for `--version` (the crate `theos-build`).
 
 fn main() {
-    emit_commit();
+    theos_build::emit_commit();
 }
