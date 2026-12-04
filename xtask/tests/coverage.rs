@@ -98,6 +98,7 @@ fn the_thresholds_of_the_gate_are_the_decided_ones() -> TestResult {
             ("theos-maps", CrateClass::Library),
             ("theos-mcp", CrateClass::Binary),
             ("theos-process", CrateClass::Library),
+            ("theos-gen-protocol", CrateClass::Library),
             ("theos-studio", CrateClass::Library),
             ("theos-vcs", CrateClass::Library),
             ("xtask", CrateClass::Library),

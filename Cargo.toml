@@ -104,6 +104,7 @@ tauri-plugin-window-state = "=2.5.0"
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 tempfile = "3.27"
 # Workspace crates used by more than one member.
+theos-gen-protocol = { path = "crates/theos-gen-protocol" }
 theos-process = { path = "crates/theos-process" }
 thiserror = "2.0"
 # Scalar only: `simd` uses approximate reciprocals that differ by CPU, `std` brings std
