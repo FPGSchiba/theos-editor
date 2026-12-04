@@ -40,6 +40,9 @@ const SEED: u64 = 1;
 /// Describes the generator, checks the description and runs one recipe with seed 1 into a
 /// temporary folder. The recipe is `recipe`, or else the first one that can run without a person
 /// (every input is a number or an enum with a default).
+///
+/// Describe-phase violations are all listed; run-phase violations stop at the first one the
+/// client finds.
 #[must_use]
 pub fn check(command: &[OsString], recipe: Option<&str>, timeout: Duration) -> Report {
     let opts = Options {
