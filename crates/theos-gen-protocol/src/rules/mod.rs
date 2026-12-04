@@ -18,6 +18,7 @@ use crate::{Description, Manifest, Request};
 
 pub use describe::describe;
 pub use inputs::inputs;
+pub(crate) use manifest::linked_component;
 pub use out_dir::out_dir;
 
 /// The longest string a result value may be, in characters.

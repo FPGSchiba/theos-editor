@@ -41,8 +41,8 @@ const SEED: u64 = 1;
 /// temporary folder. The recipe is `recipe`, or else the first one that can run without a person
 /// (every input is a number or an enum with a default).
 ///
-/// Describe-phase violations are all listed; run-phase violations stop at the first one the
-/// client finds.
+/// Describe-phase violations are all listed (the client parses the answer, the rules are applied
+/// here); run-phase violations stop at the first one the client finds.
 #[must_use]
 pub fn check(command: &[OsString], recipe: Option<&str>, timeout: Duration) -> Report {
     let opts = Options {
@@ -50,7 +50,7 @@ pub fn check(command: &[OsString], recipe: Option<&str>, timeout: Duration) -> R
         cwd: None,
     };
     let cancel = Cancel::new();
-    let description = match process::describe(command, &opts, &cancel) {
+    let description = match process::describe_unchecked(command, &opts, &cancel) {
         Outcome::Ok(description) => description,
         other => return Report::fail(from_outcome(other, "process.describe"), Vec::new()),
     };
@@ -141,7 +141,8 @@ fn pick<'a>(
     chosen
 }
 
-/// Whether the checker can fill every input of the recipe from defaults.
+/// Whether the checker can fill every input of the recipe from defaults (an input of an unknown
+/// type counts when its declaration names a default).
 fn runnable(recipe: &Recipe) -> bool {
     recipe.inputs.values().all(|decl| {
         matches!(
@@ -153,7 +154,7 @@ fn runnable(recipe: &Recipe) -> bool {
                 default: Some(_),
                 ..
             }
-        )
+        ) || matches!(decl, InputDecl::Other { raw, .. } if raw.get("default").is_some())
     })
 }
 

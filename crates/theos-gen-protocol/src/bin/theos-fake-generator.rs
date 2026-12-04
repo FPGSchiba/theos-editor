@@ -52,6 +52,17 @@ fn describe(mode: &str) -> Result<ExitCode, Box<dyn std::error::Error>> {
     if mode == "slow" {
         std::thread::sleep(Duration::from_secs(60));
     }
+    if mode == "bad-describe" {
+        // An empty name and a duplicate recipe id: two rules broken at once.
+        return emit_ok(&json!({
+            "protocol": 1, "name": "", "version": "1.0.0", "produces": ["map"],
+            "accepts_notes": true,
+            "recipes": [
+                {"id": "plain", "title": "Plain", "inputs": {}, "seeded": true},
+                {"id": "plain", "title": "Again", "inputs": {}, "seeded": true}
+            ]
+        }));
+    }
     let answer = json!({
         "protocol": 1, "name": "fake", "version": "1.0.0", "produces": ["map"],
         "accepts_notes": true,
@@ -63,7 +74,11 @@ fn describe(mode: &str) -> Result<ExitCode, Box<dyn std::error::Error>> {
             }}
         ]
     });
-    emit(&answer)?;
+    emit_ok(&answer)
+}
+
+fn emit_ok(value: &Value) -> Result<ExitCode, Box<dyn std::error::Error>> {
+    emit(value)?;
     Ok(ExitCode::SUCCESS)
 }
 
@@ -101,7 +116,13 @@ fn run(mode: &str, request: &Path, out: &Path) -> Result<ExitCode, Box<dyn std::
         "spawn-child" => spawn_child(&request_path_args(), out)?,
         "orphan-bad-line" => orphan_bad_line(&request_path_args(), out)?,
         "late-bad-line" => {
-            // The grandchild of `orphan-bad-line`: the line comes after the parent exited.
+            // The grandchild of `orphan-bad-line`: tells the parent it is up, then the line comes
+            // 300 ms later, after the parent exited.
+            std::fs::write(
+                out.join("ready"),
+                "ready
+",
+            )?;
             std::thread::sleep(Duration::from_millis(300));
             let mut stdout = io::stdout().lock();
             writeln!(stdout, "this is not json")?;
@@ -115,6 +136,15 @@ fn run(mode: &str, request: &Path, out: &Path) -> Result<ExitCode, Box<dyn std::
             stdout.flush()?;
         }
         "missing-manifest" => done("manifest.json")?,
+        "big-manifest" => {
+            std::fs::write(out.join("manifest.json"), vec![b' '; 2 * 1024 * 1024])?;
+            done("manifest.json")?;
+        }
+        "manifest-link" => {
+            write_manifest(&request, out, Tweak::None)?;
+            link_manifest(out)?;
+            done("manifest.json")?;
+        }
         "exit-nonzero" => {
             writeln!(io::stderr(), "the fake generator fails on purpose")?;
             return Ok(ExitCode::from(3));
@@ -143,6 +173,19 @@ fn run(mode: &str, request: &Path, out: &Path) -> Result<ExitCode, Box<dyn std::
     Ok(ExitCode::SUCCESS)
 }
 
+/// Replaces `manifest.json` by a symbolic link to a copy of it.
+#[cfg(unix)]
+fn link_manifest(out: &Path) -> io::Result<()> {
+    std::fs::rename(out.join("manifest.json"), out.join("real.json"))?;
+    std::os::unix::fs::symlink("real.json", out.join("manifest.json"))
+}
+
+/// Symbolic links need rights on Windows; the test of this mode runs on Unix only.
+#[cfg(not(unix))]
+fn link_manifest(_out: &Path) -> io::Result<()> {
+    Err(io::Error::other("symbolic links are not used on this OS"))
+}
+
 /// Starts a grandchild copy in `slow` mode, records both process ids in `<out>/pids.txt` and
 /// sleeps.
 fn spawn_child(args: &[String], out: &Path) -> Result<(), Box<dyn std::error::Error>> {
@@ -160,9 +203,9 @@ fn spawn_child(args: &[String], out: &Path) -> Result<(), Box<dyn std::error::Er
     sleep_forever()
 }
 
-/// Starts a grandchild that keeps stdout and stderr open and prints a line that is not JSON
-/// 300 ms later, records its process id in `<out>/pids.txt` and exits at once, so the line comes
-/// after the exit of the process the client started.
+/// Starts a grandchild that keeps stdout and stderr open, waits until it reports `<out>/ready`
+/// (its start-up is outside what the test times), records its process id in `<out>/pids.txt` and
+/// exits, so the grandchild's line comes after the exit of the process the client started.
 fn orphan_bad_line(args: &[String], out: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let exe = std::env::current_exe()?;
     let child = Command::new(exe)
@@ -172,6 +215,13 @@ fn orphan_bad_line(args: &[String], out: &Path) -> Result<(), Box<dyn std::error
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit())
         .spawn()?;
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    while !out.join("ready").exists() {
+        if std::time::Instant::now() >= until {
+            return Err("the grandchild did not report ready".into());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
     std::fs::write(
         out.join("pids.txt"),
         format!(

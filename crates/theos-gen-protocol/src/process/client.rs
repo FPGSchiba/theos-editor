@@ -1,7 +1,7 @@
 //! `describe` and `run` of a process generator, as outcomes.
 
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{Read, Write};
 use std::ops::ControlFlow;
 use std::path::Path;
 use std::process::ExitStatus;
@@ -11,9 +11,27 @@ use super::{Cancel, Options, Outcome};
 use crate::rules::{self, Violation};
 use crate::{Description, Event, Manifest, Request};
 
-/// Runs `<command…> describe` and checks its answer, one JSON object.
+/// Runs `<command…> describe` and checks its answer, one JSON object. The first rule of
+/// [`rules::describe`] it breaks is the [`Outcome::Violation`].
 #[must_use]
 pub fn describe(command: &[OsString], opts: &Options, cancel: &Cancel) -> Outcome<Description> {
+    match describe_unchecked(command, opts, cancel) {
+        Outcome::Ok(description) => match rules::describe(&description).into_iter().next() {
+            Some(first) => Outcome::Violation(first),
+            None => Outcome::Ok(description),
+        },
+        other => other,
+    }
+}
+
+/// Like [`describe`], but the answer is only parsed, not checked against [`rules::describe`]:
+/// the caller gets every violation by applying the rules itself.
+#[must_use]
+pub fn describe_unchecked(
+    command: &[OsString],
+    opts: &Options,
+    cancel: &Cancel,
+) -> Outcome<Description> {
     let mut text = Vec::new();
     let mut on_line = |line: &[u8]| {
         text.extend_from_slice(line);
@@ -45,18 +63,12 @@ pub fn describe(command: &[OsString], opts: &Options, cancel: &Cancel) -> Outcom
     if let Some(failed) = failure(status, last_log.as_deref()) {
         return failed;
     }
-    let description: Description = match serde_json::from_slice(&text) {
-        Ok(description) => description,
-        Err(error) => {
-            return violation(
-                "process.json",
-                format!("`describe` printed no valid answer: {error}"),
-            );
-        }
-    };
-    match rules::describe(&description).into_iter().next() {
-        Some(first) => Outcome::Violation(first),
-        None => Outcome::Ok(description),
+    match serde_json::from_slice(&text) {
+        Ok(description) => Outcome::Ok(description),
+        Err(error) => violation(
+            "process.json",
+            format!("`describe` printed no valid answer: {error}"),
+        ),
     }
 }
 
@@ -87,6 +99,16 @@ pub fn run(
     cancel: &Cancel,
     sinks: &mut Sinks<'_>,
 ) -> Outcome<Manifest> {
+    // The child and the manifest check must see the same folder, whatever `opts.cwd` is.
+    let out = &match std::path::absolute(out) {
+        Ok(out) => out,
+        Err(error) => {
+            return failed(format!(
+                "the output folder `{}` is unusable: {error}",
+                out.display()
+            ));
+        }
+    };
     let request_file = match write_request(request) {
         Ok(file) => file,
         Err(error) => return failed(format!("could not write the request file: {error}")),
@@ -189,7 +211,19 @@ fn check_manifest(
             format!("the manifest `{name}` is not a relative path inside the output folder"),
         );
     };
-    let bytes = match std::fs::read(out.join(&inside)) {
+    if rules::linked_component(out, &inside) {
+        return violation(
+            "process.manifest",
+            format!("the manifest `{name}` is a symbolic link"),
+        );
+    }
+    let bytes = match read_capped(&out.join(&inside)) {
+        Ok(bytes) if bytes.len() > LINE_MAX => {
+            return violation(
+                "process.manifest",
+                format!("the manifest `{name}` is too large (more than {LINE_MAX} bytes)"),
+            );
+        }
         Ok(bytes) => bytes,
         Err(error) => {
             return violation(
@@ -215,6 +249,15 @@ fn check_manifest(
         Some(first) => Outcome::Violation(first),
         None => Outcome::Ok(manifest),
     }
+}
+
+/// Reads at most one byte more than [`LINE_MAX`], so a longer file shows as too long.
+fn read_capped(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)?
+        .take(LINE_MAX as u64 + 1)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes)
 }
 
 /// The exit status of a process that ended on its own; every other end is already an outcome.

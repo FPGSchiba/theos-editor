@@ -60,3 +60,15 @@ fn a_missing_command_fails_describe() {
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule).collect();
     assert_eq!(rules, ["process.describe"]);
 }
+
+#[test]
+// AC: CE-29.5
+fn every_describe_violation_is_listed() {
+    let report = report("bad-describe");
+    let rules: Vec<&str> = report.violations.iter().map(|v| v.rule).collect();
+    assert_eq!(
+        rules,
+        ["describe.name", "describe.recipe-ids"],
+        "{report:?}"
+    );
+}

@@ -93,7 +93,7 @@ pub fn output_paths(m: &Manifest, _d: &Description, _r: &Request, out: &Path) ->
 }
 
 /// Whether the path, or a folder on its way, is a symbolic link: its target may lie outside `out`.
-fn linked_component(out: &Path, inside: &str) -> bool {
+pub(crate) fn linked_component(out: &Path, inside: &str) -> bool {
     let mut current = out.to_path_buf();
     inside.split('/').any(|part| {
         current.push(part);

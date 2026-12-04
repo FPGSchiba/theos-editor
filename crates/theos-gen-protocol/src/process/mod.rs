@@ -17,7 +17,7 @@ use std::time::Duration;
 use crate::rules::Violation;
 
 pub use cancel::Cancel;
-pub use client::{Sinks, describe, run};
+pub use client::{Sinks, describe, describe_unchecked, run};
 
 /// How a run is set up.
 #[derive(Debug, Clone, Default)]

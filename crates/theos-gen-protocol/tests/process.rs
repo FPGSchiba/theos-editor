@@ -337,3 +337,87 @@ fn a_violation_after_the_exit_stops_a_descendant_that_holds_the_pipes() {
     }
     assert!(gone(pid), "process {pid} still runs");
 }
+
+#[test]
+fn a_panicking_handler_stops_the_tree_and_the_panic_propagates() {
+    let out = tempfile::tempdir().unwrap();
+    let description = describe_ok();
+    let started = Instant::now();
+    let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        process::run(
+            &command("slow"),
+            &description,
+            &request(1, vec![]),
+            out.path(),
+            &Options::default(),
+            &Cancel::new(),
+            &mut Sinks {
+                on_event: &mut |_: &Event| panic!("the handler panics"),
+                on_log: &mut |_: &str| {},
+            },
+        )
+    }));
+    assert!(caught.is_err(), "the panic must propagate out of `run`");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+// AC: CE-29.3
+fn a_relative_out_with_a_cwd_is_the_same_folder_for_the_child_and_the_check() {
+    let base = tempfile::tempdir().unwrap();
+    let cwd = base.path().join("work");
+    std::fs::create_dir_all(&cwd).unwrap();
+    // The caller's folder is not `cwd`, so `out` is made absolute against the caller's.
+    let out = base.path().join("out");
+    let relative = pathdiff(&out);
+    let opts = Options {
+        timeout: None,
+        cwd: Some(cwd),
+    };
+    let (outcome, _) = run_mode("ok", &request(1, vec![]), &relative, &opts, &Cancel::new());
+    assert!(matches!(outcome, Outcome::Ok(_)), "{outcome:?}");
+}
+
+/// `path` relative to the folder of the test process.
+fn pathdiff(path: &Path) -> PathBuf {
+    let here = std::env::current_dir().unwrap();
+    let mut up = PathBuf::new();
+    let mut base = here.as_path();
+    while !path.starts_with(base) {
+        up.push("..");
+        match base.parent() {
+            Some(parent) => base = parent,
+            None => return path.to_path_buf(),
+        }
+    }
+    up.join(path.strip_prefix(base).unwrap())
+}
+
+#[test]
+// AC: CE-29.3
+fn a_manifest_of_more_than_the_line_cap_is_too_large() {
+    let out = tempfile::tempdir().unwrap();
+    let outcome = run_default("big-manifest", &request(1, vec![]), out.path());
+    assert_eq!(violation_rule(&outcome), "process.manifest");
+    match outcome {
+        Outcome::Violation(v) => assert!(v.detail.contains("too large"), "{}", v.detail),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[cfg(unix)]
+#[test]
+// AC: CE-29.3
+fn a_manifest_that_is_a_symbolic_link_is_a_violation() {
+    let out = tempfile::tempdir().unwrap();
+    let outcome = run_default("manifest-link", &request(1, vec![]), out.path());
+    assert_eq!(violation_rule(&outcome), "process.manifest");
+    match outcome {
+        Outcome::Violation(v) => assert!(v.detail.contains("symbolic link"), "{}", v.detail),
+        other => panic!("{other:?}"),
+    }
+}

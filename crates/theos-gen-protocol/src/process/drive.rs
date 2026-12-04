@@ -9,6 +9,8 @@
 use std::ffi::OsString;
 use std::io::{self, BufReader, Read};
 use std::ops::ControlFlow;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
+use std::path::PathBuf;
 use std::process::{Command, ExitStatus, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
@@ -73,7 +75,7 @@ pub(crate) fn drive(
     let (program, fixed) = command
         .split_first()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the command is empty"))?;
-    let mut process = Command::new(program);
+    let mut process = Command::new(resolve_program(program, opts)?);
     process
         .args(fixed)
         .args(args)
@@ -104,7 +106,18 @@ pub(crate) fn drive(
             open_pipes: 2,
             stopped: false,
         };
-        let ended = supervisor.supervise(cancel, deadline);
+        // A handler that panics must not leave the tree running: the scope joins every thread
+        // before it re-raises, and the threads end only when the process does.
+        let supervised = catch_unwind(AssertUnwindSafe(|| supervisor.supervise(cancel, deadline)));
+        let ended = match supervised {
+            Ok(ended) => ended,
+            Err(panic) => {
+                supervisor.stop_for_violation();
+                drop(supervisor);
+                drop(tree);
+                resume_unwind(panic);
+            }
+        };
         // Whatever way the run ended, a pipe that is still open is held by a process of the tree,
         // so the group is alive (no id reuse): stop it, or the reader threads never end on Unix.
         if supervisor.open_pipes > 0 {
@@ -116,6 +129,20 @@ pub(crate) fn drive(
         drop(tree);
         ended
     })
+}
+
+/// The program as the child sees it. A relative program with a path separator is relative to
+/// the working folder of the run (`Options::cwd`), as the child is started there; a bare name is
+/// looked up on the path.
+fn resolve_program(program: &OsString, opts: &Options) -> io::Result<PathBuf> {
+    let path = PathBuf::from(program);
+    let has_separator = path.components().count() > 1;
+    match &opts.cwd {
+        Some(cwd) if has_separator && path.is_relative() => {
+            Ok(std::path::absolute(cwd)?.join(path))
+        }
+        _ => Ok(path),
+    }
 }
 
 fn read_stdout(pipe: Option<impl Read>, sender: &Sender<Msg>) {
@@ -187,6 +214,25 @@ impl Supervisor<'_, '_> {
         }
     }
 
+    /// Stops the tree for a violation (or a panic of a handler). When the process already exited
+    /// and no pipe is open, its group may be gone and its id reused, so nothing is killed.
+    fn stop_for_violation(&mut self) {
+        let mut exited = false;
+        while let Ok(msg) = self.receiver.try_recv() {
+            match msg {
+                Msg::Exited(_) => exited = true,
+                Msg::StdoutClosed | Msg::StderrClosed => {
+                    self.open_pipes = self.open_pipes.saturating_sub(1);
+                }
+                // Lines of a run that is stopped are not handled.
+                Msg::Line(_) | Msg::TooLong | Msg::Log(_) => {}
+            }
+        }
+        if !exited || self.open_pipes > 0 {
+            self.stop_tree();
+        }
+    }
+
     fn supervise(&mut self, cancel: &Cancel, deadline: Option<Instant>) -> io::Result<Ended> {
         loop {
             if cancel.is_cancelled() {
@@ -199,7 +245,7 @@ impl Supervisor<'_, '_> {
                 Ok(Msg::Exited(status)) => return Ok(self.after_exit(status?)),
                 Ok(msg) => {
                     if let Some(violation) = self.handle(msg) {
-                        self.stop_tree();
+                        self.stop_for_violation();
                         return Ok(Ended::Violation(violation));
                     }
                 }

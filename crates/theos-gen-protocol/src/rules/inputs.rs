@@ -6,7 +6,9 @@ use super::Violation;
 use crate::{InputDecl, Recipe};
 
 /// Checks the given inputs against the recipe's declarations and returns them with the defaults
-/// filled in. `feature` and `cameras` inputs may stay absent: the editor fills them later.
+/// filled in. `feature` and `cameras` inputs may stay absent: the editor fills them later. An
+/// absent input of an unknown type is sent with the default its declaration names; one without a
+/// default, or one the caller sets, is `inputs.type`.
 ///
 /// # Errors
 /// The first [`Violation`] found: `inputs.unknown`, `inputs.type`, `inputs.integer`,
@@ -55,7 +57,8 @@ fn default_of(decl: &InputDecl) -> Option<Value> {
     match decl {
         InputDecl::Number { default, .. } => default.map(number_value),
         InputDecl::Enum { default, .. } => default.clone().map(Value::String),
-        InputDecl::Feature { .. } | InputDecl::Cameras | InputDecl::Other { .. } => None,
+        InputDecl::Other { raw, .. } => raw.get("default").cloned(),
+        InputDecl::Feature { .. } | InputDecl::Cameras => None,
     }
 }
 
@@ -232,6 +235,30 @@ mod tests {
         let absent = inputs(&recipe, &given(json!({}))).unwrap_err();
         assert_eq!(absent.rule, "inputs.type");
         assert!(absent.detail.contains("palette"));
+    }
+
+    fn palette_recipe() -> Recipe {
+        let decls = json!({"weird": {"type": "palette", "default": "warm"}});
+        Recipe {
+            id: "r".into(),
+            title: "R".into(),
+            inputs: serde_json::from_value::<BTreeMap<String, InputDecl>>(decls).unwrap(),
+            seeded: true,
+        }
+    }
+
+    #[test]
+    // AC: CE-29.6
+    fn an_absent_input_of_an_unknown_type_is_sent_with_its_declared_default() {
+        let out = inputs(&palette_recipe(), &given(json!({}))).unwrap();
+        assert_eq!(out["weird"], json!("warm"));
+    }
+
+    #[test]
+    // AC: CE-29.6
+    fn an_unknown_type_input_the_caller_sets_is_refused_even_with_a_default() {
+        let err = inputs(&palette_recipe(), &given(json!({"weird": "cold"}))).unwrap_err();
+        assert_eq!(err.rule, "inputs.type");
     }
 
     #[test]

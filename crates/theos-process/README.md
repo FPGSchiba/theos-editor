@@ -10,4 +10,4 @@ every process it starts (P46 §5.3, moved here from `theos-vcs` in P09 §5.2).
 
 Used by `theos-vcs` for the git cancel. A tree that is not stopped is left as it is on Unix; on
 Windows, the job lives as long as the `Tree` value, and dropping the tree closes it, which ends any process of the child that still runs.
-The crate depends on `win32job` (Windows) and `nix` (Unix) only.
+The crate depends on `tracing`, `win32job` (Windows) and `nix` (Unix).
