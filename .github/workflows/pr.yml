@@ -7,6 +7,10 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
 
+env:
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+
 permissions:
   contents: read
 

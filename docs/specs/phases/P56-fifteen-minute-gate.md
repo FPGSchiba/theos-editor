@@ -130,6 +130,22 @@ job>`, so a pull request shows `platforms / windows / build`, `… / shard (<nam
 - Doc tests (`cargo test --doc`) run in `<os>-checks`, since nextest does not run them.
 - The test archive is an artifact of the run, kept one day.
 
+As built:
+
+- The jobs are `platforms / <os> / build`, `… / shard (<name>)`, `… / checks`, `… / ui` and
+  `… / verdict` of the called workflow `os-checks.yml`.
+- The doc tests run in `build`, right after the test archive with its selection and no features:
+  cargo compiles nothing again (measured 8.8 s). In `checks` they rebuilt the whole test profile,
+  7–11 min on a cold runner.
+- `checks` runs only for a platform that has gate checks (`gate-checks`).
+- A shard extracts the archive into the workspace (`--extract-to . --extract-overwrite`), the
+  same path as the build, because the tests start their binaries from compile-time paths
+  (`CARGO_BIN_EXE_*`).
+- A shard starts `cargo-nextest` directly, so it does not get what `cargo nextest run` gives the
+  tests. A shard that installs the toolchain sets `RUSTUP_TOOLCHAIN` and `CARGO` to the pinned
+  toolchain itself, so a test that runs cargo in a fixture outside the workspace uses the pinned
+  toolchain, not the runner's default.
+
 ### 5.4 Coverage baseline (CE-08T.3)
 
 `coverage` restores the baseline cache by its exact key (merge base) and else by the key prefix.

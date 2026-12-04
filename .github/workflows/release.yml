@@ -67,33 +67,27 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
         run: target/xtask-bin/debug/xtask --root . release notes --version "$VERSION" --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --commit "$GITHUB_SHA" > /dev/null
 
-  # The full test suite on every OS of the platform table (spec §5.5), each check forced to run. No
-  # job saves a build cache: `windows` and `macos` restore what the `platforms` schedule saved,
-  # `linux` restores `ci`'s `test` cache, `macos-intel` builds cold.
+  # The full test suite on every OS of the platform table (spec §5.5), each check forced to run:
+  # one call of `os-checks.yml` per OS, the jobs `platforms.yml` runs (P56), named
+  # `test <os> / build`, `... / shard (<entry>)`, `... / checks`, `... / ui` and `... / verdict`.
+  # A call fails when its verdict fails, so a red or cancelled OS fails this job and `build` never
+  # starts. No call saves a build cache (a tag is not `main`): `windows` and `macos` restore what
+  # the `platforms` schedule saved, `linux` restores `ci`'s `test` cache, `macos-intel` builds cold.
+  # The calls take this workflow's `contents: read` token and write no commit status.
   test:
     name: test ${{ matrix.name }}
     needs: plan
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 150
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: ./.github/actions/os-checks
-        with:
-          checks: ${{ matrix.checks }}
-          cache-key: ${{ matrix.name == 'linux' && 'test' || matrix.name }}
-          ui: ${{ matrix.ui }}
-          browsers-path: ${{ matrix.browsers-path }}
-          browser-deps: ${{ matrix.name == 'linux' }}
-          gui-packages: ${{ matrix.name == 'linux' && matrix.checks || 'false' }}
-          save-cache: 'false'
-          every-check: 'true'
+    uses: ./.github/workflows/os-checks.yml
+    with:
+      platform: ${{ toJSON(matrix) }}
+      every: true
+      status: false
 
   # The archives of docs/release.md §3. The version in their names is the one of this checkout,
   # which the binaries print. macOS builds both Apple targets and merges them into universal

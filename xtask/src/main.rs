@@ -18,6 +18,7 @@ use clap::{Args, Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::filter::LevelFilter;
 use xtask::branch::Phase;
+use xtask::caches;
 use xtask::checks::{
     ac_trace, approval,
     cargo_cmds::{self, Packages},
@@ -58,7 +59,8 @@ enum Command {
         /// tools of the gate, or `release`, the release tools.
         #[arg(long, requires = "print_install_spec", default_value = "tools", value_parser = ["tools", "release"])]
         table: String,
-        /// With `--table release`: print only the pin of this release tool, such as `git-cliff`.
+        /// Print only the pin of this tool of the table, such as `cargo-nextest` or, with
+        /// `--table release`, `git-cliff`.
         #[arg(long, requires = "print_install_spec")]
         tool: Option<String>,
     },
@@ -137,10 +139,19 @@ enum Command {
     /// the matrix is also appended to the step outputs as `matrix=[...]`. With `--all` the matrix
     /// lists every entry of the table, `linux` included, whatever the event is (the release's
     /// tests).
+    ///
+    /// With a job (CI only) it is one job of the per-OS workflow instead.
     Platforms {
         /// List every operating system instead of the event's selection.
         #[arg(long)]
         all: bool,
+        /// Run every selected check of a job even for a change that touches only non-code paths
+        /// (a release run).
+        #[arg(long, global = true)]
+        every: bool,
+        /// A job of the per-OS workflow (CI only); without one the platforms are picked.
+        #[command(subcommand)]
+        job: Option<PlatformJob>,
     },
     /// Check that every commit of the branch is a Conventional Commit.
     ///
@@ -224,6 +235,17 @@ enum Command {
     /// request ended, 1 when there is no pull request to watch (with `--after-merge`: also when
     /// the pull request is still open).
     PrWatch(PrWatchArgs),
+    /// Delete the Actions caches of `main` that a newer save of the same job and OS replaced: of
+    /// each family of keys the newest entry stays.
+    ///
+    /// Needs `actions: write`; `gh` takes its token from `GH_TOKEN`. Exit code 1 when a delete
+    /// failed (the others still ran).
+    PruneCaches {
+        /// The repository as `owner/name`. Default: `GITHUB_REPOSITORY`, else the URL of the
+        /// remote `origin`.
+        #[arg(long, value_name = "OWNER/NAME")]
+        repo: Option<String>,
+    },
     /// Check or apply the repository settings: the rulesets, the merge settings and the labels
     /// kept in `gate/` (`docs/gate.md` §6).
     Github {
@@ -264,13 +286,31 @@ enum SlowJob {
     /// tests into `target/slow-tests/expected.json` and append the shard `matrix` to the step
     /// outputs.
     Build,
-    /// Run one entry of the shard matrix from the archive: the tests of `SLOW_FILTER`, in the
-    /// partition `SLOW_PARTITION` when that is not empty. Fails when a test fails.
+    /// Run one entry of the shard matrix from the archive: the tests of `SHARD_FILTER`, in the
+    /// partition `SHARD_PARTITION` when that is not empty (`SHARD_ARCHIVE` and `SHARD_PROFILE` name
+    /// the archive and the profile). Fails when a test fails.
     Shard,
     /// The required check `slow-tests`: one verdict from the job results (`SLOW_*_RESULT`), the
     /// plan (`SLOW_NEEDED`, `SLOW_REASON`, `SLOW_HIT`, `SLOW_HASH`), the expected tests and every
     /// report under `target/slow-tests/reports/`. Appends the table of the slow tests to the job
     /// summary, writes the pass marker on a full pass and appends `store` to the step outputs.
+    Verdict,
+}
+
+/// The jobs of the per-OS workflow; each runs only under GitHub Actions. The platform of the leg
+/// comes from `PLATFORM` (JSON).
+#[derive(Subcommand, Clone, Copy)]
+enum PlatformJob {
+    /// Build the tests into archives under `target/platform`, run the doc tests on that build
+    /// (their outcome goes into the plan), write `expected.json`, copy this binary there and
+    /// append the shard `matrix` to the step outputs.
+    Build,
+    /// Run one entry of the shard matrix (`SHARD_ARCHIVE`, `SHARD_PROFILE`, `SHARD_FILTER`,
+    /// `SHARD_PARTITION`) from the archive. Fails when a test fails.
+    Shard,
+    /// One verdict for the leg from the job results (`BUILD_RESULT`, `SHARD_RESULT`,
+    /// `CHECKS_RESULT`, `UI_RESULT`), the plan and the reports under
+    /// `target/platform/reports/`. Appends `status=success|failure|none` to the step outputs.
     Verdict,
 }
 
@@ -368,7 +408,9 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             let package = requires_package.as_deref();
             return Ok(needs::run(&root, ci.as_ref(), checks, package, &mut out)?);
         }
-        Command::Platforms { all } => return run_platforms(&root, *all, &mut out),
+        Command::Platforms { all, job, every } => {
+            return run_platforms(&root, *all, *job, *every, ci.as_ref(), &mut out);
+        }
         Command::Release { command } => return run_release(command, &root, &mut out),
         Command::CommitMsg {
             base: None,
@@ -414,17 +456,20 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
             return finish(&verdicts, None, ci.is_some(), &mut out);
         }
         Command::PrWatch(args) => return run_pr_watch(&root, args, &mut out),
-        Command::Github {
-            repo,
-            action: GithubAction::Check,
-        } => settings::run_check(&root, repo.as_deref())?,
-        Command::Github {
-            repo,
-            action: GithubAction::Apply,
-        } => settings::run_apply(&root, repo.as_deref())?,
+        Command::PruneCaches { repo } => return run_prune_caches(&root, repo.as_deref(), &mut out),
+        Command::Github { repo, action } => match action {
+            GithubAction::Check => settings::run_check(&root, repo.as_deref())?,
+            GithubAction::Apply => settings::run_apply(&root, repo.as_deref())?,
+        },
     };
     report::emit(&verdict, ci.is_some(), &mut out)?;
     Ok(verdict.passed())
+}
+
+/// `prune-caches`: says what it kept and deleted. Says whether every delete worked.
+fn run_prune_caches(root: &Path, repo: Option<&str>, out: &mut dyn Write) -> anyhow::Result<bool> {
+    let github = GhCli::for_checkout(root, repo)?;
+    Ok(caches::run(&github, out)?)
 }
 
 /// `pr-watch`: resolves the pull request, then polls it until it ends. Says whether it ended.
@@ -505,8 +550,19 @@ fn run_slow(
     Ok(true)
 }
 
-/// `platforms` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`.
-fn run_platforms(root: &Path, all: bool, out: &mut dyn Write) -> anyhow::Result<bool> {
+/// `platforms` with the step output file that GitHub Actions names in `GITHUB_OUTPUT`; with a job,
+/// that job of the per-OS workflow.
+fn run_platforms(
+    root: &Path,
+    all: bool,
+    job: Option<PlatformJob>,
+    every: bool,
+    ci: Option<&ci::CiEvent>,
+    out: &mut dyn Write,
+) -> anyhow::Result<bool> {
+    if let Some(job) = job {
+        return run_platform_job(root, job, every, ci, out);
+    }
     let output_file = std::env::var_os(xtask::github_output::OUTPUT_FILE);
     Ok(platforms::run(root, all, output_file.as_deref(), out)?)
 }
@@ -532,12 +588,35 @@ fn print_install_spec(
 ) -> anyhow::Result<bool> {
     let pins = if table == "release" {
         release::config::release_tool_pins(root, tool)?
-    } else if let Some(tool) = tool {
-        anyhow::bail!("--tool {tool} needs --table release");
     } else {
-        tools::load_pins(root)?
+        tools::tool_pins(root, tool)?
     };
     writeln!(out, "{}", tools::install_spec(&pins))?;
+    Ok(true)
+}
+
+/// A job of the per-OS workflow (only under GitHub Actions, with the step output file).
+fn run_platform_job(
+    root: &Path,
+    job: PlatformJob,
+    every: bool,
+    ci: Option<&ci::CiEvent>,
+    out: &mut dyn Write,
+) -> anyhow::Result<bool> {
+    use xtask::platforms::{build, shard, verdict};
+    if ci.is_none() {
+        anyhow::bail!("the `platforms` jobs run only under GitHub Actions");
+    }
+    let output = || {
+        std::env::var_os(xtask::github_output::OUTPUT_FILE)
+            .map(PathBuf::from)
+            .ok_or_else(xtask::github_output::not_set)
+    };
+    match job {
+        PlatformJob::Build => build::run(root, ci, every, &output()?, out)?,
+        PlatformJob::Shard => return Ok(shard::run(root)?),
+        PlatformJob::Verdict => return Ok(verdict::run(root, &output()?, out)?),
+    }
     Ok(true)
 }
 

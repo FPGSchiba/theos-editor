@@ -52,7 +52,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P53 | PR watch | theos-editor | done | #96 | #106 |
 | P54 | Platforms on every pull request | theos-editor | done | #109 | #111 |
 | P55 | Coverage without a cold baseline | theos-editor | done | #100 | #105 |
-| P56 | Fifteen-minute gate | theos-editor | spec-pr | #114 | |
+| P56 | Fifteen-minute gate | theos-editor | pr-open | #114, #115 | #116 |
 
 Rows P20–P28 come from umbrella version 2 (#19); P29, P30 and the new P08 and P23 from version 3
 (decision 0003, #24). Rows P31–P34 and P45, and the new P29 and P30, come from umbrella version 4
@@ -63,6 +63,16 @@ umbrella version 9. Row P52 comes from umbrella version 11. Rows P53 and P54 com
 version 12. Row P55 comes from umbrella version 13. Row P56 comes from umbrella version 15.
 
 ## Needs Jann
+
+- P56 (build PR #116, 2 Dec 2026):
+  - #116 merged P49's release pipeline (#88) and did its switch (plan ruling "Merging with #88"):
+    `release.yml`'s `test` job calls `os-checks.yml` once per OS (`every: true`, `status: false`),
+    and `.github/actions/os-checks` is gone. The release's Linux leg restores `ci`'s `test` and
+    `gate` caches; Intel macOS builds cold. The first release run (or a `release` label dry run)
+    is the live proof.
+  - Follow-up after the merge: the first pull request that touches code after the next Monday
+    `platforms` schedule gives the warm times; a `docs(docs)` PR writes them into the "Warm"
+    column of `docs/gate.md` §1, and any check over 15 minutes is listed here.
 
 - P54 (build PR, 1 Dec 2026):
   - From the merge on, `windows` and `macos` run on every pull request that touches code. While

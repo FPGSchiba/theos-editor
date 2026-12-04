@@ -6,61 +6,20 @@
 //! The inputs are read by [`super::inputs`]; the rules of [`decide`] are custom code, because
 //! they are this check.
 
-use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::io::Write;
 use std::path::Path;
 
 use crate::Result;
-use crate::checks::ac_trace::junit::{Case, CaseResult};
+use crate::checks::ac_trace::junit::Case;
 use crate::github_output::append_output;
 use crate::report;
+use crate::shards::SLOW;
+use crate::shards::plan::Plan;
+use crate::shards::verdict::{JobResult, table, tests_findings};
 use crate::verdict::{Check, Finding, Verdict};
 
 use super::inputs::gather;
 use super::marker::{self, MARKER_PATH, Marker};
-use super::matrix::TestId;
-
-/// The result of a job, as GitHub gives `needs.<job>.result`.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub enum JobResult {
-    /// `success`.
-    Success,
-    /// `failure`.
-    Failure,
-    /// `cancelled`.
-    Cancelled,
-    /// `skipped`.
-    Skipped,
-    /// Any other text, including none; never a success.
-    Unknown(String),
-}
-
-impl JobResult {
-    /// The result named by `text`.
-    #[must_use]
-    pub fn parse(text: &str) -> Self {
-        match text {
-            "success" => Self::Success,
-            "failure" => Self::Failure,
-            "cancelled" => Self::Cancelled,
-            "skipped" => Self::Skipped,
-            other => Self::Unknown(other.to_owned()),
-        }
-    }
-
-    /// The result as GitHub names it; an unknown one is quoted.
-    #[must_use]
-    pub fn word(&self) -> String {
-        match self {
-            Self::Success => "success".to_owned(),
-            Self::Failure => "failure".to_owned(),
-            Self::Cancelled => "cancelled".to_owned(),
-            Self::Skipped => "skipped".to_owned(),
-            Self::Unknown(text) => format!("an unknown result `{text}`"),
-        }
-    }
-}
 
 /// Everything the verdict is made of.
 #[derive(Clone, Debug)]
@@ -81,8 +40,8 @@ pub struct Inputs {
     pub hash: Option<String>,
     /// The restored pass marker, on a hit.
     pub marker: Option<Marker>,
-    /// The tests the build listed.
-    pub expected: Vec<TestId>,
+    /// The plan the build wrote: the slow tests the shards must report, and the matrix.
+    pub expected: Plan,
     /// The cases of each shard's report, by the shard's entry id (the artifact folder name).
     pub reports: Vec<(String, Vec<Case>)>,
     /// An input that could not be read, each one a finding when it is needed.
@@ -104,7 +63,7 @@ pub struct Outcome {
 /// not succeed is red; not needed passes with the plan's reason; a cache hit passes and names the
 /// run of the marker (red without a marker); a `slow-build` or `slow-shard` that did not succeed
 /// is red; then every expected test must have run exactly once and passed, and no other test may
-/// have run. A case that did not run ([`CaseResult::Skipped`]) does not count. On a full pass with
+/// have run. A case that did not run ([`crate::checks::ac_trace::junit::CaseResult::Skipped`]) does not count. On a full pass with
 /// a hash, `store` is `here` with `tests` set to the number of expected tests.
 #[must_use]
 pub fn decide(inputs: &Inputs, here: &Marker) -> Outcome {
@@ -155,36 +114,18 @@ pub fn decide(inputs: &Inputs, here: &Marker) -> Outcome {
     if !failed_jobs.is_empty() {
         return red(failed_jobs);
     }
-    let runs = runs_by_test(&inputs.reports);
     let mut findings: Vec<Finding> = inputs.unreadable.iter().map(Finding::new).collect();
-    findings.extend(
-        inputs
-            .expected
-            .iter()
-            .filter_map(|test| expected_finding(test, runs_of(&runs, test))),
-    );
-    findings.extend(
-        runs.iter()
-            .filter(|(test, _)| !inputs.expected.contains(test))
-            .map(|(test, shards)| {
-                Finding::new(format!(
-                    "{} ran in {} but is not an expected slow test",
-                    show(test),
-                    shard_list(shards)
-                ))
-            }),
-    );
-    let table = table(&inputs.expected, &runs);
+    findings.extend(tests_findings(&inputs.expected, &[SLOW], &inputs.reports));
+    let table = table(&inputs.expected, &[SLOW], &inputs.reports);
+    let count = inputs.expected.suites.get(SLOW).map_or(0, Vec::len);
     let mut verdict = Verdict::with(Check::SlowTests, findings);
     let hash = inputs.hash.as_deref().filter(|hash| !hash.is_empty());
     let store = (verdict.passed() && hash.is_some()).then(|| Marker {
-        tests: inputs.expected.len(),
+        tests: count,
         ..here.clone()
     });
     if verdict.passed() {
-        verdict
-            .notes
-            .push(format!("{} slow tests passed", inputs.expected.len()));
+        verdict.notes.push(format!("{count} slow tests passed"));
     }
     Outcome {
         verdict,
@@ -193,91 +134,8 @@ pub fn decide(inputs: &Inputs, here: &Marker) -> Outcome {
     }
 }
 
-/// Where each test ran: its shard and result, for every case that ran.
-type Runs<'a> = BTreeMap<TestId, Vec<(&'a str, CaseResult)>>;
-
-fn runs_by_test(reports: &[(String, Vec<Case>)]) -> Runs<'_> {
-    let mut runs = Runs::new();
-    for (shard, cases) in reports {
-        for case in cases
-            .iter()
-            .filter(|case| case.result != CaseResult::Skipped)
-        {
-            let test = TestId {
-                binary_id: case.binary_id.clone(),
-                name: case.name.clone(),
-            };
-            runs.entry(test)
-                .or_default()
-                .push((shard.as_str(), case.result));
-        }
-    }
-    runs
-}
-
-fn runs_of<'r, 'a>(runs: &'r Runs<'a>, test: &TestId) -> &'r [(&'a str, CaseResult)] {
-    runs.get(test).map_or(&[], Vec::as_slice)
-}
-
-fn expected_finding(test: &TestId, runs: &[(&str, CaseResult)]) -> Option<Finding> {
-    let message = match runs {
-        [] => format!("{} did not run in any shard", show(test)),
-        [(shard, CaseResult::Failed)] => format!("{} failed in {shard}", show(test)),
-        [_] => return None,
-        several => format!(
-            "{} ran {} times, in {}",
-            show(test),
-            several.len(),
-            shard_list(several)
-        ),
-    };
-    Some(Finding::new(message))
-}
-
 fn job_finding(job: &str, result: &JobResult) -> Finding {
     Finding::new(format!("the job {job} ended with {}", result.word()))
-}
-
-/// A test as nextest shows it: binary id and name.
-fn show(test: &TestId) -> String {
-    format!("{} {}", test.binary_id, test.name)
-}
-
-fn shard_list(runs: &[(&str, CaseResult)]) -> String {
-    runs.iter()
-        .map(|(shard, _)| *shard)
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-/// The markdown table of the job summary: one row per expected test with its shard and result.
-fn table(expected: &[TestId], runs: &Runs<'_>) -> String {
-    let mut text = format!(
-        "### Slow tests\n\n{} tests\n\n| Test | Shard | Result |\n|---|---|---|\n",
-        expected.len()
-    );
-    for test in expected {
-        let (shard, result) = match runs_of(runs, test) {
-            [] => ("-".to_owned(), "not run".to_owned()),
-            [(shard, CaseResult::Failed)] => ((*shard).to_owned(), "failed".to_owned()),
-            [(shard, _)] => ((*shard).to_owned(), "passed".to_owned()),
-            several => (shard_list(several), format!("ran {} times", several.len())),
-        };
-        // Writing to a `String` cannot fail.
-        let _ = writeln!(
-            text,
-            "| `{}` | {} | {result} |",
-            cell(&show(test)),
-            cell(&shard)
-        );
-    }
-    text.push('\n');
-    text
-}
-
-/// Text that cannot end a table cell or row.
-fn cell(text: &str) -> String {
-    text.replace('|', "\\|").replace(['\r', '\n'], " ")
 }
 
 /// Runs the verdict job in `root`: emits the verdict (annotations and the step summary), appends
@@ -306,7 +164,12 @@ pub fn run(root: &Path, output: &Path, out: &mut dyn Write) -> Result<bool> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
+    use crate::checks::ac_trace::junit::CaseResult;
+    use crate::shards::list::TestId;
+    use crate::shards::matrix::Entry;
 
     fn id(name: &str) -> TestId {
         TestId {
@@ -331,6 +194,25 @@ mod tests {
         }
     }
 
+    fn plan_of(names: &[&str]) -> Plan {
+        let entry = |id: &str| Entry {
+            id: id.to_owned(),
+            name: id.to_owned(),
+            suite: SLOW.to_owned(),
+            archive: "a".to_owned(),
+            profile: "slow".to_owned(),
+            filter: String::new(),
+            partition: String::new(),
+            toolchain: false,
+        };
+        Plan {
+            suites: BTreeMap::from([(SLOW.to_owned(), names.iter().map(|n| id(n)).collect())]),
+            entries: ["slow-heavy-1", "slow-1", "slow-2"].map(entry).into(),
+            not_needed: BTreeMap::new(),
+            doc_tests: None,
+        }
+    }
+
     /// A run that needed the tests and ran them: every job succeeded.
     fn ran(expected: &[&str], reports: Vec<(&str, Vec<Case>)>) -> Inputs {
         Inputs {
@@ -342,7 +224,7 @@ mod tests {
             hit: false,
             hash: Some("abc123".to_owned()),
             marker: None,
-            expected: expected.iter().map(|name| id(name)).collect(),
+            expected: plan_of(expected),
             reports: reports
                 .into_iter()
                 .map(|(shard, cases)| (shard.to_owned(), cases))
@@ -355,8 +237,11 @@ mod tests {
         ran(
             &["parity::slow_a", "recipes::slow_b"],
             vec![
-                ("heavy-1", vec![case("parity::slow_a", CaseResult::Passed)]),
-                ("slice-1", vec![case("recipes::slow_b", CaseResult::Passed)]),
+                (
+                    "slow-heavy-1",
+                    vec![case("parity::slow_a", CaseResult::Passed)],
+                ),
+                ("slow-1", vec![case("recipes::slow_b", CaseResult::Passed)]),
             ],
         )
     }
@@ -441,12 +326,12 @@ mod tests {
         assert!(
             outcome
                 .table
-                .contains("| `theos-maps::maps parity::slow_a` | heavy-1 | passed |")
+                .contains("| slow | `theos-maps::maps parity::slow_a` | slow-heavy-1 | passed |")
         );
         assert!(
             outcome
                 .table
-                .contains("| `theos-maps::maps recipes::slow_b` | slice-1 | passed |")
+                .contains("| slow | `theos-maps::maps recipes::slow_b` | slow-1 | passed |")
         );
     }
 
@@ -456,20 +341,23 @@ mod tests {
         let inputs = ran(
             &["parity::slow_a", "recipes::slow_b"],
             vec![
-                ("heavy-1", vec![case("parity::slow_a", CaseResult::Failed)]),
-                ("slice-1", vec![case("recipes::slow_b", CaseResult::Passed)]),
+                (
+                    "slow-heavy-1",
+                    vec![case("parity::slow_a", CaseResult::Failed)],
+                ),
+                ("slow-1", vec![case("recipes::slow_b", CaseResult::Passed)]),
             ],
         );
         let outcome = decide(&inputs, &here());
         assert!(!outcome.verdict.passed());
         let text = messages(&outcome);
         assert!(text.contains("parity::slow_a"), "{text}");
-        assert!(text.contains("heavy-1"), "{text}");
+        assert!(text.contains("slow-heavy-1"), "{text}");
         assert!(!text.contains("recipes::slow_b"), "{text}");
         assert!(
             outcome
                 .table
-                .contains("| `theos-maps::maps parity::slow_a` | heavy-1 | failed |")
+                .contains("| slow | `theos-maps::maps parity::slow_a` | slow-heavy-1 | failed |")
         );
         assert_eq!(outcome.store, None);
     }
@@ -496,7 +384,10 @@ mod tests {
     fn a_missing_report_is_red_even_when_the_jobs_succeeded() {
         let inputs = ran(
             &["parity::slow_a", "recipes::slow_b"],
-            vec![("heavy-1", vec![case("parity::slow_a", CaseResult::Passed)])],
+            vec![(
+                "slow-heavy-1",
+                vec![case("parity::slow_a", CaseResult::Passed)],
+            )],
         );
         let outcome = decide(&inputs, &here());
         assert!(!outcome.verdict.passed());
@@ -505,7 +396,7 @@ mod tests {
         assert!(
             outcome
                 .table
-                .contains("| `theos-maps::maps recipes::slow_b` | - | not run |")
+                .contains("| slow | `theos-maps::maps recipes::slow_b` | - | not run |")
         );
         assert_eq!(outcome.store, None);
     }
@@ -516,15 +407,18 @@ mod tests {
         let inputs = ran(
             &["parity::slow_a"],
             vec![
-                ("heavy-1", vec![case("parity::slow_a", CaseResult::Passed)]),
-                ("slice-2", vec![case("parity::slow_a", CaseResult::Passed)]),
+                (
+                    "slow-heavy-1",
+                    vec![case("parity::slow_a", CaseResult::Passed)],
+                ),
+                ("slow-2", vec![case("parity::slow_a", CaseResult::Passed)]),
             ],
         );
         let outcome = decide(&inputs, &here());
         assert!(!outcome.verdict.passed());
         let text = messages(&outcome);
         assert!(
-            text.contains("parity::slow_a") && text.contains("heavy-1, slice-2"),
+            text.contains("parity::slow_a") && text.contains("slow-heavy-1, slow-2"),
             "{text}"
         );
         assert_eq!(outcome.store, None);
@@ -586,7 +480,7 @@ mod tests {
         assert!(!outcome.verdict.passed());
         let text = messages(&outcome);
         assert!(
-            text.contains("recipes::slow_stray") && text.contains("slice-1"),
+            text.contains("recipes::slow_stray") && text.contains("slow-1"),
             "{text}"
         );
     }
