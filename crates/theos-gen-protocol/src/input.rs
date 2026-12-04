@@ -1,12 +1,11 @@
 //! Input declarations of a recipe.
 
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 
 /// The declaration of one recipe input, internally tagged by `type`.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(tag = "type", rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq)]
 pub enum InputDecl {
     /// A number, optionally bounded or integral.
     Number {
@@ -34,7 +33,6 @@ pub enum InputDecl {
     /// Views, filled from the map's cameras.
     Cameras,
     /// Any other type; kept as it was sent.
-    #[serde(skip)]
     Other {
         /// The value of `type`.
         type_name: String,
@@ -44,26 +42,26 @@ pub enum InputDecl {
 }
 
 /// The known shapes, used to read a declaration whose `type` is one of them.
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 enum Known {
     Number {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         default: Option<f64>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         min: Option<f64>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         max: Option<f64>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         integer: bool,
     },
     Enum {
         values: Vec<String>,
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
         default: Option<String>,
     },
     Feature {
-        #[serde(default)]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         parent_types: Vec<String>,
     },
     Cameras,
@@ -100,5 +98,33 @@ impl<'de> Deserialize<'de> for InputDecl {
             Known::Feature { parent_types } => Self::Feature { parent_types },
             Known::Cameras => Self::Cameras,
         })
+    }
+}
+
+impl Serialize for InputDecl {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let known = match self {
+            Self::Other { raw, .. } => return raw.serialize(serializer),
+            Self::Number {
+                default,
+                min,
+                max,
+                integer,
+            } => Known::Number {
+                default: *default,
+                min: *min,
+                max: *max,
+                integer: *integer,
+            },
+            Self::Enum { values, default } => Known::Enum {
+                values: values.clone(),
+                default: default.clone(),
+            },
+            Self::Feature { parent_types } => Known::Feature {
+                parent_types: parent_types.clone(),
+            },
+            Self::Cameras => Known::Cameras,
+        };
+        known.serialize(serializer)
     }
 }

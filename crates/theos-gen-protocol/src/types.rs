@@ -173,6 +173,23 @@ mod tests {
 
     #[test]
     // AC: CE-29.5
+    fn declarations_serialise_like_the_examples() {
+        let unknown = json!({"type": "palette", "colours": 3});
+        let d: InputDecl = serde_json::from_value(unknown.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&d).unwrap(), unknown);
+        let number = json!({"type": "number", "default": 1.0, "min": 1.0});
+        let d: InputDecl = serde_json::from_value(number.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&d).unwrap(), number);
+        let feature = json!({"type": "feature"});
+        let d: InputDecl = serde_json::from_value(feature.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&d).unwrap(), feature);
+        let en = json!({"type": "enum", "values": ["a"]});
+        let d: InputDecl = serde_json::from_value(en.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&d).unwrap(), en);
+    }
+
+    #[test]
+    // AC: CE-29.5
     fn events_parse_by_their_tag() {
         let p: Event = serde_json::from_str(
             r#"{"event": "progress", "stage": "erosion", "done": 3, "total": 7}"#,
