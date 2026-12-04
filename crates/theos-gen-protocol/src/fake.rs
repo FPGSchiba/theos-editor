@@ -8,47 +8,37 @@ const BIN: &str = "theos-fake-generator";
 
 /// The path of the `theos-fake-generator` binary, built on first use.
 ///
-/// Builds it with `cargo build -p theos-gen-protocol --bin theos-fake-generator --locked` in the
-/// profile of the running test binary. When the build fails the returned path does not exist, and
-/// the test that spawns it fails with that.
+/// When the build fails the returned path does not exist, and the test that spawns it fails with
+/// that; [`fake_generator`] gives the reason.
 #[must_use]
 pub fn fake_generator_path() -> PathBuf {
-    static PATH: OnceLock<PathBuf> = OnceLock::new();
-    PATH.get_or_init(|| match build() {
+    match fake_generator() {
         Ok(path) => path,
         Err(error) => {
             tracing::error!(%error, "could not build the fake generator");
             PathBuf::from(BIN)
         }
-    })
-    .clone()
+    }
+}
+
+/// Like [`fake_generator_path`], with the reason when the build failed (cargo's stderr).
+///
+/// Builds with `cargo build -p theos-gen-protocol --bin theos-fake-generator --locked` in the
+/// profile of the running test binary, into a target folder of its own
+/// (`<target>/fake-generator`): the workspace build, or a test that is running the binary it built,
+/// is never asked to replace an executable, which Windows refuses. Every caller passes the same
+/// arguments, so after the first build the others find it fresh.
+///
+/// # Errors
+///
+/// The text of what failed: `cargo metadata`, or `cargo build` with its stderr.
+pub fn fake_generator() -> Result<PathBuf, String> {
+    static PATH: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+    PATH.get_or_init(build).clone()
 }
 
 fn build() -> Result<PathBuf, String> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let profile = profile_name();
-    let mut build = Command::new(&cargo);
-    build.args([
-        "build",
-        "-p",
-        "theos-gen-protocol",
-        "--bin",
-        BIN,
-        "--locked",
-    ]);
-    match profile.as_str() {
-        "debug" => {}
-        "release" => {
-            build.arg("--release");
-        }
-        other => {
-            build.args(["--profile", other]);
-        }
-    }
-    let status = build.status().map_err(|e| format!("cargo build: {e}"))?;
-    if !status.success() {
-        return Err(format!("cargo build ended with {status}"));
-    }
     let metadata = Command::new(&cargo)
         .args(["metadata", "--format-version", "1", "--no-deps"])
         .output()
@@ -59,7 +49,38 @@ fn build() -> Result<PathBuf, String> {
         .get("target_directory")
         .and_then(serde_json::Value::as_str)
         .ok_or("cargo metadata names no target_directory")?;
-    Ok(Path::new(target)
+    let own_target = Path::new(target).join("fake-generator");
+    let profile = profile_name();
+    let mut build = Command::new(&cargo);
+    build
+        .args([
+            "build",
+            "-p",
+            "theos-gen-protocol",
+            "--bin",
+            BIN,
+            "--locked",
+        ])
+        .arg("--target-dir")
+        .arg(&own_target);
+    match profile.as_str() {
+        "debug" => {}
+        "release" => {
+            build.arg("--release");
+        }
+        other => {
+            build.args(["--profile", other]);
+        }
+    }
+    let output = build.output().map_err(|e| format!("cargo build: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "cargo build ended with {}: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(own_target
         .join(profile)
         .join(format!("{BIN}{}", std::env::consts::EXE_SUFFIX)))
 }

@@ -309,6 +309,8 @@ fn a_violation_after_the_exit_stops_a_descendant_that_holds_the_pipes() {
         while Instant::now() < until {
             let pid = std::fs::read_to_string(&file)
                 .ok()
+                // The line break shows that the whole id was written.
+                .filter(|text| text.ends_with('\n'))
                 .and_then(|text| text.trim().parse::<u32>().ok());
             if let Some(pid) = pid {
                 return Some((pid, !gone(pid)));

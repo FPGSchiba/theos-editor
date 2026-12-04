@@ -13,7 +13,7 @@ mod types;
 
 pub use event::Event;
 #[cfg(feature = "fake")]
-pub use fake::fake_generator_path;
+pub use fake::{fake_generator, fake_generator_path};
 pub use input::InputDecl;
 pub use manifest::{Frame, Level, Manifest};
 pub use types::{Description, Note, Recipe, Request};
