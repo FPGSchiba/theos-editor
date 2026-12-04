@@ -22,13 +22,13 @@ type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 /// The workflows whose jobs are the required status checks of `main`.
 const PR_WORKFLOWS: [&str; 3] = ["ci.yml", "pr.yml", "approval.yml"];
 
-/// The condition under which a run may save a cache: a push to `main` or the schedule, never a
-/// pull request. The one text of it, spelled as a macro so that `concat!` can build the
-/// conditions of the actions from it.
+/// The condition under which a run may save a cache: a push to `main`, a manual run on `main` or
+/// the schedule, never a pull request. The one text of it, spelled as a macro so that `concat!`
+/// can build the conditions of the actions from it.
 macro_rules! saves {
     () => {
-        "(github.event_name == 'push' && github.ref == 'refs/heads/main') || \
-         github.event_name == 'schedule'"
+        "(github.ref == 'refs/heads/main' && (github.event_name == 'push' || \
+         github.event_name == 'workflow_dispatch')) || github.event_name == 'schedule'"
     };
 }
 
@@ -784,7 +784,7 @@ const ALWAYS: &str = "always()";
 /// (`platforms.yml`), whatever the jobs before it did. Nothing else saves a cache.
 const CACHES_CI_IF: &str =
     "always() && github.event_name == 'push' && github.ref == 'refs/heads/main'";
-const CACHES_PLATFORMS_IF: &str = "always() && github.event_name == 'schedule'";
+const CACHES_PLATFORMS_IF: &str = "always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))";
 
 /// The condition of a job of a workflow other than `platforms.yml`: only the slow-test chain has
 /// any.

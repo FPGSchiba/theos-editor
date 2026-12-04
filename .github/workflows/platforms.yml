@@ -29,8 +29,8 @@
 # through `cargo xtask gate --only`. The Intel macOS runner runs the tests and the slow tests, and
 # only when asked for in a manual run (`macos_intel`): its tests rarely differ from Apple silicon.
 # A newer push or label for the same pull request and OS cancels the older run. Only the schedule
-# saves a build cache: a pull request or manual run restores the one of the last scheduled run and
-# saves nothing. The gate reads history for `slow-tests`, so the checkouts of the OS jobs fetch it,
+# and a manual run on `main` save a build cache: a pull request restores the newest one and saves
+# nothing. The gate reads history for `slow-tests`, so the checkouts of the OS jobs fetch it,
 # and so does `select`: the scope reads the changed paths since the merge base.
 #
 # The pull request page lists the jobs of one run of a workflow per commit, and every label starts
@@ -117,13 +117,13 @@ jobs:
       every: false
       status: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
 
-  # The last job of the schedule run: the same pruning as the one of `ci`, for the caches the OS
-  # jobs saved (`xtask prune-caches`). A pull request or manual run saves nothing, so it prunes
-  # nothing.
+  # The last job of a run that saves (the schedule, or a manual run on `main`): the same pruning
+  # as the one of `ci`, for the caches the OS jobs saved (`xtask prune-caches`). A pull request
+  # saves nothing, so it prunes nothing.
   caches:
     name: caches
     needs: platform
-    if: always() && github.event_name == 'schedule'
+    if: always() && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

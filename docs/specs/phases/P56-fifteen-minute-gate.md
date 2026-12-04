@@ -95,7 +95,9 @@ No new crate.
 
 - `.github/actions/setup` saves only when the run is a push to `main` or the `platforms` schedule
   (`save-if`), and every job passes the same `shared-key` per job and OS. Pull request runs and
-  manual runs restore the caches and save none.
+  manual runs restore the caches and save none. As built after P56 (4 Dec 2026, decided by Jann):
+  a manual run on `main` saves too, so `platforms` can make the Windows and macOS caches between
+  two schedules; CE-08T.1's "runs on `main`" covers it.
 - After a save, the action deletes the other entries with the same key prefix (the replaced
   version) through `gh cache delete`, so `main` keeps one entry per job and OS.
 - `CARGO_PROFILE_DEV_DEBUG=line-tables-only` and `CARGO_PROFILE_TEST_DEBUG=line-tables-only` are
