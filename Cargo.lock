@@ -6441,6 +6441,7 @@ dependencies = [
  "sha2 0.11.1",
  "syn 2.0.119",
  "tempfile",
+ "theos-gen-protocol",
  "thiserror 2.0.21",
  "toml 1.1.8+spec-1.1.0",
  "tracing",

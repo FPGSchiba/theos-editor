@@ -61,6 +61,7 @@ pub mod error;
 pub mod files;
 pub mod gate;
 pub mod gate_doc_readers;
+pub mod generator_check;
 pub mod git;
 pub mod github;
 pub mod github_output;

@@ -1,6 +1,7 @@
 //! The generator protocol types of `docs/generators.md` §3: what `describe` answers, what a run
 //! request holds, which events a run prints and what its manifest records.
 
+pub mod conformance;
 mod event;
 #[cfg(feature = "fake")]
 mod fake;
