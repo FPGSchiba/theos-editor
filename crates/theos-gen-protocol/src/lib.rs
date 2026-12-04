@@ -4,6 +4,7 @@
 mod event;
 mod input;
 mod manifest;
+pub mod rules;
 mod types;
 
 pub use event::Event;

@@ -10,3 +10,4 @@ by generator tools: the `describe` answer, the run request, the events and the m
 | `Request`, `Note` | The request file of `run` |
 | `Event` | A stdout line while running: `progress`, `done`, `error` |
 | `Manifest`, `Frame`, `Level` | The manifest a run writes; unknown keys are kept in `rest` |
+| `rules::{describe, inputs, manifest, out_dir}` | Pure checks that return `Violation { rule, detail }`; manifest rules are listed in `MANIFEST_RULES` |
