@@ -4951,6 +4951,7 @@ dependencies = [
 name = "theos-gen-protocol"
 version = "0.1.0-rc.1"
 dependencies = [
+ "nix",
  "serde",
  "serde_json",
  "sysinfo",

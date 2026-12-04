@@ -3,8 +3,11 @@
 //! One thread reads stdout, one reads stderr and one waits for the process; they send what they
 //! find over a channel, and the calling thread alone handles it: it calls the handlers, polls the
 //! cancel flag and the deadline every [`POLL`], and stops the tree when a run must end early.
-//! The tree is dropped before the threads are joined, so a process that kept a pipe open cannot
-//! make the join hang.
+//! The three threads are detached and own what they use: they are never joined, so a process that
+//! escaped the tree and keeps a pipe open cannot hold a run. Such a reader ends when the last
+//! holder closes the pipe; its sends fail harmlessly once the run is over. The readers only
+//! forward lines and the waiter only reaps, so none of them touches what the caller uses after
+//! the run.
 
 use std::ffi::OsString;
 use std::io::{self, BufReader, Read};
@@ -89,46 +92,42 @@ pub(crate) fn drive(
     let deadline = opts.timeout.map(|timeout| Instant::now() + timeout);
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-    std::thread::scope(|scope| {
-        let (sender, receiver) = mpsc::channel();
-        let for_stdout = sender.clone();
-        scope.spawn(move || read_stdout(stdout, &for_stdout));
-        let for_stderr = sender.clone();
-        scope.spawn(move || read_stderr(stderr, &for_stderr));
-        scope.spawn(move || {
-            // The receiver is gone only when the run already ended.
-            let _ = sender.send(Msg::Exited(child.wait()));
-        });
-        let mut supervisor = Supervisor {
-            receiver,
-            tree: &tree,
-            handlers,
-            open_pipes: 2,
-            stopped: false,
-        };
-        // A handler that panics must not leave the tree running: the scope joins every thread
-        // before it re-raises, and the threads end only when the process does.
-        let supervised = catch_unwind(AssertUnwindSafe(|| supervisor.supervise(cancel, deadline)));
-        let ended = match supervised {
-            Ok(ended) => ended,
-            Err(panic) => {
-                supervisor.stop_for_violation();
-                drop(supervisor);
-                drop(tree);
-                resume_unwind(panic);
-            }
-        };
-        // Whatever way the run ended, a pipe that is still open is held by a process of the tree,
-        // so the group is alive (no id reuse): stop it, or the reader threads never end on Unix.
-        if supervisor.open_pipes > 0 {
-            supervisor.stop_tree();
+    let (sender, receiver) = mpsc::channel();
+    let for_stdout = sender.clone();
+    std::thread::spawn(move || read_stdout(stdout, &for_stdout));
+    let for_stderr = sender.clone();
+    std::thread::spawn(move || read_stderr(stderr, &for_stderr));
+    std::thread::spawn(move || {
+        // The receiver is gone only when the run already ended.
+        let _ = sender.send(Msg::Exited(child.wait()));
+    });
+    let mut supervisor = Supervisor {
+        receiver,
+        tree: &tree,
+        handlers,
+        open_pipes: 2,
+        stopped: false,
+        exited: false,
+    };
+    // A handler that panics must not leave the tree running.
+    let supervised = catch_unwind(AssertUnwindSafe(|| supervisor.supervise(cancel, deadline)));
+    let ended = match supervised {
+        Ok(ended) => ended,
+        Err(panic) => {
+            supervisor.stop_for_violation();
+            // The unwinding drops the tree, which on Windows closes the job.
+            resume_unwind(panic);
         }
-        // Before the threads are joined: on Windows closing the job ends processes that hold a
-        // pipe open.
-        drop(supervisor);
-        drop(tree);
-        ended
-    })
+    };
+    // Whatever way the run ended, a pipe that is still open is held by a process of the tree, whose
+    // group is then alive (no id reuse): stop it. A process that left the tree may hold it
+    // instead; it is out of reach, and the run does not wait for it.
+    if supervisor.open_pipes > 0 {
+        supervisor.stop_tree();
+    }
+    // The tree is dropped when this returns; on Windows closing the job ends every process left
+    // in it. The detached threads are not waited for.
+    ended
 }
 
 /// The program as the child sees it. A relative program with a path separator is relative to
@@ -152,8 +151,11 @@ fn read_stdout(pipe: Option<impl Read>, sender: &Sender<Msg>) {
             let msg = match lines::read_line(&mut reader, LINE_MAX) {
                 Ok(Line::Text(bytes)) => Msg::Line(bytes),
                 Ok(Line::TooLong) => {
-                    let _ = sender.send(Msg::TooLong);
-                    return;
+                    if sender.send(Msg::TooLong).is_err() {
+                        return;
+                    }
+                    // The pipe is dropped here: nothing more of it is read.
+                    break;
                 }
                 Ok(Line::End) | Err(_) => break,
             };
@@ -203,6 +205,8 @@ struct Supervisor<'a, 'h> {
     /// Whether the tree was stopped; it is stopped at most once, as its process id may be reused
     /// once the child is reaped.
     stopped: bool,
+    /// Whether the exit of the process was received; its group may be gone then.
+    exited: bool,
 }
 
 impl Supervisor<'_, '_> {
@@ -217,10 +221,9 @@ impl Supervisor<'_, '_> {
     /// Stops the tree for a violation (or a panic of a handler). When the process already exited
     /// and no pipe is open, its group may be gone and its id reused, so nothing is killed.
     fn stop_for_violation(&mut self) {
-        let mut exited = false;
         while let Ok(msg) = self.receiver.try_recv() {
             match msg {
-                Msg::Exited(_) => exited = true,
+                Msg::Exited(_) => self.exited = true,
                 Msg::StdoutClosed | Msg::StderrClosed => {
                     self.open_pipes = self.open_pipes.saturating_sub(1);
                 }
@@ -228,7 +231,7 @@ impl Supervisor<'_, '_> {
                 Msg::Line(_) | Msg::TooLong | Msg::Log(_) => {}
             }
         }
-        if !exited || self.open_pipes > 0 {
+        if !self.exited || self.open_pipes > 0 {
             self.stop_tree();
         }
     }
@@ -242,7 +245,10 @@ impl Supervisor<'_, '_> {
                 return self.stop(Stop::TimedOut);
             }
             match self.receiver.recv_timeout(POLL) {
-                Ok(Msg::Exited(status)) => return Ok(self.after_exit(status?)),
+                Ok(Msg::Exited(status)) => {
+                    self.exited = true;
+                    return Ok(self.after_exit(status?));
+                }
                 Ok(msg) => {
                     if let Some(violation) = self.handle(msg) {
                         self.stop_for_violation();
@@ -275,7 +281,10 @@ impl Supervisor<'_, '_> {
                 self.open_pipes = self.open_pipes.saturating_sub(1);
                 None
             }
-            Msg::Exited(_) => None,
+            Msg::Exited(_) => {
+                self.exited = true;
+                None
+            }
         }
     }
 
@@ -306,6 +315,7 @@ impl Supervisor<'_, '_> {
     fn stop(&mut self, why: Stop) -> io::Result<Ended> {
         while let Ok(msg) = self.receiver.try_recv() {
             if let Msg::Exited(status) = msg {
+                self.exited = true;
                 return Ok(self.after_exit(status?));
             }
             // Lines of a run that is stopped are not handled.
@@ -313,7 +323,10 @@ impl Supervisor<'_, '_> {
         self.stop_tree();
         loop {
             match self.receiver.recv() {
-                Ok(Msg::Exited(_)) => break,
+                Ok(Msg::Exited(_)) => {
+                    self.exited = true;
+                    break;
+                }
                 Ok(_) => {}
                 Err(_) => return Err(gone()),
             }

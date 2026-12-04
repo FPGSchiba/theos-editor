@@ -130,6 +130,8 @@ fn run(mode: &str, request: &Path, out: &Path) -> Result<ExitCode, Box<dyn std::
             drop(stdout);
             sleep_forever();
         }
+        "escaped-holder" => escaped_holder(&request_path_args(), out)?,
+        "setsid-holder" => setsid_holder(out)?,
         "bad-json-line" => {
             let mut stdout = io::stdout().lock();
             writeln!(stdout, "this is not json")?;
@@ -231,6 +233,58 @@ fn orphan_bad_line(args: &[String], out: &Path) -> Result<(), Box<dyn std::error
         ),
     )?;
     Ok(())
+}
+
+/// Starts a grandchild that leaves the process tree (`setsid-holder`) and keeps stdout and
+/// stderr open, waits until it recorded its process id, then sleeps: only a timeout or a cancel
+/// ends the run.
+fn escaped_holder(args: &[String], out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let exe = std::env::current_exe()?;
+    Command::new(exe)
+        .arg("setsid-holder")
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
+        .spawn()?;
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    while !out.join("escaped.pid").exists() {
+        if std::time::Instant::now() >= until {
+            return Err("the grandchild did not record its id".into());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    sleep_forever()
+}
+
+/// The grandchild of `escaped-holder`: leaves the process group of the run in a session of its
+/// own, records its process id in `<out>/escaped.pid` and holds the inherited pipes for 30 s.
+fn setsid_holder(out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    leave_tree()?;
+    let pid = format!(
+        "{}
+",
+        std::process::id()
+    );
+    let partial = out.join("escaped.pid.part");
+    std::fs::write(&partial, pid)?;
+    std::fs::rename(partial, out.join("escaped.pid"))?;
+    std::thread::sleep(Duration::from_secs(30));
+    Ok(())
+}
+
+/// Starts a session of its own, out of reach of the run's process group.
+#[cfg(unix)]
+fn leave_tree() -> io::Result<()> {
+    nix::unistd::setsid().map(drop).map_err(io::Error::from)
+}
+
+/// The test of this mode runs on Unix only.
+#[cfg(not(unix))]
+fn leave_tree() -> io::Result<()> {
+    Err(io::Error::other(
+        "leaving the process tree is tested on Unix only",
+    ))
 }
 
 /// The arguments after the mode, for a grandchild that runs the same request.

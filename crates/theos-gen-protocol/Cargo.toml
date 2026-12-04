@@ -26,5 +26,10 @@ tempfile.workspace = true
 theos-process.workspace = true
 tracing.workspace = true
 
+# The fake generator's `setsid-holder` mode leaves the process tree and its test kills it
+# (P09 §5.3).
+[target.'cfg(unix)'.dependencies]
+nix.workspace = true
+
 [dev-dependencies]
 sysinfo.workspace = true

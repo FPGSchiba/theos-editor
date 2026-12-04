@@ -366,14 +366,15 @@ fn a_panicking_handler_stops_the_tree_and_the_panic_propagates() {
 }
 
 #[test]
-// AC: CE-29.3
 fn a_relative_out_with_a_cwd_is_the_same_folder_for_the_child_and_the_check() {
-    let base = tempfile::tempdir().unwrap();
+    // Under the target folder, so the caller's folder and `base` are on the same drive.
+    let base = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let cwd = base.path().join("work");
     std::fs::create_dir_all(&cwd).unwrap();
     // The caller's folder is not `cwd`, so `out` is made absolute against the caller's.
     let out = base.path().join("out");
     let relative = pathdiff(&out);
+    assert!(relative.is_relative(), "{}", relative.display());
     let opts = Options {
         timeout: None,
         cwd: Some(cwd),
@@ -398,7 +399,6 @@ fn pathdiff(path: &Path) -> PathBuf {
 }
 
 #[test]
-// AC: CE-29.3
 fn a_manifest_of_more_than_the_line_cap_is_too_large() {
     let out = tempfile::tempdir().unwrap();
     let outcome = run_default("big-manifest", &request(1, vec![]), out.path());
@@ -411,7 +411,6 @@ fn a_manifest_of_more_than_the_line_cap_is_too_large() {
 
 #[cfg(unix)]
 #[test]
-// AC: CE-29.3
 fn a_manifest_that_is_a_symbolic_link_is_a_violation() {
     let out = tempfile::tempdir().unwrap();
     let outcome = run_default("manifest-link", &request(1, vec![]), out.path());
@@ -420,4 +419,55 @@ fn a_manifest_that_is_a_symbolic_link_is_a_violation() {
         Outcome::Violation(v) => assert!(v.detail.contains("symbolic link"), "{}", v.detail),
         other => panic!("{other:?}"),
     }
+}
+
+/// Kills the process whose id `<out>/escaped.pid` records, when the test ends.
+#[cfg(unix)]
+struct KillOnDrop(PathBuf);
+
+#[cfg(unix)]
+impl Drop for KillOnDrop {
+    fn drop(&mut self) {
+        let pid = std::fs::read_to_string(&self.0)
+            .ok()
+            .and_then(|text| text.trim().parse::<i32>().ok());
+        if let Some(pid) = pid {
+            let _ = nix::sys::signal::kill(
+                nix::unistd::Pid::from_raw(pid),
+                nix::sys::signal::Signal::SIGKILL,
+            );
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+// AC: CE-29.3
+fn a_timeout_ends_the_run_while_a_process_that_left_the_tree_holds_the_pipes() {
+    let out = tempfile::tempdir().unwrap();
+    let pid_file = out.path().join("escaped.pid");
+    let _kill = KillOnDrop(pid_file.clone());
+    let opts = Options {
+        // Long enough for the holder to leave the tree first, even on a busy machine.
+        timeout: Some(Duration::from_secs(1)),
+        cwd: None,
+    };
+    let started = Instant::now();
+    let (outcome, _) = run_mode(
+        "escaped-holder",
+        &request(1, vec![]),
+        out.path(),
+        &opts,
+        &Cancel::new(),
+    );
+    let elapsed = started.elapsed();
+    assert!(matches!(outcome, Outcome::TimedOut), "{outcome:?}");
+    assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
+    // The holder left the tree before the timeout and still runs, so the run did not wait for it.
+    let pid: u32 = std::fs::read_to_string(&pid_file)
+        .expect("the holder recorded its id before the timeout")
+        .trim()
+        .parse()
+        .unwrap();
+    assert!(!gone(pid), "the holder must outlive the run");
 }
