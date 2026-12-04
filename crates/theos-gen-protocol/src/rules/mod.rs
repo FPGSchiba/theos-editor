@@ -7,7 +7,7 @@ mod describe;
 mod inputs;
 mod manifest;
 mod out_dir;
-mod path;
+pub(crate) mod path;
 
 #[cfg(test)]
 mod fixtures;

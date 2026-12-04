@@ -94,6 +94,8 @@ spade = { version = "2.15", default-features = false }
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 # See `specta` above for the `=` pin.
 specta-typescript = "=0.0.15"
+# Process lookup only (tests that a stopped tree is gone), no system-wide queries.
+sysinfo = { version = "=0.40.4", default-features = false, features = ["system"] }
 syn = { version = "2.0", features = ["full", "visit", "extra-traits"] }
 # See `specta` above for the `=` pins.
 tauri = "=2.12.5"

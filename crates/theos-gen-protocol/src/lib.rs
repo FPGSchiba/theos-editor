@@ -2,12 +2,17 @@
 //! request holds, which events a run prints and what its manifest records.
 
 mod event;
+#[cfg(feature = "fake")]
+mod fake;
 mod input;
 mod manifest;
+pub mod process;
 pub mod rules;
 mod types;
 
 pub use event::Event;
+#[cfg(feature = "fake")]
+pub use fake::fake_generator_path;
 pub use input::InputDecl;
 pub use manifest::{Frame, Level, Manifest};
 pub use types::{Description, Note, Recipe, Request};

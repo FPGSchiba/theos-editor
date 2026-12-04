@@ -10,9 +10,21 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+# `fake_generator_path()` for the tests of other crates (P09 §5.3).
+fake = []
+
+[[bin]]
+name = "theos-fake-generator"
+path = "src/bin/theos-fake-generator.rs"
+test = false
+
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
+theos-process.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
-tempfile.workspace = true
+sysinfo.workspace = true
