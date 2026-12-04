@@ -295,6 +295,28 @@ fn app_info(recordings: &mut Recordings) -> Result<(), Error> {
     Ok(())
 }
 
+/// Sets the About "Version" row of a `settings_view` answer to `<version>`, like `app_info`, so
+/// the recordings stay the same across releases. Panics if the row is missing.
+fn settings_version_as_placeholder(mut view: Value) -> Value {
+    fn walk(value: &mut Value) -> bool {
+        match value {
+            Value::Object(map) => {
+                if map.get("kind") == Some(&json!("about"))
+                    && map.get("label") == Some(&json!("Version"))
+                {
+                    map.insert("value".to_owned(), json!("<version>"));
+                    return true;
+                }
+                map.values_mut().any(walk)
+            }
+            Value::Array(items) => items.iter_mut().any(walk),
+            _ => false,
+        }
+    }
+    assert!(walk(&mut view), "settings_view has no About Version row");
+    view
+}
+
 /// The project, its tree tabs, every record and the page tests' searches.
 fn codex(recordings: &mut Recordings) -> Result<(), Error> {
     let project = Project::copy(MAIN)?;
@@ -950,7 +972,7 @@ theme = \"grid-light\"
             .map_err(|v| portable(&project, v));
         recordings.add(name, cmd, portable(&project, args), answer, None)
     };
-    let view = ok(&window, "settings_view", json!({}))?;
+    let view = settings_version_as_placeholder(ok(&window, "settings_view", json!({}))?);
     record(
         recordings,
         "settings_view",
@@ -960,7 +982,7 @@ theme = \"grid-light\"
     )?;
 
     let (_bare, window) = support::app_with(state())?;
-    let view = ok(&window, "settings_view", json!({}))?;
+    let view = settings_version_as_placeholder(ok(&window, "settings_view", json!({}))?);
     record(
         recordings,
         "settings_view-no-project",

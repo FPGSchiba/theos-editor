@@ -1,0 +1,30 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "theos-check-position",
+      "pattern": [
+        {
+          "regexp": "^([^:]+):(\\d+):(\\d+): (error|warning) ([^:\\s]+): (.*)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "code": 5,
+          "message": 6
+        }
+      ]
+    },
+    {
+      "owner": "theos-check",
+      "pattern": [
+        {
+          "regexp": "^([^:]+): (error|warning) ([^:\\s]+): (.*)$",
+          "file": 1,
+          "severity": 2,
+          "code": 3,
+          "message": 4
+        }
+      ]
+    }
+  ]
+}

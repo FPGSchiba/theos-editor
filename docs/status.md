@@ -45,7 +45,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P46 | Git read | theos-editor | done | #52, #58 | #62 |
 | P47 | Git write | theos-editor | done | #70 | #76 |
 | P48 | MCP read | theos-editor | done | #53 | #61 |
-| P49 | Releases and the check action | theos-editor | spec-pr | | |
+| P49 | Releases and the check action | theos-editor | pr-open | #85 | #88 (gate), #120 (gate), build PR |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
 | P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
 | P52 | Fast slow tests | theos-editor | done | #94 | #102 |
@@ -193,16 +193,22 @@ version 12. Row P55 comes from umbrella version 13. Row P56 comes from umbrella 
   restored visible by a Windows rollback, and new folders that differ only in case. The commit
   check stops any error those cases leave.
 - For P49 (umbrella version 6):
-  - before its gate PR merges: Jann creates a GitHub App for release-plz (contents and pull
-    requests write), installs it on this repository only and stores its id and private key as the
-    secrets `RELEASE_APP_ID` and `RELEASE_APP_PRIVATE_KEY`; he gives Claude the App's id for the
-    bypass actor of `gate/ruleset-tags.json`, whose new `creation` rule lets only the App create
-    `v*` tags, and runs `cargo xtask github apply` after the merge (P49 spec §5.8, §8);
-  - after the first release: Jann allows access to this repository's actions from his private
-    repositories, adds a read-only token for this repository's releases as a tower-of-theos
-    secret (for example `THEOS_EDITOR_TOKEN`), and adds the check job to tower-of-theos
-    (`actions/theos-check@v0.1.0-rc.1`, P49 spec §8);
+  - The gate PR #88 is merged (2 Dec 2026). The App `theos-editor-release` (id 6006371) is the
+    only actor that creates `v*` tags (`gate/ruleset-tag-creation.json`, applied); its dry run
+    (run 46941722058) built and checksummed all three archives. Every push to `main` re-runs the
+    release PR's full PR checks (docs/gate.md).
+  - The repository is public since P52, so tower-of-theos needs no access setting and no token:
+    the check action reads the releases with the workflow's own token. After the first release,
+    Jann only adds the check job to tower-of-theos (`actions/theos-check@v0.1.0-rc.1`).
+  - Build provenance attestations: `docs/release.md` §8 adds them to `release.yml` once the
+    repository is public, which it now is. A gate PR adds them after P56's switch of
+    `release.yml` (#116) has landed.
   - Jann's first release, `v0.1.0-rc.1`, is the end-to-end proof of CE-08R.2–08R.4.
+  - The first `release-plz.yml` run after #120 (run 47311835474, 4 Dec 2026) could not create the
+    release PR's branch: "Resource not accessible by integration" (403 on `git/refs`). The App
+    `theos-editor-release` needs Contents and Pull requests "Read and write" accepted on its
+    installation; Jann checks the App's permissions and the installation's pending update, then
+    re-runs the workflow.
 - Deferred by Jann on 12 Nov 2026 (decision 0004):
   - the shape of regions with a recommended power (D11): areas inside the floor's map (the
     working assumption) or separate maps; the power scale (working assumption: 1–5, like
