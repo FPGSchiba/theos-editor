@@ -45,7 +45,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P46 | Git read | theos-editor | done | #52, #58 | #62 |
 | P47 | Git write | theos-editor | done | #70 | #76 |
 | P48 | MCP read | theos-editor | done | #53 | #61 |
-| P49 | Releases and the check action | theos-editor | pr-open | #85 | #88 (gate), #120 (gate), build PR |
+| P49 | Releases and the check action | theos-editor | done | #85 | #88, #120, #122 (gate), #121 |
 | P50 | Leaner CI | theos-editor | done | #45, #46 | #48 |
 | P51 | Window chrome | theos-editor | done | #72 | design #73; build #77 |
 | P52 | Fast slow tests | theos-editor | done | #94 | #102 |

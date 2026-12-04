@@ -16,6 +16,13 @@ section (§5.3).
 Changes: 4 Dec 2026, gate PR: the commit's build script lives in the crate `theos-build` (G4,
 umbrella version 17), a build-dependency of the binaries, because the gate forbids `include!` in
 build scripts (`lints`: build-script code is the crate's own `build.rs` or `src/`) (§5.9).
+Changes: 4 Dec 2026, as built (#121): the check action reads its tag from `$GITHUB_ACTION_PATH`
+first and the `github.action_*` contexts only for a local action (§5.10: the contexts can hold the
+caller's values); a ref must have the release-tag shape `vX.Y.Z` or `vX.Y.Z-rc.N`; `token` is
+optional and defaults to the caller's workflow token, since the repository is public, so Jann's
+only step is adding the job to tower-of-theos; exit 2 means a ref that is no release tag, a runner
+without an archive or a `SHA256SUMS` without its line, and a missing release or failed download
+fails with `gh`'s code.
 Source: `docs/specs/00-umbrella.md` §3 P49, version 10. Scope and acceptance criteria come from
 there, and so does the plan Jann settled on 12 Nov 2026; this spec decides how.
 
@@ -474,14 +481,16 @@ ruleset with the file. `cargo xtask github apply` makes them equal, and only Jan
 
 `actions/theos-check/action.yml`, a composite action:
 
-- **Inputs:** `token` (required: a token that can read this repository's releases), `project`
-  (default `.`), `args` (extra arguments for `theos check`, default empty).
+- **Inputs:** `token` (optional, default the caller's workflow token: the repository is public),
+  `project` (default `.`), `args` (extra arguments for `theos check`, split at spaces, default
+  empty).
 - **Version:** the ref it is used at, and the repository it comes from. `github.action_ref` and
   `github.action_repository` are unreliable inside composite actions (runner issues report them
-  empty or the caller's). The first step reads them into `env`, and when either is empty it
-  parses `$GITHUB_ACTION_PATH` (`…/_actions/<owner>/<repo>/<ref>/actions/theos-check`). The ref
-  must be a tag `v*`. Any other ref, or neither source, fails with a message that says to use the
-  action at a release tag of `FPGSchiba/theos-editor`.
+  empty or the caller's). The first step therefore parses `$GITHUB_ACTION_PATH`
+  (`…/_actions/<owner>/<repo>/<ref>/actions/theos-check`) first and reads the contexts only when
+  the path has no `_actions/` form (a local `uses: ./actions/theos-check`). The ref must be a
+  release tag, `vX.Y.Z` or `vX.Y.Z-rc.N`. Any other ref, or neither source, fails with exit 2 and
+  a message that says to use the action at a release tag of `FPGSchiba/theos-editor`.
 - **Steps:**
   1. Pick the archive for `runner.os`: Windows → `x86_64-pc-windows-msvc.zip`, Linux on X64 →
      `x86_64-unknown-linux-gnu.tar.gz`, macOS → `universal-apple-darwin.tar.gz`. Any other OS or
@@ -493,7 +502,8 @@ ruleset with the file. `cargo xtask github apply` makes them equal, and only Jan
   4. `::add-matcher::$GITHUB_ACTION_PATH/theos-check.json`, run `theos check <project> <args>`
      in bash and keep its exit code (`code=0; theos check … || code=$?`, because the step runs
      with `bash -e`), then `::remove-matcher::` for both owners, and exit with that code: 0
-     passes, 1 fails the job on findings, 2 fails on a usage or project error.
+     passes, 1 fails the job on findings, 2 fails on a usage or project error. A missing release
+     or a failed download or checksum fails the step with the tool's own code.
 - **`actions/theos-check/theos-check.json`:** two matchers, both with owner names, for the two
   line forms that P05 §5.4 fixes:
   - `^([^:]+):(\d+):(\d+): (error|warning) ([^:\s]+): (.*)$` → file, line, column, severity,
@@ -505,7 +515,7 @@ ruleset with the file. `cargo xtask github apply` makes them equal, and only Jan
   log. The patterns use only constructs that JavaScript and the `regex` crate read the same way.
   Paths are project-relative, so annotations land on the right file only when the project is the
   repository's root. tower-of-theos's is. The README says so.
-- **`actions/theos-check/README.md`:** use, inputs, the token, and the three steps for Jann.
+- **`actions/theos-check/README.md`:** use, inputs, the token, and the one step for Jann.
 - **Tests** (CE-17.3), in `crates/theos/tests/`:
   - run the built `theos check` on a fixture project with an error with a position, a warning
     without one and a clean record. Every finding line must match exactly one matcher, whose
