@@ -121,9 +121,11 @@ fn put_name_without_position(project: &Path) -> std::io::Result<bool> {
     Ok(true)
 }
 
+/// macOS refuses the name, so nothing is added; the folder the other OSes write into must still be
+/// there, so a fixture change shows here too.
 #[cfg(not(any(target_os = "linux", windows)))]
-fn put_name_without_position(_project: &Path) -> std::io::Result<bool> {
-    Ok(false)
+fn put_name_without_position(project: &Path) -> std::io::Result<bool> {
+    std::fs::metadata(project.join("things")).map(|_| false)
 }
 
 // AC: CE-17.3
