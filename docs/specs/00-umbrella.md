@@ -1,6 +1,6 @@
 # Theos content editor — umbrella spec
 
-Status: accepted when this file is merged by Jann · version 16 · 2 Dec 2026 (version 1: 31 Oct 2026;
+Status: accepted when this file is merged by Jann · version 17 · 4 Dec 2026 (version 1: 31 Oct 2026;
 version 2, 5 Nov 2026, adds the world atlas, quests and art from lore: G19, P20–P28, slices S8 and
 S9; version 3, 10 Nov 2026, moves the map generator to Rust in this repo, decision 0003: G1, G4,
 G11, G20, P08 rewritten, P09 (with `theos gen`), P22 and P23 adjusted, P29, P30 and slice S10;
@@ -26,7 +26,8 @@ working rules of a public repository, and P54 Platforms on every pull request (C
 version 13, 1 Dec 2026, adds P55 Coverage without a cold baseline (CE-08V) and rewords CE-08C.2
 for it; version 14, 1 Dec 2026, rewords G2 for P54 (CE-08P.2); version 15, 1 Dec 2026, adds P56
 Fifteen-minute gate (CE-08T); version 16, 2 Dec 2026, rewords CE-08T.1 and CE-08T.4: pull
-request runs restore caches, and the warm times come from the first pull request after P56)
+request runs restore caches, and the warm times come from the first pull request after P56;
+version 17, 4 Dec 2026, adds the crate `theos-build` to G4 (P49: the commit of `--version`))
 Owner of architecture: Jann · Built by: Claude Code with superpowers
 
 This spec defines the whole build as phases. Each phase runs one superpowers cycle:
@@ -64,7 +65,8 @@ assets generated from the lore through prepared pipelines that agents can run.
 - **G3** Rust: stable toolchain pinned in `rust-toolchain.toml`, edition 2024, `unsafe_code`
   forbidden, `Cargo.lock` committed, all builds `--locked`.
 - **G4** Crates: `theos-content`, `theos-vcs`, `theos-studio`, `theos-map-format`, `theos-maps`
-  (libs); `theos`, `theos-mcp`, `theos-editor` (bins); `xtask`. Paths `crates/<name>`, `xtask/`. UI in `editor-ui/`
+  (libs); `theos-build` (lib, build-dependency of the binaries only); `theos`, `theos-mcp`,
+  `theos-editor` (bins); `xtask`. Paths `crates/<name>`, `xtask/`. UI in `editor-ui/`
   (Svelte 5, TypeScript, pnpm).
 - **G5** Content files follow `docs/specs/data-model.md`; the restricted YAML parser is ours;
   any edit leaves untouched bytes identical.
