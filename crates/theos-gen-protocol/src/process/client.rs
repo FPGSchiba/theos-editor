@@ -74,6 +74,9 @@ pub struct Sinks<'a> {
 /// The request is written to a temporary file that is deleted when the run ends. A run that ends
 /// with an `error` event, or a non-zero exit, is [`Outcome::Failed`]; one that exits zero without
 /// exactly one `done` event, or whose manifest breaks a rule, is an [`Outcome::Violation`].
+///
+/// After a clean exit, descendants the generator left running are ended on Windows (the job is
+/// closed) but not on Unix; `docs/generators.md` §3 requires generators to leave nothing behind.
 #[must_use]
 pub fn run(
     command: &[OsString],

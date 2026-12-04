@@ -104,6 +104,11 @@ pub(crate) fn drive(
             open_pipes: 2,
         };
         let ended = supervisor.supervise(cancel, deadline);
+        // Whatever way the run ended, a pipe that is still open is held by a process of the tree,
+        // so the group is alive (no id reuse): stop it, or the reader threads never end on Unix.
+        if supervisor.open_pipes > 0 {
+            supervisor.tree.stop();
+        }
         // Before the threads are joined: on Windows closing the job ends processes that hold a
         // pipe open.
         drop(supervisor);

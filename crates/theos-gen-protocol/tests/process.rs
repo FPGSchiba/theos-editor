@@ -139,8 +139,9 @@ fn cancel_stops_the_whole_tree() {
             let until = Instant::now() + Duration::from_secs(20);
             while Instant::now() < until {
                 if let Some(pids) = read_pids(&file) {
+                    let alive = pids.iter().all(|p| !gone(*p));
                     cancel.cancel();
-                    return Some(pids);
+                    return Some((pids, alive));
                 }
                 std::thread::sleep(Duration::from_millis(20));
             }
@@ -156,7 +157,8 @@ fn cancel_stops_the_whole_tree() {
         &Options::default(),
         &cancel,
     );
-    let pids = watcher.join().unwrap().expect("both pids were written");
+    let (pids, alive) = watcher.join().unwrap().expect("both pids were written");
+    assert!(alive, "both processes must run before the cancel");
     assert!(matches!(outcome, Outcome::Cancelled), "{outcome:?}");
     assert!(started.elapsed() < Duration::from_secs(25));
     let until = Instant::now() + Duration::from_secs(5);
@@ -296,4 +298,13 @@ fn a_command_that_cannot_start_is_failed() {
         matches!(outcome, Outcome::Failed { exit: None, .. }),
         "{outcome:?}"
     );
+}
+
+#[test]
+fn a_violation_after_the_exit_stops_a_descendant_that_holds_the_pipes() {
+    let out = tempfile::tempdir().unwrap();
+    let started = Instant::now();
+    let outcome = run_default("orphan-bad-line", &request(1, vec![]), out.path());
+    assert_eq!(violation_rule(&outcome), "process.json");
+    assert!(started.elapsed() < Duration::from_secs(5));
 }
