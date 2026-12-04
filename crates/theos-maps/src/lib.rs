@@ -37,8 +37,8 @@ mod summary;
 pub mod world;
 
 pub use api::{
-    Description, GENERATOR, ManifestFrame, Note, RecipeInfo, RunManifest, RunRequest, StageInfo,
-    VERSION, describe, run,
+    Description, GENERATOR, ManifestFrame, ManifestLevel, Note, RecipeInfo, RunManifest,
+    RunRequest, StageInfo, VERSION, describe, estimate_request, run,
 };
 pub use error::RunError;
 pub use progress::{CancelToken, Progress};
