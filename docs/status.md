@@ -15,7 +15,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P06 | Command layer and repo lock | theos-editor | done | #36 | #39 |
 | P07 | Agent sessions, review, MCP propose | theos-editor | done | #84 | #90 |
 | P08 | Map format and terrain generator | theos-editor | done | #27 | #44 |
-| P09 | Generator layer and generator tools | theos-editor | spec-pr | | |
+| P09 | Generator layer and generator tools | theos-editor | spec-pr | #124 | |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
 | P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
 | P12 | Manuscript editor | theos-editor | done | #81 | #91 |
