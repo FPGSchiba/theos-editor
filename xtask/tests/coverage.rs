@@ -91,6 +91,7 @@ fn the_thresholds_of_the_gate_are_the_decided_ones() -> TestResult {
         classes,
         [
             ("theos", CrateClass::Binary),
+            ("theos-build", CrateClass::Library),
             ("theos-content", CrateClass::Library),
             ("theos-editor", CrateClass::Binary),
             ("theos-map-format", CrateClass::Library),
