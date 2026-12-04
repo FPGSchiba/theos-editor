@@ -69,8 +69,9 @@ in a docs pull request after the build has run on `main`. The budget is the aim 
 Cold times are of #116 at a374fad0 (3 Dec 2026, `ci` and `platforms` runs of that commit): every cache
 key was new, so nothing was restored.
 
-**Build caches.** Every cache is restored by every run and saved only by a push to `main` and the
-schedule; a pull request writes none. The condition (`SAVES`) is written once in the actions, not
+**Build caches.** Every cache is restored by every run and saved only by a push to `main`, a
+manual run on `main` and the schedule; a pull request writes none. A manual run of `platforms` on
+`main` is how the Windows and macOS caches are made between two schedules. The condition (`SAVES`) is written once in the actions, not
 in the jobs: the setup action saves the Rust build cache (`save-if` of `Swatinem/rust-cache`), the
 xtask binary (input `save-xtask`, passed only by the job `gate`) and the Linux packages, and the
 ui action saves the pnpm store and the browsers, so a job cannot write a cache by passing the
@@ -279,8 +280,9 @@ of the other OS; such a job would show as skipped under the same name and cover 
 the other run on the PR. Any other label skips `select` and costs nothing. The rule for pull
 requests that change no code (below) does not apply there: a label or a manual run is a deliberate
 request, and the input `every` of `os-checks.yml` does the same for a release run. Only the
-schedule saves the build caches of an OS (keys `<os>-build` and `<os>-checks`, see "Build
-caches"); a pull request or manual run restores them and saves nothing. Pull requests from forks
+schedule and a manual run on `main` save the build caches of an OS (keys `<os>-build` and
+`<os>-checks`, see "Build caches"), and their last job `caches` prunes the entries they replaced;
+a pull request restores them and saves nothing. Pull requests from forks
 get no status.
 
 The PR page shows the jobs of one `platforms` run per commit, and every label starts a run, so each
@@ -310,7 +312,8 @@ files kept as a workflow artifact. Any other label skips at the job `plan` and c
 passes `--every` to its build (and so its doc tests) and checks: `--every` runs each selected check whatever
 the change touches, so the rule for pull requests that change no code (below) never applies
 there. A call fails when its verdict fails, and the release's `build` waits for every call. No
-call saves a build cache: Windows and macOS restore what the `platforms` schedule saved, Linux
+call of a tag saves a build cache (a manual dry run on `main` does): Windows and macOS restore
+what the `platforms` schedule saved, Linux
 restores `ci`'s `test` and `gate` caches, which `main` saves, and Intel macOS builds cold. `ac-trace` on a tag ref (`refs/tags/v*`) checks the tags
 against the umbrella without a phase, because a tag has no `phase/` branch. The release PR's body
 is written by release-plz (`pr_body` in `release-plz.toml`) with the six sections of the PR

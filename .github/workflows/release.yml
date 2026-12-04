@@ -71,7 +71,8 @@ jobs:
   # one call of `os-checks.yml` per OS, the jobs `platforms.yml` runs (P56), named
   # `test <os> / build`, `... / shard (<entry>)`, `... / checks`, `... / ui` and `... / verdict`.
   # A call fails when its verdict fails, so a red or cancelled OS fails this job and `build` never
-  # starts. No call saves a build cache (a tag is not `main`): `windows` and `macos` restore what
+  # starts. No call of a tag saves a build cache (a tag is not `main`; a manual dry run on `main`
+  # saves through the actions' condition): `windows` and `macos` restore what
   # the `platforms` schedule saved, `linux` restores `ci`'s `test` cache, `macos-intel` builds cold.
   # The calls take this workflow's `contents: read` token and write no commit status.
   test:

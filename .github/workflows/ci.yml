@@ -14,7 +14,7 @@
 # marker in the cache under `slow-pass-<hash>`; a pull request whose hash has a pass passes from
 # that cache without building. A push to `main` and a manual run never look one up. The last job,
 # `caches`, prunes the caches a push to `main` replaced. Every cache is restored by every run and
-# saved only by a push to `main` (the actions carry the condition); the debug level of the builds
+# saved only by a run on `main` (the actions carry the condition); the debug level of the builds
 # is `line-tables-only`. The 15-minute budget of docs/gate.md section 1 covers this workflow.
 # Per-pull-request checks run on Linux only (D8); Windows and macOS are in platforms.yml.
 name: ci

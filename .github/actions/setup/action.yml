@@ -4,7 +4,8 @@ description: >-
   tools at the versions of gate/tools.toml. Jobs that build or test run it after the checkout; jobs
   that only run xtask get it through .github/actions/xtask, which runs it on a cache miss.
 
-# Every cache is restored by every run and saved only by a push to `main` and the schedule: the
+# Every cache is restored by every run and saved only by a push to `main`, a manual run on `main`
+# and the schedule: the
 # save conditions below carry that rule, whatever a job passes, so no pull request writes a cache.
 inputs:
   cache-key:
@@ -46,7 +47,7 @@ runs:
       uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       with:
         shared-key: ${{ inputs.cache-key }}
-        save-if: ${{ inputs.save-cache == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule') }}
+        save-if: ${{ inputs.save-cache == 'true' && ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || github.event_name == 'schedule') }}
 
     # The line is `name@version,...` for every tool of gate/tools.toml. It goes to the next step
     # as a step output.
@@ -65,7 +66,7 @@ runs:
     # The tools step built xtask into this path through the alias of `.cargo/config.toml`. The key
     # names everything that goes into the binary.
     - name: Save the xtask binary
-      if: inputs.save-xtask == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule')
+      if: inputs.save-xtask == 'true' && ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || github.event_name == 'schedule')
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: target/xtask-bin/debug/xtask
@@ -115,7 +116,7 @@ runs:
 
     # Only a job that saves its caches saves this one, and only after a miss.
     - name: Save the Linux packages
-      if: inputs.gui-packages != 'false' && steps.needs.outputs.needed == 'true' && inputs.save-cache == 'true' && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule') && steps.packages.outputs.cache-hit != 'true'
+      if: inputs.gui-packages != 'false' && steps.needs.outputs.needed == 'true' && inputs.save-cache == 'true' && ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || github.event_name == 'schedule') && steps.packages.outputs.cache-hit != 'true'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: /var/cache/apt/archives/*.deb
