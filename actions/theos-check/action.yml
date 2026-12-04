@@ -4,8 +4,9 @@ description: >-
   and shows its findings as annotations (P49 spec §5.10). It downloads the archive of the runner's
   OS from the GitHub Release of that tag, checks it against SHA256SUMS, unpacks it and runs the
   check with a problem matcher. Exit code 0 passes, 1 fails the job on error findings, 2 fails it
-  when the check could not run or the release or the runner's archive could not be found; a failed
-  download or checksum fails the step with the tool's own exit code.
+  when the check could not run, the ref is not a release tag, the runner has no archive or
+  SHA256SUMS has no line for it; a missing release or a failed download or checksum fails the step
+  with the tool's own exit code.
 
 inputs:
   token:
