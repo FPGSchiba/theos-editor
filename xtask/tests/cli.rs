@@ -118,6 +118,17 @@ fn the_release_table_prints_its_pins_for_the_install_action() -> TestResult {
     let (code, gate) = spec(&[])?;
     assert_eq!(code, Some(0));
     assert!(gate.starts_with("cargo-nextest@"), "{gate}");
+    // One gate tool alone, for the shard jobs, which run nothing but nextest; a release tool is
+    // not one of the gate's.
+    let gate_pins = xtask::tools::load_pins(std::path::Path::new(root))?;
+    let nextest = gate_pins
+        .iter()
+        .find(|pin| pin.name == "cargo-nextest")
+        .ok_or("no cargo-nextest pin")?;
+    assert_eq!(
+        spec(&["--tool", "cargo-nextest"])?,
+        (Some(0), format!("cargo-nextest@{}\n", nextest.version))
+    );
     assert_eq!(spec(&["--tool", "git-cliff"])?.0, Some(2));
     assert_eq!(spec(&["--table", "other"])?.0, Some(2));
     Ok(())

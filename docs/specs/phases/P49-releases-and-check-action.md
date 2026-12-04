@@ -315,6 +315,10 @@ changelog action writes in its checkout.
 
 ### 5.5 One OS table, one per-OS action (gate PR)
 
+Erratum (P56): `release.yml`'s `test` job no longer runs `.github/actions/os-checks`, which P56
+removed; it calls the reusable workflow `os-checks.yml` once per entry (`every: true`,
+`status: false`), the jobs `platforms.yml` runs (`docs/gate.md` §1).
+
 - `xtask/src/platforms.rs` gains the entry `linux` (`ubuntu-latest`; checks
   `test,slow-tests,ui`; Playwright's browsers in `~/.cache/ms-playwright`). No `platforms` run
   selects it: the schedule names `windows` and `macos`, a manual run has no `linux` input, and a

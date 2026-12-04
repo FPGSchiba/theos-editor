@@ -95,7 +95,9 @@ No new crate.
 
 - `.github/actions/setup` saves only when the run is a push to `main` or the `platforms` schedule
   (`save-if`), and every job passes the same `shared-key` per job and OS. Pull request runs and
-  manual runs restore the caches and save none.
+  manual runs restore the caches and save none. As built after P56 (4 Dec 2026, decided by Jann):
+  a manual run on `main` saves too, so `platforms` can make the Windows and macOS caches between
+  two schedules; CE-08T.1's "runs on `main`" covers it.
 - After a save, the action deletes the other entries with the same key prefix (the replaced
   version) through `gh cache delete`, so `main` keeps one entry per job and OS.
 - `CARGO_PROFILE_DEV_DEBUG=line-tables-only` and `CARGO_PROFILE_TEST_DEBUG=line-tables-only` are
@@ -129,6 +131,22 @@ job>`, so a pull request shows `platforms / windows / build`, `… / shard (<nam
   3 to start), so a pull request does not take all 5 macOS runners.
 - Doc tests (`cargo test --doc`) run in `<os>-checks`, since nextest does not run them.
 - The test archive is an artifact of the run, kept one day.
+
+As built:
+
+- The jobs are `platforms / <os> / build`, `… / shard (<name>)`, `… / checks`, `… / ui` and
+  `… / verdict` of the called workflow `os-checks.yml`.
+- The doc tests run in `build`, right after the test archive with its selection and no features:
+  cargo compiles nothing again (measured 8.8 s). In `checks` they rebuilt the whole test profile,
+  7–11 min on a cold runner.
+- `checks` runs only for a platform that has gate checks (`gate-checks`).
+- A shard extracts the archive into the workspace (`--extract-to . --extract-overwrite`), the
+  same path as the build, because the tests start their binaries from compile-time paths
+  (`CARGO_BIN_EXE_*`).
+- A shard starts `cargo-nextest` directly, so it does not get what `cargo nextest run` gives the
+  tests. A shard that installs the toolchain sets `RUSTUP_TOOLCHAIN` and `CARGO` to the pinned
+  toolchain itself, so a test that runs cargo in a fixture outside the workspace uses the pinned
+  toolchain, not the runner's default.
 
 ### 5.4 Coverage baseline (CE-08T.3)
 

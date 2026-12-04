@@ -89,6 +89,26 @@ pub fn load_pins(root: &Path) -> Result<Vec<ToolPin>> {
     parse_pins(&text)
 }
 
+/// The pins of `[tools]`, or with `tool` only the pin of that tool, such as `cargo-nextest` for a
+/// job that runs nothing else.
+///
+/// # Errors
+///
+/// The errors of [`load_pins`], and a config error when `tool` is not pinned in `[tools]`.
+pub fn tool_pins(root: &Path, tool: Option<&str>) -> Result<Vec<ToolPin>> {
+    let pins: Vec<ToolPin> = load_pins(root)?
+        .into_iter()
+        .filter(|pin| tool.is_none_or(|tool| tool == pin.name))
+        .collect();
+    match tool {
+        Some(tool) if pins.is_empty() => Err(config_error(format!(
+            "`{tool}` is not a tool of the gate; [tools] pins {}",
+            KNOWN.join(", ")
+        ))),
+        _ => Ok(pins),
+    }
+}
+
 /// The pins in `text`.
 fn parse_pins(text: &str) -> Result<Vec<ToolPin>> {
     let file = parse_tools_file(text)?;
@@ -340,6 +360,20 @@ mod tests {
     #[test]
     fn pins_load_from_gate_tools_toml() -> crate::Result<()> {
         assert_eq!(load_pins(&repo_root())?, pins());
+        Ok(())
+    }
+
+    // AC: CE-08T.2
+    #[test]
+    fn one_tool_of_the_gate_is_picked_by_name() -> crate::Result<()> {
+        assert_eq!(tool_pins(&repo_root(), None)?, pins());
+        assert_eq!(tool_pins(&repo_root(), Some("cargo-nextest"))?, pins()[..1]);
+        let result = tool_pins(&repo_root(), Some("git-cliff"));
+        assert!(
+            matches!(&result, Err(crate::Error::Config { message, .. })
+                if message.contains("`git-cliff` is not a tool of the gate")),
+            "{result:?}"
+        );
         Ok(())
     }
 

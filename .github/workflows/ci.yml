@@ -12,7 +12,10 @@
 # check: the number of `slow-shard` jobs varies with the tests, so they are not required, and
 # `slow-tests` reports for them and for every job before it. A full pass stores a small pass
 # marker in the cache under `slow-pass-<hash>`; a pull request whose hash has a pass passes from
-# that cache without building. A push to `main` and a manual run never look one up.
+# that cache without building. A push to `main` and a manual run never look one up. The last job,
+# `caches`, prunes the caches a push to `main` replaced. Every cache is restored by every run and
+# saved only by a run on `main` (the actions carry the condition); the debug level of the builds
+# is `line-tables-only`. The 15-minute budget of docs/gate.md section 1 covers this workflow.
 # Per-pull-request checks run on Linux only (D8); Windows and macOS are in platforms.yml.
 name: ci
 
@@ -24,6 +27,10 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
 
 permissions:
   contents: read
@@ -39,7 +46,7 @@ concurrency:
 # request, and `coverage` the merge base. The other links of the slow-test chain fetch only the
 # commit. A pull request saves no build cache and no xtask: it
 # is searched first, so one it saved would win over the cache of `main`. Only the coverage
-# baseline, keyed by the base commit, is saved by whichever run measured it.
+# baseline, one entry per commit of `main`, is saved by the push to `main` that measured it.
 jobs:
   # `gate` also saves the xtask binary on `main`, which the jobs that only need xtask restore
   # instead of building it.
@@ -55,9 +62,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: gate
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
           gui-packages: clippy,docs,lints,ac-trace
-          save-xtask: ${{ github.ref == 'refs/heads/main' }}
+          save-xtask: true
       - run: cargo xtask gate --skip test,coverage,ui,slow-tests
 
   test:
@@ -72,12 +78,11 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: test
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
           gui-packages: test
       - run: cargo xtask gate --only test
 
-  # The baseline of `main` is measured at the merge base and is cached by commit: a pull request
-  # finds the result its base commit stored when it was pushed to main.
+  # The baseline of `main` is cached per commit: a pull request finds the entry of its merge base or
+  # of the nearest cached ancestor, which pushes to main stored.
   coverage:
     name: coverage
     runs-on: ubuntu-latest
@@ -90,14 +95,23 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: coverage
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
           gui-packages: coverage
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Restored by prefix: a pull request whose merge base has no entry finds the entries of
+      # earlier commits of `main`, and the check uses the nearest ancestor. The key has the
+      # toolchain and tools hash, so a prefix restore never crosses toolchains.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/xtask/coverage/cache
-          key: coverage-${{ github.event.pull_request.base.sha || github.sha }}-${{ hashFiles('rust-toolchain.toml', 'gate/tools.toml') }}
-          restore-keys: coverage-
+          key: coverage-${{ hashFiles('rust-toolchain.toml', 'gate/tools.toml') }}-${{ github.event.pull_request.base.sha || github.sha }}
+          restore-keys: |
+            coverage-${{ hashFiles('rust-toolchain.toml', 'gate/tools.toml') }}-
       - run: cargo xtask gate --only coverage
+      # Only a push to `main` saves: its entry and the restored ones, pruned by xtask.
+      - if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/xtask/coverage/cache
+          key: coverage-${{ hashFiles('rust-toolchain.toml', 'gate/tools.toml') }}-${{ github.event.pull_request.base.sha || github.sha }}
 
   # The cached xtask, like `pr` and `approval`. It first asks `xtask needs ui`, which decides as
   # `gate` does: a pull request that changes no code, or a repository without `editor-ui/`, needs
@@ -124,7 +138,7 @@ jobs:
       - if: steps.needs.outputs.needed == 'true' && hashFiles('editor-ui/package.json') != ''
         uses: ./.github/actions/ui
         with:
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
+          save-cache: true
           browser-deps: true
       - run: target/xtask-bin/debug/xtask --root . ui
 
@@ -176,7 +190,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           cache-key: slow
-          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - id: build
         run: cargo xtask slow-tests build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -224,15 +237,17 @@ jobs:
           name: slow-archive
           path: target/slow-tests
       - env:
-          SLOW_FILTER: ${{ matrix.filter }}
-          SLOW_PARTITION: ${{ matrix.partition }}
+          SHARD_ARCHIVE: ${{ matrix.archive }}
+          SHARD_PROFILE: ${{ matrix.profile }}
+          SHARD_FILTER: ${{ matrix.filter }}
+          SHARD_PARTITION: ${{ matrix.partition }}
         run: target/xtask-bin/debug/xtask --root . slow-tests shard
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           overwrite: true
           name: slow-junit-${{ matrix.id }}
-          path: target/nextest/slow/junit.xml
+          path: target/nextest/${{ matrix.profile }}/junit.xml
           retention-days: 1
 
   # The required check of the chain. It always runs and decides in xtask from the results of the
@@ -282,3 +297,25 @@ jobs:
         with:
           path: target/slow-tests/pass.json
           key: slow-pass-${{ needs.slow-plan.outputs.hash }}
+
+  # The last job of a run on `main`: of every family of caches the run may have saved, the newest
+  # entry stays and the older ones go (`xtask prune-caches`), so a save deletes the entry of the
+  # same job and OS it replaces. It waits for every job that saves a cache and runs whatever they
+  # did. Only `main` saves, so only `main` prunes; the caches of pull requests are not touched.
+  caches:
+    name: caches
+    needs: [gate, test, coverage, ui, slow-build]
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/xtask
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: target/xtask-bin/debug/xtask --root . prune-caches

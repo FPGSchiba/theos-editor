@@ -4,13 +4,15 @@
 //!
 //! - [`plan`]: decides whether the run needs the slow tests, computes their input hash and says
 //!   whether to look up a cached pass. Outputs `needed`, `reason`, `hash`, `lookup`.
-//! - [`build`]: builds the slow tests once into a nextest archive, writes the expected tests and
-//!   outputs the shard `matrix` ([`matrix`]).
+//! - [`build`]: builds the slow tests once into a nextest archive, writes the expected tests (a [`crate::shards::plan::Plan`]) and
+//!   outputs the shard `matrix` ([`crate::shards::matrix`]).
 //! - [`shard`]: runs one matrix entry (a heavy test or a slice of the rest) from the archive and
 //!   writes its `JUnit` to `target/nextest/slow/junit.xml`.
 //! - [`verdict`]: the required check `slow-tests`: one verdict from the plan, the job results, the
 //!   expected tests and every shard's `JUnit` (read by [`inputs`]), and whether to store the
 //!   pass [`marker`].
+//!
+//! The shard and verdict logic is shared with the platforms jobs: it lives in [`crate::shards`].
 //!
 //! The runner is described by `RUNNER_OS` and `RUNNER_ARCH`, which GitHub Actions sets.
 
@@ -20,7 +22,6 @@ use crate::{Error, Result};
 pub mod build;
 pub mod inputs;
 pub mod marker;
-pub mod matrix;
 pub mod plan;
 pub mod shard;
 pub mod verdict;

@@ -20,9 +20,16 @@
 //! and is not part of the name. The rustc is the one that goes with that cargo (see
 //! [`capture_rustc_version`](crate::process::capture_rustc_version)).
 //!
-//! The file holds the per-crate numbers, not cargo-llvm-cov's export, because an export has the
-//! absolute paths of the place it was made in and the numbers are all the comparison needs. An
-//! entry that cannot be read is measured again.
+//! The file is `{"commit": "<sha>", "crates": {...}}`: the per-crate numbers, not cargo-llvm-cov's
+//! export, because an export has the absolute paths of the place it was made in and the numbers
+//! are all the comparison needs. An entry that cannot be read, has no `commit` (the plain map of
+//! earlier versions) or has a `commit` that differs from its name is ignored.
+//!
+//! When the merge base has no entry, `find` takes the entry of the nearest ancestor of the merge
+//! base that is cached (the fewest commits between it and the merge base, then the smaller sha),
+//! and `note` names it in the verdict. Only when no entry of the toolchain and cargo-llvm-cov
+//! at hand is an ancestor is the merge base measured. `store` keeps the entry of `HEAD` and the
+//! nearest ancestors of it, `KEEP` entries in all.
 //!
 //! A commit without `xtask/Cargo.toml` has no baseline: it is the one before the gate existed,
 //! and there is nothing to run there, so `measure_with` gives `None`.
@@ -32,6 +39,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::{CrateCoverage, Llvm, io_error, llvm_cov_command, parse_llvm_cov, work_dir};
@@ -44,8 +52,98 @@ type Coverage = BTreeMap<String, CrateCoverage>;
 /// The file whose presence says that the commit has the gate.
 const XTASK_MANIFEST: &str = "xtask/Cargo.toml";
 
-/// The coverage of the commit `sha` per crate, from the cache in `cache_dir` or measured with
-/// `llvm` in a temporary work tree that builds in `build_dir`, and `None` when the commit has no
+/// How many entries the cache keeps: the one of `HEAD` and the nearest ancestors of it.
+pub(crate) const KEEP: usize = 30;
+
+/// Where a [`Baseline`] came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Source {
+    /// The cache has the merge base itself.
+    Exact,
+    /// The cache has the nearest ancestor of the merge base that it has.
+    Ancestor,
+    /// Nothing usable was cached, so the merge base was measured.
+    Measured,
+}
+
+/// The coverage a pull request is compared with, and the commit it is the coverage of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Baseline {
+    /// The commit that was measured.
+    pub commit: String,
+    /// Its coverage per crate.
+    pub coverage: Coverage,
+    /// Where it came from.
+    pub source: Source,
+}
+
+/// What the verdict says about the baseline. `merge_base` is the commit of the comparison; the
+/// shas are cut to twelve digits.
+pub(crate) fn note(baseline: &Baseline, merge_base: &str) -> String {
+    let short = |sha: &str| sha.get(..12).unwrap_or(sha).to_owned();
+    let merge_base = short(merge_base);
+    match baseline.source {
+        Source::Exact => format!("baseline: the merge base {merge_base}, from the cache"),
+        Source::Ancestor => format!(
+            "baseline: {}, the nearest cached ancestor of the merge base {merge_base}, which is \
+             not cached",
+            short(&baseline.commit)
+        ),
+        Source::Measured => format!(
+            "baseline: the merge base {merge_base}, measured: no cached baseline of it or of an \
+             ancestor"
+        ),
+    }
+}
+
+/// The cached baseline of the commit `merge_base`, or else of its nearest cached ancestor, or
+/// `None` when the cache has neither. Nothing is measured.
+///
+/// # Errors
+///
+/// Fails when `merge_base` is unknown or git or the toolchain cannot be asked.
+pub(crate) fn find(
+    llvm: &dyn Llvm,
+    root: &Path,
+    merge_base: &str,
+    cache_dir: &Path,
+) -> Result<Option<Baseline>> {
+    let git = Git::new(root);
+    let sha = git.rev_parse(merge_base)?;
+    let suffix = name_suffix(llvm, root)?;
+    if let Some(coverage) = read_cache(&cache_dir.join(format!("{sha}{suffix}")), &sha) {
+        return Ok(Some(Baseline {
+            commit: sha,
+            coverage,
+            source: Source::Exact,
+        }));
+    }
+    let mut nearest: Option<(u64, Entry)> = None;
+    for entry in entries(cache_dir, &suffix) {
+        // A commit this repository does not know, or one that is not behind the merge base, is
+        // not a candidate.
+        if !git.is_ancestor(&entry.commit, &sha).unwrap_or(false) {
+            continue;
+        }
+        let Ok(distance) = git.count(&format!("{}..{sha}", entry.commit)) else {
+            continue;
+        };
+        let better = nearest
+            .as_ref()
+            .is_none_or(|(best, held)| (distance, &entry.commit) < (*best, &held.commit));
+        if better {
+            nearest = Some((distance, entry));
+        }
+    }
+    Ok(nearest.map(|(_, entry)| Baseline {
+        commit: entry.commit,
+        coverage: entry.coverage,
+        source: Source::Ancestor,
+    }))
+}
+
+/// The baseline of the merge base `sha` from [`find`], else measured with `llvm` in a temporary
+/// work tree that builds in `build_dir` and cached, and `None` when the commit has no
 /// `xtask/Cargo.toml`. A relative `root` is taken from the current directory, because the paths in
 /// the export are absolute.
 ///
@@ -59,7 +157,7 @@ pub(crate) fn measure_with(
     sha: &str,
     cache_dir: &Path,
     build_dir: &Path,
-) -> Result<Option<Coverage>> {
+) -> Result<Option<Baseline>> {
     // The paths in the export are absolute, and the work tree must be found from where cargo
     // runs, so a root that is relative would match none of them.
     let root = std::path::absolute(root).map_err(io_error(root))?;
@@ -68,10 +166,10 @@ pub(crate) fn measure_with(
     if git.show(&sha, XTASK_MANIFEST)?.is_none() {
         return Ok(None);
     }
-    let cache = cache_file(llvm, &root, &sha, cache_dir)?;
-    if let Some(cached) = read_cache(&cache) {
-        return Ok(Some(cached));
+    if let Some(found) = find(llvm, &root, &sha, cache_dir)? {
+        return Ok(Some(found));
     }
+    let cache = cache_file(llvm, &root, &sha, cache_dir)?;
     let work = work_dir(&root);
     let measured = in_worktree(&git, &work.join("wt"), &sha, |tree| {
         let export = work.join("base.json");
@@ -94,12 +192,17 @@ pub(crate) fn measure_with(
         let json = fs::read_to_string(&export).map_err(io_error(&export))?;
         parse_llvm_cov(&json, &llvm.cargo_root(tree)?)
     })?;
-    write_cache(&cache, &measured)?;
-    Ok(Some(measured))
+    write_cache(&cache, &sha, &measured)?;
+    Ok(Some(Baseline {
+        commit: sha,
+        coverage: measured,
+        source: Source::Measured,
+    }))
 }
 
 /// Puts `coverage`, the head result of the commit `sha`, in the cache where `measure_with` looks
-/// for a baseline.
+/// for a baseline, and removes the entries that are not among the [`KEEP`] nearest ancestors of
+/// `sha` (itself included).
 pub(crate) fn store(
     llvm: &dyn Llvm,
     root: &Path,
@@ -107,16 +210,75 @@ pub(crate) fn store(
     cache_dir: &Path,
     coverage: &Coverage,
 ) -> Result<()> {
-    let sha = Git::new(root).rev_parse(sha)?;
+    let git = Git::new(root);
+    let sha = git.rev_parse(sha)?;
     let cache = cache_file(llvm, root, &sha, cache_dir)?;
-    write_cache(&cache, coverage)
+    write_cache(&cache, &sha, coverage)?;
+    let mut ancestors = Vec::new();
+    let mut others = Vec::new();
+    for entry in entries(cache_dir, &name_suffix(llvm, root)?) {
+        let distance = match git.is_ancestor(&entry.commit, &sha) {
+            Ok(true) => git.count(&format!("{}..{sha}", entry.commit)).ok(),
+            _ => None,
+        };
+        match distance {
+            Some(distance) => ancestors.push((distance, entry)),
+            None => others.push(entry),
+        }
+    }
+    ancestors.sort_by(|(a, left), (b, right)| (a, &left.commit).cmp(&(b, &right.commit)));
+    let dropped = ancestors.split_off(KEEP.min(ancestors.len()));
+    for entry in dropped.into_iter().map(|(_, entry)| entry).chain(others) {
+        fs::remove_file(&entry.path).map_err(io_error(&entry.path))?;
+    }
+    Ok(())
 }
 
 /// `<cache_dir>/<sha>-<toolchain>-<llvm-cov>.json`, see the module documentation.
 fn cache_file(llvm: &dyn Llvm, root: &Path, sha: &str, cache_dir: &Path) -> Result<PathBuf> {
+    Ok(cache_dir.join(format!("{sha}{}", name_suffix(llvm, root)?)))
+}
+
+/// `-<toolchain>-<llvm-cov>.json`: what the names of the entries of this run end with.
+fn name_suffix(llvm: &dyn Llvm, root: &Path) -> Result<String> {
     let toolchain = short_hash(&llvm.toolchain(root)?);
     let version = llvm.version(root)?;
-    Ok(cache_dir.join(format!("{sha}-{toolchain}-{version}.json")))
+    Ok(format!("-{toolchain}-{version}.json"))
+}
+
+/// One readable entry of the cache.
+struct Entry {
+    commit: String,
+    coverage: Coverage,
+    path: PathBuf,
+}
+
+/// The readable entries of `cache_dir` whose names end with `suffix`.
+fn entries(cache_dir: &Path, suffix: &str) -> Vec<Entry> {
+    let Ok(dir) = fs::read_dir(cache_dir) else {
+        return Vec::new();
+    };
+    let mut found: Vec<Entry> = dir
+        .filter_map(|item| {
+            let path = item.ok()?.path();
+            let name = path.file_name()?.to_str()?;
+            let commit = name.strip_suffix(suffix)?;
+            let coverage = read_cache(&path, commit)?;
+            Some(Entry {
+                commit: commit.to_owned(),
+                coverage,
+                path,
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| a.commit.cmp(&b.commit));
+    found
+}
+
+#[derive(Serialize, Deserialize)]
+struct CacheFile {
+    commit: String,
+    crates: Coverage,
 }
 
 /// The first twelve hex digits of the sha256 of `text`.
@@ -131,22 +293,25 @@ fn short_hash(text: &str) -> String {
         })
 }
 
-fn read_cache(path: &Path) -> Option<Coverage> {
+/// The numbers of the entry at `path`, when it can be read and says it is of `commit`.
+fn read_cache(path: &Path, commit: &str) -> Option<Coverage> {
     let text = fs::read_to_string(path).ok()?;
-    let coverage: Coverage = serde_json::from_str(&text).ok()?;
-    coverage
-        .values()
-        .all(|crate_| crate_.covered <= crate_.count)
-        .then_some(coverage)
+    let file: CacheFile = serde_json::from_str(&text).ok()?;
+    (file.commit == commit && file.crates.values().all(|c| c.covered <= c.count))
+        .then_some(file.crates)
 }
 
 /// Writes the entry through a temporary file, so that a run that is killed does not leave half
 /// of one.
-fn write_cache(path: &Path, coverage: &Coverage) -> Result<()> {
+fn write_cache(path: &Path, commit: &str, coverage: &Coverage) -> Result<()> {
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(io_error(dir))?;
     }
-    let mut text = serde_json::to_string_pretty(coverage).map_err(|_| Error::Parse {
+    let file = CacheFile {
+        commit: commit.to_owned(),
+        crates: coverage.clone(),
+    };
+    let mut text = serde_json::to_string_pretty(&file).map_err(|_| Error::Parse {
         what: "the coverage to cache".to_owned(),
         message: "it cannot be written as JSON".to_owned(),
     })?;
@@ -237,6 +402,29 @@ mod tests {
             fs::write(output, export.to_string()).map_err(io_error(output))?;
             Ok(true)
         }
+    }
+
+    /// `super::measure_with` with only the numbers, for the tests that do not look at the source.
+    fn measure_with(
+        llvm: &dyn Llvm,
+        root: &Path,
+        sha: &str,
+        cache_dir: &Path,
+        build_dir: &Path,
+    ) -> Result<Option<Coverage>> {
+        super::measure_with(llvm, root, sha, cache_dir, build_dir)
+            .map(|found| found.map(|baseline| baseline.coverage))
+    }
+
+    /// Writes the entry of `sha` as the fake llvm-cov and the toolchain `hash` name it.
+    fn put(cache: &Path, sha: &str, hash: &str, coverage: &Coverage) -> TestResult {
+        fs::create_dir_all(cache)?;
+        let file = json!({ "commit": sha, "crates": coverage });
+        fs::write(
+            cache.join(format!("{sha}-{hash}-0.9.1.json")),
+            file.to_string(),
+        )?;
+        Ok(())
     }
 
     /// The build directory of the head that the tests hand to `measure_with`.
@@ -509,6 +697,7 @@ mod tests {
             "[1, 2]",
             r#"{"a": {"covered": "x", "count": 1}}"#,
             r#"{"a": {"covered": 5, "count": 1}}"#,
+            r#"{"a": {"covered": 5, "count": 10}}"#,
         ];
         for text in wrong {
             fs::write(&entry, text)?;
@@ -519,7 +708,7 @@ mod tests {
                 "{text}"
             );
             assert_eq!(llvm.runs.get(), 1, "{text}");
-            assert_eq!(read_cache(&entry), Some(a(70)), "{text}");
+            assert_eq!(read_cache(&entry, &first), Some(a(70)), "{text}");
         }
         Ok(())
     }
@@ -668,6 +857,152 @@ mod tests {
         let llvm = FakeLlvm::new(70);
         measure_with(&llvm, dir.path(), &first, &cache, &build())?;
         assert_eq!(*llvm.targets.borrow(), [Some(build())]);
+        Ok(())
+    }
+
+    // AC: CE-08T.3
+    #[test]
+    fn an_exact_baseline_is_used() -> TestResult {
+        let (dir, first, cache) = repo()?;
+        put(&cache, &first, TOOLCHAIN_HASH, &a(77))?;
+        let llvm = FakeLlvm::new(10);
+        let found = find(&llvm, dir.path(), &first, &cache)?.ok_or("no baseline")?;
+        assert_eq!(found.source, Source::Exact);
+        assert_eq!(found.commit, first);
+        assert_eq!(found.coverage, a(77));
+        assert_eq!(llvm.runs.get(), 0);
+        assert_eq!(
+            note(&found, &first),
+            format!("baseline: the merge base {}, from the cache", &first[..12])
+        );
+        Ok(())
+    }
+
+    // AC: CE-08T.3
+    #[test]
+    fn an_ancestor_s_baseline_is_used_and_named() -> TestResult {
+        let (dir, first, cache) = repo()?;
+        let second = git(dir.path(), &["rev-parse", "HEAD"])?;
+        let third = commit(dir.path(), "feat: third")?;
+        put(&cache, &first, TOOLCHAIN_HASH, &a(60))?;
+        put(&cache, &second, TOOLCHAIN_HASH, &a(80))?;
+        let llvm = FakeLlvm::new(10);
+        let found = super::measure_with(&llvm, dir.path(), &third, &cache, &build())?
+            .ok_or("no baseline")?;
+        // The nearer of the two cached ancestors wins, and nothing is measured.
+        assert_eq!(found.source, Source::Ancestor);
+        assert_eq!(found.commit, second);
+        assert_eq!(found.coverage, a(80));
+        assert_eq!(llvm.runs.get(), 0);
+        assert_eq!(
+            note(&found, &third),
+            format!(
+                "baseline: {}, the nearest cached ancestor of the merge base {}, which is not \
+                 cached",
+                &second[..12],
+                &third[..12]
+            )
+        );
+        Ok(())
+    }
+
+    // AC: CE-08T.3
+    #[test]
+    fn a_non_ancestor_is_refused_and_measured() -> TestResult {
+        let (dir, first, cache) = repo()?;
+        let path = dir.path();
+        git(path, &["switch", "-q", "-c", "side", &first])?;
+        let side = commit(path, "fix: on the side")?;
+        git(path, &["switch", "-q", "main"])?;
+        let second = git(path, &["rev-parse", "HEAD"])?;
+        put(&cache, &side, TOOLCHAIN_HASH, &a(95))?;
+        let llvm = FakeLlvm::new(70);
+        assert_eq!(find(&llvm, path, &second, &cache)?, None);
+        let found =
+            super::measure_with(&llvm, path, &second, &cache, &build())?.ok_or("no baseline")?;
+        assert_eq!(found.source, Source::Measured);
+        assert_eq!(found.coverage, a(70));
+        assert_eq!(llvm.runs.get(), 1);
+        assert_eq!(
+            note(&found, &second),
+            format!(
+                "baseline: the merge base {}, measured: no cached baseline of it or of an \
+                 ancestor",
+                &second[..12]
+            )
+        );
+        Ok(())
+    }
+
+    // AC: CE-08T.3
+    #[test]
+    fn a_file_without_its_commit_is_ignored() -> TestResult {
+        let (dir, first, cache) = repo()?;
+        let second = git(dir.path(), &["rev-parse", "HEAD"])?;
+        fs::create_dir_all(&cache)?;
+        // The plain map of earlier versions.
+        fs::write(
+            cache.join(format!("{first}-{TOOLCHAIN_HASH}-0.9.1.json")),
+            serde_json::to_string(&a(60))?,
+        )?;
+        // A commit that is not the one of the name.
+        let other = json!({ "commit": second, "crates": a(70) });
+        fs::write(
+            cache.join(format!("{second}-{TOOLCHAIN_HASH}-0.9.1.json")),
+            other.to_string().replace(&second, &first),
+        )?;
+        let third = commit(dir.path(), "feat: third")?;
+        let llvm = FakeLlvm::new(10);
+        assert_eq!(find(&llvm, dir.path(), &third, &cache)?, None);
+        assert_eq!(find(&llvm, dir.path(), &first, &cache)?, None);
+        Ok(())
+    }
+
+    // AC: CE-08T.3
+    #[test]
+    fn another_toolchain_s_file_is_not_a_candidate() -> TestResult {
+        let (dir, first, cache) = repo()?;
+        let second = git(dir.path(), &["rev-parse", "HEAD"])?;
+        put(&cache, &first, OTHER_TOOLCHAIN_HASH, &a(60))?;
+        let llvm = FakeLlvm::new(10);
+        assert_eq!(find(&llvm, dir.path(), &second, &cache)?, None);
+        Ok(())
+    }
+
+    // AC: CE-08T.3
+    #[test]
+    fn store_keeps_the_nearest_ancestors() -> TestResult {
+        let (dir, first, cache) = repo()?;
+        let mut shas = vec![first];
+        for n in 0..30 {
+            shas.push(commit(dir.path(), &format!("feat: more {n}"))?);
+        }
+        assert_eq!(shas.len(), 31);
+        // The entries of the first thirty are there; storing the 31st leaves thirty in all.
+        for sha in &shas[..30] {
+            put(&cache, sha, TOOLCHAIN_HASH, &a(50))?;
+        }
+        // An entry of another toolchain is not this run's to prune.
+        put(&cache, &shas[0], OTHER_TOOLCHAIN_HASH, &a(50))?;
+        store(&FakeLlvm::new(0), dir.path(), &shas[30], &cache, &a(88))?;
+        let names = entries(&cache)?;
+        assert_eq!(names.len(), 31, "{names:?}");
+        let ours = names
+            .iter()
+            .filter(|name| name.ends_with(&format!("-{TOOLCHAIN_HASH}-0.9.1.json")))
+            .count();
+        assert_eq!(ours, KEEP);
+        // The oldest of this run's entries is the one that went.
+        assert!(
+            !cache
+                .join(format!("{}-{TOOLCHAIN_HASH}-0.9.1.json", shas[0]))
+                .exists()
+        );
+        assert!(
+            cache
+                .join(format!("{}-{TOOLCHAIN_HASH}-0.9.1.json", shas[30]))
+                .exists()
+        );
         Ok(())
     }
 

@@ -87,18 +87,18 @@ pub fn test(ci: bool, packages: Packages) -> Vec<CargoCommand> {
     let profile = if ci { "ci" } else { "default" };
     match packages {
         Packages::Workspace => test_workspace(profile),
-        Packages::Gate => vec![
-            cargo(&[
-                "nextest",
-                "run",
-                "-p",
-                GATE_PACKAGE,
-                "--locked",
-                "--profile",
-                profile,
-            ]),
-            cargo(&["test", "--doc", "-p", GATE_PACKAGE, "--locked"]),
-        ],
+        Packages::Gate => vec![cargo(&[
+            "nextest",
+            "run",
+            "-p",
+            GATE_PACKAGE,
+            "--locked",
+            "--profile",
+            profile,
+        ])]
+        .into_iter()
+        .chain(doc_tests(packages))
+        .collect(),
     }
 }
 
@@ -125,8 +125,21 @@ fn test_workspace(profile: &str) -> Vec<CargoCommand> {
             "--profile",
             profile,
         ]),
-        cargo(&["test", "--doc", "--workspace", "--locked"]),
     ]
+    .into_iter()
+    .chain(doc_tests(Packages::Workspace))
+    .collect()
+}
+
+/// The doc tests of `packages`: `cargo test --doc --workspace --locked`, or
+/// `cargo test --doc -p xtask --locked` for [`Packages::Gate`]. Nextest cannot run them, so `test`
+/// and `platforms doc-tests` both run these.
+#[must_use]
+pub fn doc_tests(packages: Packages) -> Vec<CargoCommand> {
+    vec![match packages {
+        Packages::Workspace => cargo(&["test", "--doc", "--workspace", "--locked"]),
+        Packages::Gate => cargo(&["test", "--doc", "-p", GATE_PACKAGE, "--locked"]),
+    }]
 }
 
 /// `cargo nextest run --locked -p <package>… --profile slow --no-tests=warn`: the slow tests, the

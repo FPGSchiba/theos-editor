@@ -48,7 +48,8 @@ tag vX.Y.Z   ──► release.yml: tests on windows-latest, ubuntu-latest, maco
    created with the token of the release App, so it starts `release.yml`.
 3. **Build and publish.** The tag starts `release.yml`. It first runs the full test suite on
    Windows, Linux, macOS on Apple silicon and macOS on Intel (`macos-15-intel`), every check
-   forced to run (`gate --every`). Windows and macOS are not part of the per-PR gate, so this is
+   forced to run (`--every`): one call of `os-checks.yml` per OS, the jobs `platforms.yml` runs
+   (`docs/gate.md` §1). Windows and macOS are not part of the per-PR gate, so this is
    where a break on one of them is caught before anything ships. Every job waits for the one
    before it. Then it builds, checksums and creates the GitHub Release; it attests the artifacts
    once the repository is public (§8). If any platform fails, no release is created; the fix goes
@@ -111,7 +112,7 @@ Workflows:
 | Workflow | Triggers | Jobs |
 |---|---|---|
 | `release-plz.yml` | push to `main`; push to the branch of a release PR (`release-plz-*`) | `release` (tag), `release-pr`, `changelog` |
-| `release.yml` | tag `v*`; label `release`; `workflow_dispatch` | `plan`, `test`, `build`, `assemble`, `publish` |
+| `release.yml` | tag `v*`; label `release`; `workflow_dispatch` | `plan`, `test` (one call of `os-checks.yml` per OS), `build`, `assemble`, `publish` |
 
 The release App's token does every write of `release-plz.yml`; the workflows' own token only reads.
 The tag ruleset lets only the App create `v*` tags (`docs/gate.md` §6).
