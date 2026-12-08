@@ -5,15 +5,18 @@
 //! - `trait_`: the [`Generator`] trait.
 //! - `job`: [`SeedJob`] and [`RunEvent`].
 //! - `error`: [`GenError`] and its [`ErrorClass`].
+//! - `registry`: [`Registry`] and the [`catalogue`].
 //! - [`adapters`]: the adapter table [`ADAPTERS`] and one module per adapter.
 
 pub mod adapters;
 mod error;
 mod job;
+mod registry;
 mod trait_;
 
 pub use adapters::{ADAPTERS, AdapterContext, AdapterFn};
 pub use error::{ErrorClass, GenError};
 pub use job::{RunEvent, SeedJob};
+pub use registry::{CatalogueEntry, Registry, catalogue};
 pub use theos_gen_protocol::process::Cancel;
 pub use trait_::Generator;

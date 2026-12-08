@@ -1,0 +1,2 @@
+Synthetic fixture project for the generator layer (P09), not canon. `tools/maps/recipes` holds two
+small map recipes copied from the theos-maps fixtures. Settings files are written by the tests.
