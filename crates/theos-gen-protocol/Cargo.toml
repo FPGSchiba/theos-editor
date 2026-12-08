@@ -14,10 +14,12 @@ workspace = true
 # `fake_generator_path()` for the tests of other crates (P09 §5.3).
 fake = []
 
-[[bin]]
+# Test infrastructure, never shipped: the fake process generator the tests spawn (P09 §5.3). It is
+# an example, not a binary: `fake_generator()` builds it without coverage instrumentation, so it is
+# never profiled, and an example is not measured code (`lints` rule `sources`, `coverage`).
+[[example]]
 name = "theos-fake-generator"
-path = "src/bin/theos-fake-generator.rs"
-test = false
+path = "examples/theos-fake-generator.rs"
 
 [dependencies]
 serde.workspace = true
@@ -33,3 +35,6 @@ nix.workspace = true
 
 [dev-dependencies]
 sysinfo.workspace = true
+# The crate's own tests spawn the fake through `fake_generator()`, never the instrumented
+# `CARGO_BIN_EXE_theos-fake-generator`.
+theos-gen-protocol = { workspace = true, features = ["fake"] }
