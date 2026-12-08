@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const BIN: &str = "theos-fake-generator";
 
@@ -91,10 +93,65 @@ fn build() -> Result<PathBuf, String> {
             String::from_utf8_lossy(&output.stderr)
         ));
     }
-    Ok(own_target
+    let uplifted = own_target
         .join(profile)
         .join("examples")
-        .join(format!("{BIN}{}", std::env::consts::EXE_SUFFIX)))
+        .join(format!("{BIN}{}", std::env::consts::EXE_SUFFIX));
+    private_copy(&uplifted, &own_target.join("run"), COPY_PATIENCE)
+}
+
+/// How long [`private_copy`] waits for a source that another process is re-linking.
+const COPY_PATIENCE: Duration = Duration::from_secs(5);
+
+/// Copies `source` to `<run_root>/<pid>-<nanos>-<n>/<file name>` and returns that path.
+///
+/// Test processes run in parallel (one process per test under nextest) and each runs the same
+/// `cargo build`. Cargo re-links, that is removes and re-creates, the uplifted executable even when
+/// the unit is fresh, so for an instant another process's file can be missing (ENOENT on Unix) or
+/// locked (a sharing violation on Windows). A process therefore spawns its own copy, which cargo
+/// never touches. Only the copy itself can meet the race, so it is retried for `patience`.
+fn private_copy(source: &Path, run_root: &Path, patience: Duration) -> Result<PathBuf, String> {
+    static COUNTER: AtomicU32 = AtomicU32::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let folder = run_root.join(format!(
+        "{}-{nanos}-{}",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::create_dir_all(&folder).map_err(|e| format!("create {}: {e}", folder.display()))?;
+    let name = source
+        .file_name()
+        .ok_or_else(|| format!("{} has no file name", source.display()))?;
+    let temp = folder.join(format!("tmp-{}", name.to_string_lossy()));
+    let started = Instant::now();
+    loop {
+        match std::fs::copy(source, &temp) {
+            Ok(_) => break,
+            Err(error) if is_relink_race(&error) && started.elapsed() < patience => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(error) => {
+                return Err(format!(
+                    "copy {} to {}: {error}",
+                    source.display(),
+                    temp.display()
+                ));
+            }
+        }
+    }
+    let target = folder.join(name);
+    std::fs::rename(&temp, &target)
+        .map_err(|e| format!("rename {} to {}: {e}", temp.display(), target.display()))?;
+    Ok(target)
+}
+
+/// Whether a failed copy may be the moment another process re-links the source: it is missing, or
+/// (Windows, raw error 32) locked by the linker.
+fn is_relink_race(error: &std::io::Error) -> bool {
+    error.kind() == std::io::ErrorKind::NotFound
+        || (cfg!(windows) && error.raw_os_error() == Some(32))
 }
 
 /// Removes from `command` the environment through which `cargo llvm-cov` instruments a build and
@@ -149,7 +206,53 @@ fn profile_name() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::is_rustflags;
+    use std::time::Duration;
+
+    use super::{fake_generator_path, is_rustflags, private_copy};
+
+    #[test]
+    fn the_fake_generator_runs_from_a_private_copy() {
+        let path = fake_generator_path();
+        assert!(path.exists(), "{}", path.display());
+        assert!(
+            path.components().any(|c| c.as_os_str() == "run"),
+            "{}",
+            path.display()
+        );
+    }
+
+    #[test]
+    fn concurrent_private_copies_are_distinct_and_exist() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = dir.path().join("tool.bin");
+        std::fs::write(&source, b"payload").expect("write source");
+        let run_root = dir.path().join("run");
+        let paths: Vec<_> = std::thread::scope(|scope| {
+            let handles: Vec<_> = (0..4)
+                .map(|_| scope.spawn(|| private_copy(&source, &run_root, Duration::ZERO)))
+                .collect();
+            handles
+                .into_iter()
+                .map(|h| h.join().expect("thread").expect("copy"))
+                .collect()
+        });
+        for (i, path) in paths.iter().enumerate() {
+            assert_eq!(std::fs::read(path).expect("read copy"), b"payload");
+            assert!(!paths[..i].contains(path), "{}", path.display());
+        }
+    }
+
+    #[test]
+    fn a_missing_source_fails_with_a_clear_message() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let error = private_copy(
+            &dir.path().join("absent"),
+            &dir.path().join("run"),
+            Duration::ZERO,
+        )
+        .expect_err("no source");
+        assert!(error.starts_with("copy "), "{error}");
+    }
 
     #[test]
     fn every_rustflags_variable_of_cargo_is_recognised() {
