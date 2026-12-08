@@ -7,12 +7,23 @@ use crate::propose::TextChange;
 /// more lines around them until the old part occurs exactly once in `old`. Both texts have LF
 /// line ends, as the `edit` step reads a record.
 pub(super) fn text_change(old: &str, new: &str) -> TextChange {
+    if old.is_empty() {
+        return TextChange {
+            old: String::new(),
+            new: new.to_owned(),
+        };
+    }
     let (prefix, suffix) = common_ends(old, new);
     let mut start = line_start(old, prefix);
     let mut end = line_end(old, old.len() - suffix);
+    // Each round widens the part by a line on each side; the whole text occurs once.
     while !occurs_once(old, &old[start..end]) {
         start = line_start(old, start.saturating_sub(1));
-        end = line_end(old, (end + 1).min(old.len()));
+        let next = old[end..]
+            .chars()
+            .next()
+            .map_or(end, |c| end + c.len_utf8());
+        end = line_end(old, next);
     }
     let tail = old.len() - end;
     TextChange {
@@ -111,6 +122,22 @@ mod tests {
         let same = "same\nsame\nsame\n";
         let change = text_change(same, "same\nsame\nsame\nsame\n");
         assert_eq!(applied(same, &change), "same\nsame\nsame\nsame\n");
+    }
+
+    #[test]
+    fn growth_steps_over_a_line_that_starts_with_a_wide_character() {
+        let old = "x\né\nx\né\n";
+        let new = "x\né\nX\né\n";
+        let change = text_change(old, new);
+        assert_eq!(applied(old, &change), new);
+        let at_end = text_change("é\nx\né\nx\n", "é\nx\né\nx\ny\n");
+        assert_eq!(applied("é\nx\né\nx\n", &at_end), "é\nx\né\nx\ny\n");
+    }
+
+    #[test]
+    fn an_empty_text_becomes_the_whole_new_text() {
+        let change = text_change("", "a\n");
+        assert_eq!((change.old.as_str(), change.new.as_str()), ("", "a\n"));
     }
 
     #[test]

@@ -154,7 +154,8 @@ pub(crate) fn plan_in(
         .is_some_and(|f| f.origin_m.is_some());
     if parent_kind == "map" && child && run.from.is_none() {
         return Err(GenError::Refused(format!(
-            "seed {seed} of run {} is a child map (its frame has `origin_m`); a child map run              needs `from`, the parent map's version",
+            "seed {seed} of run {} is a child map (its frame has `origin_m`); a child map run \
+             needs `from`, the parent map's version",
             run.id
         )));
     }

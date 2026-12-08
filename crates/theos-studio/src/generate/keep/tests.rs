@@ -333,8 +333,13 @@ fn a_child_map_seed_of_a_run_without_from_is_refused() -> TestResult {
     manifest["frame"]["origin_m"] = serde_json::json!([10, 20]);
     std::fs::write(&manifest_path, serde_json::to_string_pretty(&manifest)?)?;
     let result = project.keep(&run, 2, &[]);
+    let expected = format!(
+        "refused: seed 2 of run {} is a child map (its frame has `origin_m`); a child map run \
+         needs `from`, the parent map's version",
+        run.id
+    );
     assert!(
-        matches!(&result, Err(StudioError::Generate { message }) if message.contains("needs `from`")),
+        matches!(&result, Err(StudioError::Generate { message }) if *message == expected),
         "{result:?}"
     );
     assert!(!project.root.join(V2).exists());

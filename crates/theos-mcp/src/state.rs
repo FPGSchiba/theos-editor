@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use theos_content::Index;
-use theos_studio::generate::run::RunHandle;
+use theos_studio::generate::run::{Owner, RunFile, RunHandle};
 use theos_studio::session::Session;
 use theos_studio::{StudioError, Workspace, find_root, report};
 use theos_vcs::Git;
@@ -43,12 +43,14 @@ impl State {
         }
     }
 
-    /// The id of the session's run while it has queued or running seeds.
+    /// The id of the open session's run while it has queued or running seeds. A run of an
+    /// earlier session of this process (one that ended) never makes a new session busy.
     #[must_use]
     pub fn busy_run(&self) -> Option<&str> {
+        let session = self.agent.id();
         self.run
             .as_ref()
-            .filter(|run| run.snapshot().seeds.iter().any(|seed| seed.state.is_open()))
+            .filter(|run| busy(&run.snapshot(), session))
             .map(RunHandle::id)
     }
 
@@ -150,10 +152,51 @@ impl State {
     }
 }
 
+/// Whether `run` belongs to the session `session` and still has queued or running seeds.
+fn busy(run: &RunFile, session: Option<&str>) -> bool {
+    let own = matches!((&run.owner.by, session), (Owner::Session(by), Some(id)) if by == id);
+    own && run.seeds.iter().any(|seed| seed.state.is_open())
+}
+
 /// Opens the workspace the locator names.
 fn open(locator: &Locator) -> Result<Workspace, StudioError> {
     match locator {
         Locator::Given(root) => Workspace::open(root),
         Locator::Search(start) => Workspace::open(&find_root(start)?),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Map;
+    use theos_studio::generate::run::{OwnerFile, SeedFile, SeedState};
+
+    fn run(by: &str, state: SeedState) -> RunFile {
+        RunFile {
+            id: "r-20261208-101500-0001".to_owned(),
+            generator: "proc".to_owned(),
+            recipe: "plain".to_owned(),
+            parent: None,
+            from: None,
+            inputs: Map::new(),
+            notes: Vec::new(),
+            owner: OwnerFile {
+                by: Owner::Session(by.to_owned()),
+                started: "2026-12-08T10:15:00Z".to_owned(),
+            },
+            seeds: vec![SeedFile {
+                state,
+                ..SeedFile::queued(1)
+            }],
+        }
+    }
+
+    #[test]
+    fn only_an_open_run_of_the_current_session_is_busy() {
+        assert!(busy(&run("s-0001", SeedState::Running), Some("s-0001")));
+        assert!(!busy(&run("s-0001", SeedState::Done), Some("s-0001")));
+        assert!(!busy(&run("s-0001", SeedState::Queued), Some("s-0002")));
+        assert!(!busy(&run("s-0001", SeedState::Queued), None));
     }
 }
