@@ -15,7 +15,7 @@ use theos_gen_protocol::{Description, Event, Manifest, Note, PROTOCOL, Request};
 
 fn command(mode: &str) -> Vec<OsString> {
     vec![
-        OsString::from(env!("CARGO_BIN_EXE_theos-fake-generator")),
+        theos_gen_protocol::fake_generator_path().into_os_string(),
         OsString::from(mode),
     ]
 }
@@ -36,6 +36,12 @@ fn describe_ok() -> Description {
         Outcome::Ok(description) => description,
         other => panic!("describe: {other:?}"),
     }
+}
+
+/// Builds the fake generator (once per test process) and describes it, so that a test that times a
+/// run or starts a deadline does not count the build.
+fn warm_up() {
+    describe_ok();
 }
 
 fn run_mode(
@@ -130,6 +136,7 @@ fn read_pids(file: &Path) -> Option<Vec<u32>> {
 // AC: CE-29.3
 #[test]
 fn cancel_stops_the_whole_tree() {
+    warm_up();
     let out = tempfile::tempdir().unwrap();
     let cancel = Cancel::new();
     let watcher = {
@@ -172,6 +179,7 @@ fn cancel_stops_the_whole_tree() {
 
 #[test]
 fn cancel_returns_within_five_seconds() {
+    warm_up();
     let out = tempfile::tempdir().unwrap();
     let cancel = Cancel::new();
     let later = cancel.clone();
@@ -193,6 +201,7 @@ fn cancel_returns_within_five_seconds() {
 
 #[test]
 fn a_timeout_stops_the_tree() {
+    warm_up();
     let out = tempfile::tempdir().unwrap();
     let opts = Options {
         timeout: Some(Duration::from_millis(300)),
@@ -212,6 +221,7 @@ fn a_timeout_stops_the_tree() {
 
 #[test]
 fn a_line_over_a_mebibyte_is_a_violation() {
+    warm_up();
     let out = tempfile::tempdir().unwrap();
     let started = Instant::now();
     let outcome = run_default("long-line", &request(1, vec![]), out.path());
@@ -275,6 +285,7 @@ fn manifest_and_folder_rules_apply_to_what_the_generator_wrote() {
 
 #[test]
 fn cancel_during_describe_is_cancelled() {
+    warm_up();
     let cancel = Cancel::new();
     let later = cancel.clone();
     std::thread::spawn(move || {
@@ -302,6 +313,7 @@ fn a_command_that_cannot_start_is_failed() {
 
 #[test]
 fn a_violation_after_the_exit_stops_a_descendant_that_holds_the_pipes() {
+    warm_up();
     let out = tempfile::tempdir().unwrap();
     let file = out.path().join("pids.txt");
     let watcher = std::thread::spawn(move || {
@@ -340,6 +352,7 @@ fn a_violation_after_the_exit_stops_a_descendant_that_holds_the_pipes() {
 
 #[test]
 fn a_panicking_handler_stops_the_tree_and_the_panic_propagates() {
+    warm_up();
     let out = tempfile::tempdir().unwrap();
     let description = describe_ok();
     let started = Instant::now();
@@ -381,6 +394,7 @@ fn after_a_violation_the_output_folder_can_be_removed_at_once() {
 // AC: CE-29.3
 #[test]
 fn after_a_cancel_the_output_folder_can_be_removed_at_once() {
+    warm_up();
     let base = tempfile::tempdir().unwrap();
     let out = base.path().join("seed");
     let cancel = Cancel::new();
@@ -489,6 +503,7 @@ impl Drop for KillOnDrop {
 #[cfg(unix)]
 #[test]
 fn a_timeout_ends_the_run_while_a_process_that_left_the_tree_holds_the_pipes() {
+    warm_up();
     let out = tempfile::tempdir().unwrap();
     let pid_file = out.path().join("escaped.pid");
     let _kill = KillOnDrop(pid_file.clone());
