@@ -6,6 +6,7 @@ mod check_action;
 mod commit;
 mod common;
 mod formalism;
+mod generate;
 mod git_version;
 mod hook;
 mod ledger;

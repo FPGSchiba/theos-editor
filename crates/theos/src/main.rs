@@ -1,15 +1,17 @@
-//! The `theos` command line: `check`, `ledger`, `schema`, `formalism`, `new`, `review`, `session`
-//! and `hook install`.
+//! The `theos` command line: `check`, `ledger`, `schema`, `formalism`, `new`, `review`, `session`,
+//! `gen` and `hook install`.
 //!
 //! The binary only parses arguments, calls `theos-studio` and prints. A finding is one line,
 //! `path:line:column: severity rule: message` (`path: severity rule: message` when it has no
 //! position), which P49's problem matcher reads. Exit codes: 0 when the
 //! command ran without error findings, 1 when `check` found errors, 2 when it could not run or
-//! `new` refused, 3 when `review approve` waits for uncommitted edits.
+//! `new` refused, 3 when `review approve` waits for uncommitted edits; `gen run` also exits 1 when a
+//! seed failed and 130 on Ctrl+C.
 
 mod check;
 mod diff_text;
 mod formalism;
+mod generate;
 mod hook;
 mod ledger;
 mod new;
@@ -110,6 +112,14 @@ enum Command {
         #[arg(long, global = true)]
         project: Option<PathBuf>,
     },
+    /// List, describe or run the generators of the project.
+    Gen {
+        #[command(subcommand)]
+        action: generate::Action,
+        /// The project folder; the project above the current folder by default.
+        #[arg(long, global = true)]
+        project: Option<PathBuf>,
+    },
     /// Install or manage git's hooks for the project.
     Hook {
         #[command(subcommand)]
@@ -141,6 +151,8 @@ enum Exit {
     Refused,
     /// `review approve` waits for the human's uncommitted edits.
     Waiting,
+    /// `gen run` was cancelled by Ctrl+C.
+    Interrupted,
 }
 
 impl From<Exit> for ExitCode {
@@ -150,6 +162,7 @@ impl From<Exit> for ExitCode {
             Exit::Errors => ExitCode::from(1),
             Exit::Refused => ExitCode::from(2),
             Exit::Waiting => ExitCode::from(3),
+            Exit::Interrupted => ExitCode::from(130),
         }
     }
 }
@@ -204,6 +217,9 @@ fn run(cli: Cli, out: &mut impl Write, err: &mut impl Write) -> anyhow::Result<E
         }
         Command::Session { action, project } => {
             session::run(action, project.as_deref(), json, out, err)
+        }
+        Command::Gen { action, project } => {
+            generate::run(action, project.as_deref(), json, out, err)
         }
         Command::Hook {
             action: HookAction::Install { folder, force },

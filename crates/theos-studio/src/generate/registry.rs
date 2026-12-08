@@ -2,7 +2,7 @@
 //! `[generators.<id>]` table, built through its adapter, with the build error kept for an entry
 //! that cannot be built so the page can list it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use theos_gen_protocol::Description;
@@ -46,9 +46,21 @@ impl Registry {
     /// `project_root`.
     #[must_use]
     pub fn load(layered: &Layered, enabled_parts: &[String], project_root: &Path) -> Registry {
+        Registry::load_with(layered, enabled_parts, project_root, &[])
+    }
+
+    /// [`Registry::load`] with `extra_recipe_dirs` handed to every adapter that takes recipe
+    /// folders (`theos gen run --recipe-file`).
+    #[must_use]
+    pub fn load_with(
+        layered: &Layered,
+        enabled_parts: &[String],
+        project_root: &Path,
+        extra_recipe_dirs: &[PathBuf],
+    ) -> Registry {
         let entries = merged(layered, enabled_parts)
             .iter()
-            .map(|generator| entry(generator, project_root))
+            .map(|generator| entry(generator, project_root, extra_recipe_dirs))
             .collect();
         Registry { entries }
     }
@@ -59,6 +71,17 @@ impl Registry {
     /// # Errors
     /// [`StudioError::UserSettings`] when a settings file cannot be read.
     pub fn for_workspace(workspace: &Workspace) -> Result<Registry, StudioError> {
+        Registry::for_workspace_with(workspace, &[])
+    }
+
+    /// [`Registry::for_workspace`] with `extra_recipe_dirs`, as [`Registry::load_with`].
+    ///
+    /// # Errors
+    /// [`StudioError::UserSettings`] when a settings file cannot be read.
+    pub fn for_workspace_with(
+        workspace: &Workspace,
+        extra_recipe_dirs: &[PathBuf],
+    ) -> Result<Registry, StudioError> {
         let project = workspace.project();
         let user_dir = user_settings::folder();
         let layered = load(user_dir.as_deref(), Some(project.root())).map_err(|e| {
@@ -71,11 +94,21 @@ impl Registry {
                 message: e.to_string(),
             }
         })?;
-        Ok(Registry::load(
+        Ok(Registry::load_with(
             &layered,
             project.enabled_parts(),
             project.root(),
+            extra_recipe_dirs,
         ))
+    }
+
+    /// The adapter of the generator `id`, when the registry has it.
+    #[must_use]
+    pub fn adapter(&self, id: &str) -> Option<&str> {
+        self.entries
+            .iter()
+            .find(|e| e.id == id)
+            .map(|e| e.adapter.as_str())
     }
 
     /// The generator `id`.
@@ -108,7 +141,7 @@ impl Registry {
     }
 }
 
-fn entry(generator: &MergedGenerator, root: &Path) -> Entry {
+fn entry(generator: &MergedGenerator, root: &Path, extra_recipe_dirs: &[PathBuf]) -> Entry {
     let text = |key: &str| {
         generator
             .table
@@ -136,7 +169,7 @@ fn entry(generator: &MergedGenerator, root: &Path) -> Entry {
         build(&AdapterContext {
             project_root: root,
             table: &generator.table,
-            extra_recipe_dirs: &[],
+            extra_recipe_dirs,
         })
         .map(Arc::from)
     } else {
