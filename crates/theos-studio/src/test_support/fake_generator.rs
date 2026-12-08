@@ -38,6 +38,8 @@ pub(crate) struct FakeGenerator {
     pub estimate: u64,
     /// What `describe` says about notes.
     pub accepts_notes: bool,
+    /// The recipes `describe` lists; empty means one recipe `plain` without inputs.
+    pub recipes: Vec<Recipe>,
 }
 
 static REGISTRY: Mutex<BTreeMap<String, FakeGenerator>> = Mutex::new(BTreeMap::new());
@@ -111,12 +113,16 @@ impl Generator for NamedFake {
             version: "1.0.0".into(),
             produces: vec!["map".into()],
             accepts_notes: self.fake.accepts_notes,
-            recipes: vec![Recipe {
-                id: "plain".into(),
-                title: "Plain (synthetic fake)".into(),
-                inputs: BTreeMap::new(),
-                seeded: true,
-            }],
+            recipes: if self.fake.recipes.is_empty() {
+                vec![Recipe {
+                    id: "plain".into(),
+                    title: "Plain (synthetic fake)".into(),
+                    inputs: BTreeMap::new(),
+                    seeded: true,
+                }]
+            } else {
+                self.fake.recipes.clone()
+            },
         })
     }
 

@@ -51,6 +51,7 @@ fn fake_builtin(name: &str) {
             script: BTreeMap::new(),
             estimate: 0,
             accepts_notes: false,
+            ..FakeGenerator::default()
         },
     );
 }

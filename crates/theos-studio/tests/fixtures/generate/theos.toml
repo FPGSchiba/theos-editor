@@ -3,4 +3,4 @@ name = "synthetic"
 kind = "content"
 schema_version = 1
 [parts]
-enabled = ["maps"]
+enabled = ["codex", "maps"]

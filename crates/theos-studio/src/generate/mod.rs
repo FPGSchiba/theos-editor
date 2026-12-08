@@ -12,6 +12,7 @@ pub mod adapters;
 mod error;
 mod job;
 mod registry;
+pub mod request;
 mod trait_;
 
 pub use adapters::{ADAPTERS, AdapterContext, AdapterFn};

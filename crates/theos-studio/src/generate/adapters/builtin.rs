@@ -91,6 +91,7 @@ mod tests {
                 ]),
                 estimate: 1234,
                 accepts_notes: true,
+                ..FakeGenerator::default()
             },
         );
         let generator = built("fake-trait")?;
@@ -150,6 +151,7 @@ mod tests {
                 script: BTreeMap::new(),
                 estimate: 0,
                 accepts_notes: true,
+                ..FakeGenerator::default()
             },
         );
         let generator = built("fake-notes")?;

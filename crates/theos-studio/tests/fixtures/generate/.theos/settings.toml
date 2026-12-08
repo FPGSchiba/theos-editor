@@ -1,0 +1,10 @@
+# Synthetic: the tests register these two in-process fakes by name.
+[generators.fake-notes]
+adapter = "builtin"
+generator = "fake-request-notes"
+produces = ["map"]
+
+[generators.fake-plain]
+adapter = "builtin"
+generator = "fake-request-plain"
+produces = ["map"]

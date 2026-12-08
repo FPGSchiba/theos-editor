@@ -1,2 +1,5 @@
 Synthetic fixture project for the generator layer (P09), not canon. `tools/maps/recipes` holds two
-small map recipes copied from the theos-maps fixtures. Settings files are written by the tests.
+small map recipes copied from the theos-maps fixtures. `world/`, `maps/` hold a synthetic floor, a
+map with four notes and one map version whose outputs sit in `binaries/` (the binaries folder of
+the tests, hashes included). `.theos/settings.toml` registers two in-process fakes that the tests
+register by name.
