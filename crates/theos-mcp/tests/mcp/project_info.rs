@@ -16,7 +16,7 @@ use crate::common::{
 const FIXTURE_RECORDS: u64 = 18;
 
 /// The parameters of every tool (spec 5.8): its properties, and which of them are required.
-const TOOL_PARAMS: [(&str, &[&str], &[&str]); 12] = [
+const TOOL_PARAMS: [(&str, &[&str], &[&str]); 16] = [
     ("project_info", &[], &[]),
     ("codex_search", &["query", "limit"], &["query"]),
     ("codex_read", &["id", "path", "from"], &[]),
@@ -43,6 +43,26 @@ const TOOL_PARAMS: [(&str, &[&str], &[&str]); 12] = [
     ("review_list", &["session", "state"], &[]),
     ("gen_catalogue", &[], &[]),
     ("gen_runs", &["run", "wait_s"], &[]),
+    (
+        "gen_run",
+        &["generator", "recipe", "seeds", "inputs", "parent", "from"],
+        &["generator", "parent", "recipe", "seeds"],
+    ),
+    (
+        "gen_pick",
+        &["run", "seed", "addresses", "summary"],
+        &["run", "seed", "summary"],
+    ),
+    (
+        "note_add",
+        &["record", "text", "about", "summary"],
+        &["record", "summary", "text"],
+    ),
+    (
+        "note_resolve",
+        &["record", "note", "resolved_by", "dropped", "summary"],
+        &["note", "record", "summary"],
+    ),
 ];
 
 /// The tools that only read; the others propose and carry no read-only hint.
@@ -75,8 +95,12 @@ async fn lists_exactly_the_tools() -> TestResult {
             "codex_read",
             "codex_search",
             "gen_catalogue",
+            "gen_pick",
+            "gen_run",
             "gen_runs",
             "ledger_check",
+            "note_add",
+            "note_resolve",
             "project_info",
             "review_list",
             "script_propose",

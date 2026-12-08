@@ -8,6 +8,7 @@ mod catch_up;
 mod commit;
 mod edit_text;
 mod error;
+pub mod generate;
 mod guard;
 mod ledger;
 pub mod locks;

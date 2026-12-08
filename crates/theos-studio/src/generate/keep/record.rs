@@ -86,6 +86,31 @@ pub fn version_fields(
     fields
 }
 
+/// `fields` (from [`version_fields`]) as the fields of a proposal's `create` step: a map entry
+/// that front matter cannot hold is replaced by its JSON text, as [`version_request`] writes it,
+/// so an agent pick writes the same record as a human keep.
+#[must_use]
+pub fn step_fields(fields: Map<String, Value>) -> Map<String, Value> {
+    fields
+        .into_iter()
+        .map(|(key, value)| {
+            let value = match value {
+                Value::Object(map) => Value::Object(
+                    map.into_iter()
+                        .map(|(key, value)| {
+                            let held = is_scalar(&value)
+                                || matches!(&value, Value::Array(items) if items.iter().all(is_scalar));
+                            (key, if held { value } else { text(&value).into() })
+                        })
+                        .collect(),
+                ),
+                other => other,
+            };
+            (key, value)
+        })
+        .collect()
+}
+
 /// The `frame` of data model §8 from the manifest's frame.
 fn frame_value(frame: &Frame, parent: Option<&str>) -> Value {
     let mut out = Map::new();
@@ -231,6 +256,21 @@ mod tests {
             fields["frame"],
             json!({"size_m": [800, 800], "parent": "r-v3", "origin_m": [1200, -40]})
         );
+    }
+
+    #[test]
+    fn step_fields_turn_nested_entries_into_json_text() {
+        let fields = version_fields("map", "m", &manifest(None), None, outputs(), &[]);
+        let stepped = step_fields(fields);
+        assert_eq!(
+            stepped["inputs"],
+            json!({"floor": 2, "cameras": "[{\"id\":\"a\"}]"})
+        );
+        assert_eq!(
+            stepped["outputs"],
+            json!({"base": "maps/m/m-v2-base-0123abcd.png@sha256:x"})
+        );
+        assert_eq!(stepped["seed"], json!(7));
     }
 
     // AC: CE-29.2

@@ -4,6 +4,7 @@ use theos_content::{Finding, IndexError};
 use theos_vcs::GitError;
 use theos_vcs::commit::CommitRefused;
 
+use crate::generate::GenError;
 use crate::lock::LockError;
 use crate::propose::LockedRecord;
 use crate::session::SessionError;
@@ -112,6 +113,9 @@ pub enum ProposeError {
         /// What is wrong, naming the beat or field.
         message: String,
     },
+    /// A generator request, pick or note cannot be turned into steps or a run (P09 §5.10).
+    #[error("{}", generate_message(.0))]
+    Generate(#[from] GenError),
     /// A step cannot run.
     #[error("step {step}: {source}")]
     Command {
@@ -158,6 +162,15 @@ impl From<CommitRefused> for ProposeError {
                 message: other.to_string(),
             }),
         }
+    }
+}
+
+/// The text of a refused generator request without its `refused: ` word, which the caller's own
+/// word replaces; every other generator error as it is.
+fn generate_message(error: &GenError) -> String {
+    match error {
+        GenError::Refused(message) => message.clone(),
+        other => other.to_string(),
     }
 }
 

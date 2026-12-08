@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use theos_content::Index;
+use theos_studio::generate::run::RunHandle;
 use theos_studio::session::Session;
 use theos_studio::{StudioError, Workspace, find_root, report};
 use theos_vcs::Git;
@@ -26,6 +27,8 @@ pub struct State {
     locator: Locator,
     workspace: Option<Workspace>,
     agent: Agent,
+    /// The session's last run (`gen_run`); one run per session at a time.
+    run: Option<RunHandle>,
 }
 
 impl State {
@@ -36,7 +39,23 @@ impl State {
             locator,
             workspace: None,
             agent: Agent::default(),
+            run: None,
         }
+    }
+
+    /// The id of the session's run while it has queued or running seeds.
+    #[must_use]
+    pub fn busy_run(&self) -> Option<&str> {
+        self.run
+            .as_ref()
+            .filter(|run| run.snapshot().seeds.iter().any(|seed| seed.state.is_open()))
+            .map(RunHandle::id)
+    }
+
+    /// Keeps `run` as the session's run, in place of an ended one. The run's threads go on; they
+    /// end with the run or with the process (P09 ruling 6).
+    pub fn set_run(&mut self, run: RunHandle) {
+        self.run = Some(run);
     }
 
     /// The agent session of this process.

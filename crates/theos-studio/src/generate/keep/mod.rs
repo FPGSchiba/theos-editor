@@ -3,13 +3,14 @@
 //! appended to `s<seed>/kept.json` in that command's run.
 //!
 //! - `binaries`: [`copy_outputs`], the hashed copy into the binaries folder.
-//! - `record`: [`version_request`] and [`version_fields`], the version record.
+//! - `record`: [`version_request`], [`version_fields`] and [`step_fields`], the version record.
 //! - `kept_file`: [`append_kept`], `s<seed>/kept.json`.
 
 mod binaries;
 mod kept_file;
 mod record;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use theos_content::CalloutTitle;
@@ -18,7 +19,7 @@ use theos_gen_protocol::Manifest;
 pub use binaries::copy_outputs;
 pub(crate) use binaries::hash_file;
 pub use kept_file::append_kept;
-pub use record::{version_fields, version_request};
+pub use record::{step_fields, version_fields, version_request};
 
 use super::GenError;
 use super::request::read_by_id;
@@ -60,71 +61,18 @@ pub fn keep(
     seed: u64,
     addresses: &[String],
 ) -> Result<KeptVersion, StudioError> {
-    let run_dir = runs_folder(workspace.project().root()).join(&run.id);
-    let seed_dir = run_dir.join(seed_folder(seed));
-    let done = run
-        .seeds
-        .iter()
-        .any(|s| s.seed == seed && s.state == SeedState::Done);
-    if !done {
-        return Err(generate(&format!(
-            "seed {seed} of run {} is not done",
-            run.id
-        )));
-    }
-    let parent = run
-        .parent
-        .as_deref()
-        .ok_or_else(|| generate(&format!("run {} is for no record to keep it under", run.id)))?;
-    let parent_kind = parent_kind(workspace, parent, addresses).map_err(|e| refused(&e))?;
-    let manifest = read_manifest(&seed_dir).map_err(|e| refused(&e))?;
-    let child = manifest
-        .frame
-        .as_ref()
-        .is_some_and(|f| f.origin_m.is_some());
-    if parent_kind == "map" && child && run.from.is_none() {
-        return Err(generate(&format!(
-            "seed {seed} of run {} is a child map (its frame has `origin_m`); a child map run \
-             needs `from`, the parent map's version",
-            run.id
-        )));
-    }
-    let next = crate::create::next_version_number(
-        workspace
-            .index()
-            .records()?
-            .iter()
-            .filter(|r| r.kind.as_deref() == Some(&format!("{parent_kind}-version")))
-            .map(|r| r.id.as_str()),
-        parent,
-    );
-    // The file names carry the version id the plan is expected to pick; the plan picks it again
-    // under the lock, and a different pick fails before anything is written.
-    let expected = format!("{parent}-v{next}");
-    let kind_folder = if parent_kind == "map" {
-        "maps"
-    } else {
-        "concepts"
-    };
-    let outputs = copy_outputs(
-        binaries,
-        kind_folder,
-        parent,
-        &expected,
-        &seed_dir,
-        &manifest.outputs,
-    )
-    .map_err(|e| refused(&e))?;
+    let planned = plan(workspace, binaries, run, seed, addresses).map_err(|e| refused(&e))?;
     let request = version_request(
-        &parent_kind,
-        parent,
-        &manifest,
+        &planned.parent_kind,
+        &planned.parent,
+        &planned.manifest,
         run.from.as_deref(),
-        outputs,
+        planned.outputs,
         addresses,
     );
+    let expected = planned.version;
     let mut route = KeepRoute {
-        run_dir,
+        run_dir: planned.run_dir,
         seed,
         expected: expected.clone(),
     };
@@ -148,6 +96,116 @@ pub fn keep(
         id: created.id,
         path: created.path,
     })
+}
+
+/// A keep up to its record: the seed checked, the version id picked in the workspace and the
+/// outputs copied under it. The human keep and the agent pick both start here.
+pub(crate) struct Planned {
+    /// The run folder, in the runs folder of the project root.
+    pub(crate) run_dir: PathBuf,
+    /// The parent's id.
+    pub(crate) parent: String,
+    /// The parent's kind, `map` or `concept`.
+    pub(crate) parent_kind: String,
+    /// The version id: one above the highest version of the parent in the workspace.
+    pub(crate) version: String,
+    /// The seed's manifest.
+    pub(crate) manifest: Manifest,
+    /// Role to `path@sha256:<hex>` of the copied outputs.
+    pub(crate) outputs: BTreeMap<String, String>,
+}
+
+/// Checks that `seed` of `run` (a run in the runs folder of `project_root`) can be kept under
+/// its parent with `addresses`, picks the next version id among the parent's versions in
+/// `workspace` and copies the seed's outputs into `binaries` under that id.
+///
+/// # Errors
+/// [`GenError::Refused`] when the seed is not done, the run has no parent, an address is no note
+/// of the parent, a child map seed comes from a run without `from`, or the copy is refused;
+/// [`GenError::Io`] and [`GenError::Failed`] when a file or the index cannot be read.
+pub(crate) fn plan_in(
+    workspace: &Workspace,
+    project_root: &Path,
+    binaries: &Path,
+    run: &RunFile,
+    seed: u64,
+    addresses: &[String],
+) -> Result<Planned, GenError> {
+    let run_dir = runs_folder(project_root).join(&run.id);
+    let seed_dir = run_dir.join(seed_folder(seed));
+    let done = run
+        .seeds
+        .iter()
+        .any(|s| s.seed == seed && s.state == SeedState::Done);
+    if !done {
+        return Err(GenError::Refused(format!(
+            "seed {seed} of run {} is not done",
+            run.id
+        )));
+    }
+    let parent = run.parent.clone().ok_or_else(|| {
+        GenError::Refused(format!("run {} is for no record to keep it under", run.id))
+    })?;
+    let parent_kind = parent_kind(workspace, &parent, addresses)?;
+    let manifest = read_manifest(&seed_dir)?;
+    let child = manifest
+        .frame
+        .as_ref()
+        .is_some_and(|f| f.origin_m.is_some());
+    if parent_kind == "map" && child && run.from.is_none() {
+        return Err(GenError::Refused(format!(
+            "seed {seed} of run {} is a child map (its frame has `origin_m`); a child map run              needs `from`, the parent map's version",
+            run.id
+        )));
+    }
+    let records = workspace
+        .index()
+        .records()
+        .map_err(|e| GenError::Failed(e.to_string()))?;
+    let version_kind = format!("{parent_kind}-version");
+    let next = crate::create::next_version_number(
+        records
+            .iter()
+            .filter(|r| r.kind.as_deref() == Some(version_kind.as_str()))
+            .map(|r| r.id.as_str()),
+        &parent,
+    );
+    let version = format!("{parent}-v{next}");
+    let kind_folder = if parent_kind == "map" {
+        "maps"
+    } else {
+        "concepts"
+    };
+    let outputs = copy_outputs(
+        binaries,
+        kind_folder,
+        &parent,
+        &version,
+        &seed_dir,
+        &manifest.outputs,
+    )?;
+    Ok(Planned {
+        run_dir,
+        parent,
+        parent_kind,
+        version,
+        manifest,
+        outputs,
+    })
+}
+
+/// [`plan_in`] for a run of the workspace's own project. The file names carry the version id the
+/// command's plan is expected to pick; the plan picks it again under the lock, and a different
+/// pick fails before anything is written.
+fn plan(
+    workspace: &Workspace,
+    binaries: &Path,
+    run: &RunFile,
+    seed: u64,
+    addresses: &[String],
+) -> Result<Planned, GenError> {
+    let root = workspace.project().root().to_path_buf();
+    plan_in(workspace, &root, binaries, run, seed, addresses)
 }
 
 /// The human route, which also appends the keep to `kept.json` once the record is written,
@@ -227,14 +285,10 @@ fn read_manifest(seed_dir: &Path) -> Result<Manifest, GenError> {
     serde_json::from_str(&text).map_err(|e| GenError::Failed(format!("{}: {e}", path.display())))
 }
 
-fn generate(message: &str) -> StudioError {
-    StudioError::Generate {
-        message: message.to_owned(),
-    }
-}
-
 fn refused(error: &GenError) -> StudioError {
-    generate(&error.to_string())
+    StudioError::Generate {
+        message: error.to_string(),
+    }
 }
 
 #[cfg(test)]
