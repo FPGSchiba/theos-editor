@@ -256,7 +256,9 @@ pub fn run(
     shared: &Shared,
     out: &mut dyn Write,
 ) -> Result<Verdict> {
-    let github_ref = std::env::var("GITHUB_REF").ok();
+    // Only a run under GitHub Actions reads the ref: a unit test that calls `run` without an event
+    // must not see the ref of the CI job it runs in (on a tag it would take the tag's path).
+    let github_ref = ci.and_then(|_| std::env::var("GITHUB_REF").ok());
     let (branch, note) = branch_for(root, ci, github_ref.as_deref())?;
     let mut verdict = run_phase(root, phase_of(&branch), ci.is_some(), shared, out)?;
     verdict.notes.extend(note);

@@ -1,6 +1,6 @@
 # Theos content editor — umbrella spec
 
-Status: accepted when this file is merged by Jann · version 18 · 4 Dec 2026 (version 1: 31 Oct 2026;
+Status: accepted when this file is merged by Jann · version 19 · 8 Dec 2026 (version 1: 31 Oct 2026;
 version 2, 5 Nov 2026, adds the world atlas, quests and art from lore: G19, P20–P28, slices S8 and
 S9; version 3, 10 Nov 2026, moves the map generator to Rust in this repo, decision 0003: G1, G4,
 G11, G20, P08 rewritten, P09 (with `theos gen`), P22 and P23 adjusted, P29, P30 and slice S10;
@@ -29,7 +29,8 @@ Fifteen-minute gate (CE-08T); version 16, 2 Dec 2026, rewords CE-08T.1 and CE-08
 request runs restore caches, and the warm times come from the first pull request after P56;
 version 17, 4 Dec 2026, adds the crate `theos-build` to G4 (P49: the commit of `--version`); version 18, 4 Dec 2026,
 adds the crates `theos-process` and `theos-gen-protocol` to G4 (P09: process trees and the
-generator protocol))
+generator protocol); version 19, 8 Dec 2026, CE-12.1 names the runners of the per-pull-request
+checks, because Intel macOS runs only for releases (P49))
 Owner of architecture: Jann · Built by: Claude Code with superpowers
 
 This spec defines the whole build as phases. Each phase runs one superpowers cycle:
@@ -244,7 +245,8 @@ real records are added once the lore import exists.
 - CE-11.5 Kinds are registered by editor parts through the registry, not hard-coded in one list.
 
 **CE-12 Index**
-- CE-12.1 A full index of 500 records takes under one second on the CI runners.
+- CE-12.1 A full index of 500 records takes under one second on the runners of the
+  per-pull-request checks (Linux, Windows and macOS on Apple silicon).
 - CE-12.2 Changing one file updates that record and its backlinks only.
 - CE-12.3 Duplicate ids, dangling links and file names that differ from ids are findings with paths.
 - CE-12.4 Deleting the cache rebuilds the same index.
