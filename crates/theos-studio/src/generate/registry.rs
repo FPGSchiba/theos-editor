@@ -3,6 +3,7 @@
 //! that cannot be built so the page can list it.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use theos_gen_protocol::Description;
 
@@ -18,7 +19,7 @@ struct Entry {
     id: String,
     adapter: String,
     produces: Vec<String>,
-    built: Result<Box<dyn Generator>, String>,
+    built: Result<Arc<dyn Generator>, String>,
 }
 
 /// The generators in effect for a project, by id, in the order of the settings.
@@ -83,13 +84,25 @@ impl Registry {
     /// [`GenError::Refused`]: no such generator, or its entry could not be built (the build
     /// error).
     pub fn get(&self, id: &str) -> Result<&dyn Generator, GenError> {
+        self.built(id).map(AsRef::as_ref)
+    }
+
+    /// The generator `id`, shared, for the worker threads of a run that outlive the borrow.
+    ///
+    /// # Errors
+    /// As [`Registry::get`].
+    pub(crate) fn shared(&self, id: &str) -> Result<Arc<dyn Generator>, GenError> {
+        self.built(id).map(Arc::clone)
+    }
+
+    fn built(&self, id: &str) -> Result<&Arc<dyn Generator>, GenError> {
         let entry = self
             .entries
             .iter()
             .find(|e| e.id == id)
             .ok_or_else(|| GenError::Refused(format!("unknown generator {id}")))?;
         match &entry.built {
-            Ok(generator) => Ok(generator.as_ref()),
+            Ok(generator) => Ok(generator),
             Err(message) => Err(GenError::Refused(message.clone())),
         }
     }
@@ -125,6 +138,7 @@ fn entry(generator: &MergedGenerator, root: &Path) -> Entry {
             table: &generator.table,
             extra_recipe_dirs: &[],
         })
+        .map(Arc::from)
     } else {
         Err(format!("unknown adapter {adapter}"))
     };

@@ -41,6 +41,7 @@ pub mod create;
 pub mod diff;
 pub mod draft;
 pub mod error;
+mod file_lock;
 pub mod generate;
 pub mod git_write;
 pub mod guides;

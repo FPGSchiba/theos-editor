@@ -22,6 +22,7 @@ schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+sysinfo.workspace = true
 tempfile.workspace = true
 theos-content = { path = "../theos-content" }
 theos-gen-protocol.workspace = true
