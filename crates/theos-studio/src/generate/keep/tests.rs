@@ -42,14 +42,24 @@ fn copy_tree(from: &Path, to: &Path) -> std::io::Result<()> {
 
 impl Project {
     fn at(root: &Path, binaries: &Path) -> Result<Project, Box<dyn std::error::Error>> {
-        register_fake(FAKE, FakeGenerator::default());
+        Project::with_fake(root, binaries, FAKE, FakeGenerator::default())
+    }
+
+    /// [`Project::at`] with `fake` registered as generator `name` (a name no other test uses).
+    fn with_fake(
+        root: &Path,
+        binaries: &Path,
+        name: &str,
+        fake: FakeGenerator,
+    ) -> Result<Project, Box<dyn std::error::Error>> {
+        register_fake(name, fake);
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/generate");
         copy_tree(&fixture, root)?;
         copy_tree(&root.join("binaries"), binaries)?;
         let settings = root.join(".theos/settings.toml");
         let mut text = std::fs::read_to_string(&settings)?;
         let table = format!(
-            "\n[generators.{FAKE}]\nadapter = \"builtin\"\ngenerator = \"{FAKE}\"\nproduces = [\"map\"]\n"
+            "\n[generators.{name}]\nadapter = \"builtin\"\ngenerator = \"{name}\"\nproduces = [\"map\"]\n"
         );
         text.push_str(&table);
         std::fs::write(&settings, text)?;
@@ -66,19 +76,23 @@ impl Project {
 
     /// Runs the fake over `seeds` for the parent and returns the ended run as a reader sees it.
     fn run(&self, seeds: &[u64]) -> Result<RunFile, Box<dyn std::error::Error>> {
-        let request = RunRequest {
+        self.run_request(&RunRequest {
             generator: FAKE.to_owned(),
             recipe: "plain".to_owned(),
             seeds: seeds.to_vec(),
             inputs: Map::new(),
             parent: Some(PARENT.to_owned()),
             from: None,
-        };
+        })
+    }
+
+    /// Prepares and runs `request` and returns the ended run as a reader sees it.
+    fn run_request(&self, request: &RunRequest) -> Result<RunFile, Box<dyn std::error::Error>> {
         let prepared = prepare(
             &self.registry,
             &self.workspace,
             Some(&self.binaries),
-            &request,
+            request,
         )?;
         let folder = RunFolder::Cache {
             project_root: self.root.clone(),
@@ -344,5 +358,143 @@ fn a_child_map_seed_of_a_run_without_from_is_refused() -> TestResult {
     );
     assert!(!project.root.join(V2).exists());
     assert!(!project.binaries.join("maps").join(PARENT).exists());
+    Ok(())
+}
+
+const SETTLEMENT: &str = "f01-test-settlement";
+const TERRAIN_V1: &str = "f01-test-terrain-v1";
+
+/// A fake with the recipes `plain` and `town` (a `feature` input `anchor`), whose seeds are child
+/// maps when `origin_m` is set; registered as `name`.
+fn child_project(
+    dir: &Path,
+    name: &str,
+    origin_m: Option<[f64; 2]>,
+) -> Result<Project, Box<dyn std::error::Error>> {
+    let recipe = |id: &str, inputs: serde_json::Value| -> Result<_, serde_json::Error> {
+        Ok(theos_gen_protocol::Recipe {
+            id: id.to_owned(),
+            title: id.to_owned(),
+            inputs: serde_json::from_value(inputs)?,
+            seeded: true,
+        })
+    };
+    let fake = FakeGenerator {
+        recipes: vec![
+            recipe("plain", serde_json::json!({}))?,
+            recipe(
+                "town",
+                serde_json::json!({"anchor": {"type": "feature", "parent_types": ["town"]}}),
+            )?,
+        ],
+        origin_m,
+        ..FakeGenerator::default()
+    };
+    Project::with_fake(&dir.join("project"), &dir.join("binaries"), name, fake)
+}
+
+/// A run of seed 2 of `generator` for `parent` from the terrain's version; `town` names the
+/// recipe with the `feature` input, else `plain`.
+fn child_run(
+    project: &Project,
+    generator: &str,
+    parent: &str,
+    town: bool,
+) -> Result<RunFile, Box<dyn std::error::Error>> {
+    let mut inputs = Map::new();
+    if town {
+        inputs.insert("anchor".into(), "town-1".into());
+    }
+    project.run_request(&RunRequest {
+        generator: generator.to_owned(),
+        recipe: if town { "town" } else { "plain" }.to_owned(),
+        seeds: vec![2],
+        inputs,
+        parent: Some(parent.to_owned()),
+        from: Some(TERRAIN_V1.to_owned()),
+    })
+}
+
+fn refusal(result: &Result<KeptVersion, StudioError>) -> Option<&str> {
+    match result {
+        Err(StudioError::Generate { message }) => Some(message),
+        _ => None,
+    }
+}
+
+// AC: CE-29.2
+/// `docs/generators.md` §3, data model §8: a child map kept under its own map record names the
+/// terrain's version in `frame.parent` and has no `from`.
+#[test]
+fn a_child_map_keeps_its_source_as_frame_parent() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let name = "fake-keep-child";
+    let mut project = child_project(dir.path(), name, Some([100.0, 200.0]))?;
+    let run = child_run(&project, name, SETTLEMENT, true)?;
+    assert_eq!(run.seeds[0].state, SeedState::Done, "{:?}", run.seeds[0]);
+    let kept = project.keep(&run, 2, &[])?;
+    assert_eq!(kept.id, "f01-test-settlement-v1");
+    let front = front(&project.root, &kept.path)?;
+    assert_eq!(scalar(&front, "map").as_deref(), Some(SETTLEMENT));
+    assert_eq!(scalar(&front, "from"), None);
+    assert_eq!(
+        entries(&front, "frame"),
+        [
+            ("origin_m".to_owned(), "100, 200".to_owned()),
+            ("parent".to_owned(), TERRAIN_V1.to_owned()),
+            ("size_m".to_owned(), "1000, 1000".to_owned()),
+        ]
+    );
+    let checked = check(
+        &mut project.workspace,
+        BinariesFolder::Folder(project.binaries.clone()),
+    )?;
+    let on_it: Vec<_> = checked
+        .findings
+        .iter()
+        .filter(|f| f.path == kept.path)
+        .collect();
+    assert!(on_it.is_empty(), "{on_it:?}");
+    Ok(())
+}
+
+// AC: CE-29.2
+#[test]
+fn a_child_map_seed_from_its_own_maps_version_is_refused() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let name = "fake-keep-child-own";
+    let mut project = child_project(dir.path(), name, Some([100.0, 200.0]))?;
+    let run = child_run(&project, name, PARENT, false)?;
+    let result = project.keep(&run, 2, &[]);
+    let expected = format!(
+        "refused: seed 2 of run {} is a child map (its frame has `origin_m`), but its `from` \
+         {TERRAIN_V1} is a version of {PARENT} itself, not of a parent map",
+        run.id
+    );
+    assert_eq!(refusal(&result), Some(expected.as_str()), "{result:?}");
+    assert!(!project.root.join(V2).exists());
+    Ok(())
+}
+
+// AC: CE-29.2
+#[test]
+fn a_seed_that_is_no_child_map_from_another_maps_version_is_refused() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let name = "fake-keep-not-child";
+    let mut project = child_project(dir.path(), name, None)?;
+    let run = child_run(&project, name, SETTLEMENT, true)?;
+    let result = project.keep(&run, 2, &[]);
+    let expected = format!(
+        "refused: seed 2 of run {} is no child map (its frame has no `origin_m`), but its \
+         `from` {TERRAIN_V1} is a version of {PARENT}, not of {SETTLEMENT}",
+        run.id
+    );
+    assert_eq!(refusal(&result), Some(expected.as_str()), "{result:?}");
+    assert!(
+        !project
+            .root
+            .join("maps/f01-test-settlement/f01-test-settlement-v1.md")
+            .exists()
+    );
     Ok(())
 }

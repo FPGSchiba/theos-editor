@@ -1,6 +1,7 @@
 //! The project the server answers about, opened on the first call that needs it.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use theos_content::Index;
 use theos_studio::generate::run::{Owner, RunFile, RunHandle};
@@ -54,10 +55,26 @@ impl State {
             .map(RunHandle::id)
     }
 
-    /// Keeps `run` as the session's run, in place of an ended one. The run's threads go on; they
-    /// end with the run, or are cancelled when the client closes stdin (P09 ruling 6).
+    /// Keeps `run` as the session's run, in place of an ended one (a live run of a closed session
+    /// is stopped first by [`State::stop_stale_run`]). The run's threads go on; they end with the
+    /// run, or are cancelled when the session is closed or the client closes stdin (P09 ruling 6).
     pub fn set_run(&mut self, run: RunHandle) {
         self.run = Some(run);
+    }
+
+    /// Stops the kept run when it still has queued or running seeds but belongs to no open
+    /// session: the human closed the session it was started in. Without this, the run's threads
+    /// would go on detached, and on Unix a process generator's tree would outlive the server.
+    /// Waits up to [`RUN_STOP_WAIT`], as [`stop_run`].
+    pub fn stop_stale_run(&mut self) {
+        let session = self.agent.id();
+        let stale = self.run.as_ref().is_some_and(|run| {
+            let file = run.snapshot();
+            is_open(&file) && !busy(&file, session)
+        });
+        if stale && let Some(run) = self.run.take() {
+            stop_run(run);
+        }
     }
 
     /// Takes the session's run out of the state, so the caller can end it with the process.
@@ -160,7 +177,38 @@ impl State {
 /// Whether `run` belongs to the session `session` and still has queued or running seeds.
 fn busy(run: &RunFile, session: Option<&str>) -> bool {
     let own = matches!((&run.owner.by, session), (Owner::Session(by), Some(id)) if by == id);
-    own && run.seeds.iter().any(|seed| seed.state.is_open())
+    own && is_open(run)
+}
+
+/// Whether `run` still has queued or running seeds.
+fn is_open(run: &RunFile) -> bool {
+    run.seeds.iter().any(|seed| seed.state.is_open())
+}
+
+/// How long a cancelled run is waited for, at the end of the server or of a closed session.
+const RUN_STOP_WAIT: Duration = Duration::from_secs(15);
+
+/// Cancels `run` and waits up to [`RUN_STOP_WAIT`] for its seeds to stop; a run that takes longer
+/// is left with a warning. The wait runs on a thread of its own, so the caller goes on after the
+/// bound even when a seed never stops.
+pub fn stop_run(run: RunHandle) {
+    let id = run.id().to_owned();
+    run.cancel();
+    let (stopped, waiting) = std::sync::mpsc::channel();
+    let spawned = std::thread::Builder::new()
+        .name("theos-mcp-stop-run".to_owned())
+        .spawn(move || {
+            let _ = run.wait();
+            // The receiver is gone when the bound passed first.
+            stopped.send(()).ok();
+        });
+    if let Err(error) = spawned {
+        tracing::warn!(run = %id, %error, "cannot wait for the cancelled run");
+        return;
+    }
+    if waiting.recv_timeout(RUN_STOP_WAIT).is_err() {
+        tracing::warn!(run = %id, "the cancelled run did not stop in time");
+    }
 }
 
 /// Opens the workspace the locator names.

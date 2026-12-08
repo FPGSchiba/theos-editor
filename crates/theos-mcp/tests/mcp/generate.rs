@@ -708,3 +708,40 @@ async fn a_rejected_pick_reads_as_rejected() -> TestResult {
     client.cancel().await?;
     Ok(())
 }
+
+// AC: CE-30.3
+/// When the human closes the session while its run goes on, the call that finds the session
+/// closed also stops the run: it does not go on detached from any session.
+#[tokio::test]
+async fn closing_the_session_stops_its_run() -> TestResult {
+    let repo = GenRepo::new()?;
+    let client = repo.client().await?;
+    // Process seeds run one at a time: 64 of them keep the run busy for a while.
+    let seeds: Vec<u64> = (1..=64).collect();
+    let run = gen_run(&client, &seeds).await?;
+
+    let closed = theos_studio::session::close_from_outside(repo.project(), &repo.git()?, "s-0001")?;
+    assert_eq!(closed, theos_studio::session::Closed::WhenIdle);
+    let refused = client
+        .call(
+            "note_add",
+            json!({ "record": PARENT, "text": "Synthetic: lower the pass.",
+                    "summary": "Synthetic note" }),
+        )
+        .await?;
+    assert_error(&refused, "closed")?;
+
+    let got = client
+        .structured("gen_runs", json!({ "run": run, "wait_s": 0 }))
+        .await?;
+    assert_eq!(got["run"]["finished"], true, "{got}");
+    let states: Vec<&str> = got["run"]["seeds"]
+        .as_array()
+        .ok_or("no seeds")?
+        .iter()
+        .filter_map(|seed| seed["state"].as_str())
+        .collect();
+    assert!(states.contains(&"cancelled"), "{states:?}");
+    client.cancel().await?;
+    Ok(())
+}

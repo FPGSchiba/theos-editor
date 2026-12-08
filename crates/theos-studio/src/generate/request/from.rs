@@ -15,47 +15,99 @@ use crate::generate::keep::{HASH_MARK, hash_file};
 /// The role of the output sent as the source when a version has one.
 const PACKAGE: &str = "package";
 
+/// How the `from` version of a run relates to the run's parent (`docs/generators.md` §3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FromKind {
+    /// A version of the parent itself: a refinement or a re-run. A keep writes it as `from`.
+    SameRecord,
+    /// A version of another map, for a child map (a settlement inside a region, an interior
+    /// inside a ruin) whose recipe has a `feature` input. A keep writes it as `frame.parent`.
+    ParentMap,
+}
+
+/// A version record: its kind and the record it belongs to (its `map` or `concept` field).
+pub(crate) struct VersionOwner {
+    /// The record kind, `map-version` or `concept-version`.
+    pub(crate) kind: String,
+    /// The id the version belongs to, when it names one.
+    pub(crate) owner: Option<String>,
+}
+
+/// The kind and owner of the version `id` of `workspace`.
+///
+/// # Errors
+/// [`GenError::Refused`] when there is no record `id` or it is no version record;
+/// [`GenError::Failed`] when it cannot be read.
+pub(crate) fn version_owner(workspace: &Workspace, id: &str) -> Result<VersionOwner, GenError> {
+    let (record, kind) = read_by_id(workspace, id)?;
+    version_owner_of(&record, kind, id)
+}
+
+fn version_owner_of(
+    record: &theos_content::Record,
+    kind: String,
+    id: &str,
+) -> Result<VersionOwner, GenError> {
+    if !kind.ends_with("-version") {
+        return Err(GenError::Refused(format!("{id} is not a version record")));
+    }
+    let front = record
+        .front_matter()
+        .map_err(|e| GenError::Failed(format!("{id}: {e}")))?;
+    let text_of = |key: &str| {
+        front.get(key).and_then(|field| match &field.value {
+            Value::Scalar(scalar) => Some(scalar.as_text().to_owned()),
+            _ => None,
+        })
+    };
+    let owner = text_of("map").or_else(|| text_of("concept"));
+    Ok(VersionOwner { kind, owner })
+}
+
 /// A version record of the caller's workspace and where its outputs are.
 #[derive(Debug, Clone)]
 pub struct FromVersion {
     id: String,
     root: PathBuf,
+    kind: FromKind,
     /// Role to (path in the binaries folder, hex hash).
     outputs: BTreeMap<String, (String, String)>,
 }
 
 impl FromVersion {
-    /// Reads the version `id` from `workspace`. With a `parent`, the version must belong to it.
+    /// Reads the version `id` from `workspace`. With a `parent`, the version must belong to it,
+    /// unless the parent is a map, the version a version of another map and `child_source` holds
+    /// (the recipe has a `feature` input): then it is a child map's source
+    /// ([`FromKind::ParentMap`]).
     pub(super) fn resolve(
         workspace: &Workspace,
         binaries: Option<&Path>,
         id: &str,
         parent: Option<&str>,
+        child_source: bool,
     ) -> Result<FromVersion, GenError> {
         let root = binaries
             .ok_or_else(|| GenError::Refused("`from` needs a binaries folder, none is set".into()))?
             .to_path_buf();
         let (record, kind) = read_by_id(workspace, id)?;
-        if !kind.ends_with("-version") {
-            return Err(GenError::Refused(format!("{id} is not a version record")));
-        }
+        let version = version_owner_of(&record, kind, id)?;
         let front = record
             .front_matter()
             .map_err(|e| GenError::Failed(format!("{id}: {e}")))?;
-        let text_of = |key: &str| {
-            front.get(key).and_then(|field| match &field.value {
-                Value::Scalar(scalar) => Some(scalar.as_text().to_owned()),
-                _ => None,
-            })
-        };
-        if let Some(parent) = parent {
-            let owner = text_of("map").or_else(|| text_of("concept"));
-            if owner.as_deref() != Some(parent) {
-                return Err(GenError::Refused(format!(
-                    "version {id} does not belong to {parent}"
-                )));
+        let kind = match parent {
+            Some(parent) if version.owner.as_deref() != Some(parent) => {
+                let (_, parent_kind) = read_by_id(workspace, parent)?;
+                if parent_kind == "map" && version.kind == "map-version" && child_source {
+                    FromKind::ParentMap
+                } else {
+                    return Err(GenError::Refused(format!(
+                        "version {id} does not belong to {parent}; only a map run whose recipe \
+                         has a `feature` input (a child map) may start from another map's version"
+                    )));
+                }
             }
-        }
+            _ => FromKind::SameRecord,
+        };
         let mut outputs = BTreeMap::new();
         if let Some(Value::Map(map)) = front.get("outputs").map(|f| &f.value) {
             for entry in &map.entries {
@@ -70,6 +122,7 @@ impl FromVersion {
         Ok(FromVersion {
             id: id.to_owned(),
             root,
+            kind,
             outputs,
         })
     }
@@ -78,6 +131,12 @@ impl FromVersion {
     #[must_use]
     pub fn id(&self) -> &str {
         &self.id
+    }
+
+    /// How the version relates to the run's parent.
+    #[must_use]
+    pub fn kind(&self) -> FromKind {
+        self.kind
     }
 
     /// The file sent to the generator as its source: the `package` output, else the only output.

@@ -40,6 +40,8 @@ pub(crate) struct FakeGenerator {
     pub accepts_notes: bool,
     /// The recipes `describe` lists; empty means one recipe `plain` without inputs.
     pub recipes: Vec<Recipe>,
+    /// The `frame.origin_m` of every manifest: `Some` makes every seed a child map.
+    pub origin_m: Option<[f64; 2]>,
 }
 
 static REGISTRY: Mutex<BTreeMap<String, FakeGenerator>> = Mutex::new(BTreeMap::new());
@@ -97,7 +99,7 @@ impl NamedFake {
             results,
             frame: Some(Frame {
                 size_m: [1000.0, 1000.0],
-                origin_m: None,
+                origin_m: self.fake.origin_m,
                 levels: None,
             }),
             rest: Map::new(),

@@ -13,7 +13,6 @@ mod tools;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::LazyLock;
-use std::time::Duration;
 
 use clap::Parser;
 use rmcp::ServiceExt;
@@ -22,10 +21,7 @@ use rmcp::transport::stdio;
 use tracing_subscriber::EnvFilter;
 
 use crate::server::Server;
-use crate::state::{Locator, State};
-
-/// How long the end of the server waits for its cancelled run to stop.
-const RUN_STOP_WAIT: Duration = Duration::from_secs(15);
+use crate::state::{Locator, State, stop_run};
 
 /// The text of `--version` after the binary's name: version, commit, schema version and
 /// generator protocol.
@@ -84,29 +80,6 @@ async fn serve(locator: Locator) -> anyhow::Result<()> {
         .end(false);
     waited?;
     Ok(())
-}
-
-/// Cancels `run` and waits up to [`RUN_STOP_WAIT`] for its seeds to stop; a run that takes longer
-/// is left with a warning. The wait runs on a thread of its own, so the process can exit after
-/// the bound even when a seed never stops; nothing else runs on the runtime by now.
-fn stop_run(run: theos_studio::generate::run::RunHandle) {
-    let id = run.id().to_owned();
-    run.cancel();
-    let (stopped, waiting) = std::sync::mpsc::channel();
-    let spawned = std::thread::Builder::new()
-        .name("theos-mcp-stop-run".to_owned())
-        .spawn(move || {
-            let _ = run.wait();
-            // The receiver is gone when the bound passed first.
-            stopped.send(()).ok();
-        });
-    if let Err(error) = spawned {
-        tracing::warn!(run = %id, %error, "cannot wait for the cancelled run");
-        return;
-    }
-    if waiting.recv_timeout(RUN_STOP_WAIT).is_err() {
-        tracing::warn!(run = %id, "the cancelled run did not stop in time");
-    }
 }
 
 /// Builds the runtime and serves on it.

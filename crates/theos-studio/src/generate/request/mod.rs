@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 use theos_content::Record;
 use theos_gen_protocol::rules::{self, Violation};
-use theos_gen_protocol::{Note, Recipe};
+use theos_gen_protocol::{InputDecl, Note, Recipe};
 
 use super::{GenError, Registry};
 use crate::Workspace;
@@ -23,7 +23,8 @@ mod from;
 mod notes;
 
 pub use fillers::{FILLERS, FillContext, Filler};
-pub use from::FromVersion;
+pub(crate) use from::version_owner;
+pub use from::{FromKind, FromVersion};
 
 /// The most seeds one run may have.
 pub const MAX_SEEDS: usize = 64;
@@ -41,7 +42,8 @@ pub struct RunRequest {
     pub inputs: Map<String, Value>,
     /// The `map` or `concept` record the run is for.
     pub parent: Option<String>,
-    /// The version of the parent's kind the run starts from.
+    /// The version the run starts from: one of the parent, or for a child map (a recipe with a
+    /// `feature` input) one of another map, its parent map.
     pub from: Option<String>,
 }
 
@@ -60,6 +62,8 @@ pub struct PreparedRequest {
     pub from_path: Option<PathBuf>,
     /// The id of the `from` version.
     pub from_version: Option<String>,
+    /// How the `from` version relates to the parent; set exactly when `from_version` is.
+    pub from_kind: Option<FromKind>,
     /// The parent's open notes; empty unless the generator accepts notes.
     pub notes: Vec<Note>,
     /// The parent's id.
@@ -117,10 +121,22 @@ pub fn prepare_with(
             ))
         })?;
     let mut inputs = rules::inputs(&recipe, &request.inputs).map_err(|v| refuse(&v))?;
+    let child_source = recipe
+        .inputs
+        .values()
+        .any(|decl| matches!(decl, InputDecl::Feature { .. }));
     let from = request
         .from
         .as_deref()
-        .map(|id| FromVersion::resolve(workspace, binaries, id, request.parent.as_deref()))
+        .map(|id| {
+            FromVersion::resolve(
+                workspace,
+                binaries,
+                id,
+                request.parent.as_deref(),
+                child_source,
+            )
+        })
         .transpose()?;
     let from_path = match from_file {
         Some(file) => Some(file.to_path_buf()),
@@ -145,6 +161,7 @@ pub fn prepare_with(
         inputs,
         from_path,
         from_version: request.from.clone(),
+        from_kind: from.as_ref().map(FromVersion::kind),
         notes,
         parent: request.parent.clone(),
     })

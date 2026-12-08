@@ -22,7 +22,7 @@ pub use kept_file::append_kept;
 pub use record::{step_fields, version_fields, version_request};
 
 use super::GenError;
-use super::request::read_by_id;
+use super::request::{read_by_id, version_owner};
 use super::run::{Kept, RunFile, SeedState, runs_folder, seed_folder};
 use crate::command::{Applied, CommandError, EntryId, HumanRoute, Route};
 use crate::create::{IdSource, NewRecord, run_new};
@@ -50,7 +50,8 @@ pub struct KeptVersion {
 /// # Errors
 /// [`StudioError::Generate`] when the seed is not done, the run has no parent, an address is no
 /// note of the parent, a child map seed (frame with `origin_m`) comes from a run without
-/// `from`, the copy is refused or fails, or another writer took the version id between the
+/// `from` or with a `from` of the parent itself, another seed's `from` is a version of another
+/// record, the copy is refused or fails, or another writer took the version id between the
 /// copy and the plan; [`StudioError::Command`] with
 /// [`CommandError::Rejected`] when the record would introduce errors; the errors of
 /// [`crate::create::create`] otherwise.
@@ -121,7 +122,8 @@ pub(crate) struct Planned {
 ///
 /// # Errors
 /// [`GenError::Refused`] when the seed is not done, the run has no parent, an address is no note
-/// of the parent, a child map seed comes from a run without `from`, or the copy is refused;
+/// of the parent, a child map seed comes from a run without `from` or with a `from` of the
+/// parent itself, another seed's `from` is no version of the parent, or the copy is refused;
 /// [`GenError::Io`] and [`GenError::Failed`] when a file or the index cannot be read.
 pub(crate) fn plan_in(
     workspace: &Workspace,
@@ -152,13 +154,8 @@ pub(crate) fn plan_in(
         .frame
         .as_ref()
         .is_some_and(|f| f.origin_m.is_some());
-    if parent_kind == "map" && child && run.from.is_none() {
-        return Err(GenError::Refused(format!(
-            "seed {seed} of run {} is a child map (its frame has `origin_m`); a child map run \
-             needs `from`, the parent map's version",
-            run.id
-        )));
-    }
+    let child = parent_kind == "map" && child;
+    check_from(workspace, run, seed, &parent, child)?;
     let records = workspace
         .index()
         .records()
@@ -274,6 +271,47 @@ fn parent_kind(
         return Err(GenError::Refused(format!("{stray} is no note of {parent}")));
     }
     Ok(kind)
+}
+
+/// Checks the run's `from` against the seed: a child map (`child`, a map frame with `origin_m`)
+/// needs a `from` that is a version of another map, its parent map, and becomes `frame.parent`;
+/// any other seed needs no `from` or one of `parent` itself, which becomes `from`. So neither the
+/// human keep nor the agent pick writes a version whose `from` or `frame.parent` is wrong.
+fn check_from(
+    workspace: &Workspace,
+    run: &RunFile,
+    seed: u64,
+    parent: &str,
+    child: bool,
+) -> Result<(), GenError> {
+    let Some(from) = run.from.as_deref() else {
+        if child {
+            return Err(GenError::Refused(format!(
+                "seed {seed} of run {} is a child map (its frame has `origin_m`); a child map run \
+                 needs `from`, the parent map's version",
+                run.id
+            )));
+        }
+        return Ok(());
+    };
+    let owner = version_owner(workspace, from)?.owner;
+    let own = owner.as_deref() == Some(parent);
+    if child && own {
+        return Err(GenError::Refused(format!(
+            "seed {seed} of run {} is a child map (its frame has `origin_m`), but its `from` \
+             {from} is a version of {parent} itself, not of a parent map",
+            run.id
+        )));
+    }
+    if !child && !own {
+        return Err(GenError::Refused(format!(
+            "seed {seed} of run {} is no child map (its frame has no `origin_m`), but its `from` \
+             {from} is a version of {}, not of {parent}",
+            run.id,
+            owner.as_deref().unwrap_or("no record")
+        )));
+    }
+    Ok(())
 }
 
 /// The seed's `manifest.json`.

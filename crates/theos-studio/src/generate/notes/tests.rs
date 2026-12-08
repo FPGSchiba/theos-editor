@@ -241,3 +241,21 @@ fn the_human_route_refuses_a_note_on_a_floor() -> TestResult {
     assert_eq!(std::fs::read(&file)?, before);
     Ok(())
 }
+
+// AC: CE-30.3
+/// A `## Notes ##` heading (closing hashes, valid ATX) and a setext `Notes` heading are the notes
+/// section: the note goes into it, no second `## Notes` is added.
+#[test]
+fn a_heading_with_closing_hashes_or_setext_is_the_notes_section() -> TestResult {
+    for heading in ["## Notes ##", "## Notes   ###  ", "Notes\n-----"] {
+        let input = format!("{HEAD}Intro.\n\n{heading}\n\n> [!note] n1 · open\n> One.\n");
+        let (text, id) = add_note_text(&input, "Two", None)?;
+        assert_eq!(id, "n2", "{heading}");
+        assert_eq!(
+            text,
+            format!("{input}\n> [!note] n2 · open\n> Two\n"),
+            "{heading}"
+        );
+    }
+    Ok(())
+}

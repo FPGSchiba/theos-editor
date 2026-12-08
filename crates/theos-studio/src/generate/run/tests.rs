@@ -45,6 +45,7 @@ fn prepared(seeds: &[u64]) -> PreparedRequest {
         inputs: Map::new(),
         from_path: None,
         from_version: None,
+        from_kind: None,
         notes: Vec::new(),
         parent: None,
     }

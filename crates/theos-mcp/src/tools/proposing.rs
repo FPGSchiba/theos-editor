@@ -49,10 +49,13 @@ pub fn proposing(
         .map_err(|error| refused(&mut state, &error))
 }
 
-/// The text of the refusal `error`; a session the human closed from outside is closed here.
+/// The text of the refusal `error`; a session the human closed from outside is closed here, and
+/// its live run stopped.
 pub fn refused(state: &mut State, error: &ProposeError) -> String {
     if matches!(error, ProposeError::Closed) {
         state.agent().end(true);
+        // The session's run ends with it (P09 ruling 6).
+        state.stop_stale_run();
     }
     refusal(error)
 }

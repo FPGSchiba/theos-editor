@@ -36,7 +36,7 @@ impl Server {
     #[tool(
         name = "gen_run",
         input_schema = super::input_schema::<GenRunRequest>(),
-        description = "Start a generator run for a map or concept record: the generator and recipe (from `gen_catalogue`), one to 64 distinct seeds, the recipe's inputs, the parent record and optionally `from`, a version of the parent's kind to start from. The parent, `from` and the parent's open notes are read in this session's worktree. It returns at once with the run id and the seeds as queued; follow the run with `gen_runs` and keep a seed with `gen_pick`. It writes no record, but acts in the session's name: the session opens on the first call, and a paused or closed session is refused. One run per session at a time: while the session's run has queued or running seeds, the error text starts with `busy` and the run id; other refusals start with `invalid`, `paused` or `closed`."
+        description = "Start a generator run for a map or concept record: the generator and recipe (from `gen_catalogue`), one to 64 distinct seeds, the recipe's inputs, the parent record and optionally `from`, a version of the parent to start from (for a child map, a map whose recipe has a `feature` input, a version of the parent map, which the kept version records as `frame.parent`). The parent, `from` and the parent's open notes are read in this session's worktree. It returns at once with the run id and the seeds as queued; follow the run with `gen_runs` and keep a seed with `gen_pick`. It writes no record, but acts in the session's name: the session opens on the first call, and a paused or closed session is refused. One run per session at a time: while the session's run has queued or running seeds, the error text starts with `busy` and the run id; other refusals start with `invalid`, `paused` or `closed`."
     )]
     fn gen_run(
         &self,
@@ -52,6 +52,9 @@ impl Server {
                 "busy: {run} still has queued or running seeds; wait for it with `gen_runs`"
             ));
         }
+        // A live run of a session the human closed is not this session's: it stops here, before
+        // the new run starts and replaces it.
+        state.stop_stale_run();
         let registry = state.with(|workspace| Registry::for_workspace(workspace))?;
         let started = state.with_session(&client_name(&peer), |session, _| {
             Ok(run_propose(session, &registry, &request))

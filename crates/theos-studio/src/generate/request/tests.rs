@@ -371,3 +371,44 @@ fn the_fake_process_generator_sees_exactly_the_open_notes() -> TestResult {
     assert_eq!(notes_seen(&project, "proc-quiet")?, json!(""));
     Ok(())
 }
+
+/// A request for the synthetic settlement map, the child map of the terrain.
+fn for_settlement(mut request: RunRequest) -> RunRequest {
+    request.parent = Some("f01-test-settlement".to_owned());
+    request
+}
+
+// AC: CE-29.2
+/// `docs/generators.md` §3: a child map starts from another map's version when its recipe has a
+/// `feature` input; the request then says the `from` is the parent map's ([`FromKind::ParentMap`]).
+#[test]
+fn a_child_map_starts_from_another_maps_version_with_a_feature_input() -> TestResult {
+    let project = project()?;
+    let child = with_input(
+        for_settlement(from_version(request("fake-plain", "town"))),
+        "anchor",
+        json!("town-1"),
+    );
+    let prepared = project.prepare(&child)?;
+    assert_eq!(prepared.from_kind, Some(FromKind::ParentMap));
+    assert_eq!(prepared.from_path, Some(project.binaries().join(PACKAGE)));
+    assert_eq!(prepared.parent.as_deref(), Some("f01-test-settlement"));
+    let refinement = project.prepare(&from_version(request("fake-plain", "plain")))?;
+    assert_eq!(refinement.from_kind, Some(FromKind::SameRecord));
+    Ok(())
+}
+
+// AC: CE-29.2
+#[test]
+fn another_maps_version_is_refused_without_a_feature_input() -> TestResult {
+    let project = project()?;
+    let message = refused(project.prepare(&for_settlement(from_version(request(
+        "fake-plain",
+        "plain",
+    )))))?;
+    assert!(
+        message.contains("does not belong to f01-test-settlement"),
+        "{message}"
+    );
+    Ok(())
+}

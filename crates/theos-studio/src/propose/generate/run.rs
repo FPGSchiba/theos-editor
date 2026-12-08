@@ -29,7 +29,8 @@ pub struct GenRunRequest {
     pub inputs: Map<String, Value>,
     /// The `map` or `concept` record the run is for.
     pub parent: String,
-    /// A version of the parent's kind to start from.
+    /// A version of the parent to start from; for a child map (a recipe with a `feature` input)
+    /// a version of the parent map.
     pub from: Option<String>,
 }
 

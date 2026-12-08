@@ -258,11 +258,7 @@ fn notes_section(record: &Record) -> (usize, usize, bool) {
     let blocks = body.blocks();
     let heading = blocks.iter().position(|block| {
         block.kind == BlockKind::Heading(2)
-            && text[block.span.start..block.span.end]
-                .trim()
-                .trim_start_matches('#')
-                .trim()
-                == "Notes"
+            && heading_text(&text[block.span.start..block.span.end]) == "Notes"
     });
     let Some(first) = heading else {
         return (body.span().start, body.span().end, false);
@@ -272,6 +268,18 @@ fn notes_section(record: &Record) -> (usize, usize, bool) {
         .find(|block| matches!(block.kind, BlockKind::Heading(level) if level <= 2))
         .map_or(body.span().end, |block| block.span.start);
     (blocks[first].span.start, end, true)
+}
+
+/// The text of the heading `markdown` as the Markdown parser reads it: without the opening and
+/// closing `#`s of an ATX heading (`## Notes ##`) or the underline of a setext one, trimmed.
+fn heading_text(markdown: &str) -> String {
+    let mut text = String::new();
+    for event in pulldown_cmark::Parser::new(markdown) {
+        if let pulldown_cmark::Event::Text(part) | pulldown_cmark::Event::Code(part) = event {
+            text.push_str(&part);
+        }
+    }
+    text.trim().to_owned()
 }
 
 /// Where the content of `lo..hi` ends: after the line end of its last non-blank line.
