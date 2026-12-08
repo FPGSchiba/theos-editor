@@ -11,11 +11,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: FPGSchiba/theos-editor/actions/theos-check@v0.1.0-rc.1
+      - uses: FPGSchiba/theos-editor/actions/theos-check@v0.1.0-rc.2
 ```
 
-The action runs the `theos` of the release whose tag it is used at: `@v0.1.0-rc.1` runs
-`theos 0.1.0-rc.1`. Use it at a release tag `v*`; a branch or a commit fails with a message.
+The action runs the `theos` of the release whose tag it is used at: `@v0.1.0-rc.2` runs
+`theos 0.1.0-rc.2`. Use it at a release tag `v*`; a branch or a commit fails with a message.
 It runs on Windows, Linux on X64 and macOS runners.
 
 What it does:
@@ -44,7 +44,7 @@ releases and the input can be left out. A fork that is private passes a token th
 releases, for example from a secret:
 
 ```yaml
-      - uses: <owner>/theos-editor/actions/theos-check@v0.1.0-rc.1
+      - uses: <owner>/theos-editor/actions/theos-check@v0.1.0-rc.2
         with:
           token: ${{ secrets.THEOS_RELEASES_TOKEN }}
 ```
