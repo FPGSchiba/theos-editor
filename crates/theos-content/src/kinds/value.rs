@@ -2,9 +2,9 @@
 //! field's type, never by its spelling (P02's ruling D1).
 
 use super::spec::{FieldSpec, Problem};
-use super::types::{FieldType, LENS_ENTRIES};
+use super::types::{FieldType, LensEntry};
 use crate::text::Span;
-use crate::yaml::{EntryValue, List, Map, Scalar, Value};
+use crate::yaml::{EntryValue, Lexical, List, Map, Scalar, Value};
 
 /// A front-matter value of any shape, borrowed: a field's value or a map entry's value.
 #[derive(Clone, Copy, Debug)]
@@ -121,7 +121,10 @@ impl FieldType {
             }),
             FieldType::BinaryRefs => binary_refs(label, value),
             FieldType::OpenMap => map(label, value).1,
-            FieldType::Lens => lens(label, value),
+            FieldType::Lens | FieldType::Frame => {
+                typed_map(label, value, self.entries().unwrap_or_default())
+            }
+            FieldType::NumberPair => number_pair(label, value),
         }
     }
 }
@@ -224,10 +227,12 @@ fn binary_refs(label: &str, value: ValueRef<'_>) -> Vec<Problem> {
     problems
 }
 
-fn lens(label: &str, value: ValueRef<'_>) -> Vec<Problem> {
+/// A map whose known entries are checked against their types; other entries are
+/// `schema/unknown-entry`'s.
+fn typed_map(label: &str, value: ValueRef<'_>, entries: &[LensEntry]) -> Vec<Problem> {
     let (found, mut problems) = map(label, value);
     for entry in found.map_or(&[][..], |map| map.entries.as_slice()) {
-        if let Some(known) = LENS_ENTRIES.iter().find(|known| known.key == entry.key) {
+        if let Some(known) = entries.iter().find(|known| known.key == entry.key) {
             let entry_label = format!("{label}.{}", entry.key);
             problems.extend(
                 known
@@ -237,6 +242,19 @@ fn lens(label: &str, value: ValueRef<'_>) -> Vec<Problem> {
         }
     }
     problems
+}
+
+/// A list of two numbers (integers or decimals).
+fn number_pair(label: &str, value: ValueRef<'_>) -> Vec<Problem> {
+    let is_number = |s: &Scalar| matches!(s.lexical(), Lexical::Integer | Lexical::Decimal);
+    match value {
+        ValueRef::List(list)
+            if list.items.len() == 2 && list.items.iter().all(|i| is_number(&i.scalar)) =>
+        {
+            Vec::new()
+        }
+        _ => vec![must_be(label, "two numbers", value)],
+    }
 }
 
 fn no_space(text: &str) -> bool {
@@ -454,6 +472,74 @@ mod tests {
         let inputs = field("inputs", FieldType::OpenMap, false);
         assert_eq!(at(&run("inputs: x\n", inputs)), ["x"]);
         ok("inputs:\n  a: 1\n  b: [x, y]\n", inputs);
+    }
+
+    // AC: CE-29.2
+    #[test]
+    fn frame_entries_follow_the_frame_table() {
+        let frame = field("frame", FieldType::Frame, false);
+        ok(
+            "frame:
+  size_m: [800, 600.5]
+  parent: m-v1
+  origin_m: [-1, 2]
+  levels: [a]
+",
+            frame,
+        );
+        assert_eq!(
+            at(&run(
+                "frame:
+  size_m: 3
+",
+                frame
+            )),
+            ["3"]
+        );
+        assert_eq!(
+            at(&run(
+                "frame:
+  size_m: [1, 2, 3]
+",
+                frame
+            )),
+            ["[1, 2, 3]"]
+        );
+        let quoted = run(
+            "frame:
+  origin_m: [1, \"2\"]
+",
+            frame,
+        );
+        assert_eq!(at(&quoted), ["[1, \"2\"]"]);
+        assert!(
+            quoted[0]
+                .1
+                .starts_with("`frame.origin_m` must be two numbers")
+        );
+        assert_eq!(
+            at(&run(
+                "frame:
+  parent: [a]
+",
+                frame
+            )),
+            ["[a]"]
+        );
+        assert_eq!(
+            at(&run(
+                "frame: x
+",
+                frame
+            )),
+            ["x"]
+        );
+        ok(
+            "frame:
+  other: x
+",
+            frame,
+        );
     }
 
     // AC: CE-11.1

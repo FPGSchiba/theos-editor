@@ -5,12 +5,10 @@
 //! `concept-version`, `map` for a `map-version`.
 
 mod addresses;
-mod frame_parent;
 mod from;
 mod picked;
 
 pub(crate) use addresses::addresses;
-pub(crate) use frame_parent::frame_parent;
 pub(crate) use from::from;
 pub(crate) use picked::picked;
 

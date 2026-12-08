@@ -83,7 +83,7 @@ column = 7
 
 [[finding]]
 path = "maps/synthetic-chart/synthetic-chart-v3.md"
-rule = "version/frame-parent"
+rule = "link/kind"
 severity = "error"
 line = 14
 column = 11

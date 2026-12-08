@@ -8,7 +8,7 @@ use crate::check::Checked;
 use crate::finding::Finding;
 use crate::index::slots::Slot;
 use crate::inworld::segments;
-use crate::kinds::{FieldType, KindRegistry, KindSpec, LENS_ENTRIES, ValueRef};
+use crate::kinds::{FieldType, KindRegistry, KindSpec, ValueRef};
 use crate::record::Record;
 use crate::text::{Position, Span};
 use crate::yaml::{Entry, EntryValue, Field, List, Scalar, ScalarStyle, Value};
@@ -422,23 +422,24 @@ impl<'a> Front<'a> {
             Value::Map(map) => {
                 let span = ValueRef::Map(map).span();
                 self.node(&field.key, None, Shape::Map, span);
-                let is_lens = ty == Some(FieldType::Lens);
                 for entry in &map.entries {
-                    self.entry(&field.key, entry, is_lens);
+                    self.entry(&field.key, entry, ty);
                 }
             }
         }
     }
 
-    fn entry(&mut self, field: &str, entry: &Entry, is_lens: bool) {
-        let known = LENS_ENTRIES
-            .iter()
-            .find(|known| is_lens && known.key == entry.key);
+    /// An entry of the map field `field` of type `field_ty`; typed when that type has typed
+    /// entries (a lens, a frame).
+    fn entry(&mut self, field: &str, entry: &Entry, field_ty: Option<FieldType>) {
+        let known = field_ty
+            .and_then(FieldType::entries)
+            .and_then(|entries| entries.iter().find(|known| known.key == entry.key));
         let ty = known.map(|known| known.ty);
         let typed = Typed {
             ty,
             search: is_searched(ty, false),
-            slot: Slot::LensEntry(entry.key.clone()),
+            slot: Slot::entry(field_ty, &entry.key),
         };
         match &entry.value {
             EntryValue::Scalar(scalar) => {

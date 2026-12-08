@@ -3,7 +3,7 @@
 //! selector.
 
 use serde::Serialize;
-use theos_content::kinds::{LENS_ENTRIES, TIERS};
+use theos_content::kinds::TIERS;
 use theos_content::yaml::{EntryValue, FrontMatter, List, Value};
 use theos_content::{FieldType, KindRegistry};
 
@@ -70,9 +70,9 @@ fn value(value: &Value, ty: Option<FieldType>, r: &Resolver) -> FieldValue {
             map.entries
                 .iter()
                 .map(|entry| {
-                    let entry_ty = (ty == Some(FieldType::Lens))
-                        .then(|| LENS_ENTRIES.iter().find(|e| e.key == entry.key))
-                        .flatten()
+                    let entry_ty = ty
+                        .and_then(FieldType::entries)
+                        .and_then(|entries| entries.iter().find(|e| e.key == entry.key))
                         .map(|e| e.ty);
                     FieldRow {
                         key: entry.key.clone(),

@@ -6,7 +6,7 @@ use theos_studio::{CommandError, Outcome, Rename, Scope, Workspace};
 
 use crate::common::{
     CLUE, Error, Files, SCRIPT, SECOND_CLUE, TRUTH, TempProject, TestResult, cold_dump, files,
-    holds, open, refused,
+    holds, open, put, refused,
 };
 
 const BELIEF: &str = "lore/beliefs/B-960.md";
@@ -753,4 +753,41 @@ fn a_rename_names_itself_and_syncs_everything() {
     let command = rename("T-960", "T-970");
     assert_eq!(command.label(), "rename T-960 to T-970");
     assert_eq!(command.reads(), Reads::Everything);
+}
+
+// AC: CE-29.2
+/// `frame.parent` of a child map version is a link (data model §12): renaming the parent
+/// version rewrites it.
+#[test]
+fn renaming_a_map_version_rewrites_the_frame_parent_of_its_child() -> TestResult {
+    let project = TempProject::copy_of("versions")?;
+    let child = "maps/synthetic-plan/synthetic-plan-v2.md";
+    let text = "---\n# synthetic fixture (P09), not canon\nid: synthetic-plan-v2\n\
+        kind: map-version\ntitle: synthetic-plan-v2\nmap: synthetic-plan\n\
+        generator: synthetic@1.0\nrecipe: synthetic-recipe\noutputs:\n  \
+        image: maps/synthetic-plan/synthetic-plan-v2.png@sha256:\
+        0000000000000000000000000000000000000000000000000000000000000000\nrating: unrated\n\
+        frame:\n  size_m: [800, 600]\n  parent: synthetic-chart-v1\n  origin_m: [5, 6]\n\
+        ---\nSynthetic version.\n";
+    put(project.root(), child, text.as_bytes())?;
+    let mut workspace = Workspace::open(project.root())?;
+    workspace.run(&rename("synthetic-chart-v1", "synthetic-chart-v7"))?;
+    let after = std::fs::read_to_string(project.root().join(child))?;
+    assert_eq!(
+        after,
+        text.replace("parent: synthetic-chart-v1", "parent: synthetic-chart-v7")
+    );
+    assert_eq!(
+        workspace.index().backlinks("synthetic-chart-v1")?,
+        Vec::new()
+    );
+    let from_child: Vec<String> = workspace
+        .index()
+        .backlinks("synthetic-chart-v7")?
+        .into_iter()
+        .filter(|link| link.source_path == child)
+        .map(|link| link.slot.as_db())
+        .collect();
+    assert_eq!(from_child, ["frame:parent"]);
+    Ok(())
 }

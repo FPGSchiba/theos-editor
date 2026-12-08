@@ -86,6 +86,23 @@ pub enum FieldType {
     OpenMap,
     /// A lens map.
     Lens,
+    /// Two numbers, such as a width and a height in metres.
+    NumberPair,
+    /// The frame of a map version (data model §8), a map with the entries [`FRAME_ENTRIES`].
+    Frame,
+}
+
+impl FieldType {
+    /// The typed entries of a map field of this type: [`LENS_ENTRIES`] for a lens,
+    /// [`FRAME_ENTRIES`] for a frame; `None` for any other type.
+    #[must_use]
+    pub fn entries(self) -> Option<&'static [LensEntry]> {
+        match self {
+            FieldType::Lens => Some(LENS_ENTRIES),
+            FieldType::Frame => Some(FRAME_ENTRIES),
+            _ => None,
+        }
+    }
 }
 
 fn write_targets(f: &mut fmt::Formatter<'_>, list: &[Target]) -> fmt::Result {
@@ -126,11 +143,13 @@ impl fmt::Display for FieldType {
             FieldType::BinaryRefs => f.write_str("binary refs"),
             FieldType::OpenMap => f.write_str("map"),
             FieldType::Lens => f.write_str("lens"),
+            FieldType::NumberPair => f.write_str("two numbers"),
+            FieldType::Frame => f.write_str("frame"),
         }
     }
 }
 
-/// One entry of a lens map.
+/// One typed entry of a map field: of a lens or of a frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct LensEntry {
     /// The entry key.
@@ -167,6 +186,26 @@ pub const LENS_ENTRIES: &[LensEntry] = &[
     LensEntry {
         key: "speaks_to",
         ty: FieldType::Text,
+    },
+];
+
+/// The entries of a map version's frame, in writing order (data model §8).
+pub const FRAME_ENTRIES: &[LensEntry] = &[
+    LensEntry {
+        key: "size_m",
+        ty: FieldType::NumberPair,
+    },
+    LensEntry {
+        key: "parent",
+        ty: FieldType::Link(&[Target::kind("map-version")]),
+    },
+    LensEntry {
+        key: "origin_m",
+        ty: FieldType::NumberPair,
+    },
+    LensEntry {
+        key: "levels",
+        ty: FieldType::TextList,
     },
 ];
 
@@ -225,6 +264,8 @@ mod tests {
         assert_eq!(FieldType::BinaryRefs.to_string(), "binary refs");
         assert_eq!(FieldType::OpenMap.to_string(), "map");
         assert_eq!(FieldType::Lens.to_string(), "lens");
+        assert_eq!(FieldType::NumberPair.to_string(), "two numbers");
+        assert_eq!(FieldType::Frame.to_string(), "frame");
         assert_eq!(Target::kind("topic").to_string(), "topic");
         assert_eq!(
             Target::narrowed("topic", "track", "explaining").to_string(),
@@ -246,6 +287,11 @@ mod tests {
                 "speaks_to"
             ]
         );
+        let frame: Vec<_> = FRAME_ENTRIES.iter().map(|e| e.key).collect();
+        assert_eq!(frame, ["size_m", "parent", "origin_m", "levels"]);
+        assert_eq!(FieldType::Frame.entries(), Some(FRAME_ENTRIES));
+        assert_eq!(FieldType::Lens.entries(), Some(LENS_ENTRIES));
+        assert_eq!(FieldType::OpenMap.entries(), None);
         assert_eq!(VOICE_SPEAKER.len(), 3);
         assert_eq!(VOICE_BELIEF, &[Target::kind("belief")]);
     }

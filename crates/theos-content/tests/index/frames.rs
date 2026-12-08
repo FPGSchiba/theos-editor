@@ -1,5 +1,6 @@
 //! The `frame` of map versions (data model §8): its shape and its parent version.
 
+use theos_content::index::Slot;
 use theos_content::{Finding, Index, Project, parts};
 
 use crate::common::TempProject;
@@ -88,11 +89,19 @@ fn a_malformed_frame_is_an_error() -> TestResult {
     assert_eq!(
         rules(&findings, &text),
         [
-            ("schema/frame".to_owned(), "[800]".to_owned()),
+            ("schema/value".to_owned(), "[800]".to_owned()),
             ("schema/frame".to_owned(), "origin_m".to_owned()),
-            ("schema/frame".to_owned(), "[1, x]".to_owned()),
+            ("schema/value".to_owned(), "[1, x]".to_owned()),
             ("schema/frame".to_owned(), "Ground".to_owned()),
         ]
+    );
+
+    let unknown = "frame:\n  size_m: [1, 2]\n  scale: 3\n";
+    let text = version("synthetic-chart", "synthetic-chart-v3", unknown);
+    let findings = findings_of("synthetic-chart", "synthetic-chart-v3", unknown)?;
+    assert_eq!(
+        rules(&findings, &text),
+        [("schema/unknown-entry".to_owned(), "scale".to_owned())]
     );
 
     let no_size = "frame:\n  levels: [ground]\n";
@@ -107,24 +116,52 @@ fn a_malformed_frame_is_an_error() -> TestResult {
 
 // AC: CE-29.2
 #[test]
-fn the_parent_of_a_frame_is_a_map_version() -> TestResult {
-    for (parent, message) in [
-        ("synthetic-nothing", "names no record"),
-        ("synthetic-alpha-v1", "is not a map version"),
+fn the_parent_of_a_frame_is_a_link_to_a_map_version() -> TestResult {
+    for (parent, rule) in [
+        ("synthetic-nothing", "link/dangling"),
+        ("synthetic-alpha-v1", "link/kind"),
     ] {
-        let frame =
-            format!("frame:\n  size_m: [800, 600]\n  parent: {parent}\n  origin_m: [0, 0]\n");
+        let frame = format!(
+            "frame:
+  size_m: [800, 600]
+  parent: {parent}
+  origin_m: [0, 0]
+"
+        );
         let text = version("synthetic-plan", "synthetic-plan-v2", &frame);
         let findings = findings_of("synthetic-plan", "synthetic-plan-v2", &frame)?;
         assert_eq!(
             rules(&findings, &text),
-            [("version/frame-parent".to_owned(), parent.to_owned())]
-        );
-        assert!(
-            findings[0].message.contains(message),
-            "{}",
-            findings[0].message
+            [(rule.to_owned(), parent.to_owned())]
         );
     }
+    Ok(())
+}
+
+// AC: CE-29.2
+#[test]
+fn the_parent_version_lists_the_child_among_its_backlinks() -> TestResult {
+    let temp = TempProject::copy_of("versions")?;
+    let frame = "frame:
+  size_m: [800, 600]
+  parent: synthetic-chart-v1
+  origin_m: [5, 6]
+";
+    let rel = "maps/synthetic-plan/synthetic-plan-v2.md";
+    temp.write(rel, &version("synthetic-plan", "synthetic-plan-v2", frame))?;
+    let index = indexed(&temp.project()?)?;
+    let back: Vec<(String, Slot)> = index
+        .backlinks("synthetic-chart-v1")?
+        .into_iter()
+        .filter(|link| link.source_path == rel)
+        .map(|link| (link.source_id, link.slot))
+        .collect();
+    assert_eq!(
+        back,
+        [(
+            "synthetic-plan-v2".to_owned(),
+            Slot::FrameEntry("parent".to_owned())
+        )]
+    );
     Ok(())
 }

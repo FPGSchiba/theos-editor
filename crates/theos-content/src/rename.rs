@@ -62,7 +62,7 @@ pub fn edits(
             continue;
         };
         edits.push(match link.slot {
-            LinkSlot::Field(_) | LinkSlot::LensEntry(_) => {
+            LinkSlot::Field(_) | LinkSlot::LensEntry(_) | LinkSlot::FrameEntry(_) => {
                 let (scalar, slot) = find_scalar(record, link.span)?;
                 scalar_edit(scalar, new, slot)?
             }

@@ -2,7 +2,10 @@
 
 use std::fmt;
 
-use crate::kinds::{FieldType, KindSpec, LENS_ENTRIES, Target, VOICE_BELIEF, VOICE_SPEAKER};
+use crate::kinds::{
+    FRAME_ENTRIES, FieldType, KindSpec, LENS_ENTRIES, LensEntry, Target, VOICE_BELIEF,
+    VOICE_SPEAKER,
+};
 
 /// The place a link sits in (spec §5.6). The place decides which kinds the link may point at.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -11,6 +14,8 @@ pub enum Slot {
     Field(String),
     /// A link entry of a lens (`unaware_of`, `rejects`), by key.
     LensEntry(String),
+    /// A link entry of a map version's frame (`parent`), by key.
+    FrameEntry(String),
     /// A beat attribute of a script (`at::`, `with::`, …), by key.
     Beat(String),
     /// The speaker of a voice block.
@@ -26,13 +31,23 @@ pub enum Slot {
 }
 
 impl Slot {
-    /// The text the store keeps: `field:<key>`, `lens:<key>`, `beat:<key>`, `voice:speaker`,
+    /// The entry slot of a map field of type `ty`: a frame entry for a frame, else a lens entry.
+    #[must_use]
+    pub fn entry(ty: Option<FieldType>, key: &str) -> Slot {
+        match ty {
+            Some(FieldType::Frame) => Slot::FrameEntry(key.to_owned()),
+            _ => Slot::LensEntry(key.to_owned()),
+        }
+    }
+
+    /// The text the store keeps: `field:<key>`, `lens:<key>`, `frame:<key>`, `beat:<key>`, `voice:speaker`,
     /// `voice:belief`, `note:version`, `note:resolved-by` or `mention`.
     #[must_use]
     pub fn as_db(&self) -> String {
         match self {
             Slot::Field(key) => format!("field:{key}"),
             Slot::LensEntry(key) => format!("lens:{key}"),
+            Slot::FrameEntry(key) => format!("frame:{key}"),
             Slot::Beat(key) => format!("beat:{key}"),
             Slot::VoiceSpeaker => "voice:speaker".to_owned(),
             Slot::VoiceBelief => "voice:belief".to_owned(),
@@ -57,6 +72,7 @@ impl Slot {
                 match kind {
                     "field" => Some(Slot::Field(key)),
                     "lens" => Some(Slot::LensEntry(key)),
+                    "frame" => Some(Slot::FrameEntry(key)),
                     "beat" => Some(Slot::Beat(key)),
                     _ => None,
                 }
@@ -75,10 +91,8 @@ impl Slot {
                 FieldType::Link(targets) | FieldType::Links(targets) => Some(targets),
                 _ => None,
             },
-            Slot::LensEntry(key) => match LENS_ENTRIES.iter().find(|entry| entry.key == key)?.ty {
-                FieldType::Link(targets) | FieldType::Links(targets) => Some(targets),
-                _ => None,
-            },
+            Slot::LensEntry(key) => entry_targets(LENS_ENTRIES, key),
+            Slot::FrameEntry(key) => entry_targets(FRAME_ENTRIES, key),
             Slot::Beat(key) => spec?
                 .body
                 .beats?
@@ -93,11 +107,20 @@ impl Slot {
     }
 }
 
+/// The targets of the link entry `key` of `entries`.
+fn entry_targets(entries: &[LensEntry], key: &str) -> Option<&'static [Target]> {
+    match entries.iter().find(|entry| entry.key == key)?.ty {
+        FieldType::Link(targets) | FieldType::Links(targets) => Some(targets),
+        _ => None,
+    }
+}
+
 impl fmt::Display for Slot {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Slot::Field(key) => write!(f, "`{key}`"),
             Slot::LensEntry(key) => write!(f, "`lens.{key}`"),
+            Slot::FrameEntry(key) => write!(f, "`frame.{key}`"),
             Slot::Beat(key) => write!(f, "the `{key}::` link"),
             Slot::VoiceSpeaker => f.write_str("a voice speaker"),
             Slot::VoiceBelief => f.write_str("a voice belief"),
@@ -117,6 +140,7 @@ mod tests {
         vec![
             Slot::Field("home".to_owned()),
             Slot::LensEntry("unaware_of".to_owned()),
+            Slot::FrameEntry("parent".to_owned()),
             Slot::Beat("with".to_owned()),
             Slot::VoiceSpeaker,
             Slot::VoiceBelief,
@@ -134,6 +158,7 @@ mod tests {
             [
                 "field:home",
                 "lens:unaware_of",
+                "frame:parent",
                 "beat:with",
                 "voice:speaker",
                 "voice:belief",
@@ -165,6 +190,7 @@ mod tests {
             [
                 "`home`",
                 "`lens.unaware_of`",
+                "`frame.parent`",
                 "the `with::` link",
                 "a voice speaker",
                 "a voice belief",
@@ -195,6 +221,19 @@ mod tests {
             Some(vec!["belief"])
         );
         assert_eq!(kinds(&Slot::LensEntry("tier".to_owned()), None), None);
+        assert_eq!(
+            kinds(&Slot::FrameEntry("parent".to_owned()), None),
+            Some(vec!["map-version"])
+        );
+        assert_eq!(kinds(&Slot::FrameEntry("size_m".to_owned()), None), None);
+        assert_eq!(
+            Slot::entry(Some(FieldType::Frame), "parent"),
+            Slot::FrameEntry("parent".to_owned())
+        );
+        assert_eq!(
+            Slot::entry(Some(FieldType::Lens), "rejects"),
+            Slot::LensEntry("rejects".to_owned())
+        );
         assert_eq!(
             kinds(&Slot::Beat("reveals".to_owned()), script),
             Some(vec!["clue"])
