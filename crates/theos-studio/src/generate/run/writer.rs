@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 
 use super::file::{self, Progress, RunFile, SeedState};
 use super::owner::OwnerLock;
+use super::remove;
 
 /// The shortest time between two writes for progress alone.
 const THROTTLE: Duration = Duration::from_millis(250);
@@ -82,7 +83,7 @@ pub(super) fn spawn(
                     dirty = false;
                 }
             }
-            write(&dir, &shared);
+            write_last(&dir, &shared);
             drop(lock);
         })
 }
@@ -121,6 +122,18 @@ fn apply(shared: &Mutex<RunFile>, update: Update) -> bool {
             }
             true
         }
+    }
+}
+
+/// The last write before the lock is freed: retried while another program holds `run.json` for
+/// a moment, as readers would otherwise see the open seeds of the last-but-one file abandoned.
+fn write_last(dir: &std::path::Path, shared: &Mutex<RunFile>) {
+    let run = shared
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    if let Err(error) = remove::retrying(remove::RETRY_FOR, || file::write_io(dir, &run)) {
+        tracing::warn!(%error, "cannot write the last run file");
     }
 }
 

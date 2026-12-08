@@ -175,16 +175,22 @@ pub struct RunFile {
 /// # Errors
 /// [`GenError::Io`] when the file cannot be written.
 pub(super) fn write(dir: &Path, run: &RunFile) -> Result<(), GenError> {
-    let path = dir.join(RUN_FILE);
-    let io = |source| GenError::Io {
-        path: path.clone(),
+    write_io(dir, run).map_err(|source| GenError::Io {
+        path: dir.join(RUN_FILE),
         source,
-    };
-    let mut text = serde_json::to_string_pretty(run).map_err(|e| io(e.into()))?;
+    })
+}
+
+/// [`write`] with the plain I/O error, for callers that retry transient errors.
+///
+/// # Errors
+/// The file cannot be written or renamed into place.
+pub(super) fn write_io(dir: &Path, run: &RunFile) -> std::io::Result<()> {
+    let mut text = serde_json::to_string_pretty(run)?;
     text.push('\n');
-    let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(io)?;
-    temp.write_all(text.as_bytes()).map_err(io)?;
-    temp.persist(&path).map_err(|e| io(e.error))?;
+    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+    temp.write_all(text.as_bytes())?;
+    temp.persist(dir.join(RUN_FILE)).map_err(|e| e.error)?;
     Ok(())
 }
 

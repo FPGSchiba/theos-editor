@@ -19,15 +19,28 @@ const PAUSE: Duration = Duration::from_millis(50);
 /// # Errors
 /// The last error when the folder could not be removed in time, or a lasting error at once.
 pub(super) fn remove_dir(dir: &Path, retry_for: Duration) -> io::Result<()> {
+    retrying(retry_for, || match std::fs::remove_dir_all(dir) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        other => other,
+    })
+}
+
+/// Calls `act` until it succeeds, fails with a lasting error, or `retry_for` has passed while it
+/// failed with transient errors (a file still held by another handle).
+///
+/// # Errors
+/// The last error of `act`.
+pub(super) fn retrying<T>(
+    retry_for: Duration,
+    mut act: impl FnMut() -> io::Result<T>,
+) -> io::Result<T> {
     let until = Instant::now() + retry_for;
     loop {
-        match std::fs::remove_dir_all(dir) {
-            Ok(()) => return Ok(()),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        match act() {
             Err(error) if is_transient(&error) && Instant::now() < until => {
                 std::thread::sleep(PAUSE);
             }
-            Err(error) => return Err(error),
+            other => return other,
         }
     }
 }

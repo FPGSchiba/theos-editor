@@ -140,60 +140,105 @@ pub(crate) fn start_on(
 ) -> Result<RunHandle, GenError> {
     let generator = registry.shared(&prepared.generator)?;
     let now = SystemTime::now();
+    let in_cache = matches!(folder, RunFolder::Cache { .. });
     let (id, dir) = make_folder(folder, now)?;
-    let lock = owner::hold(&dir)?;
-    let budget = pool.budget();
-    let jobs: Vec<SeedJob> = prepared
-        .seeds
-        .iter()
-        .map(|&seed| SeedJob {
-            recipe: prepared.recipe.id.clone(),
-            seed,
-            inputs: prepared.inputs.clone(),
-            from: prepared.from_path.clone(),
-            notes: prepared.notes.clone(),
-            memory_budget: Some(budget),
-        })
-        .collect();
-    let run = RunFile {
-        id: id.clone(),
-        generator: prepared.generator,
-        recipe: prepared.recipe.id,
-        parent: prepared.parent,
-        from: prepared.from_version,
-        inputs: prepared.inputs,
-        notes: prepared.notes.into_iter().map(|n| n.id).collect(),
-        owner: OwnerFile {
-            by: owner,
-            started: crate::session::rfc3339(now),
-        },
-        seeds: prepared.seeds.into_iter().map(SeedFile::queued).collect(),
-    };
-    file::write(&dir, &run)?;
-    let shared = Arc::new(Mutex::new(run));
-    let (updates, received) = mpsc::channel();
-    let writer = writer::spawn(dir.clone(), Arc::clone(&shared), lock, received)
-        .map_err(|e| GenError::Failed(format!("cannot start the run's writer: {e}")))?;
-    let cancel = Cancel::new();
-    let scheduler = Scheduler {
+    let started = Launch {
+        pool,
         generator,
-        dir: dir.clone(),
-        pool: Arc::clone(pool),
-        updates,
-        cancel: cancel.clone(),
-    };
-    let scheduler = std::thread::Builder::new()
-        .name(format!("theos-run-{id}"))
-        .spawn(move || scheduler.run(jobs))
-        .map_err(|e| GenError::Failed(format!("cannot start the run: {e}")))?;
-    Ok(RunHandle {
         id,
-        dir,
-        cancel,
-        shared,
-        scheduler,
-        writer,
-    })
+        dir: dir.clone(),
+        now,
+    }
+    .run(prepared, owner);
+    if started.is_err() && in_cache {
+        // A folder without `run.json` would stay in the cache for good. A `--out` folder is the
+        // caller's and stays.
+        remove::discard_dir(&dir);
+    }
+    started
+}
+
+/// What a run starts with once its folder exists.
+struct Launch<'p> {
+    pool: &'p Arc<MemoryPool>,
+    generator: Arc<dyn Generator>,
+    id: String,
+    dir: PathBuf,
+    now: SystemTime,
+}
+
+impl Launch<'_> {
+    /// Takes the owner lock, writes the first `run.json` and starts the writer and the scheduler.
+    /// On an error every thread it started has ended, so the folder can be removed.
+    fn run(self, prepared: PreparedRequest, owner: Owner) -> Result<RunHandle, GenError> {
+        let Launch {
+            pool,
+            generator,
+            id,
+            dir,
+            now,
+        } = self;
+        let lock = owner::hold(&dir)?;
+        let budget = pool.budget();
+        let jobs: Vec<SeedJob> = prepared
+            .seeds
+            .iter()
+            .map(|&seed| SeedJob {
+                recipe: prepared.recipe.id.clone(),
+                seed,
+                inputs: prepared.inputs.clone(),
+                from: prepared.from_path.clone(),
+                notes: prepared.notes.clone(),
+                memory_budget: Some(budget),
+            })
+            .collect();
+        let run = RunFile {
+            id: id.clone(),
+            generator: prepared.generator,
+            recipe: prepared.recipe.id,
+            parent: prepared.parent,
+            from: prepared.from_version,
+            inputs: prepared.inputs,
+            notes: prepared.notes.into_iter().map(|n| n.id).collect(),
+            owner: OwnerFile {
+                by: owner,
+                started: crate::session::rfc3339(now),
+            },
+            seeds: prepared.seeds.into_iter().map(SeedFile::queued).collect(),
+        };
+        file::write(&dir, &run)?;
+        let shared = Arc::new(Mutex::new(run));
+        let (updates, received) = mpsc::channel();
+        let writer = writer::spawn(dir.clone(), Arc::clone(&shared), lock, received)
+            .map_err(|e| GenError::Failed(format!("cannot start the run's writer: {e}")))?;
+        let cancel = Cancel::new();
+        let scheduler = Scheduler {
+            generator,
+            dir: dir.clone(),
+            pool: Arc::clone(pool),
+            updates,
+            cancel: cancel.clone(),
+        };
+        let scheduler = std::thread::Builder::new()
+            .name(format!("theos-run-{id}"))
+            .spawn(move || scheduler.run(jobs));
+        let scheduler = match scheduler {
+            Ok(scheduler) => scheduler,
+            Err(error) => {
+                // The scheduler's sender is gone with its closure, so the writer ends.
+                join(writer);
+                return Err(GenError::Failed(format!("cannot start the run: {error}")));
+            }
+        };
+        Ok(RunHandle {
+            id,
+            dir,
+            cancel,
+            shared,
+            scheduler,
+            writer,
+        })
+    }
 }
 
 /// Makes the run folder and picks the run id.

@@ -372,6 +372,7 @@ fn runs_are_listed_newest_first_with_their_keeps() -> TestResult {
         newer.join("s1/kept.json"),
         r#"[{"version": "f04-terrain-v2", "by": "human"}]"#,
     )?;
+    std::fs::create_dir_all(runs_folder(dir.path()).join("r-20261203-090000-ffff"))?;
     let runs = list_runs(dir.path())?;
     let ids: Vec<&str> = runs.iter().map(|r| r.id.as_str()).collect();
     assert_eq!(ids, ["r-20261202-090000-0000", "r-20261201-090000-aaaa"]);
