@@ -175,3 +175,29 @@ fn the_human_route_writes_the_record_and_refuses_unknown_versions() -> TestResul
     assert!(std::fs::read_to_string(&file)?.contains("n4 · resolved by [[f01-test-terrain-v1]]"));
     Ok(())
 }
+
+// AC: CE-30.3
+#[test]
+fn the_next_id_is_above_the_highest_number() -> TestResult {
+    let input = format!(
+        "{HEAD}## Notes\n\n> [!note] n9 · open\n> Nine.\n\n> [!note] n10 · dropped\n> Ten.\n"
+    );
+    let (_, id) = add_note_text(&input, "Eleven", None)?;
+    assert_eq!(id, "n11");
+    Ok(())
+}
+
+// AC: CE-30.3
+#[test]
+fn about_must_be_a_clean_version_of_the_record() {
+    for about in [
+        "f01-test-terrain-v1]] x [[y",
+        "f01-test-terrain-v1|x",
+        "f01-test-terrain-v1\n",
+        "other-v1",
+        "f01-test-terrain",
+    ] {
+        let result = add_note_text(WITH_NOTES, "Hi", Some(about));
+        assert!(matches!(result, Err(GenError::Refused(_))), "{about:?}");
+    }
+}

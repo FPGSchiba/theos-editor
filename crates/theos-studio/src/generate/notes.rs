@@ -5,10 +5,10 @@
 //! bytes just read.
 
 use theos_content::yaml::Value;
-use theos_content::{BlockKind, CalloutTitle, Note, NoteState, Record, decode};
+use theos_content::{BlockKind, CalloutTitle, Note, NoteState, Record, Span, TextEdit, decode};
 
 use super::GenError;
-use crate::command::{Base, Write};
+use crate::command::{Base, Edit};
 use crate::error::StudioError;
 use crate::workspace::Workspace;
 
@@ -24,7 +24,8 @@ pub enum Resolution {
 /// The record's text with the note added: the new text and the note's id.
 ///
 /// # Errors
-/// [`GenError::Refused`] for an empty text or a record that does not parse.
+/// [`GenError::Refused`] for an empty text, an `about` that is not a version id, or a record
+/// that does not parse.
 pub fn add_note_text(
     record_text: &str,
     text: &str,
@@ -36,48 +37,8 @@ pub fn add_note_text(
     } else {
         "\n"
     };
-    let lines: Vec<&str> = text.trim().lines().map(str::trim_end).collect();
-    if lines.is_empty() {
-        return Err(GenError::Refused("a note needs a text".into()));
-    }
-    let number = notes(&record).map(|note| note.number).max().unwrap_or(0) + 1;
-    let id = format!("n{number}");
-    let title = match about {
-        Some(version) => format!("> [!note] {id} · [[{version}]] · open"),
-        None => format!("> [!note] {id} · open"),
-    };
-    let mut callout = vec![title];
-    callout.extend(lines.iter().map(|line| {
-        if line.is_empty() {
-            ">".to_owned()
-        } else {
-            format!("> {line}")
-        }
-    }));
-
-    let (lo, hi, heading_found) = notes_section(&record);
-    let end = content_end(record.text(), lo, hi);
-    let at = OffsetMap::new(record_text).original(end);
-    let (before, after) = record_text.split_at(at);
-    let mut out = String::from(before);
-    if !before.ends_with('\n') {
-        out.push_str(eol);
-    }
-    // A body without any content has no line to separate the section from.
-    if end != record.body_span().start {
-        out.push_str(eol);
-    }
-    if !heading_found {
-        out.push_str("## Notes");
-        out.push_str(eol);
-        out.push_str(eol);
-    }
-    for line in &callout {
-        out.push_str(line);
-        out.push_str(eol);
-    }
-    out.push_str(after);
-    Ok((out, id))
+    let (edit, id) = add_edit(&record, text, about, eol)?;
+    Ok((apply(record_text, &edit), id))
 }
 
 /// The record's text with the open note `note` closed by `resolution`; only the state's bytes
@@ -92,34 +53,16 @@ pub fn resolve_note_text(
     resolution: &Resolution,
 ) -> Result<String, GenError> {
     let record = parse(record_text)?;
-    let found = notes(&record)
-        .find(|candidate| candidate.id.text == note)
-        .ok_or_else(|| GenError::Refused(format!("no note {note}")))?;
-    if found.state != NoteState::Open {
-        return Err(GenError::Refused(format!(
-            "note {note} is {}; only an open note can be resolved",
-            found.state.spelling()
-        )));
-    }
-    let state = match resolution {
-        Resolution::Dropped => "dropped".to_owned(),
-        Resolution::ResolvedBy(version) => {
-            check_version(&record, version)?;
-            format!("resolved by [[{version}]]")
-        }
-    };
-    let map = OffsetMap::new(record_text);
-    let span = found.state_span;
-    let mut out = String::from(&record_text[..map.original(span.start)]);
-    out.push_str(&state);
-    out.push_str(&record_text[map.original(span.end)..]);
-    Ok(out)
+    Ok(apply(
+        record_text,
+        &resolve_edit(&record, note, resolution)?,
+    ))
 }
 
-/// Adds a note to `record` as one `Write`; returns the note's id.
+/// Adds a note to `record` as one `Edit`; returns the note's id.
 ///
 /// # Errors
-/// [`StudioError::UnknownRecord`], and the refusals of [`add_note_text`] and of the write.
+/// [`StudioError::UnknownRecord`], and the refusals of [`add_note_text`] and of the edit.
 pub fn add_note(
     workspace: &mut Workspace,
     record: &str,
@@ -127,16 +70,17 @@ pub fn add_note(
     about: Option<&str>,
 ) -> Result<String, StudioError> {
     let (path, record_text, base) = read(workspace, record)?;
-    let (new_text, id) = add_note_text(&record_text, text, about).map_err(|e| refused(&e))?;
-    workspace.run(&Write {
+    let parsed = parse(&record_text).map_err(|e| refused(&e))?;
+    let (edit, id) = add_edit(&parsed, text, about, "\n").map_err(|e| refused(&e))?;
+    workspace.run(&Edit {
         path,
         base,
-        text: new_text,
+        edits: vec![edit],
     })?;
     Ok(id)
 }
 
-/// Resolves a note of `record` as one `Write`.
+/// Resolves a note of `record` as one `Edit`.
 ///
 /// # Errors
 /// As [`add_note`]; a version that is not in the workspace's index is refused too.
@@ -154,11 +98,12 @@ pub fn resolve_note(
         });
     }
     let (path, record_text, base) = read(workspace, record)?;
-    let new_text = resolve_note_text(&record_text, note, resolution).map_err(|e| refused(&e))?;
-    workspace.run(&Write {
+    let parsed = parse(&record_text).map_err(|e| refused(&e))?;
+    let edit = resolve_edit(&parsed, note, resolution).map_err(|e| refused(&e))?;
+    workspace.run(&Edit {
         path,
         base,
-        text: new_text,
+        edits: vec![edit],
     })?;
     Ok(())
 }
@@ -167,6 +112,96 @@ fn refused(error: &GenError) -> StudioError {
     StudioError::Generate {
         message: error.to_string(),
     }
+}
+
+/// The insertion of a new note, in the LF offsets of `record`; its new lines end with `eol`.
+fn add_edit(
+    record: &Record,
+    text: &str,
+    about: Option<&str>,
+    eol: &str,
+) -> Result<(TextEdit, String), GenError> {
+    if let Some(version) = about {
+        check_about(&record_id(record)?, version)?;
+    }
+    let lines: Vec<&str> = text.trim().lines().map(str::trim_end).collect();
+    if lines.is_empty() {
+        return Err(GenError::Refused("a note needs a text".into()));
+    }
+    let number = notes(record).map(|note| note.number).max().unwrap_or(0) + 1;
+    let id = format!("n{number}");
+    let mut out = String::new();
+    let (lo, hi, heading_found) = notes_section(record);
+    let end = content_end(record.text(), lo, hi);
+    if !record.text()[..end].ends_with('\n') {
+        out.push_str(eol);
+    }
+    // A body without any content has no line to separate the section from.
+    if end != record.body_span().start {
+        out.push_str(eol);
+    }
+    if !heading_found {
+        out.push_str("## Notes");
+        out.push_str(eol);
+        out.push_str(eol);
+    }
+    let title = match about {
+        Some(version) => format!("> [!note] {id} · [[{version}]] · open"),
+        None => format!("> [!note] {id} · open"),
+    };
+    out.push_str(&title);
+    out.push_str(eol);
+    for line in lines {
+        if line.is_empty() {
+            out.push('>');
+        } else {
+            out.push_str("> ");
+            out.push_str(line);
+        }
+        out.push_str(eol);
+    }
+    let edit = TextEdit {
+        span: Span::new(end, end),
+        replacement: out,
+    };
+    Ok((edit, id))
+}
+
+/// The replacement of the state of the open note `note`, in the LF offsets of `record`.
+fn resolve_edit(
+    record: &Record,
+    note: &str,
+    resolution: &Resolution,
+) -> Result<TextEdit, GenError> {
+    let found = notes(record)
+        .find(|candidate| candidate.id.text == note)
+        .ok_or_else(|| GenError::Refused(format!("no note {note}")))?;
+    if found.state != NoteState::Open {
+        return Err(GenError::Refused(format!(
+            "note {note} is {}; only an open note can be resolved",
+            found.state.spelling()
+        )));
+    }
+    let replacement = match resolution {
+        Resolution::Dropped => "dropped".to_owned(),
+        Resolution::ResolvedBy(version) => {
+            check_about(&record_id(record)?, version)?;
+            format!("resolved by [[{version}]]")
+        }
+    };
+    Ok(TextEdit {
+        span: found.state_span,
+        replacement,
+    })
+}
+
+/// Applies `edit`, whose span is in LF offsets, to the original text; every other byte stays.
+fn apply(original: &str, edit: &TextEdit) -> String {
+    let map = OffsetMap::new(original);
+    let mut out = String::from(&original[..map.original(edit.span.start)]);
+    out.push_str(&edit.replacement);
+    out.push_str(&original[map.original(edit.span.end)..]);
+    out
 }
 
 /// The path, text and base of the record `id` as the workspace holds it now.
@@ -239,9 +274,8 @@ fn content_end(text: &str, lo: usize, hi: usize) -> usize {
     }
 }
 
-/// `version` must be `<record id>-v<N>`.
-fn check_version(record: &Record, version: &str) -> Result<(), GenError> {
-    let id = record
+fn record_id(record: &Record) -> Result<String, GenError> {
+    record
         .front_matter()
         .ok()
         .and_then(|front| front.get("id"))
@@ -249,11 +283,16 @@ fn check_version(record: &Record, version: &str) -> Result<(), GenError> {
             Value::Scalar(scalar) => Some(scalar.as_text().to_owned()),
             _ => None,
         })
-        .ok_or_else(|| GenError::Refused("the record has no id".into()))?;
+        .ok_or_else(|| GenError::Refused("the record has no id".into()))
+}
+
+/// `version` must be `<record id>-v<N>`, and safe inside `[[...]]`.
+fn check_about(id: &str, version: &str) -> Result<(), GenError> {
     let number = version
-        .strip_prefix(&id)
+        .strip_prefix(id)
         .and_then(|rest| rest.strip_prefix("-v"));
-    if number.is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())) {
+    let clean = !version.contains(['\n', '\r', '[', ']', '|']);
+    if clean && number.is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit())) {
         Ok(())
     } else {
         Err(GenError::Refused(format!(
