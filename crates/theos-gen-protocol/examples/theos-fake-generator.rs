@@ -65,7 +65,8 @@ fn describe(mode: &str) -> Result<ExitCode, Box<dyn std::error::Error>> {
     }
     let answer = json!({
         "protocol": 1, "name": "fake", "version": "1.0.0", "produces": ["map"],
-        "accepts_notes": true,
+        // `no-notes` runs as `ok` but accepts no notes.
+        "accepts_notes": mode != "no-notes",
         "recipes": [
             {"id": "plain", "title": "Plain", "inputs": {}, "seeded": true},
             {"id": "knobs", "title": "Knobs", "seeded": true, "inputs": {
@@ -360,7 +361,7 @@ enum Tweak {
 impl Tweak {
     fn of(mode: &str) -> Option<Self> {
         Some(match mode {
-            "ok" => Self::None,
+            "ok" | "no-notes" => Self::None,
             "output-outside" => Self::OutputOutside,
             "bad-result-key" => Self::BadResultKey,
             "leftover-file" => Self::LeftoverFile,
@@ -379,6 +380,10 @@ fn write_manifest(request: &Request, out: &Path, tweak: Tweak) -> io::Result<()>
     std::fs::write(out.join(&data), format!("{{\"seed\": {seed}}}\n"))?;
     let notes: Vec<&str> = request.notes.iter().map(|n| n.id.as_str()).collect();
     let mut results = json!({"seed_echo": seed, "notes_seen": notes.join(","), "pass": true});
+    if let Some(from) = &request.from {
+        // The source path as the generator received it.
+        results["from_seen"] = json!(from.display().to_string());
+    }
     let mut outputs = json!({"image": image, "data": data});
     let mut echoed_seed = seed;
     match tweak {

@@ -10,12 +10,10 @@ use theos_content::yaml::{EntryValue, Value};
 use super::read_by_id;
 use crate::Workspace;
 use crate::generate::GenError;
-use crate::generate::keep::hash_file;
+use crate::generate::keep::{HASH_MARK, hash_file};
 
 /// The role of the output sent as the source when a version has one.
 const PACKAGE: &str = "package";
-/// What follows the path in a binary reference.
-const HASH_MARK: &str = "@sha256:";
 
 /// A version record of the caller's workspace and where its outputs are.
 #[derive(Debug, Clone)]

@@ -5027,6 +5027,7 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "sysinfo",
  "tempfile",
  "theos-build",
  "theos-content",

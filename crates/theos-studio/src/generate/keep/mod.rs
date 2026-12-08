@@ -17,7 +17,7 @@ use theos_content::CalloutTitle;
 use theos_gen_protocol::Manifest;
 
 pub use binaries::copy_outputs;
-pub(crate) use binaries::hash_file;
+pub(crate) use binaries::{HASH_MARK, hash_file};
 pub use kept_file::append_kept;
 pub use record::{step_fields, version_fields, version_request};
 

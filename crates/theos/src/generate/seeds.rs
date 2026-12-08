@@ -1,7 +1,6 @@
 //! `--seeds`: a list of seeds and ranges.
 
-/// The most seeds a run may have; a longer list is refused before it is expanded.
-const MAX_SEEDS: u64 = 64;
+use theos_studio::generate::request::MAX_SEEDS;
 
 /// Reads `1-4`, `1,5,9` or a mix (`1-3,8`) as the seeds in the order written.
 ///
@@ -26,7 +25,8 @@ pub(crate) fn parse_seeds(text: &str) -> Result<Vec<u64>, String> {
             return Err(format!("the range `{part}` runs backwards"));
         }
         count = count.saturating_add(last - first + 1);
-        if count > MAX_SEEDS {
+        // A longer list is refused before it is expanded.
+        if usize::try_from(count).map_or(true, |count| count > MAX_SEEDS) {
             return Err(format!("a run takes at most {MAX_SEEDS} seeds"));
         }
         for seed in first..=last {

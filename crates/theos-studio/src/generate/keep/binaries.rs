@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use crate::generate::GenError;
 
 /// What follows the path in a binary reference.
-const HASH_MARK: &str = "@sha256:";
+pub(crate) const HASH_MARK: &str = "@sha256:";
 
 /// Copies `outputs` (role → path relative to `seed_dir`) into `binaries` under
 /// `<kind_folder>/<parent>/`; role → `path@sha256:<hex>`, the path relative to `binaries` with

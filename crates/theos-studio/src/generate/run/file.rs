@@ -8,6 +8,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use super::retry;
 use crate::generate::GenError;
 
 /// The name of the run file in the run folder.
@@ -195,16 +196,20 @@ pub(super) fn write_io(dir: &Path, run: &RunFile) -> std::io::Result<()> {
     Ok(())
 }
 
-/// Reads `<dir>/run.json`.
+/// Reads `<dir>/run.json`. Transient errors (an open that races the writer's rename on Windows,
+/// a scanner holding the file) are retried for a bounded time.
 ///
 /// # Errors
 /// [`GenError::Io`] when it cannot be read; [`GenError::Failed`] when it does not parse.
 pub(super) fn read(dir: &Path) -> Result<RunFile, GenError> {
     let path = dir.join(RUN_FILE);
-    let text = std::fs::read_to_string(&path).map_err(|source| GenError::Io {
-        path: path.clone(),
-        source,
-    })?;
+    let text =
+        retry::retrying(retry::RETRY_FOR, || std::fs::read_to_string(&path)).map_err(|source| {
+            GenError::Io {
+                path: path.clone(),
+                source,
+            }
+        })?;
     serde_json::from_str(&text).map_err(|e| GenError::Failed(format!("{}: {e}", path.display())))
 }
 
@@ -256,6 +261,45 @@ mod tests {
         assert!(text.ends_with('\n'));
         assert!(text.contains("\"state\": \"running\""));
         assert_eq!(read(dir.path())?, run);
+        Ok(())
+    }
+
+    /// A `run.json` held without sharing for a moment (a scanner, an open racing the writer's
+    /// rename) is read once it is free, not reported as an error.
+    #[cfg(windows)]
+    #[test]
+    fn a_run_file_held_for_a_moment_is_waited_for() -> TestResult {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::time::{Duration, Instant};
+
+        let dir = tempfile::tempdir()?;
+        let run = RunFile {
+            id: "r-20261204-101500-3fa2".into(),
+            generator: "maps".into(),
+            recipe: "plain".into(),
+            parent: None,
+            from: None,
+            inputs: Map::new(),
+            notes: Vec::new(),
+            owner: OwnerFile {
+                by: Owner::Cli,
+                started: "2026-12-04T10:15:00Z".into(),
+            },
+            seeds: vec![SeedFile::queued(1)],
+        };
+        write(dir.path(), &run)?;
+        let held = std::fs::File::options()
+            .read(true)
+            .share_mode(0)
+            .open(dir.path().join(RUN_FILE))?;
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(400));
+            drop(held);
+        });
+        let started = Instant::now();
+        assert_eq!(read(dir.path())?, run);
+        assert!(started.elapsed() >= Duration::from_millis(300));
+        releaser.join().map_err(|_| "releaser panicked")?;
         Ok(())
     }
 }

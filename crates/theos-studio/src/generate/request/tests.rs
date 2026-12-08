@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
@@ -176,7 +177,6 @@ fn no_notes_when_the_generator_accepts_none() -> TestResult {
     Ok(())
 }
 
-// AC: CE-29.6
 #[test]
 fn from_sends_the_package_path_after_checking_its_hash() -> TestResult {
     let project = project()?;
@@ -189,7 +189,6 @@ fn from_sends_the_package_path_after_checking_its_hash() -> TestResult {
     Ok(())
 }
 
-// AC: CE-29.6
 #[test]
 fn a_wrong_hash_refuses_the_run() -> TestResult {
     let project = project()?;
@@ -200,7 +199,6 @@ fn a_wrong_hash_refuses_the_run() -> TestResult {
     Ok(())
 }
 
-// AC: CE-29.6
 #[test]
 fn the_only_output_serves_when_there_is_no_package() -> TestResult {
     let mut project = project()?;
@@ -219,7 +217,6 @@ fn the_only_output_serves_when_there_is_no_package() -> TestResult {
     Ok(())
 }
 
-// AC: CE-29.6
 #[test]
 fn several_outputs_and_no_package_are_refused_naming_the_roles() -> TestResult {
     let mut project = project()?;
@@ -232,7 +229,6 @@ fn several_outputs_and_no_package_are_refused_naming_the_roles() -> TestResult {
     Ok(())
 }
 
-// AC: CE-29.6
 #[test]
 fn a_feature_id_must_exist_in_the_from_version() -> TestResult {
     let project = project()?;
@@ -255,7 +251,6 @@ fn a_feature_id_must_exist_in_the_from_version() -> TestResult {
     Ok(())
 }
 
-// AC: CE-29.6
 #[test]
 fn a_feature_of_another_type_is_refused() -> TestResult {
     let project = project()?;
@@ -275,7 +270,6 @@ fn a_feature_of_another_type_is_refused() -> TestResult {
     Ok(())
 }
 
-// AC: CE-29.6
 #[test]
 fn a_cameras_input_is_refused_until_p22() -> TestResult {
     let project = project()?;
@@ -284,7 +278,6 @@ fn a_cameras_input_is_refused_until_p22() -> TestResult {
     Ok(())
 }
 
-// AC: CE-29.6
 #[test]
 fn inputs_are_checked_and_completed() -> TestResult {
     let project = project()?;
@@ -296,7 +289,6 @@ fn inputs_are_checked_and_completed() -> TestResult {
     Ok(())
 }
 
-// AC: CE-29.6
 #[test]
 fn seeds_are_checked() -> TestResult {
     let project = project()?;
@@ -315,12 +307,67 @@ fn seeds_are_checked() -> TestResult {
     Ok(())
 }
 
-// AC: CE-29.6
 #[test]
 fn the_fixture_project_checks_clean() -> TestResult {
     let mut project = project()?;
     let folder = crate::check::BinariesFolder::Folder(project.binaries());
     let checked = crate::check::check(&mut project.workspace, folder)?;
     assert!(checked.findings.is_empty(), "{:?}", checked.findings);
+    Ok(())
+}
+
+/// The copy of [`project`] whose settings also register the fake process generator twice:
+/// `proc` (mode `ok`, accepts notes) and `proc-quiet` (mode `no-notes`, accepts none).
+fn project_with_process() -> Result<Project, Box<dyn std::error::Error>> {
+    let project = project()?;
+    let settings = project.dir.path().join(".theos").join("settings.toml");
+    let mut text = std::fs::read_to_string(&settings)?;
+    let command = theos_gen_protocol::fake_generator()?;
+    for (id, mode) in [("proc", "ok"), ("proc-quiet", "no-notes")] {
+        let command = toml_edit::Value::from(command.display().to_string());
+        writeln!(
+            text,
+            "\n[generators.{id}]\nadapter = \"process\"\ncommand = [{command}, \"{mode}\"]\n\
+             produces = [\"map\"]"
+        )?;
+    }
+    std::fs::write(&settings, text)?;
+    let layered = load(None, Some(project.dir.path()))?;
+    let registry = Registry::load(&layered, &["maps".to_owned()], project.dir.path());
+    Ok(Project {
+        registry,
+        ..project
+    })
+}
+
+/// What the fake process generator saw as notes when `generator` ran seed 1 on the parent.
+fn notes_seen(project: &Project, generator: &str) -> Result<Value, Box<dyn std::error::Error>> {
+    let prepared = project.prepare(&request(generator, "plain"))?;
+    let out = project.dir.path().join("out").join(generator);
+    let run = crate::generate::run::start(
+        &project.registry,
+        prepared,
+        crate::generate::run::Owner::Cli,
+        crate::generate::run::RunFolder::At(out),
+    )?
+    .wait();
+    let seed = &run.seeds[0];
+    assert_eq!(
+        seed.state,
+        crate::generate::run::SeedState::Done,
+        "{:?}",
+        seed.message
+    );
+    Ok(seed.results["notes_seen"].clone())
+}
+
+// AC: CE-29.6
+/// End to end (spec §5.14): a run of the fake process generator, which accepts notes, sees
+/// exactly the parent's open notes; one whose generator accepts none sees none.
+#[test]
+fn the_fake_process_generator_sees_exactly_the_open_notes() -> TestResult {
+    let project = project_with_process()?;
+    assert_eq!(notes_seen(&project, "proc")?, json!("n1,n4"));
+    assert_eq!(notes_seen(&project, "proc-quiet")?, json!(""));
     Ok(())
 }

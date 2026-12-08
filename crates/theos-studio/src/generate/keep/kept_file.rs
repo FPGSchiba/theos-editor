@@ -5,7 +5,7 @@ use std::io::Write as _;
 use std::path::Path;
 
 use crate::generate::GenError;
-use crate::generate::run::Kept;
+use crate::generate::run::{Kept, seed_folder};
 
 /// The name of the keeps file in a seed folder.
 const KEPT_FILE: &str = "kept.json";
@@ -17,7 +17,7 @@ const KEPT_FILE: &str = "kept.json";
 /// [`GenError::Io`] when the file cannot be read or written; [`GenError::Failed`] when the file
 /// there does not parse (it is left as it is, never replaced by a shorter list).
 pub fn append_kept(run_dir: &Path, seed: u64, kept: &Kept) -> Result<(), GenError> {
-    let seed_dir = run_dir.join(format!("s{seed}"));
+    let seed_dir = run_dir.join(seed_folder(seed));
     let path = seed_dir.join(KEPT_FILE);
     let io = |source| GenError::Io {
         path: path.clone(),

@@ -26,7 +26,7 @@ pub use fillers::{FILLERS, FillContext, Filler};
 pub use from::FromVersion;
 
 /// The most seeds one run may have.
-const MAX_SEEDS: usize = 64;
+pub const MAX_SEEDS: usize = 64;
 
 /// What a caller asks a generator for.
 #[derive(Debug, Clone, PartialEq)]

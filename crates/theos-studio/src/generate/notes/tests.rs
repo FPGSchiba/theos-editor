@@ -201,3 +201,43 @@ fn about_must_be_a_clean_version_of_the_record() {
         assert!(matches!(result, Err(GenError::Refused(_))), "{about:?}");
     }
 }
+
+// AC: CE-30.3
+/// Notes belong to concepts and maps only (data model §9.3); a concept takes one.
+#[test]
+fn only_concepts_and_maps_take_notes() -> TestResult {
+    let concept = HEAD.replace("kind: map", "kind: concept");
+    add_note_text(&concept, "Hi", None)?;
+    for kind in ["floor", "map-version", "belief"] {
+        let other = HEAD.replace("kind: map", &format!("kind: {kind}"));
+        let result = add_note_text(&other, "Hi", None);
+        assert!(matches!(result, Err(GenError::Refused(_))), "{kind}");
+    }
+    let untyped = HEAD.replace("kind: map\n", "");
+    assert!(matches!(
+        add_note_text(&untyped, "Hi", None),
+        Err(GenError::Refused(_))
+    ));
+    Ok(())
+}
+
+// AC: CE-30.3
+/// The human route refuses a note on a floor and leaves its file untouched.
+#[test]
+fn the_human_route_refuses_a_note_on_a_floor() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    copy_tree(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/generate"),
+        dir.path(),
+    )?;
+    let file = dir.path().join("world/test-band/f01-test-floor.md");
+    let before = std::fs::read(&file)?;
+    let mut workspace = Workspace::open(dir.path())?;
+    let result = add_note(&mut workspace, "f01-test-floor", "Wetter.", None);
+    assert!(
+        matches!(&result, Err(StudioError::Generate { message }) if message.contains("floor")),
+        "{result:?}"
+    );
+    assert_eq!(std::fs::read(&file)?, before);
+    Ok(())
+}

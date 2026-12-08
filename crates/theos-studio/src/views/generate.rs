@@ -64,13 +64,6 @@ impl CatalogueView {
     }
 }
 
-/// The runs of a project, newest first.
-#[derive(Clone, Debug, Serialize, JsonSchema)]
-pub struct RunListView {
-    /// One element per run.
-    pub runs: Vec<RunSummaryView>,
-}
-
 /// One run in the list: its seeds' states only.
 #[derive(Clone, Debug, Serialize, JsonSchema)]
 pub struct RunSummaryView {

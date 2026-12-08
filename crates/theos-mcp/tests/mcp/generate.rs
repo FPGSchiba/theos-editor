@@ -30,6 +30,11 @@ fn project_with_fake() -> Result<(tempfile::TempDir, PathBuf), Error> {
 
 /// Appends the fake process generator `proc` (mode `ok`) to the project's settings.
 fn register_fake(project: &Path) -> TestResult {
+    register_fake_mode(project, "ok")
+}
+
+/// Appends the fake process generator `proc` in `mode` to the project's settings.
+fn register_fake_mode(project: &Path, mode: &str) -> TestResult {
     let settings = project.join(".theos").join("settings.toml");
     let mut text = std::fs::read_to_string(&settings)?;
     let command = theos_gen_protocol::fake_generator_path();
@@ -40,8 +45,10 @@ adapter = \"process\"
 command = ['",
     );
     text.push_str(&command.display().to_string());
+    text.push_str("', '");
+    text.push_str(mode);
     text.push_str(
-        "', 'ok']
+        "']
 produces = [\"map\"]
 ",
     );
@@ -252,8 +259,13 @@ struct GenRepo {
 
 impl GenRepo {
     fn new() -> Result<GenRepo, Error> {
+        GenRepo::with_mode("ok")
+    }
+
+    /// A repository whose fake process generator `proc` runs in `mode`.
+    fn with_mode(mode: &str) -> Result<GenRepo, Error> {
         let repo = Repo::of("generate")?;
-        register_fake(&repo.project)?;
+        register_fake_mode(&repo.project, mode)?;
         repo.git(&["commit", "-q", "-a", "-m", "register the fake"])?;
         let binaries = repo.dir().join("binaries folder");
         copy_dir(&repo.project.join("binaries"), &binaries)?;
@@ -542,6 +554,89 @@ async fn note_add_and_note_resolve_are_review_entries() -> TestResult {
         assert!(text(&result)?.starts_with("invalid"), "{}", text(&result)?);
     }
     client.cancel().await?;
+    Ok(())
+}
+
+// AC: CE-30.3
+/// `note_add` refuses a record that is neither a concept nor a map (data model §9.3).
+#[tokio::test]
+async fn note_add_refuses_a_record_that_is_no_map_or_concept() -> TestResult {
+    let repo = GenRepo::new()?;
+    let client = repo.client().await?;
+    let result = client
+        .call(
+            "note_add",
+            json!({ "record": "f01-test-floor", "text": "Synthetic: wetter.",
+                    "summary": "Synthetic note on a floor" }),
+        )
+        .await?;
+    assert_error(&result, "floor")?;
+    assert!(text(&result)?.starts_with("invalid"), "{}", text(&result)?);
+    let listed = client.structured("review_list", json!({})).await?;
+    assert_eq!(
+        listed["entries"].as_array().map(Vec::len),
+        Some(0),
+        "{listed}"
+    );
+    client.cancel().await?;
+    Ok(())
+}
+
+/// Whether no process has the id `pid` any more.
+fn gone(pid: u32) -> bool {
+    // A system that cannot be read counts as the process still running.
+    let Ok(mut system) = sysinfo::System::new() else {
+        return false;
+    };
+    let pid = sysinfo::Pid::from_u32(pid);
+    system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
+    system.process(pid).is_none()
+}
+
+/// The two process ids the fake's `spawn-child` mode writes to `file` once both run.
+fn read_pids(file: &Path) -> Option<Vec<u32>> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let pids: Vec<u32> = text.lines().filter_map(|l| l.trim().parse().ok()).collect();
+    (pids.len() == 2 && text.ends_with('\n')).then_some(pids)
+}
+
+// AC: CE-29.3
+/// An agent's run ends with its server (P09 ruling 6): when the client closes stdin, the server
+/// cancels its live run before it exits, so a process generator's whole tree is stopped. On Unix
+/// the tree runs in a process group of its own and would outlive the server otherwise.
+#[tokio::test]
+async fn closing_stdin_stops_the_running_generator_tree() -> TestResult {
+    let repo = GenRepo::with_mode("spawn-child")?;
+    let client = repo.client().await?;
+    let run = gen_run(&client, &[1]).await?;
+    let file = runs_folder(repo.project())
+        .join(&run)
+        .join("s1")
+        .join("pids.txt");
+    let until = Instant::now() + Duration::from_secs(20);
+    let pids = loop {
+        if let Some(pids) = read_pids(&file) {
+            break pids;
+        }
+        if Instant::now() >= until {
+            return Err("the fake did not write both process ids".into());
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert!(
+        pids.iter().all(|pid| !gone(*pid)),
+        "both run before stdin closes"
+    );
+
+    // Closes the server's stdin and waits for it to exit.
+    client.cancel().await?;
+    let until = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < until && !pids.iter().all(|pid| gone(*pid)) {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    for pid in pids {
+        assert!(gone(pid), "process {pid} still runs after the server ended");
+    }
     Ok(())
 }
 

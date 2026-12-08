@@ -96,14 +96,7 @@ impl Generator for ProcessGenerator {
             Some(description) => description.clone(),
             None => self.describe_with(cancel)?,
         };
-        let request = Request {
-            protocol: PROTOCOL,
-            recipe: job.recipe.clone(),
-            seed: job.seed,
-            inputs: job.inputs.clone(),
-            from: job.from.clone(),
-            notes: job.notes.clone(),
-        };
+        let request = request(job)?;
         // Both sinks are called on this thread, one at a time.
         let events = RefCell::new(events);
         let mut on_event = |event: &Event| {
@@ -138,6 +131,32 @@ impl Generator for ProcessGenerator {
     fn memory_estimate(&self, _job: &SeedJob) -> Result<Option<u64>, GenError> {
         Ok(None)
     }
+}
+
+/// The protocol request of `job`. A relative `from` is made absolute against the caller's
+/// working folder: the generator runs with the project root as its own.
+///
+/// # Errors
+/// [`GenError::Io`] when the working folder cannot be read for a relative `from`.
+fn request(job: &SeedJob) -> Result<Request, GenError> {
+    let from = job
+        .from
+        .as_deref()
+        .map(|from| {
+            std::path::absolute(from).map_err(|source| GenError::Io {
+                path: from.to_path_buf(),
+                source,
+            })
+        })
+        .transpose()?;
+    Ok(Request {
+        protocol: PROTOCOL,
+        recipe: job.recipe.clone(),
+        seed: job.seed,
+        inputs: job.inputs.clone(),
+        from,
+        notes: job.notes.clone(),
+    })
 }
 
 /// The result of a client call.
@@ -247,6 +266,28 @@ mod tests {
             events
                 .iter()
                 .any(|e| matches!(e, RunEvent::Progress { stage, .. } if stage == "work"))
+        );
+        Ok(())
+    }
+
+    /// A relative `from` reaches the generator, which runs in the project root, as the path the
+    /// caller meant: resolved against the caller's working folder.
+    #[test]
+    fn a_relative_from_reaches_the_generator_as_an_absolute_path() -> TestResult {
+        let root = tempfile::tempdir()?;
+        let generator = fake_process(root.path(), "ok")?;
+        let out = root.path().join("s3");
+        std::fs::create_dir(&out)?;
+        let relative = Path::new("sources").join("v1-package.json");
+        let job = SeedJob {
+            from: Some(relative.clone()),
+            ..job()
+        };
+        let manifest = generator.run(&job, &out, &mut |_| {}, &Cancel::new())?;
+        let expected = std::env::current_dir()?.join(&relative);
+        assert_eq!(
+            manifest.results["from_seen"],
+            serde_json::json!(expected.display().to_string())
         );
         Ok(())
     }

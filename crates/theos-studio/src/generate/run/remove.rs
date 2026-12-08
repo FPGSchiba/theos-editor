@@ -1,17 +1,14 @@
 //! Removing a seed folder or a run folder that files may still be held in for a moment: on
 //! Windows the descendants of a stopped process tree end asynchronously and scanners open new
-//! files, so a sharing violation or an access denial is retried for a bounded time (ledger
-//! ruling R4 M-1) before the folder is given up with a warning.
+//! files, so transient errors are retried for a bounded time (`retry`) before the folder is
+//! given up with a warning.
 
 use std::io;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-/// How long transient errors are retried.
-pub(super) const RETRY_FOR: Duration = Duration::from_secs(2);
-
-/// The pause between two tries.
-const PAUSE: Duration = Duration::from_millis(50);
+pub(super) use super::retry::RETRY_FOR;
+use super::retry::retrying;
 
 /// Removes `dir` and everything in it, retrying transient errors for `retry_for`. A missing
 /// folder is removed already.
@@ -25,40 +22,11 @@ pub(super) fn remove_dir(dir: &Path, retry_for: Duration) -> io::Result<()> {
     })
 }
 
-/// Calls `act` until it succeeds, fails with a lasting error, or `retry_for` has passed while it
-/// failed with transient errors (a file still held by another handle).
-///
-/// # Errors
-/// The last error of `act`.
-pub(super) fn retrying<T>(
-    retry_for: Duration,
-    mut act: impl FnMut() -> io::Result<T>,
-) -> io::Result<T> {
-    let until = Instant::now() + retry_for;
-    loop {
-        match act() {
-            Err(error) if is_transient(&error) && Instant::now() < until => {
-                std::thread::sleep(PAUSE);
-            }
-            other => return other,
-        }
-    }
-}
-
 /// [`remove_dir`] with [`RETRY_FOR`], logging a warning when the folder stays.
 pub(super) fn discard_dir(dir: &Path) {
     if let Err(error) = remove_dir(dir, RETRY_FOR) {
         tracing::warn!(dir = %dir.display(), %error, "cannot remove a discarded folder");
     }
-}
-
-/// A file still held by another handle: a sharing violation (os error 32), a lock violation
-/// (33), an access denial (a file pending deletion) or a folder not yet empty.
-fn is_transient(error: &io::Error) -> bool {
-    matches!(
-        error.kind(),
-        io::ErrorKind::PermissionDenied | io::ErrorKind::DirectoryNotEmpty
-    ) || (cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)))
 }
 
 #[cfg(test)]
@@ -85,6 +53,7 @@ mod tests {
     #[test]
     fn a_file_held_for_a_moment_is_waited_for() -> TestResult {
         use std::os::windows::fs::OpenOptionsExt;
+        use std::time::Instant;
 
         let dir = tempfile::tempdir()?;
         let seed = dir.path().join("s1");

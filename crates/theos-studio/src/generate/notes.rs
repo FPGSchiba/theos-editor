@@ -1,8 +1,8 @@
 //! Adding and resolving notes on a concept or map record (P09 §5.9).
 //!
 //! The text functions build the record's new text from P02's parsed notes and spans; they never
-//! scan Markdown themselves. The human wrappers run the result as one P06 `Write` based on the
-//! bytes just read.
+//! scan Markdown themselves. The human wrappers run the result as one P06 `Edit` based on the
+//! bytes just read. Notes are added only to concepts and maps (data model §9.3).
 
 use theos_content::yaml::Value;
 use theos_content::{BlockKind, CalloutTitle, Note, NoteState, Record, Span, TextEdit, decode};
@@ -11,6 +11,9 @@ use super::GenError;
 use crate::command::{Base, Edit};
 use crate::error::StudioError;
 use crate::workspace::Workspace;
+
+/// The kinds of record that hold notes (data model §9.3).
+const NOTE_KINDS: [&str; 2] = ["concept", "map"];
 
 /// How a note is closed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,8 +27,8 @@ pub enum Resolution {
 /// The record's text with the note added: the new text and the note's id.
 ///
 /// # Errors
-/// [`GenError::Refused`] for an empty text, an `about` that is not a version id, or a record
-/// that does not parse.
+/// [`GenError::Refused`] for a record that is neither a concept nor a map, an empty text, an
+/// `about` that is not a version id, or a record that does not parse.
 pub fn add_note_text(
     record_text: &str,
     text: &str,
@@ -121,6 +124,12 @@ fn add_edit(
     about: Option<&str>,
     eol: &str,
 ) -> Result<(TextEdit, String), GenError> {
+    let kind = front_text(record, "kind").unwrap_or_default();
+    if !NOTE_KINDS.contains(&kind.as_str()) {
+        return Err(GenError::Refused(format!(
+            "notes are added to concepts and maps only, not to a record of kind `{kind}`"
+        )));
+    }
     if let Some(version) = about {
         check_about(&record_id(record)?, version)?;
     }
@@ -275,15 +284,19 @@ fn content_end(text: &str, lo: usize, hi: usize) -> usize {
 }
 
 fn record_id(record: &Record) -> Result<String, GenError> {
+    front_text(record, "id").ok_or_else(|| GenError::Refused("the record has no id".into()))
+}
+
+/// The scalar front matter field `key` of `record`.
+fn front_text(record: &Record, key: &str) -> Option<String> {
     record
         .front_matter()
         .ok()
-        .and_then(|front| front.get("id"))
+        .and_then(|front| front.get(key))
         .and_then(|field| match &field.value {
             Value::Scalar(scalar) => Some(scalar.as_text().to_owned()),
             _ => None,
         })
-        .ok_or_else(|| GenError::Refused("the record has no id".into()))
 }
 
 /// `version` must be `<record id>-v<N>`, and safe inside `[[...]]`.

@@ -10,6 +10,7 @@
 //! - `writer`: the writer thread, the only writer of `run.json`.
 //! - `read`: [`read_run`], [`list_runs`] and [`discard`] from any process.
 //! - `remove`: removing folders whose files may still be held for a moment.
+//! - `retry`: retrying file operations that fail while another handle holds the file.
 
 mod file;
 mod id;
@@ -17,6 +18,7 @@ mod owner;
 mod pool;
 mod read;
 mod remove;
+mod retry;
 mod worker;
 mod writer;
 

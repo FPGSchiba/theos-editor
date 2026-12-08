@@ -55,9 +55,14 @@ impl State {
     }
 
     /// Keeps `run` as the session's run, in place of an ended one. The run's threads go on; they
-    /// end with the run or with the process (P09 ruling 6).
+    /// end with the run, or are cancelled when the client closes stdin (P09 ruling 6).
     pub fn set_run(&mut self, run: RunHandle) {
         self.run = Some(run);
+    }
+
+    /// Takes the session's run out of the state, so the caller can end it with the process.
+    pub fn take_run(&mut self) -> Option<RunHandle> {
+        self.run.take()
     }
 
     /// The agent session of this process.
