@@ -112,7 +112,7 @@ thiserror = "2.0"
 # Scalar only: `simd` uses approximate reciprocals that differ by CPU, `std` brings std
 # trigonometry; `no-std-float` takes the float functions from `libm` (P08 §4.3).
 tiny-skia = { version = "0.12.0", default-features = false, features = ["no-std-float"] }
-tokio = { version = "1", features = ["rt", "io-std", "macros"] }
+tokio = { version = "1", features = ["rt", "io-std", "macros", "time"] }
 toml = "1.1"
 toml_edit = "0.25.18"
 tracing = "0.1"

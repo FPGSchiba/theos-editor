@@ -3,6 +3,7 @@
 
 pub mod check;
 pub mod codex;
+pub mod generate;
 pub mod hook;
 pub mod ledger;
 pub mod new;

@@ -16,7 +16,7 @@ use crate::common::{
 const FIXTURE_RECORDS: u64 = 18;
 
 /// The parameters of every tool (spec 5.8): its properties, and which of them are required.
-const TOOL_PARAMS: [(&str, &[&str], &[&str]); 10] = [
+const TOOL_PARAMS: [(&str, &[&str], &[&str]); 12] = [
     ("project_info", &[], &[]),
     ("codex_search", &["query", "limit"], &["query"]),
     ("codex_read", &["id", "path", "from"], &[]),
@@ -41,10 +41,12 @@ const TOOL_PARAMS: [(&str, &[&str], &[&str]); 10] = [
         &["beats", "summary", "title", "where"],
     ),
     ("review_list", &["session", "state"], &[]),
+    ("gen_catalogue", &[], &[]),
+    ("gen_runs", &["run", "wait_s"], &[]),
 ];
 
 /// The tools that only read; the others propose and carry no read-only hint.
-const READ_ONLY: [&str; 7] = [
+const READ_ONLY: [&str; 9] = [
     "project_info",
     "codex_search",
     "codex_read",
@@ -52,11 +54,13 @@ const READ_ONLY: [&str; 7] = [
     "codex_graph",
     "ledger_check",
     "review_list",
+    "gen_catalogue",
+    "gen_runs",
 ];
 
 // AC: CE-18.1
 #[tokio::test]
-async fn lists_exactly_the_ten_tools() -> TestResult {
+async fn lists_exactly_the_tools() -> TestResult {
     let (_dir, project) = fixture_copy()?;
     let client = client(&project, &[]).await?;
     let tools = client.list_all_tools().await?;
@@ -70,6 +74,8 @@ async fn lists_exactly_the_ten_tools() -> TestResult {
             "codex_propose",
             "codex_read",
             "codex_search",
+            "gen_catalogue",
+            "gen_runs",
             "ledger_check",
             "project_info",
             "review_list",
