@@ -7,7 +7,7 @@ use theos_gen_protocol::conformance::{Report, check};
 
 fn fake(mode: &str) -> Vec<OsString> {
     vec![
-        OsString::from(env!("CARGO_BIN_EXE_theos-fake-generator")),
+        theos_gen_protocol::fake_generator_path().into_os_string(),
         OsString::from(mode),
     ]
 }

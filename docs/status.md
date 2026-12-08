@@ -64,6 +64,14 @@ version 12. Row P55 comes from umbrella version 13. Row P56 comes from umbrella 
 
 ## Needs Jann
 
+- Fake generator coverage fix (branch `fix/fake-generator-coverage`, Dec 2026): the approved P09
+  spec (`docs/specs/phases/P09-generator-layer.md`, the table row near line 150 and §5.3 near
+  lines 221-231) describes `theos-fake-generator` as a bin target, spawned through
+  `CARGO_BIN_EXE_theos-fake-generator` and built with `--bin`. It is now an `[[example]]` of
+  `theos-gen-protocol` (`examples/theos-fake-generator.rs`), built with `--example` by
+  `fake_generator()` without coverage instrumentation, and the crate's own tests spawn it through
+  that helper too: an instrumented fake killed by the cancel and timeout tests left a corrupt
+  profile that failed `coverage`. A `docs(spec)` erratum follows with P09's build.
 - P56 (build PR #116, 2 Dec 2026):
   - #116 merged P49's release pipeline (#88) and did its switch (plan ruling "Merging with #88"):
     `release.yml`'s `test` job calls `os-checks.yml` once per OS (`every: true`, `status: false`),
