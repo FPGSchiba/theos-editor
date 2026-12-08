@@ -74,8 +74,8 @@ fn violation_rule(outcome: &Outcome<Manifest>) -> &'static str {
     }
 }
 
-#[test]
 // AC: CE-29.7
+#[test]
 fn ok_describes_and_runs() {
     let description = describe_ok();
     assert_eq!(description.name, "fake");
@@ -127,8 +127,8 @@ fn read_pids(file: &Path) -> Option<Vec<u32>> {
     (pids.len() == 2 && text.ends_with('\n')).then_some(pids)
 }
 
-#[test]
 // AC: CE-29.3
+#[test]
 fn cancel_stops_the_whole_tree() {
     let out = tempfile::tempdir().unwrap();
     let cancel = Cancel::new();
@@ -378,8 +378,8 @@ fn after_a_violation_the_output_folder_can_be_removed_at_once() {
     std::fs::remove_dir_all(&out).unwrap();
 }
 
-#[test]
 // AC: CE-29.3
+#[test]
 fn after_a_cancel_the_output_folder_can_be_removed_at_once() {
     let base = tempfile::tempdir().unwrap();
     let out = base.path().join("seed");

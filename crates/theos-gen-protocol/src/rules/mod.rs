@@ -71,8 +71,8 @@ mod tests {
     use super::fixtures::*;
     use super::*;
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn the_protocol_examples_pass_every_rule() {
         let dir = tempfile::tempdir().unwrap();
         let (d, req, m) = example();
