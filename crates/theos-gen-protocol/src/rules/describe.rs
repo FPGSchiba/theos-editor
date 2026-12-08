@@ -86,16 +86,16 @@ mod tests {
         describe(d).iter().map(|v| v.rule).collect()
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn an_unsupported_protocol_is_a_violation() {
         let (mut d, _, _) = example();
         d.protocol = 2;
         assert_eq!(rules_of(&d), ["describe.protocol"]);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn an_empty_name_or_version_is_a_violation() {
         let (mut d, _, _) = example();
         d.name.clear();
@@ -103,16 +103,16 @@ mod tests {
         assert_eq!(rules_of(&d), ["describe.name", "describe.name"]);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn duplicate_recipe_ids_are_a_violation() {
         let (mut d, _, _) = example();
         d.recipes.push(d.recipes[0].clone());
         assert_eq!(rules_of(&d), ["describe.recipe-ids"]);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn malformed_input_declarations_are_violations() {
         let (mut d, _, _) = example();
         let num = |default, min, max, integer| InputDecl::Number {

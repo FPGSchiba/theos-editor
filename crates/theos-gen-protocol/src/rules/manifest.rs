@@ -242,15 +242,15 @@ mod tests {
         m.results = map;
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn the_generator_must_be_name_at_version() {
         let found = check(|m, _, _| m.generator = "theos-maps@2".into());
         assert_eq!(ids(&found), ["manifest.generator"]);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn recipe_seed_and_inputs_must_echo_the_request() {
         let found = check(|m, _, r| {
             m.recipe = "other".into();
@@ -265,8 +265,8 @@ mod tests {
         assert_eq!(same, vec![]);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn an_output_outside_out_is_a_violation() {
         let absolute = std::env::temp_dir().join("y.png").display().to_string();
         let found = check(|m, _, _| {
@@ -277,8 +277,8 @@ mod tests {
         assert_eq!(ids(&found), ["manifest.output-path"; 3]);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn an_output_that_is_a_symbolic_link_is_a_violation() {
         let outside = tempfile::tempdir().unwrap();
         std::fs::write(outside.path().join("secret.png"), "x").unwrap();
@@ -315,8 +315,8 @@ mod tests {
         }
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn an_output_that_does_not_exist_is_a_violation() {
         let found = check(|m, _, _| {
             m.outputs.insert("x".into(), "gone.png".into());
@@ -324,15 +324,15 @@ mod tests {
         assert_eq!(ids(&found), ["manifest.output-missing"]);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn a_result_key_with_a_capital_is_a_violation() {
         let found = check(|m, _, _| results(m, json!({"Relief": 1, "ok_1": 2, "1a": 3, "": 4})));
         assert_eq!(ids(&found), ["manifest.result-key"; 3]);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn result_values_are_numbers_booleans_or_short_strings() {
         let long = "x".repeat(201);
         let found = check(|m, _, _| results(m, json!({"a": long, "b": null, "c": [1], "d": "x"})));
@@ -341,15 +341,15 @@ mod tests {
         assert_eq!(edge, vec![]);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn a_201_character_result_text_is_a_violation() {
         let found = check(|m, _, _| results(m, json!({"note": "x".repeat(201)})));
         assert_eq!(ids(&found), ["manifest.result-value"]);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn an_ok_key_without_its_value_key_is_a_violation() {
         let found = check(|m, _, _| results(m, json!({"relief_ok": true})));
         assert_eq!(ids(&found), ["manifest.constraint"]);
@@ -371,8 +371,8 @@ mod tests {
         assert_eq!(fine, vec![]);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn a_frame_needs_positive_sizes() {
         let found = check(|m, _, _| m.frame.as_mut().unwrap().size_m = [0.0, 5.0]);
         assert_eq!(ids(&found), ["manifest.frame"]);
@@ -382,8 +382,8 @@ mod tests {
         assert_eq!(ids(&found), ["manifest.frame"]);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn levels_must_rise() {
         let found = check(|m, _, _| {
             m.frame.as_mut().unwrap().levels = serde_json::from_value(
@@ -394,8 +394,8 @@ mod tests {
         assert_eq!(ids(&found), ["manifest.levels"]);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn level_ids_must_be_unique() {
         let found = check(|m, _, _| {
             m.frame.as_mut().unwrap().levels = serde_json::from_value(

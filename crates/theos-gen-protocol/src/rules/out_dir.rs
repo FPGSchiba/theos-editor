@@ -61,8 +61,8 @@ mod tests {
     use super::*;
     use crate::rules::fixtures::example;
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn a_file_the_manifest_does_not_name_is_a_leftover() {
         let dir = tempfile::tempdir().unwrap();
         let (_, _, mut m) = example();
@@ -81,8 +81,8 @@ mod tests {
         assert!(details[1].contains("sub/c.png"));
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn outputs_spelled_differently_still_count_as_named() {
         let dir = tempfile::tempdir().unwrap();
         let (_, _, mut m) = example();
