@@ -30,6 +30,7 @@ use std::time::SystemTime;
 pub use file::{Kept, Owner, OwnerFile, Progress, RunFile, SeedFile, SeedState};
 pub use pool::{Lease, MemoryPool};
 pub use read::{discard, list_runs, read_run};
+pub(crate) use worker::seed_folder;
 
 use super::request::PreparedRequest;
 use super::{Cancel, GenError, Generator, Registry, SeedJob};

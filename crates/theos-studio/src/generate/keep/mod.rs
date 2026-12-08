@@ -1,0 +1,220 @@
+//! Keeping a run's seed on the human route (P09 §5.8): its outputs copied into the binaries
+//! folder, a new version record made by one P06 `Create` under the repo lock, and the keep
+//! appended to `s<seed>/kept.json` in that command's run.
+//!
+//! - `binaries`: [`copy_outputs`], the hashed copy into the binaries folder.
+//! - `record`: [`version_request`] and [`version_fields`], the version record.
+//! - `kept_file`: [`append_kept`], `s<seed>/kept.json`.
+
+mod binaries;
+mod kept_file;
+mod record;
+
+use std::path::{Path, PathBuf};
+
+use theos_content::CalloutTitle;
+use theos_gen_protocol::Manifest;
+
+pub use binaries::copy_outputs;
+pub(crate) use binaries::hash_file;
+pub use kept_file::append_kept;
+pub use record::{version_fields, version_request};
+
+use super::GenError;
+use super::request::read_by_id;
+use super::run::{Kept, RunFile, SeedState, runs_folder, seed_folder};
+use crate::command::{Applied, CommandError, EntryId, HumanRoute, Route};
+use crate::create::{IdSource, NewRecord, run_new};
+use crate::error::StudioError;
+use crate::workspace::Workspace;
+
+/// The version record a keep made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeptVersion {
+    /// The version id.
+    pub id: String,
+    /// The record's project-relative path, with `/`.
+    pub path: String,
+}
+
+/// Keeps the `done` seed `seed` of `run` (a run in the workspace root's runs folder) as a new
+/// version of the run's parent: copies its outputs into `binaries`, then creates the version
+/// record through [`Workspace::run_with`] on the human route, whose plan picks the id under the
+/// repo lock. In the same run, after the write and still under the lock, the keep is appended
+/// to `s<seed>/kept.json`.
+///
+/// `addresses` must be notes of the parent. A refused create leaves the copied files: their
+/// names carry the hash, so they collide with nothing.
+///
+/// # Errors
+/// [`StudioError::Generate`] when the seed is not done, the run has no parent, an address is no
+/// note of the parent, the copy is refused or fails, or another writer took the version id
+/// between the copy and the plan; [`StudioError::Command`] with
+/// [`CommandError::Rejected`] when the record would introduce errors; the errors of
+/// [`crate::create::create`] otherwise.
+pub fn keep(
+    workspace: &mut Workspace,
+    binaries: &Path,
+    run: &RunFile,
+    seed: u64,
+    addresses: &[String],
+) -> Result<KeptVersion, StudioError> {
+    let run_dir = runs_folder(workspace.project().root()).join(&run.id);
+    let seed_dir = run_dir.join(seed_folder(seed));
+    let done = run
+        .seeds
+        .iter()
+        .any(|s| s.seed == seed && s.state == SeedState::Done);
+    if !done {
+        return Err(generate(&format!(
+            "seed {seed} of run {} is not done",
+            run.id
+        )));
+    }
+    let parent = run
+        .parent
+        .as_deref()
+        .ok_or_else(|| generate(&format!("run {} is for no record to keep it under", run.id)))?;
+    let parent_kind = parent_kind(workspace, parent, addresses).map_err(|e| refused(&e))?;
+    let manifest = read_manifest(&seed_dir).map_err(|e| refused(&e))?;
+    let next = crate::create::next_version_number(
+        workspace
+            .index()
+            .records()?
+            .iter()
+            .filter(|r| r.kind.as_deref() == Some(&format!("{parent_kind}-version")))
+            .map(|r| r.id.as_str()),
+        parent,
+    );
+    // The file names carry the version id the plan is expected to pick; the plan picks it again
+    // under the lock, and a different pick fails before anything is written.
+    let expected = format!("{parent}-v{next}");
+    let kind_folder = if parent_kind == "map" {
+        "maps"
+    } else {
+        "concepts"
+    };
+    let outputs = copy_outputs(
+        binaries,
+        kind_folder,
+        parent,
+        &expected,
+        &seed_dir,
+        &manifest.outputs,
+    )
+    .map_err(|e| refused(&e))?;
+    let request = version_request(
+        &parent_kind,
+        parent,
+        &manifest,
+        run.from.as_deref(),
+        outputs,
+        addresses,
+    );
+    let mut route = KeepRoute {
+        run_dir,
+        seed,
+        expected: expected.clone(),
+    };
+    let created = run_new(
+        workspace,
+        NewRecord {
+            request,
+            ids: IdSource::NextVersion,
+        },
+        Some(&expected),
+        &mut route,
+    )?;
+    if !created.written() {
+        return Err(CommandError::Rejected {
+            blocking: created.introduced,
+            findings: created.findings,
+        }
+        .into());
+    }
+    Ok(KeptVersion {
+        id: created.id,
+        path: created.path,
+    })
+}
+
+/// The human route, which also appends the keep to `kept.json` once the record is written,
+/// still under the repo lock.
+struct KeepRoute {
+    run_dir: PathBuf,
+    seed: u64,
+    expected: String,
+}
+
+impl Route for KeepRoute {
+    fn holds_lock(&self) -> bool {
+        HumanRoute.holds_lock()
+    }
+
+    fn finish(
+        &mut self,
+        workspace: &mut Workspace,
+        applied: Applied,
+    ) -> Result<Option<EntryId>, CommandError> {
+        let entry = HumanRoute.finish(workspace, applied)?;
+        let kept = Kept {
+            version: self.expected.clone(),
+            by: "human".to_owned(),
+            entry: None,
+            review: None,
+        };
+        append_kept(&self.run_dir, self.seed, &kept)
+            .map_err(|e| CommandError::Studio(refused(&e)))?;
+        Ok(entry)
+    }
+}
+
+/// The parent's kind (`map` or `concept`), after checking that every address is a note of it.
+fn parent_kind(
+    workspace: &Workspace,
+    parent: &str,
+    addresses: &[String],
+) -> Result<String, GenError> {
+    let (record, kind) = read_by_id(workspace, parent)?;
+    if kind != "map" && kind != "concept" {
+        return Err(GenError::Refused(format!(
+            "{parent} is a {kind}, not a map or a concept"
+        )));
+    }
+    let notes: Vec<String> = record
+        .body()
+        .callouts()
+        .iter()
+        .filter_map(|callout| match &callout.title {
+            Some(CalloutTitle::Note(note)) => Some(note.id.text.clone()),
+            _ => None,
+        })
+        .collect();
+    if let Some(stray) = addresses.iter().find(|a| !notes.contains(a)) {
+        return Err(GenError::Refused(format!("{stray} is no note of {parent}")));
+    }
+    Ok(kind)
+}
+
+/// The seed's `manifest.json`.
+fn read_manifest(seed_dir: &Path) -> Result<Manifest, GenError> {
+    let path = seed_dir.join("manifest.json");
+    let text = std::fs::read_to_string(&path).map_err(|source| GenError::Io {
+        path: path.clone(),
+        source,
+    })?;
+    serde_json::from_str(&text).map_err(|e| GenError::Failed(format!("{}: {e}", path.display())))
+}
+
+fn generate(message: &str) -> StudioError {
+    StudioError::Generate {
+        message: message.to_owned(),
+    }
+}
+
+fn refused(error: &GenError) -> StudioError {
+    generate(&error.to_string())
+}
+
+#[cfg(test)]
+mod tests;

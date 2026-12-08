@@ -2,15 +2,15 @@
 //! anything is sent or read (P09 §5.6, `docs/specs/data-model.md` §10).
 
 use std::collections::BTreeMap;
-use std::io::{self, Read as _};
+use std::io;
 use std::path::{Component, Path, PathBuf};
 
-use sha2::{Digest, Sha256};
 use theos_content::yaml::{EntryValue, Value};
 
 use super::read_by_id;
 use crate::Workspace;
 use crate::generate::GenError;
+use crate::generate::keep::hash_file;
 
 /// The role of the output sent as the source when a version has one.
 const PACKAGE: &str = "package";
@@ -161,24 +161,4 @@ impl FromVersion {
             Err(source) => Err(GenError::Io { path, source }),
         }
     }
-}
-
-/// The SHA-256 of a file as lower-case hex, read in a stream.
-fn hash_file(path: &Path) -> io::Result<String> {
-    let mut file = std::fs::File::open(path)?;
-    let mut hasher = Sha256::new();
-    let mut chunk = vec![0_u8; 64 * 1024];
-    loop {
-        let read = file.read(&mut chunk)?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&chunk[..read]);
-    }
-    Ok(hasher
-        .finalize()
-        .iter()
-        .flat_map(|byte| [byte >> 4, byte & 0xf])
-        .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-        .collect())
 }

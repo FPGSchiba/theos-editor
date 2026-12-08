@@ -3,6 +3,7 @@
 use std::ops::RangeInclusive;
 use std::path::Path;
 
+use theos_content::yaml::RawValue;
 use theos_content::{Index, KindRegistry, KindSpec};
 
 use crate::session::ids;
@@ -38,6 +39,24 @@ pub(super) fn choose_id(
             }
             Ok(id.to_owned())
         }
+        IdSource::NextVersion => {
+            let parent = version_parent(request).ok_or_else(|| CreateError::NoParent {
+                field: spec
+                    .name
+                    .strip_suffix("-version")
+                    .unwrap_or("map")
+                    .to_owned(),
+            })?;
+            let records = index.records()?;
+            let siblings = records
+                .iter()
+                .filter(|r| r.kind.as_deref() == Some(spec.name))
+                .map(|r| r.id.as_str());
+            Ok(format!(
+                "{parent}-v{}",
+                next_version_number(siblings, parent)
+            ))
+        }
         IdSource::NextFree => {
             let prefix = spec.id.number_prefix().ok_or_else(needs_id)?;
             let records = index.records()?;
@@ -48,6 +67,27 @@ pub(super) fn choose_id(
             ))
         }
     }
+}
+
+/// The parent a version request names in its `map` or `concept` field.
+fn version_parent(request: &RecordRequest) -> Option<&str> {
+    request.fields.iter().find_map(|(key, value)| match value {
+        RawValue::Text(text) if (key == "map" || key == "concept") && !text.is_empty() => {
+            Some(text.as_str())
+        }
+        _ => None,
+    })
+}
+
+/// One above the highest `k` among `ids` that are `<parent>-v<k>` with `k` digits, compared as
+/// numbers; 1 when there is none.
+#[must_use]
+pub fn next_version_number<'a>(ids: impl Iterator<Item = &'a str>, parent: &str) -> u32 {
+    ids.filter_map(|id| id.strip_prefix(parent)?.strip_prefix("-v"))
+        .filter(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))
+        .filter_map(|k| k.parse::<u32>().ok())
+        .max()
+        .map_or(1, |highest| highest.saturating_add(1))
 }
 
 /// The numbers of `prefix` (`T-`) that nobody may take, as ranges: the blocks sessions hold and
@@ -100,6 +140,19 @@ mod tests {
         assert_eq!(next(&[], "T-"), "T-001");
         assert_eq!(next(&["C-040", "x"], "T-"), "T-001");
         assert_eq!(next(&["T-01a", "T-", "T-002"], "T-"), "T-003");
+    }
+
+    // AC: CE-29.2
+    #[test]
+    fn the_next_version_is_numeric() {
+        let next = |ids: &[&str]| next_version_number(ids.iter().copied(), "f01-terrain");
+        assert_eq!(next(&["f01-terrain-v9", "f01-terrain-v10"]), 11);
+        assert_eq!(next(&[]), 1);
+        assert_eq!(
+            next(&["f01-terrain-v2a", "f01-terrain-v", "f01-other-v40"]),
+            1
+        );
+        assert_eq!(next(&["f01-terrain-x-v7", "f01-terrain-v007"]), 8);
     }
 
     #[test]

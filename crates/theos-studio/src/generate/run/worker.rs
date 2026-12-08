@@ -14,7 +14,7 @@ use super::writer::Update;
 use crate::generate::{Cancel, GenError, Generator, RunEvent, SeedJob};
 
 /// The folder name of `seed` in the run folder.
-pub(super) fn seed_folder(seed: u64) -> String {
+pub(crate) fn seed_folder(seed: u64) -> String {
     format!("s{seed}")
 }
 

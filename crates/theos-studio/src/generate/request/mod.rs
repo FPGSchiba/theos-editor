@@ -143,7 +143,7 @@ fn refuse(violation: &Violation) -> GenError {
 }
 
 /// The record `id` of the workspace, read from its file.
-fn read_by_id(workspace: &Workspace, id: &str) -> Result<(Record, String), GenError> {
+pub(crate) fn read_by_id(workspace: &Workspace, id: &str) -> Result<(Record, String), GenError> {
     let found = workspace
         .index()
         .record(id)
