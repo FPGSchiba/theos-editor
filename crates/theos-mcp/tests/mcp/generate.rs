@@ -709,16 +709,54 @@ async fn a_rejected_pick_reads_as_rejected() -> TestResult {
     Ok(())
 }
 
-// AC: CE-30.3
+/// Starts one seed of the fake in `spawn-child` mode, whose run never ends by itself, and
+/// waits until both its processes run; the run id and the two process ids.
+async fn endless_run(repo: &GenRepo, client: &Client) -> Result<(String, Vec<u32>), Error> {
+    let run = gen_run(client, &[1]).await?;
+    let file = runs_folder(repo.project())
+        .join(&run)
+        .join("s1")
+        .join("pids.txt");
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        if let Some(pids) = read_pids(&file) {
+            return Ok((run, pids));
+        }
+        if Instant::now() >= until {
+            return Err("the fake did not write both process ids".into());
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// Asserts that `run` has ended with its only seed cancelled and both `pids` gone.
+async fn assert_stopped(client: &Client, run: &str, pids: &[u32]) -> TestResult {
+    let got = client
+        .structured("gen_runs", json!({ "run": run, "wait_s": 0 }))
+        .await?;
+    assert_eq!(got["run"]["finished"], true, "{got}");
+    assert_eq!(got["run"]["seeds"][0]["state"], "cancelled", "{got}");
+    let until = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < until && !pids.iter().all(|pid| gone(*pid)) {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    for pid in pids {
+        assert!(
+            gone(*pid),
+            "process {pid} still runs after the session closed"
+        );
+    }
+    Ok(())
+}
+
+// AC: CE-30.1
 /// When the human closes the session while its run goes on, the call that finds the session
-/// closed also stops the run: it does not go on detached from any session.
+/// closed also stops the run and its process tree: it does not go on detached from any session.
 #[tokio::test]
 async fn closing_the_session_stops_its_run() -> TestResult {
-    let repo = GenRepo::new()?;
+    let repo = GenRepo::with_mode("spawn-child")?;
     let client = repo.client().await?;
-    // Process seeds run one at a time: 64 of them keep the run busy for a while.
-    let seeds: Vec<u64> = (1..=64).collect();
-    let run = gen_run(&client, &seeds).await?;
+    let (run, pids) = endless_run(&repo, &client).await?;
 
     let closed = theos_studio::session::close_from_outside(repo.project(), &repo.git()?, "s-0001")?;
     assert_eq!(closed, theos_studio::session::Closed::WhenIdle);
@@ -730,18 +768,29 @@ async fn closing_the_session_stops_its_run() -> TestResult {
         )
         .await?;
     assert_error(&refused, "closed")?;
+    assert_stopped(&client, &run, &pids).await?;
+    client.cancel().await?;
+    Ok(())
+}
 
-    let got = client
-        .structured("gen_runs", json!({ "run": run, "wait_s": 0 }))
+// AC: CE-30.1
+/// `gen_run` on a session the human closed answers `closed`, not `busy`, and stops its run.
+#[tokio::test]
+async fn gen_run_on_a_closed_session_is_closed_not_busy() -> TestResult {
+    let repo = GenRepo::with_mode("spawn-child")?;
+    let client = repo.client().await?;
+    let (run, pids) = endless_run(&repo, &client).await?;
+
+    theos_studio::session::close_from_outside(repo.project(), &repo.git()?, "s-0001")?;
+    let again = client
+        .call(
+            "gen_run",
+            json!({ "generator": "proc", "recipe": "plain", "seeds": [2], "parent": PARENT }),
+        )
         .await?;
-    assert_eq!(got["run"]["finished"], true, "{got}");
-    let states: Vec<&str> = got["run"]["seeds"]
-        .as_array()
-        .ok_or("no seeds")?
-        .iter()
-        .filter_map(|seed| seed["state"].as_str())
-        .collect();
-    assert!(states.contains(&"cancelled"), "{states:?}");
+    assert_error(&again, "closed")?;
+    assert!(text(&again)?.starts_with("closed"), "{}", text(&again)?);
+    assert_stopped(&client, &run, &pids).await?;
     client.cancel().await?;
     Ok(())
 }

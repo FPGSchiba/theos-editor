@@ -498,3 +498,29 @@ fn a_seed_that_is_no_child_map_from_another_maps_version_is_refused() -> TestRes
     );
     Ok(())
 }
+
+// AC: CE-29.2
+/// A refinement (a run from the parent's own version, a frame without `origin_m`) is kept with
+/// `from` and no `frame.parent`.
+#[test]
+fn a_refinement_keeps_its_source_as_from() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let name = "fake-keep-refine";
+    let mut project = child_project(dir.path(), name, None)?;
+    let run = child_run(&project, name, PARENT, false)?;
+    let kept = project.keep(&run, 2, &[])?;
+    assert_eq!(kept.path, V2);
+    let front = front(&project.root, V2)?;
+    assert_eq!(scalar(&front, "from").as_deref(), Some(TERRAIN_V1));
+    assert_eq!(
+        entries(&front, "frame"),
+        [("size_m".to_owned(), "1000, 1000".to_owned())]
+    );
+    let checked = check(
+        &mut project.workspace,
+        BinariesFolder::Folder(project.binaries.clone()),
+    )?;
+    let on_it: Vec<_> = checked.findings.iter().filter(|f| f.path == V2).collect();
+    assert!(on_it.is_empty(), "{on_it:?}");
+    Ok(())
+}

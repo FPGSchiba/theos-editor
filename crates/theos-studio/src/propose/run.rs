@@ -135,7 +135,7 @@ fn attempt(
 /// # Errors
 ///
 /// [`ProposeError::Paused`], [`ProposeError::Closed`], and the registry's error.
-pub(super) fn ensure_active(session: &mut Session) -> Result<(), ProposeError> {
+pub fn ensure_active(session: &mut Session) -> Result<(), ProposeError> {
     session.refresh()?;
     if session.file.paused {
         return Err(ProposeError::Paused);

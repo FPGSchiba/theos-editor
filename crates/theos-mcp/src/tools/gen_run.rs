@@ -8,6 +8,7 @@ use serde::Serialize;
 use theos_studio::generate::Registry;
 use theos_studio::generate::run::SeedState;
 use theos_studio::propose::generate::{GenRunRequest, run_propose};
+use theos_studio::propose::{ProposeError, ensure_active};
 
 use super::proposing::{client_name, refused};
 use crate::server::Server;
@@ -47,6 +48,15 @@ impl Server {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // A session the human closed from outside answers `closed` (and its run stops) before a
+        // live run of it could answer `busy`.
+        let closed = state
+            .agent()
+            .open_session()
+            .is_ok_and(|session| matches!(ensure_active(session), Err(ProposeError::Closed)));
+        if closed {
+            return Err(refused(&mut state, &ProposeError::Closed));
+        }
         if let Some(run) = state.busy_run() {
             return Err(format!(
                 "busy: {run} still has queued or running seeds; wait for it with `gen_runs`"

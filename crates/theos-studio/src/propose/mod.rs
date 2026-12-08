@@ -22,6 +22,6 @@ pub(crate) mod touch;
 pub use error::ProposeError;
 pub use locks::{LockedRecord, locked_touches};
 pub use route::AgentRoute;
-pub use run::{Proposed, propose};
+pub use run::{Proposed, ensure_active, propose};
 pub use steps::{ProposalRequest, Step, TextChange};
 pub use touch::Touch;
