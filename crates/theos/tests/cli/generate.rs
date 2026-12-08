@@ -129,6 +129,12 @@ fn gen_run_writes_seeds_results_and_a_sheet() -> TestResult {
     );
     let status = sandbox.git(&["status", "--porcelain"], &top)?;
     assert_eq!(status, "", "the project changed");
+    // `git status` does not list ignored paths: the run cache must hold no run either.
+    let runs = top.join(".theos").join("cache").join("runs");
+    assert!(
+        !runs.exists() || names(&runs)?.is_empty(),
+        "a run in the cache"
+    );
 
     let json = sandbox.run(
         &[
@@ -268,6 +274,69 @@ fn slow_gen_run_with_a_recipe_file() -> TestResult {
     assert_eq!(file["recipe"], "my-small");
     assert_eq!(file["seeds"][0]["state"], "done");
     assert!(names(&binaries)?.is_empty());
+    Ok(())
+}
+
+// AC: CE-30.4
+#[test]
+fn slow_gen_run_a_child_map_from_a_package() -> TestResult {
+    let sandbox = Sandbox::new()?;
+    let (top, _) = project(&sandbox)?;
+    let region = sandbox.work().join("region");
+    let first = sandbox.run(
+        &[
+            "gen",
+            "run",
+            "maps",
+            "fixture-small",
+            "--seeds",
+            "1",
+            "--out",
+            &region.to_string_lossy(),
+        ],
+        &top,
+    )?;
+    assert_eq!(first.status.code(), Some(0), "{}", stderr(&first));
+    let region_run: Value =
+        serde_json::from_str(&std::fs::read_to_string(region.join("run.json"))?)?;
+    let output = |role: &str| -> Result<PathBuf, Error> {
+        let relative = region_run["seeds"][0]["outputs"][role]
+            .as_str()
+            .ok_or(format!("no {role} output"))?;
+        Ok(region.join(relative))
+    };
+    let features: Value = serde_json::from_slice(&std::fs::read(output("features")?)?)?;
+    let town = features["features"]
+        .as_array()
+        .ok_or("no features")?
+        .iter()
+        .find(|f| matches!(f["properties"]["type"].as_str(), Some("town" | "city")))
+        .and_then(|f| f["id"].as_str())
+        .ok_or("the region has no town")?
+        .to_owned();
+
+    let child = sandbox.work().join("child");
+    let run = sandbox.run(
+        &[
+            "gen",
+            "run",
+            "maps",
+            "market-town",
+            "--seeds",
+            "1",
+            "--from",
+            &output("package")?.to_string_lossy(),
+            "--input",
+            &format!("feature=\"{town}\""),
+            "--out",
+            &child.to_string_lossy(),
+        ],
+        &top,
+    )?;
+    assert_eq!(run.status.code(), Some(0), "{}", stderr(&run));
+    let manifest: Value =
+        serde_json::from_slice(&std::fs::read(child.join("s1").join("manifest.json"))?)?;
+    assert!(manifest["frame"]["origin_m"].is_array(), "{manifest}");
     Ok(())
 }
 

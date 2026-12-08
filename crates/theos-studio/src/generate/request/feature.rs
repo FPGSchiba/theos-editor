@@ -12,7 +12,9 @@ use crate::generate::GenError;
 const FEATURES: &str = "features";
 
 /// Refuses a feature id that the `from` version does not have, or whose `properties.type` the
-/// input does not accept. An input the caller left out stays out.
+/// input does not accept. An input the caller left out stays out. With a plain `from` file
+/// (`theos gen run --from`) there is no version to check against: the id is accepted as written
+/// and the generator validates it from the package itself.
 pub(super) fn fill(
     ctx: &FillContext<'_>,
     name: &str,
@@ -25,6 +27,9 @@ pub(super) fn fill(
     let InputDecl::Feature { parent_types } = decl else {
         return Ok(());
     };
+    if ctx.from.is_none() && ctx.from_file {
+        return Ok(());
+    }
     let from = ctx.from.ok_or_else(|| {
         GenError::Refused(format!("input {name} names a feature and needs `from`"))
     })?;

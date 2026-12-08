@@ -81,6 +81,28 @@ pub fn prepare(
     binaries: Option<&Path>,
     request: &RunRequest,
 ) -> Result<PreparedRequest, GenError> {
+    prepare_with(registry, workspace, binaries, request, None)
+}
+
+/// [`prepare`] for a caller that has a plain file instead of a `from` version (`theos gen run
+/// --from <path>`): the file is sent as the source, and a `feature` input is accepted as
+/// written, since there is no version whose features could be checked. Request `from` must be
+/// `None` then.
+///
+/// # Errors
+/// As [`prepare`]; [`GenError::Refused`] when both a version and a file are given.
+pub fn prepare_with(
+    registry: &Registry,
+    workspace: &Workspace,
+    binaries: Option<&Path>,
+    request: &RunRequest,
+    from_file: Option<&Path>,
+) -> Result<PreparedRequest, GenError> {
+    if from_file.is_some() && request.from.is_some() {
+        return Err(GenError::Refused(
+            "give a `from` version or a `from` file, not both".to_owned(),
+        ));
+    }
     check_seeds(&request.seeds)?;
     let generator = registry.get(&request.generator)?;
     let description = generator.describe()?;
@@ -100,10 +122,14 @@ pub fn prepare(
         .as_deref()
         .map(|id| FromVersion::resolve(workspace, binaries, id, request.parent.as_deref()))
         .transpose()?;
-    let from_path = from.as_ref().map(FromVersion::source_path).transpose()?;
+    let from_path = match from_file {
+        Some(file) => Some(file.to_path_buf()),
+        None => from.as_ref().map(FromVersion::source_path).transpose()?,
+    };
     fillers::fill(
         &FillContext {
             from: from.as_ref(),
+            from_file: from_file.is_some(),
         },
         &recipe,
         &mut inputs,

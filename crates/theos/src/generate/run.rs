@@ -10,7 +10,7 @@ use std::time::Duration;
 use anyhow::{Context, bail};
 use serde_json::{Map, Value};
 use theos_studio::generate::Registry;
-use theos_studio::generate::request::{RunRequest, prepare};
+use theos_studio::generate::request::{RunRequest, prepare_with};
 use theos_studio::generate::run::{Owner, RunFile, RunFolder, RunHandle, SeedState, start};
 
 use super::sheet;
@@ -86,8 +86,13 @@ pub(crate) fn run(
         parent: None,
         from: None,
     };
-    let mut prepared = prepare(&registry, &workspace, None, &request)?;
-    prepared.from_path = options.from;
+    let prepared = prepare_with(
+        &registry,
+        &workspace,
+        None,
+        &request,
+        options.from.as_deref(),
+    )?;
     let interrupted = interrupt_flag(err);
     let handle = start(
         &registry,
@@ -96,13 +101,16 @@ pub(crate) fn run(
         RunFolder::At(options.out.clone()),
     )?;
     let run = follow(handle, &interrupted, err)?;
-    if sheet::write(&run, &options.out)?.is_none() {
-        writeln!(err, "no seed has a PNG output: no contact sheet")?;
-    }
     if options.json {
         output::json(out, &run)?;
     } else {
         write!(out, "{}", table(&run)).context("cannot write the output")?;
+    }
+    // The seeds are done whatever the sheet does: a failure is only a warning.
+    match sheet::write(&run, &options.out) {
+        Ok(Some(_)) => {}
+        Ok(None) => writeln!(err, "no seed has a PNG output: no contact sheet")?,
+        Err(error) => writeln!(err, "warning: no contact sheet: {error:#}")?,
     }
     Ok(if interrupted.load(Ordering::SeqCst) {
         Exit::Interrupted

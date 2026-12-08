@@ -15,14 +15,12 @@ const COLUMNS: usize = 4;
 /// The path of the PNG that stands for `seed`: role `base`, else `truth`, else the first `.png`
 /// output in the manifest's order. `None` when it has no PNG.
 fn tile_of(seed: &SeedFile) -> Option<&str> {
+    let is_png = |path: &&String| path.to_ascii_lowercase().ends_with(".png");
     ["base", "truth"]
         .iter()
-        .find_map(|role| seed.outputs.get(*role))
-        .or_else(|| {
-            seed.outputs
-                .values()
-                .find(|path| path.to_ascii_lowercase().ends_with(".png"))
-        })
+        .filter_map(|role| seed.outputs.get(*role))
+        .find(is_png)
+        .or_else(|| seed.outputs.values().find(is_png))
         .map(String::as_str)
 }
 

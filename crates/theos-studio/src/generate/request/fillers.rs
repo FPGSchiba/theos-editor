@@ -12,6 +12,8 @@ use crate::generate::GenError;
 pub struct FillContext<'a> {
     /// The `from` version of the request, when it has one.
     pub from: Option<&'a FromVersion>,
+    /// Whether the request has a plain `from` file instead of a version.
+    pub from_file: bool,
 }
 
 /// A filler: checks or completes the value of one input of its type. The value is `null` when the
