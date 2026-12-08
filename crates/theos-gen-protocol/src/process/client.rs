@@ -89,6 +89,11 @@ pub struct Sinks<'a> {
 ///
 /// After a clean exit, descendants the generator left running are ended on Windows (the job is
 /// closed) but not on Unix; `docs/generators.md` §3 requires generators to leave nothing behind.
+///
+/// When the run stopped the tree (a cancel, the timeout or a violation), `run` returns once the
+/// generator has exited and every process that held its stdout or stderr has closed them, so the
+/// files they held in `out` are closed and the folder can be removed. A process that left the
+/// tree and keeps a pipe open is waited for at most 5 s.
 #[must_use]
 pub fn run(
     command: &[OsString],

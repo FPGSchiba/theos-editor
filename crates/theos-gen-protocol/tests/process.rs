@@ -366,6 +366,52 @@ fn a_panicking_handler_stops_the_tree_and_the_panic_propagates() {
 }
 
 #[test]
+fn after_a_violation_the_output_folder_can_be_removed_at_once() {
+    let base = tempfile::tempdir().unwrap();
+    let out = base.path().join("seed");
+    let outcome = run_default("hold-file-bad-line", &request(1, vec![]), &out);
+    assert_eq!(violation_rule(&outcome), "process.json");
+    assert!(out.join("held.bin").is_file());
+    // On Windows the stopped generator held the file without sharing: it must be gone already.
+    // `remove_file` tries once; `remove_dir_all` retries a sharing violation, which hides a race.
+    std::fs::remove_file(out.join("held.bin")).unwrap();
+    std::fs::remove_dir_all(&out).unwrap();
+}
+
+// AC: CE-29.3
+#[test]
+fn after_a_cancel_the_output_folder_can_be_removed_at_once() {
+    let base = tempfile::tempdir().unwrap();
+    let out = base.path().join("seed");
+    let cancel = Cancel::new();
+    let watcher = {
+        let cancel = cancel.clone();
+        let file = out.join("holder.pid");
+        std::thread::spawn(move || {
+            let until = Instant::now() + Duration::from_secs(20);
+            while Instant::now() < until && !file.exists() {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            cancel.cancel();
+        })
+    };
+    let (outcome, _) = run_mode(
+        "hold-file-child",
+        &request(1, vec![]),
+        &out,
+        &Options::default(),
+        &cancel,
+    );
+    watcher.join().unwrap();
+    assert!(matches!(outcome, Outcome::Cancelled), "{outcome:?}");
+    assert!(out.join("held-by-child.bin").is_file());
+    // The grandchild held the file (without sharing on Windows) and the pipes: it must be gone.
+    // `remove_file` tries once; `remove_dir_all` retries a sharing violation, which hides a race.
+    std::fs::remove_file(out.join("held-by-child.bin")).unwrap();
+    std::fs::remove_dir_all(&out).unwrap();
+}
+
+#[test]
 fn a_relative_out_with_a_cwd_is_the_same_folder_for_the_child_and_the_check() {
     // Under the target folder, so the caller's folder and `base` are on the same drive.
     let base = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
@@ -440,7 +486,6 @@ impl Drop for KillOnDrop {
     }
 }
 
-// AC: CE-29.3
 #[cfg(unix)]
 #[test]
 fn a_timeout_ends_the_run_while_a_process_that_left_the_tree_holds_the_pipes() {
@@ -462,8 +507,10 @@ fn a_timeout_ends_the_run_while_a_process_that_left_the_tree_holds_the_pipes() {
     );
     let elapsed = started.elapsed();
     assert!(matches!(outcome, Outcome::TimedOut), "{outcome:?}");
-    assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
-    // The holder left the tree before the timeout and still runs, so the run did not wait for it.
+    // The timeout (1 s), then the bounded wait for the stopped tree (5 s), which the holder's open
+    // pipes make last to its end; the holder lives 30 s, so the run did not wait for it.
+    assert!(elapsed < Duration::from_secs(10), "{elapsed:?}");
+    // The holder left the tree before the timeout and still runs.
     let pid: u32 = std::fs::read_to_string(&pid_file)
         .expect("the holder recorded its id before the timeout")
         .trim()

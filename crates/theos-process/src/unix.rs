@@ -49,4 +49,7 @@ impl Tree {
             }
         }
     }
+
+    /// Ends the tree's lifetime: on Unix this does nothing, the process group is left as it is.
+    pub fn close(self) {}
 }
