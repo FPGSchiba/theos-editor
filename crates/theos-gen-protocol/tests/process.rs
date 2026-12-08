@@ -74,8 +74,8 @@ fn violation_rule(outcome: &Outcome<Manifest>) -> &'static str {
     }
 }
 
-#[test]
 // AC: CE-29.7
+#[test]
 fn ok_describes_and_runs() {
     let description = describe_ok();
     assert_eq!(description.name, "fake");
@@ -127,8 +127,8 @@ fn read_pids(file: &Path) -> Option<Vec<u32>> {
     (pids.len() == 2 && text.ends_with('\n')).then_some(pids)
 }
 
-#[test]
 // AC: CE-29.3
+#[test]
 fn cancel_stops_the_whole_tree() {
     let out = tempfile::tempdir().unwrap();
     let cancel = Cancel::new();
@@ -440,9 +440,9 @@ impl Drop for KillOnDrop {
     }
 }
 
+// AC: CE-29.3
 #[cfg(unix)]
 #[test]
-// AC: CE-29.3
 fn a_timeout_ends_the_run_while_a_process_that_left_the_tree_holds_the_pipes() {
     let out = tempfile::tempdir().unwrap();
     let pid_file = out.path().join("escaped.pid");

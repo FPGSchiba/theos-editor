@@ -258,8 +258,8 @@ mod tests {
         }
     }
 
-    #[test]
     // AC: CE-29.4
+    #[test]
     fn the_map_adapter_describes_the_builtin_recipes() -> TestResult {
         let root = tempfile::tempdir()?;
         let description = map_generator(root.path())?.describe()?;
@@ -284,8 +284,8 @@ mod tests {
             )
     }
 
-    #[test]
     // AC: CE-29.4
+    #[test]
     fn recipe_inputs_map_into_the_protocol_declarations() -> TestResult {
         let root = tempfile::tempdir()?;
         std::fs::create_dir(root.path().join("recipes"))?;
@@ -324,8 +324,8 @@ mod tests {
         Ok(())
     }
 
-    #[test]
     // AC: CE-29.4
+    #[test]
     fn the_map_adapter_estimates_a_seed_and_refuses_an_unknown_recipe() -> TestResult {
         let root = tempfile::tempdir()?;
         let generator = map_generator(root.path())?;
@@ -431,8 +431,8 @@ mod tests {
         assert!(seen, "the token was never cancelled");
     }
 
-    #[test]
     // AC: CE-29.3
+    #[test]
     fn slow_map_adapter_run_is_cancelled_at_a_cancel_point() -> TestResult {
         let root = tempfile::tempdir()?;
         let out = tempfile::tempdir()?;

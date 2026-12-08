@@ -16,15 +16,15 @@ fn report(mode: &str) -> Report {
     check(&fake(mode), None, Duration::from_secs(60))
 }
 
-#[test]
 // AC: CE-29.5
+#[test]
 fn the_conforming_fake_passes() {
     let report = report("ok");
     assert!(report.passed(), "{report:?}");
 }
 
-#[test]
 // AC: CE-29.5
+#[test]
 fn each_broken_mode_names_its_rule() {
     let table = [
         ("bad-json-line", "process.json"),
@@ -44,16 +44,16 @@ fn each_broken_mode_names_its_rule() {
     }
 }
 
-#[test]
 // AC: CE-29.5
+#[test]
 fn an_unknown_recipe_is_a_violation() {
     let report = check(&fake("ok"), Some("nope"), Duration::from_secs(60));
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule).collect();
     assert_eq!(rules, ["conformance.no-recipe"]);
 }
 
-#[test]
 // AC: CE-29.5
+#[test]
 fn a_missing_command_fails_describe() {
     let command = [OsString::from("theos-no-such-generator-binary")];
     let report = check(&command, None, Duration::from_secs(5));
@@ -61,8 +61,8 @@ fn a_missing_command_fails_describe() {
     assert_eq!(rules, ["process.describe"]);
 }
 
-#[test]
 // AC: CE-29.5
+#[test]
 fn every_describe_violation_is_listed() {
     let report = report("bad-describe");
     let rules: Vec<&str> = report.violations.iter().map(|v| v.rule).collect();

@@ -188,10 +188,10 @@ fn fixture_levels_repeats() -> TestResult {
     Ok(())
 }
 
+// AC: CE-29.2
 /// The manifest's frame lists the levels of a levelled map, bottom to top.
 #[test]
 fn a_levelled_run_reports_its_levels() -> TestResult {
-    // AC: CE-29.2
     let d = done("fixture-levels", 1)?;
     let levels = d.manifest.frame.levels.as_ref().ok_or("no levels")?;
     let ids: Vec<&str> = levels.iter().map(|l| l.id.as_str()).collect();
@@ -200,10 +200,10 @@ fn a_levelled_run_reports_its_levels() -> TestResult {
     Ok(())
 }
 
+// AC: CE-29.2
 /// A map without levels has no `levels` key in its frame.
 #[test]
 fn a_terrain_run_has_no_levels() -> TestResult {
-    // AC: CE-29.2
     let d = done("fixture-small", 1)?;
     assert!(d.manifest.frame.levels.is_none());
     assert!(

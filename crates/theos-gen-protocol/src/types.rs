@@ -81,8 +81,8 @@ mod tests {
               "inputs": {"feature": {"type": "feature"}},
               "seeded": true}]}"#;
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn the_describe_example_of_the_protocol_parses() {
         let d: Description = serde_json::from_str(DESCRIBE).unwrap();
         assert_eq!(d.protocol, 1);
@@ -99,8 +99,8 @@ mod tests {
         assert_eq!(again, d);
     }
 
-    #[test]
     // AC: CE-29.7
+    #[test]
     fn the_manifest_example_parses_and_keeps_unknown_keys() {
         let text = r#"{"protocol": 1, "generator": "theos-maps@1.0.0", "recipe": "hearth-valley", "seed": 1,
  "inputs": {},
@@ -121,8 +121,8 @@ mod tests {
         assert_eq!(again, m);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn number_and_enum_declarations_parse() {
         let v = json!({"floor": {"type": "number", "default": 1, "min": 1, "max": 10, "integer": true},
  "season": {"type": "enum", "values": ["spring", "autumn"], "default": "spring"}});
@@ -155,8 +155,8 @@ mod tests {
         );
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn an_unknown_input_type_is_kept() {
         let v = json!({"type": "palette", "size": 3});
         let d: InputDecl = serde_json::from_value(v.clone()).unwrap();
@@ -171,8 +171,8 @@ mod tests {
         assert!(serde_json::from_value::<InputDecl>(json!({"type": "enum"})).is_err());
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn declarations_serialise_like_the_examples() {
         let unknown = json!({"type": "palette", "colours": 3});
         let d: InputDecl = serde_json::from_value(unknown.clone()).unwrap();
@@ -188,8 +188,8 @@ mod tests {
         assert_eq!(serde_json::to_value(&d).unwrap(), en);
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn events_parse_by_their_tag() {
         let p: Event = serde_json::from_str(
             r#"{"event": "progress", "stage": "erosion", "done": 3, "total": 7}"#,
@@ -220,8 +220,8 @@ mod tests {
         );
     }
 
-    #[test]
     // AC: CE-29.5
+    #[test]
     fn a_request_round_trips() {
         let text = r#"{"protocol": 1, "recipe": "hearth-valley", "seed": 1, "inputs": {}, "from": null,
  "notes": [{"id": "n1", "about": "f04-terrain-v2", "text": "Too much relief."}]}"#;

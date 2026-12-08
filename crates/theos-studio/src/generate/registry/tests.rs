@@ -62,8 +62,8 @@ fn find<'a>(entries: &'a [CatalogueEntry], id: &str) -> Result<&'a CatalogueEntr
         .ok_or_else(|| format!("no entry {id}"))
 }
 
-#[test]
 // AC: CE-29.1
+#[test]
 fn the_catalogue_lists_every_layer() -> TestResult {
     fake_builtin("fake-catalogue");
     let (dir, layered) = project(
@@ -99,8 +99,8 @@ fn the_catalogue_lists_every_layer() -> TestResult {
     Ok(())
 }
 
-#[test]
 // AC: CE-29.1
+#[test]
 fn a_broken_entry_stays_listed_with_its_error() -> TestResult {
     let (dir, layered) = project(
         "[generators.odd]\nadapter = \"nope\"\n",
@@ -155,8 +155,8 @@ fn rows(layered: &Layered) -> Vec<GeneratorRow> {
         .collect()
 }
 
-#[test]
 // AC: CE-29.1
+#[test]
 fn the_generators_page_shows_describe_in_detail() -> TestResult {
     fake_builtin("fake-page");
     let (_dir, layered) = project(
@@ -179,8 +179,8 @@ fn the_generators_page_shows_describe_in_detail() -> TestResult {
     Ok(())
 }
 
-#[test]
 // AC: CE-29.1
+#[test]
 fn building_the_view_does_not_describe() -> TestResult {
     // The `slow` mode of the fake process generator sleeps 60 s in describe.
     let user = format!(
@@ -203,8 +203,8 @@ fn building_the_view_does_not_describe() -> TestResult {
     Ok(())
 }
 
-#[test]
 // AC: CE-29.1
+#[test]
 fn user_layer_relative_paths_resolve_against_the_project_root() -> TestResult {
     let user = "[generators.rel]\nadapter = \"process\"\ncommand = ['tools/fake-generator', 'ok']\n\
                 [generators.maps]\nrecipes = \"tools/maps/recipes\"\n";

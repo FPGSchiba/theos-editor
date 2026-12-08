@@ -229,8 +229,8 @@ mod tests {
         }
     }
 
-    #[test]
     // AC: CE-29.7
+    #[test]
     fn the_process_adapter_runs_the_fake_process() -> TestResult {
         let root = tempfile::tempdir()?;
         let generator = fake_process(root.path(), "ok")?;
@@ -251,8 +251,8 @@ mod tests {
         Ok(())
     }
 
-    #[test]
     // AC: CE-29.7
+    #[test]
     fn a_failing_process_run_is_failed_and_leaves_its_folder_empty() -> TestResult {
         let root = tempfile::tempdir()?;
         let generator = fake_process(root.path(), "exit-nonzero")?;
@@ -268,8 +268,8 @@ mod tests {
         Ok(())
     }
 
-    #[test]
     // AC: CE-29.3
+    #[test]
     fn a_cancelled_process_run_leaves_its_folder_existing_and_empty() -> TestResult {
         let root = tempfile::tempdir()?;
         // `slow` mode sleeps in `describe`, so the answer of `ok` mode is given up front.

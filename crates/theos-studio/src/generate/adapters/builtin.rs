@@ -78,8 +78,8 @@ mod tests {
         })?)
     }
 
-    #[test]
     // AC: CE-29.7
+    #[test]
     fn the_fake_runs_through_the_trait() -> TestResult {
         register_fake(
             "fake-trait",
@@ -141,8 +141,8 @@ mod tests {
         Ok(())
     }
 
-    #[test]
     // AC: CE-29.7
+    #[test]
     fn the_fake_records_the_notes_it_was_sent() -> TestResult {
         register_fake(
             "fake-notes",

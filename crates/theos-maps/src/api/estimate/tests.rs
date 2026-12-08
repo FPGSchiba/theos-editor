@@ -15,9 +15,9 @@ fn request(recipe: &str) -> RunRequest {
     }
 }
 
+// AC: CE-29.4
 #[test]
 fn the_estimate_matches_the_runner() -> TestResult {
-    // AC: CE-29.4
     let request = request("fixture-small");
     let got = estimate_request(&request, &[])?;
     let registry = Registry::builtin();
@@ -29,9 +29,9 @@ fn the_estimate_matches_the_runner() -> TestResult {
     Ok(())
 }
 
+// AC: CE-29.4
 #[test]
 fn an_unknown_recipe_is_refused_by_the_estimate() {
-    // AC: CE-29.4
     let refused = estimate_request(&request("no-such-recipe"), &[]);
     assert!(matches!(refused, Err(RunError::Recipe(_))), "{refused:?}");
 }

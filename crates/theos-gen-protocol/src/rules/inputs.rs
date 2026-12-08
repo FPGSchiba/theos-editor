@@ -160,21 +160,21 @@ mod tests {
         inputs(&recipe(), &given(v)).unwrap_err().rule
     }
 
-    #[test]
     // AC: CE-29.6
+    #[test]
     fn a_number_above_max_is_refused() {
         assert_eq!(rule(json!({"needed": 1, "floor": 11})), "inputs.range");
         assert_eq!(rule(json!({"needed": 1, "floor": 0})), "inputs.range");
     }
 
-    #[test]
     // AC: CE-29.6
+    #[test]
     fn a_fraction_for_an_integer_input_is_refused() {
         assert_eq!(rule(json!({"needed": 1, "floor": 2.5})), "inputs.integer");
     }
 
-    #[test]
     // AC: CE-29.6
+    #[test]
     fn absent_inputs_are_filled_with_their_defaults() {
         let out = inputs(&recipe(), &given(json!({"needed": 4.5}))).unwrap();
         assert_eq!(out["floor"], json!(1));
@@ -183,8 +183,8 @@ mod tests {
         assert!(!out.contains_key("feature") && !out.contains_key("cameras"));
     }
 
-    #[test]
     // AC: CE-29.6
+    #[test]
     fn an_enum_value_outside_values_is_refused() {
         assert_eq!(
             rule(json!({"needed": 1, "season": "winter"})),
@@ -192,35 +192,35 @@ mod tests {
         );
     }
 
-    #[test]
     // AC: CE-29.6
+    #[test]
     fn an_undeclared_input_is_refused() {
         assert_eq!(rule(json!({"needed": 1, "nope": 1})), "inputs.unknown");
     }
 
-    #[test]
     // AC: CE-29.6
+    #[test]
     fn a_declared_input_without_default_must_be_given() {
         assert_eq!(rule(json!({})), "inputs.missing");
     }
 
-    #[test]
     // AC: CE-29.6
+    #[test]
     fn a_feature_must_be_a_string() {
         assert_eq!(rule(json!({"needed": 1, "feature": 3})), "inputs.feature");
         let out = inputs(&recipe(), &given(json!({"needed": 1, "feature": "town-2"}))).unwrap();
         assert_eq!(out["feature"], json!("town-2"));
     }
 
-    #[test]
     // AC: CE-29.6
+    #[test]
     fn values_of_the_wrong_json_type_are_refused() {
         assert_eq!(rule(json!({"needed": "x"})), "inputs.type");
         assert_eq!(rule(json!({"needed": 1, "season": 2})), "inputs.type");
     }
 
-    #[test]
     // AC: CE-29.6
+    #[test]
     fn an_input_of_an_unknown_type_names_the_type() {
         let decls = json!({"weird": {"type": "palette"}});
         let recipe = Recipe {
@@ -247,22 +247,22 @@ mod tests {
         }
     }
 
-    #[test]
     // AC: CE-29.6
+    #[test]
     fn an_absent_input_of_an_unknown_type_is_sent_with_its_declared_default() {
         let out = inputs(&palette_recipe(), &given(json!({}))).unwrap();
         assert_eq!(out["weird"], json!("warm"));
     }
 
-    #[test]
     // AC: CE-29.6
+    #[test]
     fn an_unknown_type_input_the_caller_sets_is_refused_even_with_a_default() {
         let err = inputs(&palette_recipe(), &given(json!({"weird": "cold"}))).unwrap_err();
         assert_eq!(err.rule, "inputs.type");
     }
 
-    #[test]
     // AC: CE-29.6
+    #[test]
     fn cameras_are_passed_through() {
         let cams = json!([{"id": "a"}]);
         let out = inputs(&recipe(), &given(json!({"needed": 1, "cameras": cams}))).unwrap();
