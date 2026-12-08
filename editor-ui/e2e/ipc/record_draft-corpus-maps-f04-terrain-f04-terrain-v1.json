@@ -322,6 +322,12 @@
           "type": "text_list"
         },
         "key": "addresses"
+      },
+      {
+        "editor": {
+          "type": "entries"
+        },
+        "key": "frame"
       }
     ]
   }

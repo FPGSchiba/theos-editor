@@ -1,5 +1,6 @@
 //! The maps part.
 
+mod frame;
 mod map;
 mod map_version;
 
@@ -16,5 +17,6 @@ pub fn register(registry: &mut KindRegistry) -> Result<(), RegistryError> {
     registry.register_rule("maps", version_rules::picked(&["map"]))?;
     registry.register_rule("maps", version_rules::from(&["map-version"]))?;
     registry.register_rule("maps", version_rules::addresses(&["map-version"]))?;
+    registry.register_rule("maps", version_rules::frame_parent(&["map-version"]))?;
     Ok(())
 }

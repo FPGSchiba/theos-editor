@@ -286,4 +286,5 @@ fields = [
   "results: map",
   "addresses: note ids",
   "rating: one of unrated|keep|kill|mix, required",
+  "frame: map",
 ]

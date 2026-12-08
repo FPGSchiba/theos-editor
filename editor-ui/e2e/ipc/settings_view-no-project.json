@@ -713,6 +713,17 @@
             "choices": [],
             "class": "fixed",
             "group": "version",
+            "id": "version/frame-parent",
+            "kind": "rule",
+            "layer": "default",
+            "problems": [],
+            "severity": "error"
+          },
+          {
+            "changed": false,
+            "choices": [],
+            "class": "fixed",
+            "group": "version",
             "id": "version/from",
             "kind": "rule",
             "layer": "default",
