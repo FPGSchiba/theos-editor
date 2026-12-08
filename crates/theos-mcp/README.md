@@ -35,6 +35,12 @@ parameters are a JSON object, and an unknown parameter is an error result.
 | `session_open` | `brief`, `scope` (folders a proposal may touch) | the session of this process: id, branch, brief, scope, reserved id blocks |
 | `codex_propose` | `summary`, `steps` (create, edit, set, write, delete, rename) | one review entry: id, significance, findings; or a refusal that starts `rejected`, `locked`, `out of scope`, `behind`, `invalid`, `paused` or `closed` |
 | `script_propose` | `summary`, `title`, `where`, `beats` | a script as a review entry, with the same refusals |
+| `gen_catalogue` | none | the generators in effect with their recipes and inputs |
+| `gen_run` | `generator`, `recipe`, `seeds` (1-64 distinct), `inputs`, `parent`, `from` | starts a run for a map or concept record and answers at once with the run id and the queued seeds |
+| `gen_runs` | `run`, `wait_s` (0-60) | the runs of the project, newest first, or one run in full with every seed's state, results and outputs |
+| `gen_pick` | `run`, `seed`, the notes addressed, `summary` | proposes keeping a done seed as the parent's next version: one review entry |
+| `note_add` | `record`, `text`, `version`, `summary` | proposes a note on a map or concept record: one review entry |
+| `note_resolve` | `record`, `note`, `resolved_by` or `dropped`, `summary` | proposes closing an open note: one review entry |
 | `review_list` | `session` (`self` or an id), `state` | the review entries, newest first, with the note of a rejected one |
 
 One `theos-mcp` process is one session: it opens on the first propose call and closes when stdin

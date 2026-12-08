@@ -75,6 +75,22 @@ Spec: `docs/specs/phases/P07-agent-sessions-review-mcp-propose.md`.
   onto the human's branch as a commit with `Approved-by:` and `Proposal:` trailers, `reject`
   records a note (§5.9). Used by `theos review`, `theos session` and `theos-mcp`.
 
+## What P09 provides
+
+Spec: `docs/specs/phases/P09-generator-layer.md`. The `generate` module is the generator layer;
+the settings page (`settings::generators`) merges the `[generators.<id>]` tables of the enabled
+parts' defaults, the user settings and the project settings, in that order of first appearance.
+
+| Item | What it does |
+|---|---|
+| `generate::Generator`, `SeedJob`, `RunEvent`, `GenError` | The trait every generator is used through, one seed's request, what a run reports and how it can fail (`ErrorClass`) |
+| `generate::registry` (`Registry`, `catalogue`) | The generators in effect and the catalogue of their recipes; the adapter table `ADAPTERS` turns a `[generators.<id>]` table into a generator |
+| `generate::adapters` | One module per adapter: `builtin` (generators linked into the build, such as `theos-maps`) and `process` (an external tool over the stdio protocol of `theos-gen-protocol`, stopped as a whole process tree). A new adapter is one module and one entry in `ADAPTERS` |
+| `generate::request` | `RunRequest` becomes a `PreparedRequest`: seeds, recipe, inputs, `from` and the parent's open notes are checked, and input types that need more than the inputs rule are completed by the fillers in `FILLERS` (one module each, such as `feature`) |
+| `generate::run` | `start` makes the run folder and its `run.json`, takes the owner lock (`owner.lock`) and returns a handle at once; the seeds run on worker threads admitted by the process's memory pool, and one writer thread writes `run.json`. `read_run`, `list_runs` and `discard` work from any process; a run can be cancelled |
+| `generate::keep` | Keeps a seed as a version record: its outputs are copied hashed into the binaries folder and one P06 `Create` under the repo lock makes the record; the keep is appended to `s<seed>/kept.json` |
+| `generate::notes` | Adds and resolves notes on a concept or map record as P06 commands built on `theos-content`'s parsed notes |
+
 ## Who uses what
 
 | Phase | Uses |

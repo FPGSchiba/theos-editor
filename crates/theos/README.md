@@ -11,6 +11,8 @@ theos ledger    [<folder>] [--json]
 theos formalism [<folder>] [--json]
 theos schema    [<kind>] [--project <folder>] [--json]
 theos new       <kind> [<id>] [--title <text>] [--set <field>=<value>]... [--project <folder>] [--json]
+theos gen     list | describe <generator> | run <generator> <recipe> --seeds <list> --out <folder>
+              [--recipe-file <file>] [--input <key>=<value>]... [--from <file>] [--project <folder>] [--json]
 theos hook install [<folder>] [--force] [--json]
 theos review  list [--all] | show <entry> | approve <entry> | reject <entry> --note <text>
               [--project <folder>] [--json]
@@ -46,6 +48,11 @@ theos session list | pause <id> | resume <id> | close <id> [--remove] [--project
 - `session` lists the agent sessions, pauses and resumes one (a paused session's propose calls
   fail with "paused"), and closes one. `close --remove` also deletes the branch and registry file
   of a session whose entries are all approved or rejected; a pending entry refuses it.
+
+- `gen` works the generators of the project. `list` prints one line per generator, `describe` its
+  recipes and inputs. `run` runs a recipe over seeds (`1-4`, `1,5,9`, `1-3,8`) into a run folder that
+  must not exist or be empty; it exits 1 when a seed failed and 130 on Ctrl+C. `--input` takes JSON
+  when the value parses, else text; `--recipe-file` gives a recipe to a built-in generator.
 
 A `<folder>` or `--project` given is the project root and must hold `theos.toml` (else exit 2).
 Without one, the project is the nearest folder at or above the current one that holds
