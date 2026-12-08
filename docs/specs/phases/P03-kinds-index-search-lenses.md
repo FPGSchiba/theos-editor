@@ -36,7 +36,8 @@ Every later core phase builds on it:
 - CE-11.5 Kinds are registered by editor parts through the registry, not hard-coded in one list.
 
 **CE-12 Index**
-- CE-12.1 A full index of 500 records takes under one second on the CI runners.
+- CE-12.1 A full index of 500 records takes under one second on the runners of the
+  per-pull-request checks (Linux, Windows and macOS on Apple silicon). (Umbrella version 19.)
 - CE-12.2 Changing one file updates that record and its backlinks only.
 - CE-12.3 Duplicate ids, dangling links and file names that differ from ids are findings with paths.
 - CE-12.4 Deleting the cache rebuilds the same index.

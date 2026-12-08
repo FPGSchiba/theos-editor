@@ -346,8 +346,16 @@ fn check_on_a_250_kb_record_is_fast() -> TestResult {
     // Two budgets. 300 ms (spec §7) is the shipped app's, an optimised build (173 ms measured).
     // CI's `test` and `coverage` jobs run this in the default profile (dev build, instrumented for
     // coverage), where the same check takes 1.1 to 1.4 s; there 5 s is a regression guard with
-    // room for slower runners, not the product budget (Rulings R6, R52).
-    let budget = if cfg!(debug_assertions) {
+    // room for slower runners, not the product budget (Rulings R6, R52). Intel macOS, which runs
+    // only for releases, is about 3.5 times slower than Apple silicon over the whole suite (P49:
+    // release run 47352812863, p95 6.6 s); its guard is 15 s.
+    let budget = if cfg!(all(
+        debug_assertions,
+        target_os = "macos",
+        target_arch = "x86_64"
+    )) {
+        Duration::from_secs(15)
+    } else if cfg!(debug_assertions) {
         Duration::from_secs(5)
     } else {
         Duration::from_millis(300)
