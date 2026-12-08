@@ -199,16 +199,16 @@ version 12. Row P55 comes from umbrella version 13. Row P56 comes from umbrella 
     release PR's full PR checks (docs/gate.md).
   - The repository is public since P52, so tower-of-theos needs no access setting and no token:
     the check action reads the releases with the workflow's own token. After the first release,
-    Jann only adds the check job to tower-of-theos (`actions/theos-check@v0.1.0-rc.1`).
+    Jann only adds the check job to tower-of-theos (`actions/theos-check@v0.1.0-rc.2`).
   - Build provenance attestations: `docs/release.md` §8 adds them to `release.yml` once the
     repository is public, which it now is. A gate PR adds them after P56's switch of
     `release.yml` (#116) has landed.
-  - Jann's first release, `v0.1.0-rc.1`, is the end-to-end proof of CE-08R.2–08R.4.
-  - The first `release-plz.yml` run after #120 (run 47311835474, 4 Dec 2026) could not create the
-    release PR's branch: "Resource not accessible by integration" (403 on `git/refs`). The App
-    `theos-editor-release` needs Contents and Pull requests "Read and write" accepted on its
-    installation; Jann checks the App's permissions and the installation's pending update, then
-    re-runs the workflow.
+  - The tag `v0.1.0-rc.1` (4 Dec 2026, by the App, annotated) proves CE-08R.2; its release run
+    (47352812863) failed its tests and published nothing, as CE-08R.6 requires: `ac-trace` read
+    `GITHUB_REF` in a unit test, and two timing tests were too slow on Intel macOS. #127 fixed both
+    (CE-12.1 clarified, umbrella v19). The tag stays without a release (`docs/release.md` §6).
+    release-plz does not raise a pre-release by itself, so the version moved to `0.1.0-rc.2` by
+    hand (Jann, 8 Dec 2026); Jann's `v0.1.0-rc.2` is the end-to-end proof of CE-08R.3 and 08R.4.
 - Deferred by Jann on 12 Nov 2026 (decision 0004):
   - the shape of regions with a recommended power (D11): areas inside the floor's map (the
     working assumption) or separate maps; the power scale (working assumption: 1–5, like
