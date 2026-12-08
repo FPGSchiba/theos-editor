@@ -41,15 +41,16 @@ pub struct KeptVersion {
 /// version of the run's parent: copies its outputs into `binaries`, then creates the version
 /// record through [`Workspace::run_with`] on the human route, whose plan picks the id under the
 /// repo lock. In the same run, after the write and still under the lock, the keep is appended
-/// to `s<seed>/kept.json`.
+/// to `s<seed>/kept.json`; when that fails, the version is kept anyway and a warning is logged.
 ///
 /// `addresses` must be notes of the parent. A refused create leaves the copied files: their
 /// names carry the hash, so they collide with nothing.
 ///
 /// # Errors
 /// [`StudioError::Generate`] when the seed is not done, the run has no parent, an address is no
-/// note of the parent, the copy is refused or fails, or another writer took the version id
-/// between the copy and the plan; [`StudioError::Command`] with
+/// note of the parent, a child map seed (frame with `origin_m`) comes from a run without
+/// `from`, the copy is refused or fails, or another writer took the version id between the
+/// copy and the plan; [`StudioError::Command`] with
 /// [`CommandError::Rejected`] when the record would introduce errors; the errors of
 /// [`crate::create::create`] otherwise.
 pub fn keep(
@@ -77,6 +78,17 @@ pub fn keep(
         .ok_or_else(|| generate(&format!("run {} is for no record to keep it under", run.id)))?;
     let parent_kind = parent_kind(workspace, parent, addresses).map_err(|e| refused(&e))?;
     let manifest = read_manifest(&seed_dir).map_err(|e| refused(&e))?;
+    let child = manifest
+        .frame
+        .as_ref()
+        .is_some_and(|f| f.origin_m.is_some());
+    if parent_kind == "map" && child && run.from.is_none() {
+        return Err(generate(&format!(
+            "seed {seed} of run {} is a child map (its frame has `origin_m`); a child map run \
+             needs `from`, the parent map's version",
+            run.id
+        )));
+    }
     let next = crate::create::next_version_number(
         workspace
             .index()
@@ -163,8 +175,17 @@ impl Route for KeepRoute {
             entry: None,
             review: None,
         };
-        append_kept(&self.run_dir, self.seed, &kept)
-            .map_err(|e| CommandError::Studio(refused(&e)))?;
+        // The record is the source of truth: a keep whose `kept.json` cannot be updated is still
+        // kept, and says so in the log.
+        if let Err(error) = append_kept(&self.run_dir, self.seed, &kept) {
+            let path = self.run_dir.join(seed_folder(self.seed)).join("kept.json");
+            tracing::warn!(
+                version = %self.expected,
+                path = %path.display(),
+                %error,
+                "the version is kept, but kept.json was not updated"
+            );
+        }
         Ok(entry)
     }
 }

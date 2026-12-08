@@ -304,3 +304,40 @@ fn paths_with_spaces_and_non_ascii_work() -> TestResult {
     assert_kept(&mut project, &run, &kept)?;
     Ok(())
 }
+
+// AC: CE-29.2
+#[test]
+fn a_kept_file_that_cannot_be_updated_leaves_the_keep_standing() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let mut project = project(dir.path())?;
+    let run = project.run(&[2])?;
+    let kept_file = project.seed_file(&run, 2, "kept.json");
+    std::fs::write(&kept_file, "not json")?;
+    let kept = project.keep(&run, 2, &[])?;
+    assert_eq!(kept.path, V2);
+    assert!(project.root.join(V2).is_file());
+    assert_eq!(std::fs::read_to_string(&kept_file)?, "not json");
+    assert_eq!(project.workspace.undo_entries().len(), 1);
+    Ok(())
+}
+
+// AC: CE-29.2
+#[test]
+fn a_child_map_seed_of_a_run_without_from_is_refused() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let mut project = project(dir.path())?;
+    let run = project.run(&[2])?;
+    let manifest_path = project.seed_file(&run, 2, "manifest.json");
+    let mut manifest: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&manifest_path)?)?;
+    manifest["frame"]["origin_m"] = serde_json::json!([10, 20]);
+    std::fs::write(&manifest_path, serde_json::to_string_pretty(&manifest)?)?;
+    let result = project.keep(&run, 2, &[]);
+    assert!(
+        matches!(&result, Err(StudioError::Generate { message }) if message.contains("needs `from`")),
+        "{result:?}"
+    );
+    assert!(!project.root.join(V2).exists());
+    assert!(!project.binaries.join("maps").join(PARENT).exists());
+    Ok(())
+}

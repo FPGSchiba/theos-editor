@@ -258,12 +258,57 @@ impl Command for Seen {
         if let Some(expected) = self.expected.as_deref().filter(|e| *e != drafted.id) {
             return Err(CommandError::Studio(StudioError::Generate {
                 message: format!(
-                    "the new record would be {} instead of {expected}, which another writer took                      meanwhile; try again",
+                    "the new record would be {} instead of {expected}, which another writer took \
+                     meanwhile; try again",
                     drafted.id
                 ),
             }));
         }
         *self.drafted.borrow_mut() = Some(drafted);
         Ok(plan)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use theos_content::yaml::RawValue;
+
+    use super::*;
+    use crate::test_support::{Fixture, TestResult};
+
+    // AC: CE-29.2
+    /// A plan that picks another id than the expected one fails before anything is written.
+    #[test]
+    fn a_plan_that_picks_another_id_writes_nothing() -> TestResult {
+        let mut fixture = Fixture::new(&[])?;
+        let command = NewRecord {
+            request: RecordRequest {
+                kind: "truth".to_owned(),
+                id: None,
+                title: None,
+                fields: vec![("target".to_owned(), RawValue::Text("confirmed".to_owned()))],
+                body: None,
+            },
+            ids: IdSource::NextFree,
+        };
+        let (drafted, _) = command.plan_drafted(&fixture.ctx())?;
+        let result = run_new(
+            fixture.workspace_mut(),
+            command,
+            Some("T-999"),
+            &mut HumanRoute,
+        );
+        assert!(
+            matches!(&result, Err(StudioError::Generate { message }) if message.contains("T-001")),
+            "{result:?}"
+        );
+        assert_eq!(fixture.workspace().index().record("T-001")?, Vec::new());
+        assert!(
+            !fixture.root().join(&drafted.path).exists(),
+            "{}",
+            drafted.path
+        );
+        assert_eq!(fixture.workspace().undo_entries(), []);
+        Ok(())
     }
 }
