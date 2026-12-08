@@ -1,0 +1,19 @@
+//! The generator layer (P09 §5.4): the [`Generator`] trait every generator is used through, one
+//! seed's request ([`SeedJob`]), what a run reports ([`RunEvent`]), how it can fail
+//! ([`GenError`]) and the [`adapters`] that turn a `[generators.<id>]` table into a generator.
+//!
+//! - `trait_`: the [`Generator`] trait.
+//! - `job`: [`SeedJob`] and [`RunEvent`].
+//! - `error`: [`GenError`] and its [`ErrorClass`].
+//! - [`adapters`]: the adapter table [`ADAPTERS`] and one module per adapter.
+
+pub mod adapters;
+mod error;
+mod job;
+mod trait_;
+
+pub use adapters::{ADAPTERS, AdapterContext, AdapterFn};
+pub use error::{ErrorClass, GenError};
+pub use job::{RunEvent, SeedJob};
+pub use theos_gen_protocol::process::Cancel;
+pub use trait_::Generator;

@@ -21,8 +21,8 @@ produces  = ["map"]
 "#,
 )];
 
-/// The generators linked into this build.
-pub const BUILTIN: &[&str] = &["theos-maps"];
+/// The generators linked into this build: the names of the `builtin` adapter's table.
+pub const BUILTIN: &[&str] = crate::generate::adapters::builtin::NAMES;
 
 /// What is known about a generator without running it.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

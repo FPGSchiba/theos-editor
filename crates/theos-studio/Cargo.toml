@@ -24,6 +24,7 @@ sha2.workspace = true
 tempfile.workspace = true
 theos-content = { path = "../theos-content" }
 theos-gen-protocol.workspace = true
+theos-maps = { path = "../theos-maps" }
 theos-vcs = { path = "../theos-vcs" }
 thiserror.workspace = true
 toml.workspace = true
@@ -36,4 +37,5 @@ which.workspace = true
 ignore.workspace = true
 proptest.workspace = true
 rusqlite.workspace = true
+theos-gen-protocol = { workspace = true, features = ["fake"] }
 tracing-subscriber.workspace = true
