@@ -3,6 +3,14 @@
 Every release of the editor and its tools, written by git-cliff from the Conventional Commits on
 `main` (see `docs/release.md`).
 
+## [0.1.0-rc.2] - 2026-12-08
+
+### Fixes
+
+- **gate:** release tests pass on a tag and on intel macos (gate) ([#127](https://github.com/FPGSchiba/theos-editor/pull/127))
+- **generators:** never instrument the fake generator for coverage (P09) ([#133](https://github.com/FPGSchiba/theos-editor/pull/133))
+- **generators:** create the target tmp folder before a test uses it (P09) ([#135](https://github.com/FPGSchiba/theos-editor/pull/135))
+
 ## [0.1.0-rc.1] - 2026-12-04
 
 ### Features

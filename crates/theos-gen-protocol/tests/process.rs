@@ -428,6 +428,7 @@ fn after_a_cancel_the_output_folder_can_be_removed_at_once() {
 #[test]
 fn a_relative_out_with_a_cwd_is_the_same_folder_for_the_child_and_the_check() {
     // Under the target folder, so the caller's folder and `base` are on the same drive.
+    std::fs::create_dir_all(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let base = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).unwrap();
     let cwd = base.path().join("work");
     std::fs::create_dir_all(&cwd).unwrap();

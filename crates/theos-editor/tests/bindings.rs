@@ -12,6 +12,7 @@ const BINDINGS: &str = "editor-ui/src/lib/ipc/bindings.ts";
 
 /// The bindings as tauri-specta exports them now.
 fn export() -> Result<String, Box<dyn std::error::Error>> {
+    std::fs::create_dir_all(env!("CARGO_TARGET_TMPDIR"))?;
     let path = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("bindings.ts");
     theos_editor::specta_builder::<MockRuntime>().export(Typescript::default(), &path)?;
     Ok(std::fs::read_to_string(&path)?)
