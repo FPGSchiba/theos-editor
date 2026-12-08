@@ -23,6 +23,7 @@ serde_json.workspace = true
 sha2.workspace = true
 tempfile.workspace = true
 theos-content = { path = "../theos-content" }
+theos-gen-protocol.workspace = true
 theos-vcs = { path = "../theos-vcs" }
 thiserror.workspace = true
 toml.workspace = true

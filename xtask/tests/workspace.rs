@@ -52,6 +52,8 @@ fn workspace_members_are_the_g4_crates() -> TestResult {
         "theos-map-format@crates/theos-map-format",
         "theos-maps@crates/theos-maps",
         "theos-build@crates/theos-build",
+        "theos-process@crates/theos-process",
+        "theos-gen-protocol@crates/theos-gen-protocol",
         "theos@crates/theos",
         "theos-mcp@crates/theos-mcp",
         "theos-editor@crates/theos-editor",
