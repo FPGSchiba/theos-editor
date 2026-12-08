@@ -31,7 +31,7 @@ pub fn fake_generator_path() -> PathBuf {
 /// build the others find it fresh.
 ///
 /// The build is never instrumented for coverage, also when the tests run under `cargo llvm-cov`:
-/// it drops the environment that would instrument it (see [`without_coverage`]). Tests stop the
+/// it drops the environment that would instrument it (`without_coverage`). Tests stop the
 /// fake by killing its process tree, and an instrumented process killed while it writes its
 /// profile at exit leaves a corrupt profile that fails the whole coverage merge.
 ///
