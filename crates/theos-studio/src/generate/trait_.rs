@@ -17,8 +17,13 @@ pub trait Generator: Send + Sync {
     /// [`GenError`] when the generator cannot be described.
     fn describe(&self) -> Result<Description, GenError>;
 
-    /// Runs one seed into the existing folder `out`, reporting progress and log lines to
-    /// `events`, and stops when `cancel` is set. `out` is the seed's own folder.
+    /// Runs one seed into `out`, reporting progress and log lines to `events`, and stops when
+    /// `cancel` is set.
+    ///
+    /// `out` must be an existing folder the caller created for this one seed, never a folder
+    /// shared with anything else: a run that does not finish (cancelled, failed, refused or a
+    /// protocol violation) leaves it empty, as its outputs are partial (P09 §5.7). The caller
+    /// owns the folder and removes it when it no longer needs it.
     ///
     /// # Errors
     /// [`GenError`]: the request was refused, the run failed or broke the protocol, or it was

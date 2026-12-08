@@ -271,6 +271,59 @@ mod tests {
         Ok(())
     }
 
+    /// A synthetic recipe: P08's `fixture-small` with a number and an enum input declared.
+    fn knobs_recipe() -> String {
+        include_str!("../../../../theos-maps/recipes/fixture-small.toml")
+            .replace("id      = \"fixture-small\"", "id      = \"knobs-small\"")
+            .replacen(
+                "[[stage]]",
+                "[inputs]\nfloor = { type = \"number\", default = 1, min = 1, max = 10, \
+                 integer = true }\nseason = { type = \"enum\", values = [\"spring\", \"autumn\"], \
+                 default = \"spring\" }\n\n[[stage]]",
+                1,
+            )
+    }
+
+    #[test]
+    // AC: CE-29.4
+    fn recipe_inputs_map_into_the_protocol_declarations() -> TestResult {
+        let root = tempfile::tempdir()?;
+        std::fs::create_dir(root.path().join("recipes"))?;
+        std::fs::write(root.path().join("recipes/knobs-small.toml"), knobs_recipe())?;
+        let description = map_generator(root.path())?.describe()?;
+        let recipe = |id: &str| {
+            description
+                .recipes
+                .iter()
+                .find(|r| r.id == id)
+                .ok_or_else(|| format!("no recipe `{id}` in {:?}", description.recipes))
+        };
+        let knobs = &recipe("knobs-small")?.inputs;
+        assert_eq!(
+            knobs.get("floor"),
+            Some(&InputDecl::Number {
+                default: Some(1.0),
+                min: Some(1.0),
+                max: Some(10.0),
+                integer: true,
+            })
+        );
+        assert_eq!(
+            knobs.get("season"),
+            Some(&InputDecl::Enum {
+                values: vec!["spring".into(), "autumn".into()],
+                default: Some("spring".into()),
+            })
+        );
+        assert_eq!(
+            recipe("market-town")?.inputs.get("feature"),
+            Some(&InputDecl::Feature {
+                parent_types: vec!["town".into(), "city".into()],
+            })
+        );
+        Ok(())
+    }
+
     #[test]
     // AC: CE-29.4
     fn the_map_adapter_estimates_a_seed_and_refuses_an_unknown_recipe() -> TestResult {

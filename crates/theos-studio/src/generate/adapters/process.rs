@@ -54,7 +54,8 @@ fn program(root: &Path, program: &str) -> PathBuf {
 }
 
 /// A process generator: its command and working folder, and its first answer to `describe`,
-/// which the manifest checks of every run compare with.
+/// which the manifest checks of every run compare with. When `describe` was not called before,
+/// the first run describes the generator first, with the same 10 s timeout.
 struct ProcessGenerator {
     command: Vec<OsString>,
     cwd: PathBuf,
@@ -157,16 +158,29 @@ fn outcome<T>(outcome: Outcome<T>, call: &str) -> Result<T, GenError> {
     }
 }
 
-/// Removes the seed folder of a run that did not finish: its outputs are partial (P09 §5.7).
+/// Empties the seed folder of a run that did not finish, as its outputs are partial (P09 §5.7).
+/// The folder itself stays: it belongs to the caller.
 fn discard(out: &Path) {
-    match std::fs::remove_dir_all(out) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => tracing::warn!(
-            folder = %out.display(),
-            %error,
-            "could not remove the folder of an unfinished run"
-        ),
+    let entries = match std::fs::read_dir(out) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return,
+        Err(error) => {
+            tracing::warn!(folder = %out.display(), %error, "could not read the folder of an unfinished run");
+            return;
+        }
+    };
+    for entry in entries {
+        let removed = entry.and_then(|entry| {
+            let path = entry.path();
+            if entry.file_type()?.is_dir() {
+                std::fs::remove_dir_all(&path)
+            } else {
+                std::fs::remove_file(&path)
+            }
+        });
+        if let Err(error) = removed {
+            tracing::warn!(folder = %out.display(), %error, "could not empty the folder of an unfinished run");
+        }
     }
 }
 
@@ -239,7 +253,7 @@ mod tests {
 
     #[test]
     // AC: CE-29.7
-    fn a_failing_process_run_is_failed_and_its_folder_is_removed() -> TestResult {
+    fn a_failing_process_run_is_failed_and_leaves_its_folder_empty() -> TestResult {
         let root = tempfile::tempdir()?;
         let generator = fake_process(root.path(), "exit-nonzero")?;
         let out = root.path().join("s3");
@@ -249,7 +263,43 @@ mod tests {
             result.map_err(|e| e.class()).err(),
             Some(ErrorClass::Failed)
         );
-        assert!(!out.exists());
+        assert!(out.is_dir());
+        assert_eq!(std::fs::read_dir(&out)?.count(), 0);
+        Ok(())
+    }
+
+    #[test]
+    // AC: CE-29.3
+    fn a_cancelled_process_run_leaves_its_folder_existing_and_empty() -> TestResult {
+        let root = tempfile::tempdir()?;
+        // `slow` mode sleeps in `describe`, so the answer of `ok` mode is given up front.
+        let description = fake_process(root.path(), "ok")?.describe()?;
+        let path = theos_gen_protocol::fake_generator()?;
+        let generator = ProcessGenerator {
+            command: vec![path.into_os_string(), "slow".into()],
+            cwd: root.path().to_path_buf(),
+            description: OnceLock::from(description),
+        };
+        let out = root.path().join("s3");
+        std::fs::create_dir_all(out.join("partial"))?;
+        std::fs::write(out.join("s3-base.png.part"), "partial")?;
+        let cancel = Cancel::new();
+        let result = generator.run(
+            &job(),
+            &out,
+            &mut |event| {
+                if matches!(event, RunEvent::Progress { .. }) {
+                    cancel.cancel();
+                }
+            },
+            &cancel,
+        );
+        assert!(
+            matches!(result, Err(crate::generate::GenError::Cancelled)),
+            "{result:?}"
+        );
+        assert!(out.is_dir());
+        assert_eq!(std::fs::read_dir(&out)?.count(), 0);
         Ok(())
     }
 
