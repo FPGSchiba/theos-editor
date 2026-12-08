@@ -7,12 +7,14 @@
 //! - `error`: [`GenError`] and its [`ErrorClass`].
 //! - `registry`: [`Registry`] and the [`catalogue`].
 //! - [`adapters`]: the adapter table [`ADAPTERS`] and one module per adapter.
+//! - [`notes`]: adding and resolving notes.
 //! - [`request`]: run requests and their checks.
 //! - [`run`]: runs over many seeds, their `run.json`, the memory budget and cancel.
 
 pub mod adapters;
 mod error;
 mod job;
+pub mod notes;
 mod registry;
 pub mod request;
 pub mod run;

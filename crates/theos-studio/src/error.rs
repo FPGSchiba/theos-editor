@@ -136,6 +136,12 @@ pub enum StudioError {
         /// The entry, as debug text.
         entry: String,
     },
+    /// The generator layer refused or failed an edit of a record (a note).
+    #[error("{message}")]
+    Generate {
+        /// What the generator layer said.
+        message: String,
+    },
     /// A command of the command layer failed. Boxed, since a [`CommandError`] can hold a
     /// [`StudioError`].
     #[error(transparent)]
