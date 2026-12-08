@@ -448,6 +448,8 @@ mod tests {
             crates: BTreeMap::from([
                 class("theos-content", CrateClass::Library),
                 class("theos-vcs", CrateClass::Library),
+                class("theos-process", CrateClass::Library),
+                class("theos-gen-protocol", CrateClass::Library),
                 class("theos-studio", CrateClass::Library),
                 class("xtask", CrateClass::Library),
                 class("theos", CrateClass::Binary),

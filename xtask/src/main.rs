@@ -256,11 +256,28 @@ enum Command {
         #[command(subcommand)]
         action: GithubAction,
     },
+    /// Check that a generator command follows the generator protocol (`docs/generators.md`): runs
+    /// one recipe with seed 1 and prints one line per broken rule, then `pass` or `FAIL`.
+    GeneratorCheck(GeneratorCheckArgs),
     /// The steps of the release workflow: `plan`, `notes`.
     Release {
         #[command(subcommand)]
         command: release::Command,
     },
+}
+
+/// The arguments of `generator-check`.
+#[derive(Args)]
+struct GeneratorCheckArgs {
+    /// The recipe to run. Default: the first one that needs no input a person must give.
+    #[arg(long)]
+    recipe: Option<String>,
+    /// Seconds after which the generator is stopped.
+    #[arg(long, default_value_t = 120)]
+    timeout: u64,
+    /// The generator command, without `describe` or `run`.
+    #[arg(last = true, required = true)]
+    command: Vec<std::ffi::OsString>,
 }
 
 /// The arguments of `pr-watch`.
@@ -457,6 +474,7 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
         }
         Command::PrWatch(args) => return run_pr_watch(&root, args, &mut out),
         Command::PruneCaches { repo } => return run_prune_caches(&root, repo.as_deref(), &mut out),
+        Command::GeneratorCheck(args) => return run_generator_check(args, &mut out),
         Command::Github { repo, action } => match action {
             GithubAction::Check => settings::run_check(&root, repo.as_deref())?,
             GithubAction::Apply => settings::run_apply(&root, repo.as_deref())?,
@@ -464,6 +482,18 @@ fn run(cli: &Cli) -> anyhow::Result<bool> {
     };
     report::emit(&verdict, ci.is_some(), &mut out)?;
     Ok(verdict.passed())
+}
+
+/// `generator-check`: prints the conformance report of a generator. Says whether it passed.
+fn run_generator_check(args: &GeneratorCheckArgs, out: &mut dyn Write) -> anyhow::Result<bool> {
+    let timeout = std::time::Duration::from_secs(args.timeout);
+    let command = &args.command;
+    Ok(xtask::generator_check::run(
+        command,
+        args.recipe.as_deref(),
+        timeout,
+        out,
+    )?)
 }
 
 /// `prune-caches`: says what it kept and deleted. Says whether every delete worked.

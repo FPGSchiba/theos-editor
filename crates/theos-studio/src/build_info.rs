@@ -3,7 +3,7 @@
 use std::fmt;
 
 /// The generator protocol version the editor speaks (`docs/generators.md`, protocol 1).
-pub const GENERATOR_PROTOCOL: u32 = 1;
+pub use theos_gen_protocol::PROTOCOL as GENERATOR_PROTOCOL;
 
 /// The facts a binary reports about its build.
 #[derive(Debug, Clone, PartialEq, Eq)]

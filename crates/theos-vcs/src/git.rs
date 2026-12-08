@@ -7,9 +7,9 @@ use std::process::{Command, Stdio};
 use std::thread::ScopedJoinHandle;
 use std::time::Instant;
 
-use crate::tree::Tree;
 use crate::wait::{self, Waited};
 use crate::{Cancel, GitVersion};
+use theos_process::Tree;
 
 /// Why a git command could not give an answer.
 #[derive(Debug, thiserror::Error)]

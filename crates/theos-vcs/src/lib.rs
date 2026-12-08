@@ -42,7 +42,6 @@ pub mod revert;
 pub mod stage;
 pub mod staged;
 pub mod status;
-mod tree;
 mod version;
 mod wait;
 pub mod worktree;
