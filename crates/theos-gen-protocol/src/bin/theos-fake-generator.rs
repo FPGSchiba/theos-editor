@@ -130,6 +130,25 @@ fn run(mode: &str, request: &Path, out: &Path) -> Result<ExitCode, Box<dyn std::
             drop(stdout);
             sleep_forever();
         }
+        "hold-file-bad-line" => {
+            // Holds a file in --out open, then breaks the protocol and waits to be stopped.
+            let _held = hold_file(out, "held.bin")?;
+            let mut stdout = io::stdout().lock();
+            writeln!(stdout, "this is not json")?;
+            stdout.flush()?;
+            drop(stdout);
+            sleep_forever();
+        }
+        "hold-file-child" => hold_file_child(&request_path_args(), out)?,
+        "file-holder" => {
+            // The grandchild of `hold-file-child`: holds a file in --out open with the inherited
+            // pipes, records its process id in `<out>/holder.pid` and waits to be stopped.
+            let _held = hold_file(out, "held-by-child.bin")?;
+            let partial = out.join("holder.pid.part");
+            std::fs::write(&partial, format!("{}\n", std::process::id()))?;
+            std::fs::rename(partial, out.join("holder.pid"))?;
+            sleep_forever();
+        }
         "escaped-holder" => escaped_holder(&request_path_args(), out)?,
         "setsid-holder" => setsid_holder(out)?,
         "bad-json-line" => {
@@ -233,6 +252,41 @@ fn orphan_bad_line(args: &[String], out: &Path) -> Result<(), Box<dyn std::error
         ),
     )?;
     Ok(())
+}
+
+/// Creates `<out>/<name>` and keeps it open until the returned file is dropped. On Windows the
+/// file is opened without sharing, so nothing can delete it (or its folder) while it is open.
+fn hold_file(out: &Path, name: &str) -> io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 0);
+    let mut file = options.open(out.join(name))?;
+    file.write_all(b"held\n")?;
+    file.flush()?;
+    Ok(file)
+}
+
+/// Starts a grandchild (`file-holder`) that keeps stdout and stderr open and holds a file in
+/// --out, waits until it recorded its process id, then sleeps: only a cancel or a timeout ends
+/// the run.
+fn hold_file_child(args: &[String], out: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let exe = std::env::current_exe()?;
+    Command::new(exe)
+        .arg("file-holder")
+        .args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit())
+        .spawn()?;
+    let until = std::time::Instant::now() + Duration::from_secs(10);
+    while !out.join("holder.pid").exists() {
+        if std::time::Instant::now() >= until {
+            return Err("the grandchild did not record its id".into());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    sleep_forever()
 }
 
 /// Starts a grandchild that leaves the process tree (`setsid-holder`) and keeps stdout and
