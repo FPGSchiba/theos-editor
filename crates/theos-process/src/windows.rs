@@ -56,6 +56,11 @@ impl Tree {
         };
         drop(job);
     }
+
+    /// Ends the tree's lifetime: closes the job, which ends every process still in it.
+    pub fn close(self) {
+        self.stop();
+    }
 }
 
 /// Puts `child` into `job` and returns the job, or none when `child` has already exited.
