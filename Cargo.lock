@@ -4956,6 +4956,7 @@ dependencies = [
  "serde_json",
  "sysinfo",
  "tempfile",
+ "theos-gen-protocol",
  "theos-process",
  "tracing",
 ]
