@@ -11,7 +11,7 @@ license.workspace = true
 workspace = true
 
 [features]
-# `fake_generator_path()` for the tests of other crates (P09 §5.3).
+# `fake_generator_path()` for the tests of this crate and of other crates (P09 §5.3).
 fake = []
 
 # Test infrastructure, never shipped: the fake process generator the tests spawn (P09 §5.3). It is

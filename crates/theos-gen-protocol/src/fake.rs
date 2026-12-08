@@ -1,4 +1,5 @@
-//! `fake_generator_path()`: where the fake process generator is, for the tests of other crates.
+//! `fake_generator_path()`: where the fake process generator is, for the tests of this crate and
+//! of other crates.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -25,7 +26,7 @@ pub fn fake_generator_path() -> PathBuf {
 ///
 /// The fake is an example of this crate (test infrastructure, never shipped). Builds it with
 /// `cargo build -p theos-gen-protocol --example theos-fake-generator --locked` in the profile of
-/// the running test binary, into a target folder of its own (`<target>/fake-generator`): the
+/// the running test binary, into a target folder of its own (`<target>/fake-generator-plain`): the
 /// workspace build, or a test that is running the binary it built, is never asked to replace an
 /// executable, which Windows refuses. Every caller passes the same arguments, so after the first
 /// build the others find it fresh.
@@ -55,7 +56,10 @@ fn build() -> Result<PathBuf, String> {
         .get("target_directory")
         .and_then(serde_json::Value::as_str)
         .ok_or("cargo metadata names no target_directory")?;
-    let own_target = Path::new(target).join("fake-generator");
+    // `-plain`: cargo's fingerprints do not see cargo-llvm-cov's `RUSTC_WRAPPER` settings, so the
+    // older `fake-generator` folder may still hold instrumented dependencies from a coverage run
+    // before `without_coverage` existed. A new folder name leaves every such artifact behind.
+    let own_target = Path::new(target).join("fake-generator-plain");
     let profile = profile_name();
     let mut build = Command::new(&cargo);
     build
@@ -104,16 +108,18 @@ fn build() -> Result<PathBuf, String> {
 fn without_coverage(command: &mut Command) {
     let llvm_cov_wrapper = std::env::var_os("__CARGO_LLVM_COV_RUSTC_WRAPPER").is_some();
     for (name, value) in std::env::vars_os() {
-        let Some(name) = name.to_str() else {
+        let Some(original) = name.to_str() else {
             continue;
         };
+        // Windows keeps the spelling a variable was set with and ignores case when it looks one up.
+        let name = original.to_ascii_uppercase();
         let drop = name == "LLVM_PROFILE_FILE"
             || name.starts_with("CARGO_LLVM_COV")
             || name.starts_with("__CARGO_LLVM_COV")
             || (llvm_cov_wrapper && name == "RUSTC_WRAPPER")
-            || (is_rustflags(name) && value.to_string_lossy().contains("instrument-coverage"));
+            || (is_rustflags(&name) && value.to_string_lossy().contains("instrument-coverage"));
         if drop {
-            command.env_remove(name);
+            command.env_remove(original);
         }
     }
 }
