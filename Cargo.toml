@@ -94,6 +94,8 @@ spade = { version = "2.15", default-features = false }
 specta = { version = "=2.0.0-rc.28", features = ["derive"] }
 # See `specta` above for the `=` pin.
 specta-typescript = "=0.0.15"
+# Process lookup only (tests that a stopped tree is gone), no system-wide queries.
+sysinfo = { version = "=0.40.4", default-features = false, features = ["system"] }
 syn = { version = "2.0", features = ["full", "visit", "extra-traits"] }
 # See `specta` above for the `=` pins.
 tauri = "=2.12.5"
@@ -103,6 +105,9 @@ tauri-plugin-snap-layout = "=1.0.9"
 tauri-plugin-window-state = "=2.5.0"
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive"] }
 tempfile = "3.27"
+# Workspace crates used by more than one member.
+theos-gen-protocol = { path = "crates/theos-gen-protocol" }
+theos-process = { path = "crates/theos-process" }
 thiserror = "2.0"
 # Scalar only: `simd` uses approximate reciprocals that differ by CPU, `std` brings std
 # trigonometry; `no-std-float` takes the float functions from `libm` (P08 §4.3).

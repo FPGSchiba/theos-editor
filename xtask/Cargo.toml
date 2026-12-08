@@ -22,6 +22,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 syn.workspace = true
+theos-gen-protocol.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 tracing.workspace = true
@@ -30,6 +31,7 @@ which.workspace = true
 
 [dev-dependencies]
 regex.workspace = true
+theos-gen-protocol = { workspace = true, features = ["fake"] }
 tempfile.workspace = true
 yaml-rust2.workspace = true
 
