@@ -10,6 +10,7 @@ use super::adapters::{ADAPTERS, AdapterContext};
 use super::{GenError, Generator};
 use crate::settings::generators::{MergedGenerator, merged};
 use crate::settings::resolve::{Layered, load};
+use crate::settings::{PROJECT_FILE, SettingsError};
 use crate::{StudioError, Workspace, user_settings};
 
 /// One generator of the registry: built, or the reason it could not be.
@@ -60,10 +61,12 @@ impl Registry {
         let project = workspace.project();
         let user_dir = user_settings::folder();
         let layered = load(user_dir.as_deref(), Some(project.root())).map_err(|e| {
+            let path = match &e {
+                SettingsError::Io { path, .. } | SettingsError::Toml { path, .. } => path.clone(),
+                _ => project.root().join(PROJECT_FILE),
+            };
             StudioError::UserSettings {
-                path: user_dir
-                    .clone()
-                    .unwrap_or_else(|| project.root().to_path_buf()),
+                path,
                 message: e.to_string(),
             }
         })?;

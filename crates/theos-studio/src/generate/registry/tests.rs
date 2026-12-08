@@ -4,7 +4,7 @@ use std::path::Path;
 use super::*;
 use crate::settings::generators::GeneratorRow;
 use crate::settings::resolve::load;
-use crate::settings::view::{RowView, SecretState, view};
+use crate::settings::view::{RowView, SecretState, SettingsView, describe_generators, view};
 use crate::test_support::{FakeGenerator, TestResult, register_fake};
 
 struct NoStore;
@@ -135,8 +135,16 @@ fn a_broken_entry_stays_listed_with_its_error() -> TestResult {
     Ok(())
 }
 
+fn shown(layered: &Layered, describe: bool) -> SettingsView {
+    let mut shown = view(layered, &parts(), &NoStore);
+    if describe {
+        describe_generators(&mut shown, layered, &parts());
+    }
+    shown
+}
+
 fn rows(layered: &Layered) -> Vec<GeneratorRow> {
-    view(layered, &parts(), &NoStore)
+    shown(layered, true)
         .pages
         .into_iter()
         .flat_map(|p| p.rows)
@@ -168,5 +176,55 @@ fn the_generators_page_shows_describe_in_detail() -> TestResult {
     );
     assert_eq!(detail("proc").as_deref(), Some("fake@1.0.0 · 2 recipes"));
     assert_eq!(detail("odd").as_deref(), Some("unknown adapter nope"));
+    Ok(())
+}
+
+#[test]
+// AC: CE-29.1
+fn building_the_view_does_not_describe() -> TestResult {
+    // The `slow` mode of the fake process generator sleeps 60 s in describe.
+    let user = format!(
+        "[generators.slow]\nadapter = \"process\"\ncommand = ['{}', 'slow']\n",
+        theos_gen_protocol::fake_generator_path().display()
+    );
+    let (_dir, layered) = project(&user, "")?;
+    let started = std::time::Instant::now();
+    let built = shown(&layered, false);
+    assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    let detail = built
+        .pages
+        .iter()
+        .flat_map(|p| &p.rows)
+        .find_map(|r| match r {
+            RowView::Generator(g) if g.id == "slow" => Some(g.detail.clone()),
+            _ => None,
+        });
+    assert_eq!(detail, Some(None));
+    Ok(())
+}
+
+#[test]
+// AC: CE-29.1
+fn user_layer_relative_paths_resolve_against_the_project_root() -> TestResult {
+    let user = "[generators.rel]\nadapter = \"process\"\ncommand = ['tools/fake-generator', 'ok']\n\
+                [generators.maps]\nrecipes = \"tools/maps/recipes\"\n";
+    let (dir, layered) = project(user, "")?;
+    let root = dir.path().join("proj");
+    std::fs::create_dir_all(root.join("tools"))?;
+    std::fs::copy(
+        theos_gen_protocol::fake_generator_path(),
+        root.join("tools/fake-generator"),
+    )?;
+    let entries = catalogue(&Registry::load(&layered, &parts(), &root));
+    let maps = find(&entries, "maps")?
+        .describe
+        .as_ref()
+        .map_err(Clone::clone)?;
+    assert!(maps.recipes.iter().any(|r| r.id == "hearth-192"));
+    let rel = find(&entries, "rel")?
+        .describe
+        .as_ref()
+        .map_err(Clone::clone)?;
+    assert_eq!(rel.name, "fake");
     Ok(())
 }

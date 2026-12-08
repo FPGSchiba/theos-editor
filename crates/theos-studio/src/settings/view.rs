@@ -259,7 +259,7 @@ pub fn view(
                     )
                 }
                 Source::Generators => (
-                    generator_rows(layered, enabled_parts)
+                    generators::rows(layered, enabled_parts, project_root(layered).as_deref())
                         .into_iter()
                         .map(RowView::Generator)
                         .collect(),
@@ -300,28 +300,33 @@ fn project_root(layered: &Layered) -> Option<PathBuf> {
     Some(root.to_path_buf())
 }
 
-/// The Generators page's rows, each with the detail its generator's `describe` gives (P09 §5.5);
-/// without a project nothing is described.
-fn generator_rows(layered: &Layered, enabled_parts: &[String]) -> Vec<GeneratorRow> {
-    let root = project_root(layered);
-    let mut rows = generators::rows(layered, enabled_parts, root.as_deref());
-    let Some(root) = root else {
-        return rows;
+/// Fills `detail` of the Generators page's rows from each generator's `describe` (P09 §5.5).
+/// Process generators are started to describe themselves, so this is separate from [`view`] and
+/// meant for the request of the Generators page only. Without a project nothing is described.
+pub fn describe_generators(view: &mut SettingsView, layered: &Layered, enabled_parts: &[String]) {
+    let Some(root) = project_root(layered) else {
+        return;
     };
     let registry = Registry::load(layered, enabled_parts, &root);
-    for entry in catalogue(&registry) {
-        if let Some(row) = rows.iter_mut().find(|r| r.id == entry.id) {
-            row.detail = Some(match entry.describe {
+    let entries = catalogue(&registry);
+    for page in &mut view.pages {
+        for row in &mut page.rows {
+            let RowView::Generator(row) = row else {
+                continue;
+            };
+            let Some(entry) = entries.iter().find(|e| e.id == row.id) else {
+                continue;
+            };
+            row.detail = Some(match &entry.describe {
                 Ok(d) => {
                     let n = d.recipes.len();
                     let noun = if n == 1 { "recipe" } else { "recipes" };
                     format!("{}@{} · {n} {noun}", d.name, d.version)
                 }
-                Err(error) => error,
+                Err(error) => error.clone(),
             });
         }
     }
-    rows
 }
 
 fn is_changed(row: &RowView) -> bool {
