@@ -27,7 +27,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P18 | Installer, first run, Code preset | theos-editor | todo | | |
 | P19 | Comments | theos-editor | todo | | |
 | P20 | Content layout for world and art kinds | tower-of-theos | done | #22 | tower-of-theos#3 |
-| P21 | World kinds: enemies, spawns, quests | theos-editor | todo | | |
+| P21 | World kinds: enemies, spawns, quests | theos-editor | spec-pr | #141 | |
 | P22 | Map pins, cameras and frames | theos-editor | todo | | |
 | P23 | Map recipes and blockout generator | tower-of-theos | todo | | |
 | P24 | Quest screen and flow editor | theos-editor | todo | | |
