@@ -9,8 +9,8 @@ Versioning and tagging rules are in `CONTRIBUTING.md` §5.
 - One product version and one tag per release.
 - The changelog is written from the Conventional Commits on `main`, not by hand.
 - Every artifact is built by CI from the tagged commit with `--locked`, for Windows, Linux and
-  macOS, with checksums and a link to the run that built it (build provenance attestations once
-  the repository is public, §8).
+  macOS, with checksums, a link to the run that built it and a build provenance attestation
+  (§3).
 - Nothing is published unless the full test suite passed on all three platforms for that commit.
 
 ## 2. Flow
@@ -51,8 +51,8 @@ tag vX.Y.Z   ──► release.yml: tests on windows-latest, ubuntu-latest, maco
    forced to run (`--every`): one call of `os-checks.yml` per OS, the jobs `platforms.yml` runs
    (`docs/gate.md` §1). Windows and macOS are not part of the per-PR gate, so this is
    where a break on one of them is caught before anything ships. Every job waits for the one
-   before it. Then it builds, checksums and creates the GitHub Release; it attests the artifacts
-   once the repository is public (§8). If any platform fails, no release is created; the fix goes
+   before it. Then it builds and checksums the archives, attests them (build provenance, §3)
+   and creates the GitHub Release. If any platform fails, no release is created; the fix goes
    to `main` and a new patch version is cut. Nothing is published to crates.io.
 4. **Consumers.** tower-of-theos runs `theos check` through the check action of this repository
    (`actions/theos-check/`), used at a release tag, which selects the released binary; moving it
@@ -78,7 +78,14 @@ so another label added to the pull request does not cancel a running dry run.
 | `Theos Editor_<version>_x64-setup.exe` | Tauri bundler (NSIS) | P18 |
 | `Theos Editor_<version>_universal.dmg` | Tauri bundler, target `universal-apple-darwin` | P18 |
 | `SHA256SUMS` | all files above | P49 |
-| Build provenance attestation | `actions/attest-build-provenance`, once the repository is public (§8) | P49 |
+| Build provenance attestation | `actions/attest` in `publish`, one attestation whose subjects are the files of `SHA256SUMS` | P49 |
+
+Anyone can check that an archive was built by this repository's `release.yml` from the tagged
+commit, with the GitHub CLI:
+
+```text
+gh attestation verify theos-<version>-x86_64-pc-windows-msvc.zip --repo FPGSchiba/theos-editor
+```
 
 `theos --version`, `theos-mcp --version` and the editor's About page show the product version, the
 commit, the data model `schema_version` and the generator protocol version.
@@ -156,6 +163,4 @@ Signing and notarization need an Apple Developer account; adding them later chan
 
 Code signing for Windows (the installer shows a SmartScreen warning until a certificate is
 added), Developer ID signing and notarization for macOS (§7), the Tauri auto-updater (needs
-signing keys), crates.io publishing, and build provenance attestations while the repository is
-private: GitHub offers artifact attestations to private repositories only on GitHub Enterprise
-Cloud, so `release.yml` adds them once the repository is public.
+signing keys), and crates.io publishing.
