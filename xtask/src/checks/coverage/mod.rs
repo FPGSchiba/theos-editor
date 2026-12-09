@@ -1,8 +1,9 @@
 //! The `coverage` check: line coverage per crate against floors and against `main`
 //! (`docs/gate.md` §1 and §3, CE-08.8).
 //!
-//! The check [`check`] runs `cargo llvm-cov nextest --workspace --locked --json` and reads the
-//! line coverage of every crate from its export ([`llvm_json`]). Nextest's profile `default`
+//! The check [`check`] runs `cargo llvm-cov nextest --workspace --locked --no-report`, then
+//! `cargo llvm-cov report --json`, and reads the line coverage of every crate from the export
+//! ([`llvm_json`]). Nextest's profile `default`
 //! leaves out the slow tests (`gate/nextest.toml`), which take many times as long instrumented,
 //! so the coverage is that of the tests of the `test` check. A crate fails when
 //!
@@ -135,6 +136,18 @@ pub fn verdict(
     }
 }
 
+/// How a run of `cargo llvm-cov` ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Run {
+    /// The tests passed and the export is written.
+    Measured,
+    /// A test failed under instrumentation, so there is no export.
+    TestsFailed,
+    /// The tests passed, but `cargo llvm-cov report` could not merge the profiles or write the
+    /// export (a profile left half-written by a test process that was killed is one cause).
+    ReportFailed,
+}
+
 /// What the check needs from `cargo llvm-cov`.
 pub(crate) trait Llvm {
     /// The version of `cargo llvm-cov`, such as `0.9.1`.
@@ -146,8 +159,8 @@ pub(crate) trait Llvm {
 
     /// Runs the tests of the workspace in `dir` with instrumentation and writes the export to
     /// `output`. The build directory is `target_dir` when there is one. Says whether the tests
-    /// passed, which they must for there to be an export.
-    fn run(&self, dir: &Path, output: &Path, target_dir: Option<&Path>) -> Result<bool>;
+    /// passed and the export was written, or which of the two failed.
+    fn run(&self, dir: &Path, output: &Path, target_dir: Option<&Path>) -> Result<Run>;
 
     /// The directory `cargo llvm-cov` builds the head of the workspace in `root` in, where the
     /// baseline is built too, so that the dependencies are compiled once.
@@ -184,8 +197,17 @@ impl Llvm for CargoLlvm {
         })
     }
 
-    fn run(&self, dir: &Path, output: &Path, target_dir: Option<&Path>) -> Result<bool> {
-        run_cargo(dir, &llvm_cov_command(output, target_dir))
+    fn run(&self, dir: &Path, output: &Path, target_dir: Option<&Path>) -> Result<Run> {
+        if !run_cargo(dir, &llvm_cov_test_command(target_dir))? {
+            return Ok(Run::TestsFailed);
+        }
+        Ok(
+            if run_cargo(dir, &llvm_cov_report_command(output, target_dir))? {
+                Run::Measured
+            } else {
+                Run::ReportFailed
+            },
+        )
     }
 
     fn build_dir(&self, root: &Path) -> Result<PathBuf> {
@@ -229,26 +251,48 @@ fn rustc_identity(output: &str) -> Option<String> {
     })
 }
 
-/// `cargo llvm-cov nextest --workspace --locked --json --output-path <output>`, building into
-/// `target_dir` when there is one.
+/// `cargo llvm-cov nextest --workspace --locked --no-report`: the tests with instrumentation,
+/// building into `target_dir` when there is one. [`llvm_cov_report_command`] then writes the
+/// export, so a failed merge of the profiles is told apart from a failed test.
+pub(crate) fn llvm_cov_test_command(target_dir: Option<&Path>) -> CargoCommand {
+    llvm_cov_command(
+        &[
+            "llvm-cov",
+            "nextest",
+            "--workspace",
+            "--locked",
+            "--no-report",
+        ],
+        target_dir,
+    )
+}
+
+/// `cargo llvm-cov report --locked --json --output-path <output>`: the export of the profiles
+/// [`llvm_cov_test_command`] left, for the crates of the workspace, in the same `target_dir`.
+pub(crate) fn llvm_cov_report_command(output: &Path, target_dir: Option<&Path>) -> CargoCommand {
+    let output = output.to_string_lossy();
+    llvm_cov_command(
+        &[
+            "llvm-cov",
+            "report",
+            "--locked",
+            "--json",
+            "--output-path",
+            &output,
+        ],
+        target_dir,
+    )
+}
+
+/// `cargo` with `args`, building into `target_dir` when there is one.
 ///
 /// The folder goes in `CARGO_LLVM_COV_TARGET_DIR`, not `CARGO_TARGET_DIR`: cargo-llvm-cov builds
 /// into the former, but the latter would also reach the tests it runs, and every `cargo` those
 /// tests start would build into it. With a folder of its own, the command also drops
 /// `CARGO_TARGET_DIR` and `CARGO_BUILD_TARGET_DIR` that xtask inherited, so they do not reach the
 /// tests either. Without one, cargo's usual behaviour stays.
-pub(crate) fn llvm_cov_command(output: &Path, target_dir: Option<&Path>) -> CargoCommand {
-    let mut args: Vec<String> = [
-        "llvm-cov",
-        "nextest",
-        "--workspace",
-        "--locked",
-        "--json",
-        "--output-path",
-    ]
-    .map(str::to_owned)
-    .into();
-    args.push(output.to_string_lossy().into_owned());
+fn llvm_cov_command(args: &[&str], target_dir: Option<&Path>) -> CargoCommand {
+    let args = args.iter().map(|arg| (*arg).to_owned()).collect();
     let env = target_dir
         .map(|dir| {
             (
@@ -321,14 +365,20 @@ pub(crate) fn evaluate(
     if export.exists() {
         std::fs::remove_file(&export).map_err(io_error(&export))?;
     }
-    if !llvm.run(&root, &export, None)? {
-        return Ok(Verdict::with(
-            Check::Coverage,
-            vec![Finding::new(
-                "the tests failed under instrumentation, so coverage could not be measured; \
-                 `cargo xtask test` shows the failing tests and cargo's output is above",
-            )],
-        ));
+    let failed = match llvm.run(&root, &export, None)? {
+        Run::Measured => None,
+        Run::TestsFailed => Some(
+            "the tests failed under instrumentation, so coverage could not be measured; \
+             `cargo xtask test` shows the failing tests and cargo's output is above",
+        ),
+        Run::ReportFailed => Some(
+            "the tests passed, but `cargo llvm-cov report` could not merge the profiles or \
+             write the export, so coverage could not be measured; no test failed, cargo's \
+             output above shows why, and a run again usually passes",
+        ),
+    };
+    if let Some(message) = failed {
+        return Ok(Verdict::with(Check::Coverage, vec![Finding::new(message)]));
     }
     let json = std::fs::read_to_string(&export).map_err(io_error(&export))?;
     let head = parse_llvm_cov(&json, &llvm.cargo_root(&root)?)?;
@@ -703,37 +753,53 @@ mod tests {
     }
 
     #[test]
-    fn the_command_is_the_documented_one() {
+    fn the_commands_are_the_documented_ones() {
         let output = Path::new("some").join("head.json");
-        let command = llvm_cov_command(&output, None);
+        let tests = llvm_cov_test_command(None);
         assert_eq!(
-            command.args,
+            tests.args,
             [
                 "llvm-cov",
                 "nextest",
                 "--workspace",
+                "--locked",
+                "--no-report"
+            ]
+        );
+        let report = llvm_cov_report_command(&output, None);
+        assert_eq!(
+            report.args,
+            [
+                "llvm-cov",
+                "report",
                 "--locked",
                 "--json",
                 "--output-path",
                 &output.to_string_lossy(),
             ]
         );
-        assert_eq!(command.env, Vec::<(String, String)>::new());
-        assert_eq!(command.env_remove, Vec::<String>::new());
+        for command in [&tests, &report] {
+            assert_eq!(command.env, Vec::<(String, String)>::new());
+            assert_eq!(command.env_remove, Vec::<String>::new());
+        }
         let target = Path::new("some").join("target");
-        let command = llvm_cov_command(&output, Some(&target));
-        // cargo-llvm-cov builds into this one; the tests it runs never see `CARGO_TARGET_DIR`.
-        assert_eq!(
-            command.env,
-            [(
-                "CARGO_LLVM_COV_TARGET_DIR".to_owned(),
-                target.to_string_lossy().into_owned()
-            )]
-        );
-        assert_eq!(
-            command.env_remove,
-            ["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR"]
-        );
+        // Both build into and read from this one; the tests never see `CARGO_TARGET_DIR`.
+        for command in [
+            llvm_cov_test_command(Some(&target)),
+            llvm_cov_report_command(&output, Some(&target)),
+        ] {
+            assert_eq!(
+                command.env,
+                [(
+                    "CARGO_LLVM_COV_TARGET_DIR".to_owned(),
+                    target.to_string_lossy().into_owned()
+                )]
+            );
+            assert_eq!(
+                command.env_remove,
+                ["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR"]
+            );
+        }
     }
 
     fn pull_request(base_sha: &str) -> CiEvent {
@@ -784,8 +850,10 @@ mod tests {
     #[derive(Default)]
     struct FakeLlvm {
         runs: RefCell<Vec<PathBuf>>,
-        head_fails: bool,
-        baseline_fails: bool,
+        /// How the run of the head ends instead of with an export.
+        head_fails: Option<Run>,
+        /// How the run of the baseline ends instead of with an export.
+        baseline_fails: Option<Run>,
         /// Writes the paths of a repository somewhere else than where it ran.
         elsewhere: bool,
         /// Spells every root as cargo does, which is not how it was given (a symlinked clone, or
@@ -816,7 +884,7 @@ mod tests {
             Ok("release: 1.99.1".to_owned())
         }
 
-        fn run(&self, dir: &Path, output: &Path, target_dir: Option<&Path>) -> Result<bool> {
+        fn run(&self, dir: &Path, output: &Path, target_dir: Option<&Path>) -> Result<Run> {
             self.runs.borrow_mut().push(dir.to_path_buf());
             let baseline = is_worktree(dir);
             self.targets
@@ -829,8 +897,13 @@ mod tests {
                 let head = output.with_file_name("head.json");
                 fs::write(&head, text).map_err(io_error(&head))?;
             }
-            if (baseline && self.baseline_fails) || (!baseline && self.head_fails) {
-                return Ok(false);
+            let fails = if baseline {
+                self.baseline_fails
+            } else {
+                self.head_fails
+            };
+            if let Some(run) = fails {
+                return Ok(run);
             }
             let path = dir.join("cov.txt");
             let text = fs::read_to_string(&path).map_err(io_error(&path))?;
@@ -853,7 +926,7 @@ mod tests {
                 }]}],
             });
             fs::write(output, export.to_string()).map_err(io_error(output))?;
-            Ok(true)
+            Ok(Run::Measured)
         }
 
         fn build_dir(&self, root: &Path) -> Result<PathBuf> {
@@ -1089,12 +1162,55 @@ mod tests {
     fn failing_tests_are_a_failing_verdict() -> TestResult {
         let dir = repo("90 100", true)?;
         let llvm = FakeLlvm {
-            head_fails: true,
+            head_fails: Some(Run::TestsFailed),
             ..FakeLlvm::default()
         };
         let result = evaluate(&llvm, dir.path(), "main", false, &the_member())?;
         assert!(!result.passed(), "{result:?}");
         assert!(messages(&result)[0].contains("failed under instrumentation"));
+        Ok(())
+    }
+
+    // AC: CE-08.8
+    #[test]
+    fn a_failed_report_after_passing_tests_is_a_failing_verdict_that_names_the_report() -> TestResult
+    {
+        let dir = repo("90 100", true)?;
+        let llvm = FakeLlvm {
+            head_fails: Some(Run::ReportFailed),
+            ..FakeLlvm::default()
+        };
+        let result = evaluate(&llvm, dir.path(), "main", false, &the_member())?;
+        assert!(!result.passed(), "{result:?}");
+        let message = &messages(&result)[0];
+        assert!(message.contains("the tests passed"), "{message}");
+        assert!(message.contains("cargo llvm-cov report"), "{message}");
+        assert!(
+            !message.contains("failed under instrumentation"),
+            "{message}"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_failed_report_on_the_baseline_is_an_error_that_names_the_report_command() -> TestResult {
+        let dir = repo("90 100", true)?;
+        git(dir.path(), &["switch", "-q", "-c", "phase/P00-x"])?;
+        set_cov(dir.path(), "90 100")?;
+        let llvm = FakeLlvm {
+            baseline_fails: Some(Run::ReportFailed),
+            ..FakeLlvm::default()
+        };
+        let result = evaluate(&llvm, dir.path(), "main", false, &the_member());
+        let Err(Error::Command { args, stderr, .. }) = result else {
+            panic!("{result:?}");
+        };
+        assert_eq!(args.get(1).map(String::as_str), Some("report"), "{args:?}");
+        assert!(
+            stderr.contains("the tests passed at the baseline commit"),
+            "{stderr}"
+        );
+        assert!(!work_dir(dir.path()).join("wt").exists());
         Ok(())
     }
 
@@ -1104,7 +1220,7 @@ mod tests {
         git(dir.path(), &["switch", "-q", "-c", "phase/P00-x"])?;
         set_cov(dir.path(), "90 100")?;
         let llvm = FakeLlvm {
-            baseline_fails: true,
+            baseline_fails: Some(Run::TestsFailed),
             ..FakeLlvm::default()
         };
         let result = evaluate(&llvm, dir.path(), "main", false, &the_member());
@@ -1191,9 +1307,9 @@ mod tests {
                 Ok(root.join("build"))
             }
 
-            fn run(&self, _dir: &Path, output: &Path, _target: Option<&Path>) -> Result<bool> {
+            fn run(&self, _dir: &Path, output: &Path, _target: Option<&Path>) -> Result<Run> {
                 fs::write(output, "not json").map_err(io_error(output))?;
-                Ok(true)
+                Ok(Run::Measured)
             }
         }
         let dir = repo("90 100", true)?;
@@ -1216,8 +1332,8 @@ mod tests {
                 Ok(root.join("build"))
             }
 
-            fn run(&self, _dir: &Path, _output: &Path, _target: Option<&Path>) -> Result<bool> {
-                Ok(true)
+            fn run(&self, _dir: &Path, _output: &Path, _target: Option<&Path>) -> Result<Run> {
+                Ok(Run::Measured)
             }
         }
         let dir = repo("90 100", true)?;
