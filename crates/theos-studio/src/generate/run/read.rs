@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::file::{self, Kept, RunFile, SeedState};
 use super::worker::seed_folder;
-use super::{id, owner, remove, runs_folder};
+use super::{id, owner, remove, retry, runs_folder};
 use crate::generate::GenError;
 
 /// The run `id` of the project, as its owner last wrote it.
@@ -103,10 +103,10 @@ fn read_folder_with(
 }
 
 /// The keeps in `<seed dir>/kept.json`; none when the file is missing, or none with a warning
-/// when it does not parse.
+/// when it does not parse. A file held for a moment by its writer is read again, as `run.json`.
 fn kept(seed_dir: &Path) -> Result<Vec<Kept>, GenError> {
     let path = seed_dir.join("kept.json");
-    match std::fs::read_to_string(&path) {
+    match retry::retrying(retry::RETRY_FOR, || std::fs::read_to_string(&path)) {
         Ok(text) => Ok(serde_json::from_str(&text).unwrap_or_else(|error| {
             tracing::warn!(path = %path.display(), %error, "cannot read the keeps of a seed");
             Vec::new()

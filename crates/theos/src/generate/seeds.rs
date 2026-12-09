@@ -24,7 +24,7 @@ pub(crate) fn parse_seeds(text: &str) -> Result<Vec<u64>, String> {
         if first > last {
             return Err(format!("the range `{part}` runs backwards"));
         }
-        count = count.saturating_add(last - first + 1);
+        count = count.saturating_add((last - first).saturating_add(1));
         // A longer list is refused before it is expanded.
         if usize::try_from(count).map_or(true, |count| count > MAX_SEEDS) {
             return Err(format!("a run takes at most {MAX_SEEDS} seeds"));
@@ -65,7 +65,17 @@ mod tests {
         assert_eq!(parse_seeds("1,5,9"), Ok(vec![1, 5, 9]));
         assert_eq!(parse_seeds("1-3,8"), Ok(vec![1, 2, 3, 8]));
         assert_eq!(parse_seeds("7"), Ok(vec![7]));
-        for bad in ["4-1", "", "1,,2", "1,1", "1-3,2", "a", "1-", "1-1000"] {
+        for bad in [
+            "4-1",
+            "",
+            "1,,2",
+            "1,1",
+            "1-3,2",
+            "a",
+            "1-",
+            "1-1000",
+            "0-18446744073709551615",
+        ] {
             assert!(parse_seeds(bad).is_err(), "{bad}");
         }
     }

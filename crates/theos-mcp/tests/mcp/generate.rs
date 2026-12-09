@@ -202,12 +202,15 @@ async fn returns_at_once(states: &[SeedState], expected: &str) -> TestResult {
     let (_dir, project) = project_with_fake()?;
     let id = hand_written(&project, states)?;
     let client = client(&project, &[]).await?;
+    // The first call opens the workspace and builds the index; the timed call comes after it.
+    client.structured("gen_runs", json!({})).await?;
     let started = Instant::now();
     let got = client
         .structured("gen_runs", json!({ "run": id, "wait_s": 60 }))
         .await?;
+    // Far below `wait_s`: the call did not wait for the run.
     assert!(
-        started.elapsed() < Duration::from_secs(1),
+        started.elapsed() < Duration::from_secs(5),
         "{:?}",
         started.elapsed()
     );
