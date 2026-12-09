@@ -2,6 +2,7 @@
 # section 5.10 and the fixture texts. Every finding of the project: path, rule, severity, line
 # and column. synthetic-nowhere-v1 names a concept that does not exist and is not judged by
 # version/addresses; the `missing` and `tower` items of synthetic-beta give P03's findings only.
+# synthetic-chart-v3 (P09) names a concept version as its frame's parent.
 
 [[finding]]
 path = "concepts/synthetic-alpha.md"
@@ -79,6 +80,13 @@ rule = "version/from"
 severity = "error"
 line = 12
 column = 7
+
+[[finding]]
+path = "maps/synthetic-chart/synthetic-chart-v3.md"
+rule = "link/kind"
+severity = "error"
+line = 14
+column = 11
 
 [[finding]]
 path = "maps/synthetic-plan/synthetic-plan-v1.md"

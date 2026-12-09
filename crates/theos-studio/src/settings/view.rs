@@ -12,6 +12,7 @@ use super::os_store::{IN_FILE, secret_lines};
 use super::pages::PAGES;
 use super::resolve::{Layered, resolve};
 use super::{DefaultValue, Layer, Layers, Setting, Source, ValueType, rules_page};
+use crate::generate::{Registry, catalogue};
 
 /// Whether a secret is stored; implemented over the OS credential store.
 pub trait SecretState {
@@ -297,6 +298,35 @@ pub fn view(
 fn project_root(layered: &Layered) -> Option<PathBuf> {
     let root = layered.project_path.as_deref()?.parent()?.parent()?;
     Some(root.to_path_buf())
+}
+
+/// Fills `detail` of the Generators page's rows from each generator's `describe` (P09 §5.5).
+/// Process generators are started to describe themselves, so this is separate from [`view`] and
+/// meant for the request of the Generators page only. Without a project nothing is described.
+pub fn describe_generators(view: &mut SettingsView, layered: &Layered, enabled_parts: &[String]) {
+    let Some(root) = project_root(layered) else {
+        return;
+    };
+    let registry = Registry::load(layered, enabled_parts, &root);
+    let entries = catalogue(&registry);
+    for page in &mut view.pages {
+        for row in &mut page.rows {
+            let RowView::Generator(row) = row else {
+                continue;
+            };
+            let Some(entry) = entries.iter().find(|e| e.id == row.id) else {
+                continue;
+            };
+            row.detail = Some(match &entry.describe {
+                Ok(d) => {
+                    let n = d.recipes.len();
+                    let noun = if n == 1 { "recipe" } else { "recipes" };
+                    format!("{}@{} · {n} {noun}", d.name, d.version)
+                }
+                Err(error) => error.clone(),
+            });
+        }
+    }
 }
 
 fn is_changed(row: &RowView) -> bool {

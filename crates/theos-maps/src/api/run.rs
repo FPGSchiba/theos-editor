@@ -16,13 +16,13 @@ use theos_map_format::sha256_hex;
 use super::needs;
 use super::outputs::{FEATURES, Outputs, PACKAGE};
 use super::steps::{self, Steps};
-use super::{GENERATOR, ManifestFrame, RunManifest, RunRequest, VERSION};
+use super::{GENERATOR, ManifestFrame, ManifestLevel, RunManifest, RunRequest, VERSION};
 use crate::child::{ParentContext, feature_id};
 use crate::error::RunError;
 use crate::golden::GoldenRun;
 use crate::package::RunRecord;
 use crate::progress::{CancelToken, Progress};
-use crate::recipe::{self, LoadedRecipe, Planning, RecipeError};
+use crate::recipe::{self, LoadedRecipe, Plan, Planning, RecipeError};
 use crate::render;
 use crate::runner::execute;
 use crate::stage::{Registry, Runs};
@@ -93,16 +93,11 @@ pub(crate) fn run_inner(
     progress: &mut dyn FnMut(&Progress),
     cancel: &CancelToken,
 ) -> Result<(RunManifest, GoldenRun), RunError> {
-    let loaded = find(request, recipe_dirs)?;
-    let parent = open_parent(&loaded, registry, request)?;
-    let planning = parent
-        .as_ref()
-        .map_or(Planning::Standalone, Planning::Child);
-    let plan = recipe::plan(&loaded, registry, &request.inputs, planning)?;
-    if let (Some(parent), Some(origin_m)) = (parent.as_ref(), plan.origin_m) {
-        crate::child::check_window_over_void(parent, origin_m, plan.frame.size_m())?;
-    }
-    needs::check(&plan)?;
+    let Planned {
+        loaded,
+        parent,
+        plan,
+    } = plan_request(registry, request, recipe_dirs)?;
     let renders = needs::render_names(&plan);
     // One picture per level for a per-level render on a map with levels, named `<name>-<level>`.
     let drawn: Vec<(&str, Option<&str>, String)> = renders
@@ -171,6 +166,15 @@ pub(crate) fn run_inner(
         frame: ManifestFrame {
             size_m: plan.frame.size_m(),
             origin_m: plan.origin_m,
+            levels: (!plan.levels.is_empty()).then(|| {
+                plan.levels
+                    .iter()
+                    .map(|l| ManifestLevel {
+                        id: l.id.clone(),
+                        elevation_m: l.elevation_m,
+                    })
+                    .collect()
+            }),
         },
         outputs: files,
         results: checked.results,
@@ -180,6 +184,41 @@ pub(crate) fn run_inner(
     golden.features = features_sha;
     golden.package = package_sha;
     Ok((manifest, golden))
+}
+
+/// A request planned up to the point where the run would claim its outputs.
+pub(super) struct Planned {
+    /// The recipe as loaded.
+    pub(super) loaded: LoadedRecipe,
+    /// The opened parent of a child run.
+    pub(super) parent: Option<ParentContext>,
+    /// The plan, its window and its layers checked.
+    pub(super) plan: Plan,
+}
+
+/// The planning prefix of a run, shared by [`run_inner`] and `estimate_request`: find the recipe,
+/// open the parent, plan, check the window and check that the stages write every layer the outputs
+/// read. Claims no output and writes no file.
+pub(super) fn plan_request(
+    registry: &Registry,
+    request: &RunRequest,
+    recipe_dirs: &[PathBuf],
+) -> Result<Planned, RunError> {
+    let loaded = find(request, recipe_dirs)?;
+    let parent = open_parent(&loaded, registry, request)?;
+    let planning = parent
+        .as_ref()
+        .map_or(Planning::Standalone, Planning::Child);
+    let plan = recipe::plan(&loaded, registry, &request.inputs, planning)?;
+    if let (Some(parent), Some(origin_m)) = (parent.as_ref(), plan.origin_m) {
+        crate::child::check_window_over_void(parent, origin_m, plan.frame.size_m())?;
+    }
+    needs::check(&plan)?;
+    Ok(Planned {
+        loaded,
+        parent,
+        plan,
+    })
 }
 
 /// The recipe of `request` from the catalog of the built-ins and `recipe_dirs`.

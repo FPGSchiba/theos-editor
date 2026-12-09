@@ -1,0 +1,6 @@
+[project]
+name = "synthetic"
+kind = "content"
+schema_version = 1
+[parts]
+enabled = ["codex", "maps"]

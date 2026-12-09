@@ -5,6 +5,7 @@ use rmcp::RoleServer;
 use rmcp::handler::server::wrapper::Json;
 use rmcp::model::Implementation;
 use rmcp::service::Peer;
+use theos_studio::generate::ErrorClass;
 use theos_studio::propose::{ProposeError, Proposed};
 use theos_studio::session::Session;
 use theos_studio::views::propose::ProposedView;
@@ -12,6 +13,7 @@ use theos_vcs::Git;
 
 use crate::agent::ENDED;
 use crate::server::Server;
+use crate::state::State;
 
 /// The client's name and version from the handshake, for the registry.
 pub fn client_name(peer: &Peer<RoleServer>) -> String {
@@ -42,20 +44,26 @@ pub fn proposing(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let result = state.with_session(client, |session, git| Ok(propose(session, git)))?;
-    match result {
-        Ok(proposed) => Ok(Json(ProposedView::from(&proposed))),
-        Err(error) => {
-            if matches!(error, ProposeError::Closed) {
-                state.agent().end(true);
-            }
-            Err(refusal(&error))
-        }
+    result
+        .map(|proposed| Json(ProposedView::from(&proposed)))
+        .map_err(|error| refused(&mut state, &error))
+}
+
+/// The text of the refusal `error`; a session the human closed from outside is closed here, and
+/// its live run stopped.
+pub fn refused(state: &mut State, error: &ProposeError) -> String {
+    if matches!(error, ProposeError::Closed) {
+        state.agent().end(true);
+        // The session's run ends with it (P09 ruling 6).
+        state.stop_stale_run();
     }
+    refusal(error)
 }
 
 /// The text of an error result: it starts with the word Claude can act on (`paused`, `closed`,
 /// `rejected`, `locked`, `out of scope`, `behind`, `invalid`; `blocked` and `failed` for the
-/// rest) and says what is wrong or that nothing was committed.
+/// rest) and says what is wrong or that nothing was committed. A generator request the layer
+/// refuses is `invalid`; a generator that fails is `failed`.
 pub fn refusal(error: &ProposeError) -> String {
     match error {
         ProposeError::Paused => {
@@ -89,6 +97,9 @@ pub fn refusal(error: &ProposeError) -> String {
             format!("behind: {error}")
         }
         ProposeError::Blocked(_) => format!("blocked: {error}; nothing was committed"),
+        ProposeError::Generate(cause) if cause.class() == ErrorClass::Refused => {
+            format!("invalid: {error}")
+        }
         ProposeError::Summary
         | ProposeError::Empty
         | ProposeError::EditNotFound { .. }
@@ -192,6 +203,23 @@ mod tests {
 
         assert!(text.starts_with("blocked: "), "{text}");
         assert!(text.ends_with("; nothing was committed"), "{text}");
+    }
+
+    #[test]
+    fn a_refused_generator_request_is_invalid_and_a_failure_is_failed() {
+        use theos_studio::generate::GenError;
+        let refused = refusal(&ProposeError::Generate(GenError::Refused(
+            "seed 3 of run r-1 is not done".to_owned(),
+        )));
+        let failed = refusal(&ProposeError::Generate(GenError::Failed(
+            "synthetic failure".to_owned(),
+        )));
+
+        assert_eq!(refused, "invalid: seed 3 of run r-1 is not done");
+        assert!(
+            failed.starts_with("failed: ") && failed.contains("synthetic failure"),
+            "{failed}"
+        );
     }
 
     #[test]

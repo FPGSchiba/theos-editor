@@ -26,7 +26,10 @@
 //!
 //! P48 adds the Codex queries ([`codex`]) with their [`Marks`]; P11 adds the Codex-only views of
 //! the editor's Codex screen on top of them ([`codex_view`]): the tree tabs, the record page and
-//! the search prefixes. The rest arrives in P07 and later phases.
+//! the search prefixes.
+//!
+//! P09 adds the generator layer ([`generate`]): the [`generate::Generator`] trait and the adapters
+//! that build a generator from its settings table. The rest arrives in later phases.
 
 pub mod build_info;
 pub mod changes;
@@ -38,6 +41,8 @@ pub mod create;
 pub mod diff;
 pub mod draft;
 pub mod error;
+mod file_lock;
+pub mod generate;
 pub mod git_write;
 pub mod guides;
 pub mod history;

@@ -97,10 +97,13 @@ impl FieldEditor {
             Some(FieldType::Links(targets)) => FieldEditor::Links {
                 kinds: kinds(targets),
             },
-            Some(FieldType::TextList | FieldType::NoteIds | FieldType::BinaryRefs) => {
-                FieldEditor::TextList
-            }
-            Some(FieldType::Lens | FieldType::OpenMap) => FieldEditor::Entries,
+            Some(
+                FieldType::TextList
+                | FieldType::NoteIds
+                | FieldType::BinaryRefs
+                | FieldType::NumberPair,
+            ) => FieldEditor::TextList,
+            Some(FieldType::Lens | FieldType::OpenMap | FieldType::Frame) => FieldEditor::Entries,
         }
     }
 }

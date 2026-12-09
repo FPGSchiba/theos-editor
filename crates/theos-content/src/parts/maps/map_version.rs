@@ -1,13 +1,17 @@
 //! The `map-version` kind.
 
-use crate::kinds::{BodyGrammar, IdRule, KindSpec, Placement, Target};
-use crate::parts::common;
+use crate::kinds::{BodyGrammar, FieldType, IdRule, KindSpec, Placement, Target};
+use crate::parts::common::{self, field};
 use crate::parts::version::{self, VERSION_ID};
+
+use super::frame::FRAME;
 
 const OWN: &[Target] = &[Target::kind("map-version")];
 
 /// The spec of the `map-version` kind.
 pub(crate) fn spec() -> KindSpec {
+    let mut own = version::fields("map", OWN, false);
+    own.push(field("frame", FieldType::Frame, false));
     KindSpec {
         name: "map-version",
         id: IdRule {
@@ -15,8 +19,8 @@ pub(crate) fn spec() -> KindSpec {
             says: "the parent's slug, `-v` and a number",
         },
         placement: Placement::UnderParent("map"),
-        fields: common::fields(false, &version::fields("map", OWN, false)),
+        fields: common::fields(false, &own),
         body: BodyGrammar::PROSE,
-        checks: vec![VERSION_ID],
+        checks: vec![VERSION_ID, FRAME],
     }
 }

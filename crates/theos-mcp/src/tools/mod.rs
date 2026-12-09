@@ -20,7 +20,13 @@ mod codex_list;
 mod codex_propose;
 mod codex_read;
 mod codex_search;
+mod gen_catalogue;
+mod gen_pick;
+mod gen_run;
+mod gen_runs;
 mod ledger_check;
+mod note_add;
+mod note_resolve;
 mod project_info;
 mod proposing;
 mod review_list;
@@ -51,6 +57,12 @@ pub fn router() -> ToolRouter<Server> {
         + Server::codex_propose_router()
         + Server::script_propose_router()
         + Server::review_list_router()
+        + Server::gen_catalogue_router()
+        + Server::gen_runs_router()
+        + Server::gen_run_router()
+        + Server::gen_pick_router()
+        + Server::note_add_router()
+        + Server::note_resolve_router()
 }
 
 /// The input schema of a tool whose parameters are `T`. The derived schema of a plain struct

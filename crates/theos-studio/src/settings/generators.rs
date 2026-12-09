@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use serde::Serialize;
-use toml_edit::{DocumentMut, TableLike};
+use toml_edit::{DocumentMut, Table, TableLike};
 
 use super::Layer;
 use super::resolve::Layered;
@@ -21,8 +21,8 @@ produces  = ["map"]
 "#,
 )];
 
-/// The generators linked into this build.
-pub const BUILTIN: &[&str] = &["theos-maps"];
+/// The generators linked into this build: the names of the `builtin` adapter's table.
+pub const BUILTIN: &[&str] = crate::generate::adapters::builtin::NAMES;
 
 /// What is known about a generator without running it.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -51,7 +51,7 @@ pub struct GeneratorRow {
     pub adapter: String,
     /// What it produces.
     pub produces: Vec<String>,
-    /// [`Layer::Default`] for a part default, else [`Layer::Project`].
+    /// The highest layer that set a key.
     pub layer: Layer,
     /// The status.
     pub status: GeneratorStatus,
@@ -59,53 +59,100 @@ pub struct GeneratorRow {
     pub detail: Option<String>,
 }
 
-/// The generators in effect: defaults of the enabled parts, each replaced whole by a project
-/// entry with the same id, then the project entries in file order.
+/// One generator after the three layers are merged key by key (P09 J5).
+#[derive(Debug, Clone)]
+pub struct MergedGenerator {
+    /// The id, the table name.
+    pub id: String,
+    /// The merged keys: part default, then user, then project; arrays are replaced whole.
+    pub table: Table,
+    /// The highest layer that set a key.
+    pub layer: Layer,
+    /// A layer wrote something that is not a table under this id; `table` holds what the
+    /// layers below it set, or nothing.
+    pub not_a_table: bool,
+}
+
+/// The generators in effect, in order of first appearance: the defaults of the enabled parts,
+/// then the user file, then the project file. A key of a higher layer replaces the same key of
+/// a lower one; the keys it does not name stay.
+#[must_use]
+pub fn merged(layered: &Layered, enabled_parts: &[String]) -> Vec<MergedGenerator> {
+    let mut out: Vec<MergedGenerator> = Vec::new();
+    for (part, text) in PART_DEFAULTS {
+        if !enabled_parts.iter().any(|p| p == part) {
+            continue;
+        }
+        if let Ok(doc) = text.parse::<DocumentMut>()
+            && let Some(table) = doc.get("generators").and_then(|g| g.as_table_like())
+        {
+            overlay(&mut out, table, Layer::Default);
+        }
+    }
+    let user = layered.user.as_ref().and_then(|f| f.table("generators"));
+    let project = layered.project.as_ref().and_then(|f| f.table("generators"));
+    for (table, layer) in [(user, Layer::User), (project, Layer::Project)] {
+        if let Some(table) = table {
+            overlay(&mut out, table, layer);
+        }
+    }
+    out
+}
+
+fn overlay(out: &mut Vec<MergedGenerator>, generators: &dyn TableLike, layer: Layer) {
+    for (id, item) in generators.iter() {
+        let at = if let Some(at) = out.iter().position(|g| g.id == id) {
+            at
+        } else {
+            out.push(MergedGenerator {
+                id: id.to_string(),
+                table: Table::new(),
+                layer,
+                not_a_table: false,
+            });
+            out.len() - 1
+        };
+        let entry = &mut out[at];
+        entry.layer = layer;
+        match item.as_table_like() {
+            Some(keys) => {
+                for (key, value) in keys.iter() {
+                    entry.table.insert(key, value.clone());
+                }
+            }
+            None => entry.not_a_table = true,
+        }
+    }
+}
+
+/// The generators in effect, each with its status.
 #[must_use]
 pub fn rows(
     layered: &Layered,
     enabled_parts: &[String],
     project_root: Option<&Path>,
 ) -> Vec<GeneratorRow> {
-    let mut out: Vec<GeneratorRow> = Vec::new();
-    let project = layered
-        .project
-        .as_ref()
-        .and_then(|file| file.table("generators"));
-    let overridden = |id: &str| project.is_some_and(|t| t.contains_key(id));
-    for (part, text) in PART_DEFAULTS {
-        if !enabled_parts.iter().any(|p| p == part) {
-            continue;
-        }
-        let Ok(doc) = text.parse::<DocumentMut>() else {
-            continue;
-        };
-        let Some(table) = doc.get("generators").and_then(|g| g.as_table_like()) else {
-            continue;
-        };
-        for (id, item) in table.iter() {
-            if let (false, Some(entry)) = (overridden(id), item.as_table_like()) {
-                out.push(row(id, entry, Layer::Default, project_root));
-            }
-        }
-    }
-    if let Some(table) = project {
-        for (id, item) in table.iter() {
-            let layer = Layer::Project;
-            match item.as_table_like() {
-                Some(entry) => out.push(row(id, entry, layer, project_root)),
-                None => out.push(GeneratorRow {
-                    id: id.to_string(),
+    merged(layered, enabled_parts)
+        .iter()
+        .map(|generator| {
+            if generator.not_a_table {
+                return GeneratorRow {
+                    id: generator.id.clone(),
                     adapter: String::new(),
                     produces: Vec::new(),
-                    layer,
+                    layer: generator.layer,
                     status: GeneratorStatus::Invalid("not a table".into()),
                     detail: None,
-                }),
+                };
             }
-        }
-    }
-    out
+            row(
+                &generator.id,
+                &generator.table,
+                generator.layer,
+                project_root,
+            )
+        })
+        .collect()
 }
 
 fn row(id: &str, entry: &dyn TableLike, layer: Layer, root: Option<&Path>) -> GeneratorRow {

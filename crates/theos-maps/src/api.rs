@@ -2,6 +2,7 @@
 //! section 3, spec 5.12).
 
 mod describe;
+mod estimate;
 mod needs;
 mod outputs;
 mod run;
@@ -13,6 +14,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 pub use self::describe::describe;
+pub use self::estimate::estimate_request;
 pub use self::run::run;
 pub(crate) use self::run::run_inner;
 use crate::recipe::RecipeProblem;
@@ -84,6 +86,18 @@ pub struct ManifestFrame {
     /// Where a child map lies in its parent's frame, m; absent for a map without a parent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin_m: Option<[f64; 2]>,
+    /// The levels of a map with levels, bottom to top; absent for a map without levels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub levels: Option<Vec<ManifestLevel>>,
+}
+
+/// One level in the manifest's frame.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ManifestLevel {
+    /// The level's id.
+    pub id: String,
+    /// The level's elevation in metres.
+    pub elevation_m: f64,
 }
 
 /// What the generator can do.
@@ -177,6 +191,7 @@ mod tests {
             frame: ManifestFrame {
                 size_m: [1000.0, 500.0],
                 origin_m: None,
+                levels: None,
             },
             outputs: BTreeMap::from([("map".to_owned(), "m.theosmap".to_owned())]),
             results: serde_json::Map::new(),

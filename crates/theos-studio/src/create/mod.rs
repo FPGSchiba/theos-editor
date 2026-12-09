@@ -10,9 +10,10 @@ use theos_content::{Finding, IndexError};
 
 pub use draft::{Drafted, draft, raw_value};
 pub use new_record::{IdSource, NewRecord, RecordRequest};
+pub use next_id::next_version_number;
 
 use crate::CommandError;
-use crate::command::{Command, Plan, PlanContext, Reads};
+use crate::command::{Command, HumanRoute, Plan, PlanContext, Reads, Route};
 use crate::error::StudioError;
 use crate::workspace::Workspace;
 pub(crate) use draft::patched;
@@ -171,11 +172,29 @@ pub fn create(workspace: &mut Workspace, request: &NewRequest<'_>) -> Result<Cre
             IdSource::NextFree
         },
     };
+    run_new(workspace, command, None, &mut HumanRoute)
+}
+
+/// Runs `command` through [`Workspace::run_with`] on `route`, as [`create`] does: the result says
+/// which record was drafted and, when it introduces errors, which ones refused it. With
+/// `expected`, a plan that picks another id fails before anything is written.
+///
+/// # Errors
+///
+/// As [`create`], after the request was turned into the command; [`StudioError::Generate`]
+/// when the plan picked another id than `expected`.
+pub(crate) fn run_new(
+    workspace: &mut Workspace,
+    command: NewRecord,
+    expected: Option<&str>,
+    route: &mut dyn Route,
+) -> Result<Created, StudioError> {
     let seen = Seen {
         command,
+        expected: expected.map(str::to_owned),
         drafted: RefCell::new(None),
     };
-    let result = workspace.run(&seen).map_err(plan_error);
+    let result = workspace.run_with(&seen, route).map_err(plan_error);
     let Some(Drafted { path, id, .. }) = seen.drafted.take() else {
         return Err(match result {
             Err(error) => error,
@@ -217,9 +236,11 @@ fn plan_error(error: CommandError) -> StudioError {
     }
 }
 
-/// A [`NewRecord`] that remembers which record its last plan drafted, for [`create`]'s result.
+/// A [`NewRecord`] that remembers which record its last plan drafted, for [`create`]'s result,
+/// and fails a plan whose id is not the expected one.
 struct Seen {
     command: NewRecord,
+    expected: Option<String>,
     drafted: RefCell<Option<Drafted>>,
 }
 
@@ -234,7 +255,60 @@ impl Command for Seen {
 
     fn plan(&self, ctx: &PlanContext<'_>) -> Result<Plan, CommandError> {
         let (drafted, plan) = self.command.plan_drafted(ctx)?;
+        if let Some(expected) = self.expected.as_deref().filter(|e| *e != drafted.id) {
+            return Err(CommandError::Studio(StudioError::Generate {
+                message: format!(
+                    "the new record would be {} instead of {expected}, which another writer took \
+                     meanwhile; try again",
+                    drafted.id
+                ),
+            }));
+        }
         *self.drafted.borrow_mut() = Some(drafted);
         Ok(plan)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use theos_content::yaml::RawValue;
+
+    use super::*;
+    use crate::test_support::{Fixture, TestResult};
+
+    // AC: CE-29.2
+    /// A plan that picks another id than the expected one fails before anything is written.
+    #[test]
+    fn a_plan_that_picks_another_id_writes_nothing() -> TestResult {
+        let mut fixture = Fixture::new(&[])?;
+        let command = NewRecord {
+            request: RecordRequest {
+                kind: "truth".to_owned(),
+                id: None,
+                title: None,
+                fields: vec![("target".to_owned(), RawValue::Text("confirmed".to_owned()))],
+                body: None,
+            },
+            ids: IdSource::NextFree,
+        };
+        let (drafted, _) = command.plan_drafted(&fixture.ctx())?;
+        let result = run_new(
+            fixture.workspace_mut(),
+            command,
+            Some("T-999"),
+            &mut HumanRoute,
+        );
+        assert!(
+            matches!(&result, Err(StudioError::Generate { message }) if message.contains("T-001")),
+            "{result:?}"
+        );
+        assert_eq!(fixture.workspace().index().record("T-001")?, Vec::new());
+        assert!(
+            !fixture.root().join(&drafted.path).exists(),
+            "{}",
+            drafted.path
+        );
+        assert_eq!(fixture.workspace().undo_entries(), []);
+        Ok(())
     }
 }

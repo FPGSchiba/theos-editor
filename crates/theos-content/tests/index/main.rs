@@ -7,6 +7,7 @@ mod changes;
 mod common;
 mod corpus;
 mod formalism;
+mod frames;
 mod guardrails;
 mod inputs;
 mod inworld;

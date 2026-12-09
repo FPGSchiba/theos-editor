@@ -1,5 +1,6 @@
 //! The maps part.
 
+mod frame;
 mod map;
 mod map_version;
 

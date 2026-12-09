@@ -19,9 +19,10 @@ const INSTRUCTIONS: &str = "Access to a Theos content project: records, their li
 ledger and the project's guides. Every result flags what needs care: a truth with target \
 `never` is marked `never` and is not to be put in any prompt or text a player sees, and a \
 record marked `locked` is approved content that can be read but not changed. The read tools \
-never change a project file. `codex_propose` and `script_propose` make changes in a session of \
-their own; each proposal lands in review, the human approves or rejects it, and a proposal \
-that touches a locked record is refused.";
+never change a project file. `codex_propose`, `script_propose`, `gen_pick`, `note_add` and \
+`note_resolve` make changes in a session of their own; each proposal lands in review, the human \
+approves or rejects it, and a proposal that touches a locked record is refused. `gen_run` starts \
+a generator run in the session's name.";
 
 /// The MCP server. Clones share one state.
 #[derive(Clone)]

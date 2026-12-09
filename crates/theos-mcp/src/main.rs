@@ -21,7 +21,7 @@ use rmcp::transport::stdio;
 use tracing_subscriber::EnvFilter;
 
 use crate::server::Server;
-use crate::state::{Locator, State};
+use crate::state::{Locator, State, stop_run};
 
 /// The text of `--version` after the binary's name: version, commit, schema version and
 /// generator protocol.
@@ -61,7 +61,17 @@ async fn serve(locator: Locator) -> anyhow::Result<()> {
         Err(error) => return Err(error.into()),
     };
     let waited = service.waiting().await;
-    // Stdin is closed: the session closes before the process exits. A failure is logged only.
+    // Stdin is closed: the agent's run ends with its server (P09 ruling 6). A process generator
+    // runs in a process group of its own and would outlive the server otherwise.
+    let run = server
+        .state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take_run();
+    if let Some(run) = run {
+        stop_run(run);
+    }
+    // The session closes before the process exits. A failure is logged only.
     server
         .state
         .lock()

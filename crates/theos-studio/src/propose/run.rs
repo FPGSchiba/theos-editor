@@ -94,13 +94,7 @@ fn attempt(
     summary: &str,
     build: &BuildSteps<'_>,
 ) -> Result<Proposed, ProposeError> {
-    session.refresh()?;
-    if session.file.paused {
-        return Err(ProposeError::Paused);
-    }
-    if session.file.closing {
-        return Err(ProposeError::Closed);
-    }
+    ensure_active(session)?;
     let purpose = format!("propose {}", session.id());
     let root = session.project_root().to_path_buf();
     let steps = {
@@ -133,6 +127,23 @@ fn attempt(
         tracing::warn!(%error, entry = %proposed.entry, "cannot log the committed proposal");
     }
     Ok(proposed)
+}
+
+/// Re-reads the registry, so a pause or a close from outside shows, and refuses a paused or
+/// closing session.
+///
+/// # Errors
+///
+/// [`ProposeError::Paused`], [`ProposeError::Closed`], and the registry's error.
+pub fn ensure_active(session: &mut Session) -> Result<(), ProposeError> {
+    session.refresh()?;
+    if session.file.paused {
+        return Err(ProposeError::Paused);
+    }
+    if session.file.closing {
+        return Err(ProposeError::Closed);
+    }
+    Ok(())
 }
 
 /// Runs the steps under the guard of the session's scope and marks.

@@ -2,6 +2,7 @@
 
 mod common;
 mod freshness;
+mod generate;
 mod graph;
 mod ledger;
 mod list;

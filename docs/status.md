@@ -15,7 +15,7 @@ States: `todo` → `spec-pr` → `spec-approved` → `in-progress` → `pr-open`
 | P06 | Command layer and repo lock | theos-editor | done | #36 | #39 |
 | P07 | Agent sessions, review, MCP propose | theos-editor | done | #84 | #90 |
 | P08 | Map format and terrain generator | theos-editor | done | #27 | #44 |
-| P09 | Generator layer and generator tools | theos-editor | spec-pr | #125 | |
+| P09 | Generator layer and generator tools | theos-editor | pr-open | #125, #131 | #139 |
 | P10 | Prose editor research | theos-editor | done | #3 | #11 |
 | P11 | Editor shell and Codex | theos-editor | done | #56 | #67 |
 | P12 | Manuscript editor | theos-editor | done | #81 | #91 |
@@ -64,6 +64,20 @@ version 12. Row P55 comes from umbrella version 13. Row P56 comes from umbrella 
 
 ## Needs Jann
 
+- P09 (build PR, Dec 2026): spec errata for a `docs(spec)` PR after the merge:
+  - §5.8: a child map's keep writes the run's `from` version as `frame.parent` and no `from`
+    field, because P04's `version/from` refuses a `from` that names another map's version; a
+    child-map run takes its parent map record as `parent` and a version of ANOTHER map as `from`
+    (recipe with a `feature` input).
+  - §5.5: the Generators settings page's `detail` is filled by the studio's
+    `settings::view::describe_generators`, but the editor does not call it yet (the editor has
+    one `settings_view` command and no per-page request); P16 wires it.
+  - §5.9 says the human route of notes uses P06 `Edit`; it does (ledger ruling R-pre3 withdrawn).
+  - The fake generator is an `[[example]]` (entry below).
+  - `frame.parent` of map versions is a link (slot `frame:parent`); its deeper checks (a version of
+    another map, the child's place below the parent's) are left to P22.
+- P09 (build PR): the build PR changes the protected `xtask/tests/slow.rs` (the members with slow
+  tests now include theos, theos-studio and theos-mcp) — approved by Jann on 8 Dec 2026.
 - Fake generator coverage fix (branch `fix/fake-generator-coverage`, Dec 2026): the approved P09
   spec (`docs/specs/phases/P09-generator-layer.md`, the table row near line 150 and §5.3 near
   lines 221-231) describes `theos-fake-generator` as a bin target, spawned through

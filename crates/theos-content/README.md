@@ -34,6 +34,14 @@ The patcher changes only the lines of the field it is asked to change: every edi
 on the text, the result is parsed again and checked, and nothing is returned when the check fails.
 Bodies are never rewritten by the crate; callers build `TextEdit`s from the spans of the model.
 
+## The `frame` field of map versions
+
+A map version's `frame` (data model section 8) has its own field type, `FieldType::Frame`: each
+entry is typed by `schema/value`, and its `parent` entry is a link to a map version with the slot
+`frame:parent` (`link/dangling`, `link/kind`, backlinks and renames follow it). `schema/frame` adds
+that `size_m` is required, that a child map has `parent` and `origin_m` together, and that `levels`
+are level ids (slugs).
+
 ## Coordinates
 
 Every span is a byte range into the LF text of the whole record, front matter included

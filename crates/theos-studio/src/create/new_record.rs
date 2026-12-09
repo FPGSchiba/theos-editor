@@ -29,6 +29,10 @@ pub enum IdSource {
     Given,
     /// The next free number of a numbered kind (the request's id is ignored).
     NextFree,
+    /// The next version of the parent the request's `map` or `concept` field names:
+    /// `<parent>-v<N>`, one above the highest version number of the kind in the index (the
+    /// request's id is ignored).
+    NextVersion,
 }
 
 /// Makes a record of a kind. The id is chosen when the command plans, which the pipeline does

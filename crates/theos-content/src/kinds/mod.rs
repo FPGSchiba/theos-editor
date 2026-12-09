@@ -16,7 +16,8 @@ pub use spec::{
     Problem,
 };
 pub use types::{
-    FieldType, LENS_ENTRIES, LensEntry, Narrow, TIERS, Target, VOICE_BELIEF, VOICE_SPEAKER,
+    FRAME_ENTRIES, FieldType, LENS_ENTRIES, LensEntry, Narrow, TIERS, Target, VOICE_BELIEF,
+    VOICE_SPEAKER,
 };
 pub use value::ValueRef;
 pub(crate) use value::is_url;
@@ -200,7 +201,7 @@ impl KindRegistry {
         };
         take(VOICE_SPEAKER);
         take(VOICE_BELIEF);
-        for entry in LENS_ENTRIES {
+        for entry in LENS_ENTRIES.iter().chain(FRAME_ENTRIES) {
             if let FieldType::Link(targets) | FieldType::Links(targets) = entry.ty {
                 take(targets);
             }

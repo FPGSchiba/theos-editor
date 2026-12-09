@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use super::types::{FieldType, LENS_ENTRIES, Target};
+use super::types::{FieldType, Target};
 use crate::text::Span;
 use crate::yaml::{FrontMatter, Order};
 
@@ -171,15 +171,19 @@ impl KindSpec {
         self.fields.iter().find(|field| field.key == key)
     }
 
-    /// The writing order of the fields, with the lens entries when a field is a lens.
+    /// The writing order of the fields, with the entries of each field whose type has typed
+    /// entries (a lens, a frame).
     #[must_use]
     pub fn order(&self) -> Order {
         let order = Order::new(self.fields.iter().map(|field| field.key));
-        if self.fields.iter().any(|field| field.ty == FieldType::Lens) {
-            order.with_entries("lens", LENS_ENTRIES.iter().map(|entry| entry.key))
-        } else {
-            order
-        }
+        self.fields
+            .iter()
+            .fold(order, |order, field| match field.ty.entries() {
+                Some(entries) => {
+                    order.with_entries(field.key, entries.iter().map(|entry| entry.key))
+                }
+                None => order,
+            })
     }
 }
 

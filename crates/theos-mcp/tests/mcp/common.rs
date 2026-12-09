@@ -160,23 +160,31 @@ pub fn assert_error(result: &CallToolResult, needle: &str) -> TestResult {
     Ok(())
 }
 
-/// A git repository made from the synthetic `review` fixture of `theos-studio`, with the git
-/// isolation (empty global config, fixed identity) that the server process and the test share.
+/// A git repository made from a synthetic fixture of `theos-studio` (`review`, `generate`), with
+/// the git isolation (empty global config, fixed identity) that the server process and the test
+/// share.
 pub struct Repo {
-    _dir: TempDir,
+    dir: TempDir,
     /// The project folder and top of the repository.
     pub project: PathBuf,
     gitconfig: PathBuf,
 }
 
 impl Repo {
-    /// Copies the fixture (without the cache a local run left in it), ignores `/.theos/cache` and
-    /// commits everything on `main`.
+    /// Copies the `review` fixture (without the cache a local run left in it), ignores
+    /// `/.theos/cache` and commits everything on `main`.
     pub fn review() -> Result<Repo, Error> {
+        Repo::of("review")
+    }
+
+    /// [`Repo::review`] for the fixture folder `name` of `theos-studio`'s `tests/fixtures`.
+    pub fn of(name: &str) -> Result<Repo, Error> {
         let dir = tempfile::tempdir()?;
         let project = dir.path().join("project");
         copy_dir(
-            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../theos-studio/tests/fixtures/review"),
+            &Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../theos-studio/tests/fixtures")
+                .join(name),
             &project,
         )?;
         std::fs::write(
@@ -187,7 +195,7 @@ impl Repo {
         let gitconfig = dir.path().join("gitconfig");
         std::fs::write(&gitconfig, "")?;
         let repo = Repo {
-            _dir: dir,
+            dir,
             project,
             gitconfig,
         };
@@ -228,6 +236,11 @@ impl Repo {
             .into());
         }
         Ok(String::from_utf8(output.stdout)?)
+    }
+
+    /// The folder that holds the project, removed with the repository.
+    pub fn dir(&self) -> &Path {
+        self.dir.path()
     }
 
     /// A client on a server in the project, with the git isolation.

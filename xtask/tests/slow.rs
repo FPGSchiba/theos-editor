@@ -205,7 +205,15 @@ fn members_of_this_workspace_with_slow_tests() -> TestResult {
         .filter(|member| member.has_slow_tests)
         .map(|member| member.dir)
         .collect();
-    assert_eq!(with_slow_tests, ["crates/theos-maps"]);
+    assert_eq!(
+        with_slow_tests,
+        [
+            "crates/theos",
+            "crates/theos-maps",
+            "crates/theos-studio",
+            "crates/theos-mcp"
+        ]
+    );
     Ok(())
 }
 

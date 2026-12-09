@@ -1,21 +1,16 @@
 //! Session liveness: an OS file lock `.theos/sessions/<id>.lock`, held for the life of the
 //! session's process. The OS frees it when the holder exits or is killed (spec P07 §5.2).
 
-use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 
 use super::error::SessionError;
+use crate::file_lock::{self, LockedFile};
 
 /// The liveness lock of a session; dropping it (or the end of the process) frees it.
 #[derive(Debug)]
-pub struct Alive(File);
-
-impl Drop for Alive {
-    fn drop(&mut self) {
-        if let Err(error) = self.0.unlock() {
-            tracing::warn!(%error, "cannot unlock a session lock");
-        }
-    }
+pub struct Alive {
+    /// Held for its `Drop`, which frees the lock.
+    _lock: LockedFile,
 }
 
 /// The lock file of session `id`.
@@ -32,17 +27,10 @@ fn lock_path(project_root: &Path, id: &str) -> PathBuf {
 pub fn hold(project_root: &Path, id: &str) -> Result<Alive, SessionError> {
     let path = lock_path(project_root, id);
     super::registry::ensure_folder(project_root)?;
-    let file = File::options()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&path)
-        .map_err(SessionError::io(&path))?;
-    match file.try_lock() {
-        Ok(()) => Ok(Alive(file)),
-        Err(TryLockError::WouldBlock) => Err(SessionError::Live { id: id.to_owned() }),
-        Err(TryLockError::Error(source)) => Err(SessionError::Io { path, source }),
+    match file_lock::try_hold(&path) {
+        Ok(Some(locked)) => Ok(Alive { _lock: locked }),
+        Ok(None) => Err(SessionError::Live { id: id.to_owned() }),
+        Err(source) => Err(SessionError::Io { path, source }),
     }
 }
 
@@ -54,19 +42,5 @@ pub fn hold(project_root: &Path, id: &str) -> Result<Alive, SessionError> {
 /// [`SessionError::Io`] when the file cannot be opened or locked for another reason.
 pub fn is_alive(project_root: &Path, id: &str) -> Result<bool, SessionError> {
     let path = lock_path(project_root, id);
-    let file = match File::options().read(true).write(true).open(&path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
-        Err(source) => return Err(SessionError::Io { path, source }),
-    };
-    match file.try_lock() {
-        Ok(()) => {
-            if let Err(error) = file.unlock() {
-                tracing::warn!(%error, "cannot unlock a session lock");
-            }
-            Ok(false)
-        }
-        Err(TryLockError::WouldBlock) => Ok(true),
-        Err(TryLockError::Error(source)) => Err(SessionError::Io { path, source }),
-    }
+    file_lock::is_held(&path).map_err(|source| SessionError::Io { path, source })
 }

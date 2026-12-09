@@ -790,7 +790,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 2.0.119",
+ "syn 3.0.9",
 ]
 
 [[package]]
@@ -800,6 +800,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ea691ed9f36489d087419b8b2ba3ef27d89621380b4178c73e2445a379e4e0f4"
 dependencies = [
  "link-section",
+]
+
+[[package]]
+name = "ctrlc"
+version = "3.5.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "11247e6c4f83c2b15748f4873805483deaa2bbc855e773817c07a9f987f55c62"
+dependencies = [
+ "dispatch2",
+ "nix",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -4877,12 +4888,15 @@ version = "0.1.0-rc.2"
 dependencies = [
  "anyhow",
  "clap",
+ "ctrlc",
  "regex",
  "serde",
  "serde_json",
  "tempfile",
  "theos-build",
  "theos-content",
+ "theos-gen-protocol",
+ "theos-maps",
  "theos-studio",
  "theos-vcs",
  "toml 1.1.8+spec-1.1.0",
@@ -5013,9 +5027,11 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "sysinfo",
  "tempfile",
  "theos-build",
  "theos-content",
+ "theos-gen-protocol",
  "theos-studio",
  "theos-vcs",
  "tokio",
@@ -5038,6 +5054,7 @@ version = "0.1.0-rc.2"
 dependencies = [
  "dirs",
  "dunce",
+ "geojson",
  "ignore",
  "keyring-core",
  "notify",
@@ -5049,9 +5066,11 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+ "sysinfo",
  "tempfile",
  "theos-content",
  "theos-gen-protocol",
+ "theos-maps",
  "theos-vcs",
  "thiserror 2.0.21",
  "toml 1.1.8+spec-1.1.0",

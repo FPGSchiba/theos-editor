@@ -40,7 +40,8 @@ fn project_entry_replaces_default() {
     assert_eq!(r.len(), 1);
     assert_eq!(r[0].layer, Layer::Project);
     assert_eq!(r[0].adapter, "process");
-    assert_eq!(r[0].produces.len(), 0);
+    // J5: the keys the project does not name stay from the default.
+    assert_eq!(r[0].produces, vec!["map"]);
 }
 
 // AC: CE-39.4
@@ -195,4 +196,103 @@ fn absolute_command_without_root_is_ready() {
     text["generators"]["a"]["command"] = toml_edit::value(command);
     let r = one(&text.to_string(), None);
     assert_eq!(r.status, GeneratorStatus::Ready);
+}
+
+fn layers(user: &str, project: &str) -> Layered {
+    Layered {
+        user: Some(LayerFile::parse(user).unwrap()),
+        project: Some(LayerFile::parse(project).unwrap()),
+        ..Layered::default()
+    }
+}
+
+fn strings(t: &toml_edit::Table, key: &str) -> Vec<String> {
+    t[key]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap().to_string())
+        .collect()
+}
+
+// AC: CE-29.1
+#[test]
+fn a_project_can_override_only_recipes() {
+    let l = layered(
+        "[generators.maps]
+recipes = \"maps/recipes\"
+",
+    );
+    let p = parts(&["maps"]);
+    let r = rows(&l, &p, None);
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].id, "maps");
+    assert_eq!(r[0].adapter, "builtin");
+    assert_eq!(r[0].status, GeneratorStatus::BuiltIn);
+    assert_eq!(r[0].layer, Layer::Project);
+    let m = merged(&l, &p);
+    assert_eq!(m[0].table["recipes"].as_str(), Some("maps/recipes"));
+    assert_eq!(m[0].table["generator"].as_str(), Some("theos-maps"));
+}
+
+// AC: CE-29.1
+#[test]
+fn the_user_file_registers_a_generator() {
+    let l = layers(
+        "[generators.blockout]
+adapter = \"process\"
+",
+        "",
+    );
+    let r = rows(&l, &[], None);
+    assert_eq!(r.len(), 1);
+    assert_eq!(r[0].id, "blockout");
+    assert_eq!(r[0].layer, Layer::User);
+}
+
+// AC: CE-29.1
+#[test]
+fn project_beats_user_beats_default_key_by_key() {
+    let l = layers(
+        "[generators.maps]
+produces = [\"concept\"]
+",
+        "[generators.maps]
+recipes = \"r\"
+",
+    );
+    let m = merged(&l, &parts(&["maps"]));
+    assert_eq!(strings(&m[0].table, "produces"), vec!["concept"]);
+    assert_eq!(m[0].table["recipes"].as_str(), Some("r"));
+    assert_eq!(m[0].table["adapter"].as_str(), Some("builtin"));
+}
+
+// AC: CE-29.1
+#[test]
+fn arrays_are_replaced_not_joined() {
+    let l = layers(
+        "[generators.a]
+command = [\"a\"]
+",
+        "[generators.a]
+command = [\"b\", \"c\"]
+",
+    );
+    let m = merged(&l, &[]);
+    assert_eq!(strings(&m[0].table, "command"), vec!["b", "c"]);
+}
+
+// AC: CE-29.1
+#[test]
+fn a_non_table_entry_is_reported_not_a_table() {
+    let r = rows(
+        &layered(
+            "[generators]
+a = 1
+",
+        ),
+        &[],
+        None,
+    );
+    assert_eq!(r[0].status, GeneratorStatus::Invalid("not a table".into()));
 }

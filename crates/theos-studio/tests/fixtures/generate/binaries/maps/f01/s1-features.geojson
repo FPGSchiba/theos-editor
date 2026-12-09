@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","id":"town-1","properties":{"kind":"settlement","type":"town"},"geometry":{"type":"Point","coordinates":[100.0,200.0]}},{"type":"Feature","id":"ruin-1","properties":{"kind":"settlement","type":"ruin"},"geometry":{"type":"Point","coordinates":[300.0,400.0]}}]}
