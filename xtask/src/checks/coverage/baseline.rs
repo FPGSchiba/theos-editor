@@ -42,7 +42,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::{CrateCoverage, Llvm, io_error, llvm_cov_command, parse_llvm_cov, work_dir};
+use super::{
+    CrateCoverage, Llvm, Run, io_error, llvm_cov_report_command, llvm_cov_test_command,
+    parse_llvm_cov, work_dir,
+};
 use crate::git::Git;
 use crate::worktree::in_worktree;
 use crate::{Error, Result};
@@ -177,15 +180,28 @@ pub(crate) fn measure_with(
         if export.exists() {
             fs::remove_file(&export).map_err(io_error(&export))?;
         }
-        if !llvm.run(tree, &export, Some(build_dir))? {
+        let short = sha.get(..12).unwrap_or(&sha);
+        let (args, why) = match llvm.run(tree, &export, Some(build_dir))? {
+            Run::Measured => (None, String::new()),
+            Run::TestsFailed => (
+                Some(llvm_cov_test_command(Some(build_dir)).args),
+                format!("the tests failed at the baseline commit {short}"),
+            ),
+            Run::ReportFailed => (
+                Some(llvm_cov_report_command(&export, Some(build_dir)).args),
+                format!(
+                    "the tests passed at the baseline commit {short}, but `cargo llvm-cov \
+                     report` could not merge the profiles or write the export"
+                ),
+            ),
+        };
+        if let Some(args) = args {
             return Err(Error::Command {
                 program: "cargo".to_owned(),
-                args: llvm_cov_command(&export, Some(build_dir)).args,
+                args,
                 status: None,
                 stderr: format!(
-                    "the tests failed at the baseline commit {}, so its coverage cannot be \
-                     measured; cargo's output is above",
-                    sha.get(..12).unwrap_or(&sha)
+                    "{why}, so its coverage cannot be measured; cargo's output is above"
                 ),
             });
         }
@@ -379,7 +395,7 @@ mod tests {
             Ok(root.join("build"))
         }
 
-        fn run(&self, dir: &Path, output: &Path, target_dir: Option<&Path>) -> Result<bool> {
+        fn run(&self, dir: &Path, output: &Path, target_dir: Option<&Path>) -> Result<Run> {
             self.runs.set(self.runs.get() + 1);
             self.dirs.borrow_mut().push(dir.to_path_buf());
             self.targets
@@ -388,7 +404,7 @@ mod tests {
             let marker = fs::read_to_string(dir.join("marker.txt")).map_err(io_error(dir))?;
             self.markers.borrow_mut().push(marker);
             if self.fails {
-                return Ok(false);
+                return Ok(Run::TestsFailed);
             }
             // Absolute, as the compiler writes them.
             let absolute = std::path::absolute(dir).map_err(io_error(dir))?;
@@ -400,7 +416,7 @@ mod tests {
                 }]}],
             });
             fs::write(output, export.to_string()).map_err(io_error(output))?;
-            Ok(true)
+            Ok(Run::Measured)
         }
     }
 
@@ -589,7 +605,7 @@ mod tests {
                 Ok(root.join("build"))
             }
 
-            fn run(&self, _dir: &Path, _out: &Path, _target: Option<&Path>) -> Result<bool> {
+            fn run(&self, _dir: &Path, _out: &Path, _target: Option<&Path>) -> Result<Run> {
                 panic!("nothing runs without a cache name");
             }
         }
@@ -749,8 +765,8 @@ mod tests {
                 Ok(root.join("build"))
             }
 
-            fn run(&self, _dir: &Path, _out: &Path, _target: Option<&Path>) -> Result<bool> {
-                Ok(true)
+            fn run(&self, _dir: &Path, _out: &Path, _target: Option<&Path>) -> Result<Run> {
+                Ok(Run::Measured)
             }
         }
         let (dir, first, cache) = repo()?;
