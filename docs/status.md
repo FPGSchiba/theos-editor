@@ -206,17 +206,21 @@ version 12. Row P55 comes from umbrella version 13. Row P56 comes from umbrella 
     (run 46941722058) built and checksummed all three archives. Every push to `main` re-runs the
     release PR's full PR checks (docs/gate.md).
   - The repository is public since P52, so tower-of-theos needs no access setting and no token:
-    the check action reads the releases with the workflow's own token. After the first release,
-    Jann only adds the check job to tower-of-theos (`actions/theos-check@v0.1.0-rc.2`).
-  - Build provenance attestations: `docs/release.md` §8 adds them to `release.yml` once the
-    repository is public, which it now is. A gate PR adds them after P56's switch of
-    `release.yml` (#116) has landed.
+    the check action reads the releases with the workflow's own token. tower-of-theos's check job
+    (`actions/theos-check@v0.1.0-rc.2`) is its own pull request there and waits for Jann.
+  - Build provenance attestations: `release.yml` makes them in `publish`, before the GitHub
+    Release (gate PR of 9 Dec 2026); the first release after it proves them
+    (`gh attestation verify`, `docs/release.md` §3).
   - The tag `v0.1.0-rc.1` (4 Dec 2026, by the App, annotated) proves CE-08R.2; its release run
     (47352812863) failed its tests and published nothing, as CE-08R.6 requires: `ac-trace` read
     `GITHUB_REF` in a unit test, and two timing tests were too slow on Intel macOS. #127 fixed both
     (CE-12.1 clarified, umbrella v19). The tag stays without a release (`docs/release.md` §6).
     release-plz does not raise a pre-release by itself, so the version moved to `0.1.0-rc.2` by
-    hand (Jann, 8 Dec 2026); Jann's `v0.1.0-rc.2` is the end-to-end proof of CE-08R.3 and 08R.4.
+    hand (Jann, 8 Dec 2026, #132).
+  - `v0.1.0-rc.2` (release PR #134, run 48144902401, 9 Dec 2026) is the first release: a
+    pre-release with the three archives, `SHA256SUMS` and the notes; it proves CE-08R.3 and
+    CE-08R.4 end to end. The Windows archive matches its checksum and `theos --version` prints
+    `0.1.0-rc.2`, the commit, `schema_version 1` and `generator protocol 1` (CE-08R.5).
 - Deferred by Jann on 12 Nov 2026 (decision 0004):
   - the shape of regions with a recommended power (D11): areas inside the floor's map (the
     working assumption) or separate maps; the power scale (working assumption: 1–5, like

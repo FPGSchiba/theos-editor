@@ -208,7 +208,7 @@ const RELEASE_STEPS: [(&str, &[&str]); 4] = [
             "upload",
         ],
     ),
-    ("publish", &["download", "run"]),
+    ("publish", &["download", "attest", "run"]),
 ];
 
 /// The commands of `plan`: the pin of release-plz, the dry run's `release-plz update`, the plan
@@ -316,7 +316,7 @@ fn release_step_env(job: &str, position: usize) -> Option<BTreeMap<String, Strin
             ("VERSION", "${{ steps.plan.outputs.version }}"),
         ])),
         ("assemble", 5) => Some(map(&[("VERSION", RELEASE_VERSION)])),
-        ("publish", 1) => Some(map(&[
+        ("publish", 2) => Some(map(&[
             ("GH_TOKEN", TOKEN),
             ("VERSION", RELEASE_VERSION),
             ("PRERELEASE", "${{ needs.plan.outputs.prerelease }}"),
@@ -332,7 +332,7 @@ const RELEASE_ENV_STEPS: [(&str, usize); 6] = [
     (RELEASE_BUILD, 3),
     (RELEASE_BUILD, 4),
     ("assemble", 5),
-    ("publish", 1),
+    ("publish", 2),
 ];
 
 fn root() -> TestResult<PathBuf> {
@@ -975,6 +975,8 @@ fn step_kind(step: &Yaml) -> TestResult<&'static str> {
             Ok("upload")
         } else if uses.starts_with("actions/download-artifact@") {
             Ok("download")
+        } else if uses.starts_with("actions/attest@") {
+            Ok("attest")
         } else if uses.starts_with("actions/cache@") {
             Ok("cache")
         } else if uses.starts_with("actions/cache/save@") {
@@ -2532,11 +2534,16 @@ fn no_pull_request_target_and_least_privilege() -> TestResult {
                     "the permissions of the release's test job"
                 );
             } else if file == RELEASE && job.name == "publish" {
-                // It creates the GitHub Release, and nothing else; the jobs before it, which run
-                // the code of the repository, keep the top-level `contents: read`.
+                // It attests the archives and creates the GitHub Release, and nothing else:
+                // `id-token` signs the attestation, `attestations` stores it. The jobs before it,
+                // which run the code of the repository, keep the top-level `contents: read`.
                 assert_eq!(
                     string_map(&job.node["permissions"])?,
-                    map(&[("contents", "write")]),
+                    map(&[
+                        ("attestations", "write"),
+                        ("contents", "write"),
+                        ("id-token", "write"),
+                    ]),
                     "the permissions of the publish job"
                 );
             } else {
@@ -4585,6 +4592,30 @@ fn release_builds_both_binaries_locked_for_three_targets() -> TestResult {
     Ok(())
 }
 
+/// The release attests every archive before it publishes (`docs/release.md` §3, umbrella "Build
+/// provenance"): the subjects are the files of `SHA256SUMS`, so the attestation covers exactly
+/// the checksummed archives, and a failed attestation publishes nothing.
+#[test]
+fn release_attests_the_archives_before_it_publishes() -> TestResult {
+    let publish = release_job("publish")?;
+    let attest = step_at(&publish, 1, "attest")?;
+    assert_eq!(
+        string_map(&attest["with"])?,
+        map(&[("subject-checksums", "release/SHA256SUMS")])
+    );
+    assert_eq!(
+        attest["env"],
+        Yaml::BadValue,
+        "the attestation needs no token in env"
+    );
+    assert!(
+        step_at(&publish, 2, "run")?["run"]
+            .as_str()
+            .is_some_and(|run| run.contains("gh release"))
+    );
+    Ok(())
+}
+
 // AC: CE-08R.3
 #[test]
 fn release_publishes_the_archives_sums_and_notes_only_on_a_tag() -> TestResult {
@@ -4668,7 +4699,7 @@ fn release_publishes_the_archives_sums_and_notes_only_on_a_tag() -> TestResult {
 #[test]
 fn release_marks_an_rc_as_prerelease() -> TestResult {
     let publish = release_job("publish")?;
-    let step = step_at(&publish, 1, "run")?;
+    let step = step_at(&publish, 2, "run")?;
     assert_eq!(
         string_map(&step["env"])?
             .get("PRERELEASE")
@@ -4827,13 +4858,13 @@ fn the_release_env_exception_is_exactly_its_steps() -> TestResult {
         let has_token = env.values().any(|value| value == TOKEN);
         assert_eq!(
             has_token,
-            (job, position) == ("publish", 1),
+            (job, position) == ("publish", 2),
             "{job}, {position}"
         );
     }
     let publish = release_job("publish")?;
     assert!(
-        step_at(&publish, 1, "run")?["run"]
+        step_at(&publish, 2, "run")?["run"]
             .as_str()
             .is_some_and(|run| run.contains("gh release"))
     );
